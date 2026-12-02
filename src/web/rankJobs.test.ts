@@ -17,9 +17,9 @@ test("ranks by fit score, highest first", () => {
 });
 
 test("equal scores keep snapshot order", () => {
-  expect(ids(rankJobs([job("a", 70), job("b", 80), job("c", 70), job("d", 70)]))).toEqual(["b", "a", "c", "d"]);
+  expect(ids(rankJobs([job("c", 70), job("b", 80), job("a", 70), job("d", 70)]))).toEqual(["b", "c", "a", "d"]);
 });
 
 test("jobs without a score come last, in snapshot order", () => {
-  expect(ids(rankJobs([job("a", null), job("b", 50), job("c", null), job("d", 90)]))).toEqual(["d", "b", "a", "c"]);
+  expect(ids(rankJobs([job("c", null), job("b", 50), job("a", null), job("d", 90)]))).toEqual(["d", "b", "c", "a"]);
 });
