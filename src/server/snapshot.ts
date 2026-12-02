@@ -35,7 +35,7 @@ export function loadSnapshot(): SnapshotAnswer {
   } catch (err) {
     return problem(`Snapshot file is not valid JSON: ${(err as Error).message}`);
   }
-  if (typeof data !== "object" || data === null || Array.isArray(data)) {
+  if (typeof data !== "object" || data === null) {
     return problem("Snapshot file does not hold a snapshot object.");
   }
 

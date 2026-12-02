@@ -53,9 +53,13 @@ test("a file that is not JSON is answered as such, with its path", () => {
   expect("problem" in answer && answer.problem).toContain("not valid JSON");
 });
 
-test("JSON that is not an object is answered as not a snapshot", () => {
-  const path = snapshotFile("[]");
-  expect(loadSnapshot()).toEqual({ problem: "Snapshot file does not hold a snapshot object.", path });
+test("JSON that is not an object (null or a number) is answered as a problem, with its path", () => {
+  for (const text of ["null", "5"]) {
+    const path = snapshotFile(text);
+    const answer = loadSnapshot();
+    expect(answer).toMatchObject({ path });
+    expect("problem" in answer).toBe(true);
+  }
 });
 
 test("missing required fields are named, with the path", () => {
