@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
@@ -47,6 +47,19 @@ test("a snapshot that cannot be used is a 500 naming the problem and path, and t
   expect(fixed.status).toBe(200);
   expect((await fixed.json()).source).toBe("own");
   expect((await app.request("/health")).status).toBe(200);
+});
+
+test("a snapshot with a required field of the wrong type is a 500 naming the field and path, and the server keeps serving", async () => {
+  const app = createApp(db);
+  const path = join(dir, "jobs-null.json");
+  writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(DEMO, "utf8")), jobs: null }));
+  process.env.SNAPSHOT_PATH = path;
+  const res = await app.request("/api/snapshot");
+  expect(res.status).toBe(500);
+  const body = await res.json();
+  expect(body.problem).toContain("jobs");
+  expect(body.path).toBe(path);
+  expect(await (await app.request("/health")).text()).toBe("ok");
 });
 
 test("events are counted by type, with zeros for types not seen", async () => {

@@ -84,3 +84,13 @@ test("a schemaVersion major other than 1 names the version, even when fields are
     path,
   });
 });
+
+test("a required field of the wrong type is named with the type the schema expects, with the path", () => {
+  const path = snapshotFile(JSON.stringify({ ...demo(), jobs: null }));
+  expect(loadSnapshot()).toEqual({ problem: "Snapshot file has fields of the wrong type: jobs (expected array, got null).", path });
+});
+
+test("an array where the schema wants an object is the wrong type too", () => {
+  const path = snapshotFile(JSON.stringify({ ...demo(), targets: [] }));
+  expect(loadSnapshot()).toEqual({ problem: "Snapshot file has fields of the wrong type: targets (expected object, got array).", path });
+});

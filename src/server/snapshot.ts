@@ -4,16 +4,37 @@ import type { Snapshot, SnapshotAnswer } from "../shared/snapshot";
 
 const DEMO_PATH = fileURLToPath(new URL("../../fixtures/demo-snapshot.json", import.meta.url));
 
-/** The top-level fields the schema requires: the schema owns this list, so it is read from there. */
-const REQUIRED: string[] = JSON.parse(
+type SchemaNode = { type?: string | string[]; $ref?: string };
+
+/** The snapshot schema: it owns which top-level fields are required and their types, so both are read from here. */
+const SCHEMA: { required: string[]; properties: Record<string, SchemaNode>; $defs: Record<string, SchemaNode> } = JSON.parse(
   readFileSync(fileURLToPath(new URL("../../schema/snapshot.schema.json", import.meta.url)), "utf8"),
-).required;
+);
+const REQUIRED = SCHEMA.required;
+
+/** The JSON types the schema allows for a top-level field, following a `#/$defs/` ref; empty when it names none. */
+function expectedTypes(field: string): string[] {
+  let node = SCHEMA.properties[field] ?? {};
+  if (node.$ref?.startsWith("#/$defs/")) node = SCHEMA.$defs[node.$ref.slice("#/$defs/".length)] ?? {};
+  return node.type === undefined ? [] : [node.type].flat();
+}
+
+/** The JSON type of a parsed value, by JSON Schema's names. */
+function jsonType(value: unknown): string {
+  if (value === null) return "null";
+  if (Array.isArray(value)) return "array";
+  return typeof value;
+}
+
+function hasType(value: unknown, type: string): boolean {
+  return type === "integer" ? Number.isInteger(value) : jsonType(value) === type;
+}
 
 /**
  * Reads the snapshot file, read-only: the file SNAPSHOT_PATH names (source `own`), or the bundled
  * demo fixture when it is unset (source `demo`). Read on every call, so a re-export shows on the next reload.
  * A snapshot that cannot be used (missing, unreadable, not JSON, a schemaVersion major other than 1, or
- * missing required fields) is answered as a problem naming why and the path, never thrown.
+ * missing required fields, or a required field of the wrong type) is answered as a problem naming why and the path, never thrown.
  */
 export function loadSnapshot(): SnapshotAnswer {
   const path = process.env.SNAPSHOT_PATH || DEMO_PATH;
@@ -48,6 +69,16 @@ export function loadSnapshot(): SnapshotAnswer {
 
   const missing = REQUIRED.filter((field) => !(field in data));
   if (missing.length > 0) return problem(`Snapshot file is missing required fields: ${missing.join(", ")}.`);
+
+  const fields = data as Record<string, unknown>;
+  const wrong = REQUIRED.filter((field) => {
+    const types = expectedTypes(field);
+    return types.length > 0 && !types.some((type) => hasType(fields[field], type));
+  });
+  if (wrong.length > 0) {
+    const named = wrong.map((field) => `${field} (expected ${expectedTypes(field).join(" or ")}, got ${jsonType(fields[field])})`);
+    return problem(`Snapshot file has fields of the wrong type: ${named.join(", ")}.`);
+  }
 
   return { source, snapshot: data as Snapshot };
 }

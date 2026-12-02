@@ -18,7 +18,7 @@
 
 ## Shape
 - Browser UI -> HTTP API -> snapshot file (read-only) and SQLite file (usage log).
-- `src/server/snapshot.ts`: reads the snapshot file, checks `schemaVersion` major is 1 and that the top-level fields `schema/snapshot.schema.json` requires are present, and returns it with its source (`demo` or `own`). A file that is missing, unreadable, not JSON, a different major version or missing required fields is answered as a problem naming why and the path, not a broken screen.
+- `src/server/snapshot.ts`: reads the snapshot file, checks `schemaVersion` major is 1 and that the top-level fields `schema/snapshot.schema.json` requires are present and of the type the schema gives them, and returns it with its source (`demo` or `own`). A file that is missing, unreadable, not JSON, a different major version, missing required fields or a required field of the wrong type is answered as a problem naming why and the path, not a broken screen.
 - `src/server/app.ts`: `/health`; `GET /api/snapshot` returns the snapshot and its source, or a 500 with `{ problem, path }` when the snapshot cannot be used; `POST /api/opened` records an `opened` event only when the source is `own`.
 - `src/server/db.ts`: the SQLite file and its tables (additive changes only), and `EVENT_TYPES`, the one list of event names.
 - `src/web/`: the React UI. `App.tsx` is the first screen (job matches). Later screens use hash routes (`#jobs`, `#applications`, `#research`, `#reports`, `#overview`).
