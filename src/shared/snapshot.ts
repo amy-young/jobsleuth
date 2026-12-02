@@ -1,0 +1,195 @@
+// The contract with the exporter: TypeScript types that mirror schema/snapshot.schema.json
+// one-to-one, nullability included. Change them only together with the schema.
+
+/** A calendar date, YYYY-MM-DD. */
+export type IsoDate = string;
+/** An http(s) URL. Snapshot URLs are never anything else, but links still go through the link helper. */
+export type Url = string;
+/** A job id (`j…`) or application id (`a…`). */
+export type Id = string;
+
+export interface Snapshot {
+  schemaVersion: string;
+  /** YYYY-MM-DDTHH:MM:SSZ */
+  generatedAt: string;
+  today: IsoDate;
+  candidate: { name: string | null };
+  /** Pay targets in USD thousands. */
+  targets: { currency: "USD"; unit: "thousands"; floor: number; target: number; optimum: number };
+  thresholds: {
+    followupDays: number;
+    maxFollowups: number;
+    draftStaleDays: number;
+    closingWindowDays: number;
+    researchTtlDays: number;
+  };
+  ranking: { eligible: number; vetoed: number; new: number; unreachable: number; expired: number; scraped: boolean };
+  jobs: Job[];
+  applications: Application[];
+  followups: Followup[];
+  drafts: Draft[];
+  closingSoon: {
+    items: Closing[];
+    coverage: { trackerWithDeadline: number; trackerOpen: number; rankedWithDeadline: number; rankedTotal: number };
+  };
+  research: Company[];
+  researchAlerts: ResearchAlert[];
+  stats: Stats;
+  warnings: string[];
+}
+
+/** The exporter's precomputed verdict of a pay range against the targets. Shown as given, never recalculated. */
+export type PayVerdict = "below_floor" | "floor" | "target" | "optimum" | "total_comp" | "total_comp_below_floor";
+
+/** Pay in USD thousands. */
+export interface Pay {
+  min: number;
+  max: number;
+  single: boolean;
+  totalComp: boolean;
+  basis: string | null;
+  verdict: PayVerdict;
+  minBelowFloor: boolean;
+}
+
+export interface Job {
+  id: Id;
+  title: string;
+  company: string;
+  location: string | null;
+  url: Url | null;
+  /** The fit score. */
+  score: number | null;
+  /** The fit verdict (e.g. "Strong Fit"), not the pay verdict. */
+  verdict: string | null;
+  postedDate: IsoDate | null;
+  deadline: IsoDate | null;
+  rankDate: IsoDate | null;
+  portal: string | null;
+  strengths: string[];
+  gaps: string[];
+  pay: Pay | null;
+  locationVerdict: "PASS" | "FLAG" | null;
+  locationFlag: { category: string; reason: string | null } | null;
+  languageFlag: { note: string | null } | null;
+  tracked: "role" | "company" | null;
+}
+
+export type Bucket = "Drafted" | "Active" | "Interview" | "Offer" | "Hired" | "Rejected/Closed";
+
+export interface DocumentFile {
+  /** Relative path under cv/ or cover_letters/, ending in .pdf. */
+  path: string;
+  compiled: boolean;
+}
+
+export interface Application {
+  id: Id;
+  date: IsoDate | null;
+  company: string;
+  role: string;
+  sector: string | null;
+  roleType: string | null;
+  channel: string | null;
+  status: string;
+  bucket: Bucket;
+  unknownStatus: boolean;
+  contact: string | null;
+  fit: number | null;
+  notes: string;
+  source: Url | null;
+  deadline: IsoDate | null;
+  cv: DocumentFile | null;
+  coverLetter: DocumentFile | null;
+  pay: Pay | null;
+  stageReached: number;
+  outcomeStages: string[];
+}
+
+export interface Followup {
+  applicationId: Id;
+  sent: IsoDate;
+  daysSent: number;
+  daysQuiet: number;
+  followupsSent: number;
+  due: boolean;
+  action: string;
+}
+
+export interface Draft {
+  applicationId: Id;
+  ageDays: number | null;
+  deadlineDays: number | null;
+  stale: boolean;
+}
+
+export interface Closing {
+  deadline: IsoDate;
+  days: number;
+  where: "tracker" | "ranked";
+  applicationId: Id | null;
+  jobId: Id | null;
+  company: string;
+  title: string;
+  url: Url | null;
+  status: string;
+  score: number | null;
+}
+
+export interface BenefitItem {
+  value: string;
+  basis: "posting" | "company_page" | "third_party" | "unknown";
+  url: Url | null;
+}
+
+export interface Company {
+  company: string;
+  fetchedDate: IsoDate | null;
+  ageDays: number | null;
+  stale: boolean;
+  unreadable: boolean;
+  applicationIds: Id[];
+  openApplicationIds: Id[];
+  sources: { name: string; notes: string; urls: Url[] }[];
+  networkNote: string;
+  benefits: {
+    checkedDate: IsoDate | null;
+    region: string | null;
+    notes: string;
+    items: {
+      pto: BenefitItem;
+      health: BenefitItem;
+      retirement: BenefitItem;
+      parental_leave: BenefitItem;
+      equity: BenefitItem;
+      other: BenefitItem;
+    };
+    askRecruiter: string[];
+  } | null;
+}
+
+export interface ResearchAlert {
+  company: string;
+  reason: "stale" | "undated" | "missing";
+  ageDays: number | null;
+  openApplicationIds: Id[];
+}
+
+export interface Stats {
+  buckets: Record<string, number>;
+  sent: number;
+  funnel: { stage: "Applied" | "Interview" | "Offer" | "Hired"; count: number }[];
+  pastScreenPct: number | null;
+  rejectionPct: number | null;
+  bySector: Record<string, number>;
+  byChannel: Record<string, number>;
+}
+
+/** Where the snapshot came from: the bundled demo fixture, or the file SNAPSHOT_PATH names. */
+export type SnapshotSource = "demo" | "own";
+
+/** What GET /api/snapshot answers. */
+export interface LoadedSnapshot {
+  source: SnapshotSource;
+  snapshot: Snapshot;
+}
