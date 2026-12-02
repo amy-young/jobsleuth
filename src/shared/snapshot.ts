@@ -193,3 +193,12 @@ export interface LoadedSnapshot {
   source: SnapshotSource;
   snapshot: Snapshot;
 }
+
+/** What GET /api/snapshot answers when the snapshot cannot be used: why, in one sentence, and which file. */
+export interface SnapshotProblem {
+  problem: string;
+  path: string;
+}
+
+/** Either answer of GET /api/snapshot; tell them apart with `"problem" in answer`. */
+export type SnapshotAnswer = LoadedSnapshot | SnapshotProblem;

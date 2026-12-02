@@ -8,6 +8,9 @@ export function createApp(db: Database): Hono {
   const app = new Hono();
   app.get("/health", (c) => c.text("ok"));
   app.get("/api/events/count", (c) => c.json(countEvents(db)));
-  app.get("/api/snapshot", (c) => c.json(loadSnapshot()));
+  app.get("/api/snapshot", (c) => {
+    const answer = loadSnapshot();
+    return "problem" in answer ? c.json(answer, 500) : c.json(answer);
+  });
   return app;
 }
