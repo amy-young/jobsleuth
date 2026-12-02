@@ -1,26 +1,74 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadSnapshot } from "./snapshot";
 
 const fixture = (name: string) => join(import.meta.dir, "../../fixtures", name);
+const demo = () => JSON.parse(readFileSync(fixture("demo-snapshot.json"), "utf8"));
 
 // These tests set SNAPSHOT_PATH themselves; put back whatever the shell had.
 const saved = process.env.SNAPSHOT_PATH;
-beforeEach(() => delete process.env.SNAPSHOT_PATH);
+let dir: string;
+beforeEach(() => {
+  delete process.env.SNAPSHOT_PATH;
+  dir = mkdtempSync(join(tmpdir(), "snapshot-test-"));
+});
 afterEach(() => {
   if (saved === undefined) delete process.env.SNAPSHOT_PATH;
   else process.env.SNAPSHOT_PATH = saved;
+  rmSync(dir, { recursive: true, force: true });
 });
 
+/** Points SNAPSHOT_PATH at a temp file holding `text`, and returns its path. */
+function snapshotFile(text: string): string {
+  const path = join(dir, "snapshot.json");
+  writeFileSync(path, text);
+  process.env.SNAPSHOT_PATH = path;
+  return path;
+}
+
 test("with SNAPSHOT_PATH unset, reads the demo snapshot and says so", () => {
-  const demo = JSON.parse(readFileSync(fixture("demo-snapshot.json"), "utf8"));
-  expect(loadSnapshot()).toEqual({ source: "demo", snapshot: demo });
+  expect(loadSnapshot()).toEqual({ source: "demo", snapshot: demo() });
 });
 
 test("with SNAPSHOT_PATH set, reads that file as the person's own snapshot", () => {
   process.env.SNAPSHOT_PATH = fixture("hostile-snapshot.json");
   const loaded = loadSnapshot();
+  if ("problem" in loaded) throw new Error(loaded.problem);
   expect(loaded.source).toBe("own");
   expect(loaded.snapshot.jobs[0]?.title).toBe("<img src=x onerror=alert(1)>");
+});
+
+test("a missing file is answered as not found, with its path", () => {
+  const path = join(dir, "missing.json");
+  process.env.SNAPSHOT_PATH = path;
+  expect(loadSnapshot()).toEqual({ problem: "Snapshot file not found.", path });
+});
+
+test("a file that is not JSON is answered as such, with its path", () => {
+  const path = snapshotFile("{ not json");
+  const answer = loadSnapshot();
+  expect(answer).toMatchObject({ path });
+  expect("problem" in answer && answer.problem).toContain("not valid JSON");
+});
+
+test("JSON that is not an object is answered as not a snapshot", () => {
+  const path = snapshotFile("[]");
+  expect(loadSnapshot()).toEqual({ problem: "Snapshot file does not hold a snapshot object.", path });
+});
+
+test("missing required fields are named, with the path", () => {
+  const { jobs: _jobs, targets: _targets, ...rest } = demo();
+  const path = snapshotFile(JSON.stringify(rest));
+  expect(loadSnapshot()).toEqual({ problem: "Snapshot file is missing required fields: targets, jobs.", path });
+});
+
+test("a schemaVersion major other than 1 names the version, even when fields are missing too", () => {
+  const { jobs: _jobs, ...rest } = demo();
+  const path = snapshotFile(JSON.stringify({ ...rest, schemaVersion: "2.0.0" }));
+  expect(loadSnapshot()).toEqual({
+    problem: "Snapshot schema version 2.0.0 is not supported; this app reads version 1.x.",
+    path,
+  });
 });
