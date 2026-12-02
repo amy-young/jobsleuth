@@ -63,9 +63,17 @@ test("JSON that is not an object (null or a number) is answered as a problem, wi
 });
 
 test("missing required fields are named, with the path", () => {
-  const { jobs: _jobs, targets: _targets, ...rest } = demo();
+  const { schemaVersion: _version, jobs: _jobs, targets: _targets, ...rest } = demo();
   const path = snapshotFile(JSON.stringify(rest));
-  expect(loadSnapshot()).toEqual({ problem: "Snapshot file is missing required fields: targets, jobs.", path });
+  expect(loadSnapshot()).toEqual({ problem: "Snapshot file is missing required fields: schemaVersion, targets, jobs.", path });
+});
+
+test("a schemaVersion that is not a string is a version problem, not a good snapshot", () => {
+  const path = snapshotFile(JSON.stringify({ ...demo(), schemaVersion: 2 }));
+  expect(loadSnapshot()).toEqual({
+    problem: "Snapshot schema version 2 is not supported; this app reads version 1.x.",
+    path,
+  });
 });
 
 test("a schemaVersion major other than 1 names the version, even when fields are missing too", () => {

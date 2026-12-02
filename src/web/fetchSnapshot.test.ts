@@ -42,6 +42,7 @@ const broken: [string, string | null, string][] = [
   ["a file that is not JSON", "{ not json", "not valid JSON"],
   ["a file missing required fields", JSON.stringify({ ...demo(), jobs: undefined }), "missing required fields: jobs"],
   ["a schemaVersion major other than 1", JSON.stringify({ ...demo(), schemaVersion: "2.0.0" }), "2.0.0 is not supported; this app reads version 1.x"],
+  ["a schemaVersion that is not a string", JSON.stringify({ ...demo(), schemaVersion: 2 }), "version 2 is not supported; this app reads version 1.x"],
 ];
 
 for (const [name, text, words] of broken) {
