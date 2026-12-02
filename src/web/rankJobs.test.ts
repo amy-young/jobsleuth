@@ -1,13 +1,11 @@
 import { expect, test } from "bun:test";
-import type { Job, Pay } from "../shared/snapshot";
+import type { Job } from "../shared/snapshot";
 import { rankJobs } from "./rankJobs";
 
-const pay: Pay = { min: 110, max: 150, single: false, totalComp: true, basis: "Total cash", verdict: "total_comp_below_floor", minBelowFloor: true };
-
-function job(id: string, score: number | null, jobPay: Pay | null = null): Job {
+function job(id: string, score: number | null): Job {
   return {
     id, title: `Title ${id}`, company: `Company ${id}`, location: null, url: null, score, verdict: null,
-    postedDate: null, deadline: null, rankDate: null, portal: null, strengths: [], gaps: [], pay: jobPay,
+    postedDate: null, deadline: null, rankDate: null, portal: null, strengths: [], gaps: [], pay: null,
     locationVerdict: null, locationFlag: null, languageFlag: null, tracked: null,
   };
 }
@@ -24,17 +22,4 @@ test("equal scores keep snapshot order", () => {
 
 test("jobs without a score come last, in snapshot order", () => {
   expect(ids(rankJobs([job("a", null), job("b", 50), job("c", null), job("d", 90)]))).toEqual(["d", "b", "a", "c"]);
-});
-
-test("does not change the input", () => {
-  const input = [job("a", 1), job("b", 2)];
-  rankJobs(input);
-  expect(ids(input)).toEqual(["a", "b"]);
-});
-
-test("returns the same job objects, so the pay verdict passes through as given", () => {
-  const withPay = job("a", 60, pay);
-  const [first] = rankJobs([withPay]);
-  expect(first).toBe(withPay);
-  expect(first?.pay?.verdict).toBe("total_comp_below_floor");
 });

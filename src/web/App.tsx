@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { LoadedSnapshot } from "../shared/snapshot";
+import { fetchSnapshot } from "./fetchSnapshot";
 import { JobMatches } from "./JobMatches";
 
 type State =
@@ -12,11 +13,8 @@ export function App() {
   const [state, setState] = useState<State>({ status: "loading" });
 
   useEffect(() => {
-    fetch("/api/snapshot")
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`GET /api/snapshot answered ${res.status}`);
-        setState({ status: "loaded", data: (await res.json()) as LoadedSnapshot });
-      })
+    fetchSnapshot()
+      .then((data) => setState({ status: "loaded", data }))
       .catch((err: unknown) => setState({ status: "error", message: String(err) }));
   }, []);
 

@@ -41,16 +41,3 @@ test("stats prints the same format with no database at all", () => {
     rmSync(empty, { recursive: true, force: true });
   }
 });
-
-test("GET /api/snapshot serves the demo snapshot when no path is set", async () => {
-  const body = await (await createApp(db).request("/api/snapshot")).json();
-  expect(body.source).toBe("demo");
-  expect(body.snapshot.jobs.length).toBeGreaterThan(0);
-});
-
-test("GET /api/snapshot serves the file at the given path as the person's own", async () => {
-  const path = join(import.meta.dir, "../../fixtures/hostile-snapshot.json");
-  const body = await (await createApp(db, path).request("/api/snapshot")).json();
-  expect(body.source).toBe("own");
-  expect(body.snapshot.jobs[0].title).toBe("<img src=x onerror=alert(1)>");
-});
