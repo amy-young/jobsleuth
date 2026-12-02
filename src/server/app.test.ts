@@ -1,17 +1,21 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Database } from "bun:sqlite";
+import { Database } from "bun:sqlite";
 import { createApp } from "./app";
-import { openDb, recordEvent } from "./db";
+import { localDate, openDb, recordEvent, summarizeEvents } from "./db";
 
 let dir: string;
 let db: Database;
 // Some tests set SNAPSHOT_PATH; put back whatever the shell had.
 const savedSnapshotPath = process.env.SNAPSHOT_PATH;
 
+const DEMO = join(import.meta.dir, "../../fixtures/demo-snapshot.json");
+const opens = () => summarizeEvents(db, "opened").count;
+
 beforeEach(() => {
+  delete process.env.SNAPSHOT_PATH;
   dir = mkdtempSync(join(tmpdir(), "app-test-"));
   db = openDb(join(dir, "app.db"));
 });
@@ -52,12 +56,61 @@ test("events are counted by type, with zeros for types not seen", async () => {
   expect(await (await createApp(db).request("/api/events/count")).json()).toEqual({ opened: 2 });
 });
 
-test("stats prints the same format with no database at all", () => {
-  const empty = mkdtempSync(join(tmpdir(), "stats-test-"));
+test("an open with the demo data records nothing", async () => {
+  const res = await createApp(db).request("/api/opened", { method: "POST" });
+  expect(res.status).toBe(204);
+  expect(opens()).toBe(0);
+});
+
+test("each open with an own snapshot records one open", async () => {
+  process.env.SNAPSHOT_PATH = DEMO;
+  const app = createApp(db);
+  expect((await app.request("/api/opened", { method: "POST" })).status).toBe(204);
+  expect((await app.request("/api/opened", { method: "POST" })).status).toBe(204);
+  expect(opens()).toBe(2);
+});
+
+test("an own snapshot that cannot be used records nothing", async () => {
+  process.env.SNAPSHOT_PATH = join(dir, "missing.json");
+  expect((await createApp(db).request("/api/opened", { method: "POST" })).status).toBe(204);
+  expect(opens()).toBe(0);
+});
+
+test("a failed open write is logged", async () => {
+  process.env.SNAPSHOT_PATH = DEMO;
+  const noTable = new Database(":memory:");
+  const logged = spyOn(console, "error").mockImplementation(() => {});
   try {
-    const p = Bun.spawnSync(["bun", "scripts/stats.ts"], { env: { ...process.env, DATA_DIR: empty }, stdout: "pipe" });
-    expect(p.stdout.toString().trim()).toBe("opened 0");
+    const res = await createApp(noTable).request("/api/opened", { method: "POST" });
+    expect(res.status).toBe(500);
+    expect(logged).toHaveBeenCalled();
   } finally {
-    rmSync(empty, { recursive: true, force: true });
+    logged.mockRestore();
+    noTable.close();
   }
+});
+
+test("opens survive a restart", async () => {
+  process.env.SNAPSHOT_PATH = DEMO;
+  await createApp(db).request("/api/opened", { method: "POST" });
+  db.close();
+  db = openDb(join(dir, "app.db")); // afterEach closes this one
+  expect(opens()).toBe(1);
+});
+
+/** Runs `bun run stats` against a data folder and returns its lines. */
+function stats(dataDir: string): string[] {
+  const p = Bun.spawnSync(["bun", "scripts/stats.ts"], { env: { ...process.env, DATA_DIR: dataDir }, stdout: "pipe" });
+  return p.stdout.toString().trim().split(/\r?\n/);
+}
+
+test("stats on a fresh clone prints zeros and none, and creates nothing", () => {
+  const empty = join(dir, "fresh");
+  expect(stats(empty)).toEqual(["days used (last 14): 0 of 14", "opens (last 14): 0", "last opened: none"]);
+  expect(existsSync(empty)).toBe(false);
+});
+
+test("stats reads opens recorded by another process", () => {
+  recordEvent(db, "opened");
+  expect(stats(dir)).toEqual(["days used (last 14): 1 of 14", "opens (last 14): 1", `last opened: ${localDate(new Date())}`]);
 });

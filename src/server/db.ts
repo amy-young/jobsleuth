@@ -34,3 +34,31 @@ export function countEvents(db: Database): Record<EventType, number> {
   }
   return counts;
 }
+
+/** The local calendar day of a time, as `YYYY-MM-DD`. The one place a timestamp becomes a day. */
+export function localDate(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/**
+ * Events of one type over the last `days` local days (today and the `days - 1` before it):
+ * how many, on how many distinct local days, and when the latest one was (over all time).
+ */
+export function summarizeEvents(
+  db: Database,
+  type: EventType,
+  now = new Date(),
+  days = 14,
+): { count: number; daysUsed: number; last: Date | null } {
+  // Local midnight at the window's start; the Date constructor keeps this right across DST changes.
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1));
+  // `at` is always written by toISOString() (UTC, same width), so comparing the strings compares the times.
+  const rows = db.query("SELECT at FROM events WHERE type = ? AND at >= ?").all(type, start.toISOString()) as { at: string }[];
+  const last = db.query("SELECT MAX(at) AS at FROM events WHERE type = ?").get(type) as { at: string | null };
+  return {
+    count: rows.length,
+    daysUsed: new Set(rows.map((r) => localDate(new Date(r.at)))).size,
+    last: last.at ? new Date(last.at) : null,
+  };
+}
