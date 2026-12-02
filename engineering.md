@@ -1,0 +1,17 @@
+# Engineering
+
+- **One command checks everything:** `bun run check` runs type checks and every test. Every change keeps it green.
+- **Tests:** every behavior change comes with a test that fails without it. Tests live beside the code as `*.test.ts`. Server and data tests use `bun test` against in-memory SQLite and fixture files; UI logic (sorting, filtering, formatting, link checks) lives in plain functions with their own tests.
+- **Untrusted text:** snapshot strings are rendered as React text only. Never use `dangerouslySetInnerHTML`, `innerHTML`, `outerHTML` or `eval`; a test greps `src/` and fails if one appears. Every screen gets a test that renders the hostile fixture and asserts the markup shows as text.
+- **Links:** a single helper decides whether a URL may be a link (http and https only). Every link goes through it.
+- **No hard-coded data:** no company names, counts, dates or currency amounts in components. Pay verdicts and wording come from the snapshot's targets and each job's pay.
+- **Fixtures are fictional:** never add real job-search data to the repository, in fixtures, tests, screenshots or pull request text.
+- **Runs everywhere:** commands and scripts work on Windows, macOS and Linux, and CI runs the checks on Linux and Windows. No bash-only scripts, no hard-coded paths or separators. Tests close every file and database handle before deleting temporary folders.
+- **Dependencies:** add one only when it removes real work. Say why in the pull request.
+- **Data:** never commit the data folder or a real snapshot. Schema changes to the usage log are additive.
+- **Failures are never silent:** a snapshot that is missing, unreadable or the wrong schema version shows a clear message naming the problem and the path. A failed `opened` write is logged and never breaks the page.
+- **UI state follows the server:** screens render from what the API returned, never from a copy taken before the request.
+- **Event names live in one list:** `EVENT_TYPES` in `src/server/db.ts`; code imports it rather than typing the strings.
+- **Secrets:** none in this release. If one is ever added, it comes from the environment and `.env.example` lists it with a fake value.
+- **UI:** every screen works at 390 px wide; every control is keyboard-reachable with a visible focus ring; text contrast is at least 4.5:1; motion respects `prefers-reduced-motion`.
+- **Small changes:** one outcome per pull request.

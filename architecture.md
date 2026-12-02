@@ -1,0 +1,45 @@
+# Architecture
+
+## Stack
+- Bun, TypeScript (strict), React + Vite for the UI, Hono on Bun for the server, SQLite through `bun:sqlite` for the usage log, `bun test` for tests.
+- The bootcamp's supported stack: same commands on Windows, macOS and Linux.
+
+## How it runs
+- Install: `bun install`
+- Develop: `bun run dev` (Vite dev server for the UI with the API server beside it)
+- Start (production mode): `bun run start`, reading the port from `PORT` (default 3000), listening on 127.0.0.1 only
+- Health: `GET /health` answers `200 ok` once the app is ready
+- Test everything: `bun run check` (`tsc --noEmit`, then `bun test`). CI runs exactly this.
+- The bet's command: `bun run stats`
+
+## Choosing the snapshot
+- `SNAPSHOT_PATH`: absolute path to a snapshot JSON file. When it is unset, the server uses `fixtures/demo-snapshot.json` and the UI says "Demo data".
+- The user's real snapshot lives outside this repository (in their job-search workspace). It is read, never copied in, never written.
+
+## Shape
+- Browser UI -> HTTP API -> snapshot file (read-only) and SQLite file (usage log).
+- `src/server/snapshot.ts`: reads the snapshot file, checks `schemaVersion` major is 1, and returns it with its source (`demo` or `own`). A different major version is a clear error, not a broken screen.
+- `src/server/app.ts`: `/health`; `GET /api/snapshot` returns the snapshot and its source; `POST /api/opened` records an `opened` event only when the source is `own`.
+- `src/server/db.ts`: the SQLite file and its tables (additive changes only), and `EVENT_TYPES`, the one list of event names.
+- `src/web/`: the React UI. `App.tsx` is the first screen (job matches). Later screens use hash routes (`#jobs`, `#applications`, `#research`, `#reports`, `#overview`).
+- `scripts/stats.ts`: the bet's command. It reads `opened` events and prints the PRD's three lines, the same format with no data.
+- `schema/snapshot.schema.json`: the contract with the exporter. Types in `src/shared/snapshot.ts` follow it.
+- `fixtures/`: fictional snapshots only (`demo-snapshot.json`; tests add a hostile one with markup in every text field).
+- Tests are `*.test.ts` beside the code.
+
+## Data
+- Snapshot (read-only): candidate, pay targets and thresholds, ranking counts, jobs (each with fit score, pay with a precomputed verdict, strengths, gaps, location and language flags), applications, follow-ups, drafts, closing soon, research and benefits, research alerts, stats, warnings, and `generatedAt`.
+- Usage log: one `events` table (type, time). The only thing the app writes.
+- The data folder (`DATA_DIR`, default `data/`) is never committed.
+
+## Boundaries
+- No secrets and no API keys in this release.
+- No outbound network calls. Fonts and assets are bundled; nothing loads from a CDN.
+- Single user on localhost, so no auth.
+- Snapshot text is untrusted: rendered as React text only. No `dangerouslySetInnerHTML`, `innerHTML` or `eval` anywhere.
+- External links: only `http:` and `https:`, opened with `target="_blank"` and `rel="noopener noreferrer"`.
+
+## Decisions deferred
+- Desktop shell (Tauri) and installers: after the bet is judged.
+- Whether this repository folds back into the job-search framework: after the bet is judged.
+- Whether the two fit scores are reconciled in the exporter: Phase 3 review.
