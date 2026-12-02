@@ -13,15 +13,10 @@ export function createApp(db: Database): Hono {
     return "problem" in answer ? c.json(answer, 500) : c.json(answer);
   });
   // One page load. Only an open of the user's own, usable snapshot counts toward the bet; demo opens record nothing.
+  // A failed write throws to Hono's default error handler, which logs it and answers 500; the page ignores the answer.
   app.post("/api/opened", (c) => {
     const answer = loadSnapshot();
-    if ("problem" in answer || answer.source !== "own") return c.body(null, 204);
-    try {
-      recordEvent(db, "opened");
-    } catch (err) {
-      console.error("Could not record the open:", err);
-      return c.json({ problem: "Could not record the open." }, 500);
-    }
+    if (!("problem" in answer) && answer.source === "own") recordEvent(db, "opened");
     return c.body(null, 204);
   });
   return app;
