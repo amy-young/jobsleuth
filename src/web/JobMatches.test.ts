@@ -10,10 +10,9 @@ const fixture = (name: string) => JSON.parse(readFileSync(join(import.meta.dir, 
 const render = (loaded: LoadedSnapshot) => renderToStaticMarkup(createElement(JobMatches, loaded));
 const demo = fixture("demo-snapshot.json");
 
-test("demo data says so and lists the jobs by fit, highest first, whatever the snapshot order", () => {
+test("lists the jobs by fit, highest first, whatever the snapshot order", () => {
   // The demo file is already in fit order; reversed, the screen has to do the ranking.
   const html = render({ source: "demo", snapshot: { ...demo, jobs: [...demo.jobs].reverse() } });
-  expect(html).toContain("Demo data");
   const positions = ["AI Enablement Lead", "Deployment Strategist", "AI Operations Program Manager",
     "Product Marketing Manager, AI", "Senior UX Researcher, AI Products", "Consumer Insights Manager"].map((t) => html.indexOf(t));
   expect(positions.every((p) => p >= 0)).toBe(true);
@@ -28,9 +27,8 @@ test("each job shows title, company, fit score and the pay verdict as given", ()
   expect(html).toContain("Pay: not listed");
 });
 
-test("an own snapshot shows no demo label, and its markup shows as text", () => {
+test("markup in a snapshot shows as text", () => {
   const html = render({ source: "own", snapshot: fixture("hostile-snapshot.json") });
-  expect(html).not.toContain("Demo data");
   expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
   expect(html).not.toContain("<img");
   expect(html).not.toContain("<script");

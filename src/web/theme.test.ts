@@ -1,0 +1,113 @@
+import { afterEach, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Frame } from "./Frame";
+import { applyTheme, effectiveDark, nextOverride, systemPrefersDark } from "./theme";
+
+const css = readFileSync(join(import.meta.dir, "jobsleuth.css"), "utf8");
+const readme = readFileSync(join(import.meta.dir, "../../design-reference/README.md"), "utf8");
+
+function tokens(selector: string): Record<string, string> {
+  const block = css.match(new RegExp(`(?:^|\\n)${selector}\\{([^}]*)\\}`))?.[1];
+  if (!block) throw new Error(`no ${selector} block in jobsleuth.css`);
+  return Object.fromEntries([...block.matchAll(/--([\w-]+):([^;]+)/g)].map((m) => [m[1]!, m[2]!.trim()]));
+}
+const THEMES = { light: tokens(":root"), dark: tokens("html\\.dark") };
+
+// Every text colour on every background the app uses: [text, background, where].
+const PAIRS: [string, string, string][] = [
+  ["ink", "bg", "match list, problem screen"],
+  ["ink", "panel", "brand name, header screen name"],
+  ["muted", "panel", "header date, theme toggle"],
+  ["accent", "tint", "Demo data chip"],
+];
+
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi! + 0.05) / (lo! + 0.05);
+}
+
+test("both themes define the same tokens, each a 6-digit hex", () => {
+  expect(Object.keys(THEMES.dark).sort()).toEqual(Object.keys(THEMES.light).sort());
+  for (const value of [...Object.values(THEMES.light), ...Object.values(THEMES.dark)]) expect(value).toMatch(/^#[0-9a-f]{6}$/i);
+});
+
+test("every text and background pair used reaches 4.5:1 in both themes", () => {
+  for (const [theme, t] of Object.entries(THEMES)) {
+    for (const [text, bg, where] of PAIRS) {
+      const ratio = contrast(t[text]!, t[bg]!);
+      expect({ theme, text, bg, where, passes: ratio >= 4.5 }).toEqual({ theme, text, bg, where, passes: true });
+    }
+  }
+});
+
+test("the contrast check fails a pair that is too faint", () => {
+  expect(contrast("#000000", "#ffffff")).toBeCloseTo(21, 5);
+  expect(contrast("#acafbb", "#ffffff")).toBeLessThan(4.5);
+});
+
+test("design-reference/README.md lists every token's light and dark value", () => {
+  const lines = readme.split("\n");
+  for (const name of Object.keys(THEMES.light)) {
+    const { light, dark } = { light: THEMES.light[name]!, dark: THEMES.dark[name]! };
+    const listed = lines.some((l) => l.includes(`--${name}`) && l.includes(light) && l.includes(dark));
+    expect({ name, light, dark, listed }).toEqual({ name, light, dark, listed: true });
+  }
+});
+
+test("the system setting picks the theme and the toggle overrides it", () => {
+  expect(effectiveDark(null, true)).toBe(true);
+  expect(effectiveDark(null, false)).toBe(false);
+  expect(effectiveDark(false, true)).toBe(false);
+  expect(effectiveDark(true, false)).toBe(true);
+});
+
+test("the toggle flips what shows, a second press flips it back, and its choice outlasts a system change", () => {
+  const first = nextOverride(null, false);
+  expect(effectiveDark(first, false)).toBe(true);
+  expect(effectiveDark(first, true)).toBe(true);
+  const second = nextOverride(first, false);
+  expect(effectiveDark(second, false)).toBe(false);
+  expect(effectiveDark(nextOverride(null, true), true)).toBe(false);
+});
+
+// bun test has no DOM: these stand in for the two browser globals the theme reads and writes.
+const globals = globalThis as { matchMedia?: unknown; document?: unknown };
+afterEach(() => {
+  delete globals.matchMedia;
+  delete globals.document;
+});
+const systemIs = (dark: boolean) => {
+  globals.matchMedia = (query: string) => ({ matches: dark && query === "(prefers-color-scheme: dark)" });
+};
+
+test("the system setting is read from prefers-color-scheme, and is light without a browser", () => {
+  expect(systemPrefersDark()).toBe(false);
+  systemIs(true);
+  expect(systemPrefersDark()).toBe(true);
+  systemIs(false);
+  expect(systemPrefersDark()).toBe(false);
+});
+
+test("a dark system shows the toggle pressed", () => {
+  systemIs(true);
+  expect(renderToStaticMarkup(createElement(Frame, { children: null }))).toContain('aria-pressed="true"');
+});
+
+test("the theme is applied as the class the stylesheet switches on: html.dark", () => {
+  const calls: [string, boolean][] = [];
+  globals.document = { documentElement: { classList: { toggle: (name: string, on: boolean) => calls.push([name, on]) } } };
+  applyTheme(true);
+  applyTheme(false);
+  expect(calls).toEqual([["dark", true], ["dark", false]]);
+  expect(css).toContain("html.dark{");
+});
