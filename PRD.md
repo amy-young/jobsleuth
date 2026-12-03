@@ -29,7 +29,7 @@ The switch: one local screen that shows ranked matches, pay against the owner's 
 - **Signal:** the number of distinct days in the last 14 on which I opened JobSleuth with my own snapshot (opens with the demo data do not count).
 - **Command:** `bun run stats` prints, one per line: `days used (last 14): <n> of 14`, `opens (last 14): <n>`, `last opened: <date | none>`. With no data it prints zeros and `none`. Phase 1 builds this command.
 - **Threshold:** at least 10 of 14 days.
-- **Window:** the 14 days after Phase 1 merges and I point it at my own snapshot.
+- **Window:** the 14 days after Phase 2 (the designed match list) merges and I point it at my own snapshot. Moved from Phase 1 on 2026-12-02: the bare Phase 1 list is not a fair test of daily use.
 - **Wrong if:** I use it on fewer than 5 of 14 days, or I keep going back to the spreadsheet or a coding agent for questions it is meant to answer.
 
 ## Outcome
@@ -72,19 +72,31 @@ The switch: one local screen that shows ranked matches, pay against the owner's 
   - [ ] One command runs every test, and CI runs it on every pull request.
 - **Before Phase 2 is filed:** Phase 1 is merged, the app shows my own snapshot's matches, and `bun run stats` shows 1 day used after one open.
 
-### Phase 2: Decide on a match
+### Phase 2: Looks like JobSleuth
+
+- **Proves:** the match list is pleasant and scannable enough to open every day.
+- **Outcome:** my matches show as designed cards I can scan for fit, pay and location without opening anything.
+- **Acceptance:**
+  - [ ] The app uses the colours, type, spacing and light and dark themes in `design-reference/jobsleuth.css`, with the Inter font bundled in the repo so no font request leaves the machine.
+  - [ ] Each match is a card showing rank, title, company, a fit bar with its score, and a pay chip with the posted range (for example "$182K–$250K"), coloured by verdict: optimum green, target or floor amber, below floor red, not listed grey.
+  - [ ] Pay verdicts and flags read as plain English everywhere ("Below floor", "No pay listed"), never as a raw code such as `total_comp_below_floor`.
+  - [ ] Each card shows its location and a location chip: "Location OK" when the location passes, otherwise the flag's short reason (for example "On-site 4+ days", "Office days unstated").
+  - [ ] The page is usable at 390 px wide, and text meets WCAG AA contrast in both themes.
+- **Before Phase 3 is filed:** Phase 2 is merged and my own snapshot's matches show as cards with pay and location chips.
+
+### Phase 3: Decide on a match
 
 - **Proves:** the list is enough to decide what to apply to.
 - **Outcome:** I can find a match and see why it ranked where it did.
 - **Acceptance:**
   - [ ] Clicking a match opens its details: strengths and gaps as lists, each flag with its reason, pay details and a posting link. Escape closes it and focus returns to the match.
-  - [ ] Typing in a search box narrows the list to matches whose title, company or location contain the text, and I can sort by fit, pay or newest.
+  - [ ] Typing in a search box narrows the list to matches whose title, company or location contain the text; a "Location OK only" toggle hides matches with a location flag; and I can sort by fit, pay or newest.
   - [ ] A posting link that isn't http or https shows as plain text, not a link.
   - [ ] When the snapshot is more than 7 days old, a notice says the data may be out of date and shows its date.
   - [ ] Every control can be reached and used with the keyboard alone.
-- **Before Phase 3 is filed:** Phase 2 is merged and I can find and open any demo match using only the keyboard.
+- **Before Phase 4 is filed:** Phase 3 is merged and I can find and open any demo match using only the keyboard.
 
-### Phase 3: Applications and deadlines
+### Phase 4: Applications and deadlines
 
 - **Proves:** JobSleuth answers "what do I do today?", not just "what's out there?".
 - **Outcome:** I see my applications, follow-ups due and deadlines in one place.
@@ -93,9 +105,9 @@ The switch: one local screen that shows ranked matches, pay against the owner's 
   - [ ] Follow-ups due and roles closing in the next 14 days are listed, soonest first, with how many days are left.
   - [ ] Drafts older than the snapshot's stale-draft threshold are marked as stale.
   - [ ] Moving between the matches and applications screens keeps each screen's search and sort.
-- **Before Phase 4 is filed:** Phase 3 is merged and the demo data's follow-ups and deadlines appear in date order.
+- **Before Phase 5 is filed:** Phase 4 is merged and the demo data's follow-ups and deadlines appear in date order.
 
-### Phase 4: Research and reports
+### Phase 5: Research and reports
 
 - **Proves:** the research I've gathered is usable when deciding between companies.
 - **Outcome:** I can compare companies and ask a few built-in questions.
@@ -103,7 +115,7 @@ The switch: one local screen that shows ranked matches, pay against the owner's 
   - [ ] A research screen shows one card per company with its sources as links, and a benefits table compares the companies side by side. Missing values say "Not found".
   - [ ] A reports screen answers built-in questions (benefits comparison, pay ranking against my targets, upcoming deadlines, keyword search) from suggestions or typed keywords, and an unmatched question lists the available reports.
   - [ ] An overview screen shows counts for matches, applications in flight, follow-ups due and closing soon, plus the top three matches.
-- **Before the release is judged:** Phase 4 is merged and the bet's 14-day window is running.
+- **Before the release is judged:** Phase 5 is merged and the bet's 14-day window is running.
 
 ## Non-goals
 
@@ -118,5 +130,5 @@ The switch: one local screen that shows ranked matches, pay against the owner's 
 
 - [ ] Confirm: the snapshot is chosen by an environment variable holding a file path outside the repository, with the demo file as the default. Settle by trying it on the first day of real use. Agreed 2026-12-01 as the starting assumption.
 - [ ] Confirm: "out of date" means older than 7 days. Settle after the first week of real use. Agreed 2026-12-01 as the starting assumption.
-- [ ] Confirm: the two fit scores (match ranking vs tracker) stay separate and are labelled differently rather than reconciled. Settle in Phase 3 review. Agreed 2026-12-01 as the starting assumption.
+- [ ] Confirm: the two fit scores (match ranking vs tracker) stay separate and are labelled differently rather than reconciled. Settle in Phase 4 review. Agreed 2026-12-01 as the starting assumption.
 - [ ] Does this repository later fold back into the job-search framework as its app, or stay separate? Settle after the bet is judged.
