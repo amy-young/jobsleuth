@@ -114,8 +114,22 @@ The switch: one local screen that shows ranked matches, pay against the owner's 
 - **Acceptance:**
   - [ ] A research screen shows one card per company with its sources as links, and a benefits table compares the companies side by side. Missing values say "Not found".
   - [ ] A reports screen answers built-in questions (benefits comparison, pay ranking against my targets, upcoming deadlines, keyword search) from suggestions or typed keywords, and an unmatched question lists the available reports.
-  - [ ] An overview screen shows counts for matches, applications in flight, follow-ups due and closing soon, plus the top three matches.
-- **Before the release is judged:** Phase 5 is merged and the bet's 14-day window is running.
+- **Before Phase 6 is filed:** Phase 5 is merged and the research and reports screens show the demo data's companies.
+
+### Phase 6: Overview
+
+- **Proves:** one glance at the start of a session says where the search stands.
+- **Outcome:** I open an overview and see my numbers, my top fit scores and my top three matches, all from my snapshot.
+- **Acceptance:**
+  - [ ] An overview screen (`#overview`) has the page heading "Overview" with a one-line subtitle. It is reachable from the sidebar nav, and the match list stays the screen the app opens on.
+  - [ ] Four stat tiles in the reference's `.metrics` style, each with a caption under its number: ranked matches (the number of jobs in the snapshot, caption "Passed search criteria"), top fit score (the highest job score, captioned with that match's company, or "Not scored" when no job has a score), drafted applications (the snapshot's `stats.buckets.Drafted`, amber `.amber` tile, caption "Awaiting submission") and researched companies (the number of research entries, caption "Benefits on file"). Tiles use the reference's accent tiles (`.violet`, `.mint`, `.amber`, `.blue`) and pass AA contrast in both themes.
+  - [ ] A "Top fit scores" bar chart (the reference's `.bars`/`.barrow`/`.track`) shows the three highest-scoring matches, highest first, each labelled with its company and title and showing its score, on a fixed 0–100 scale. Equal scores keep snapshot order, and unscored matches are left out.
+  - [ ] Below it, the top three matches by fit show as the same cards as the match list, with pay and location chips, and a "View all N" link (N is the number of matches in the snapshot) goes to the match list.
+  - [ ] A short "Ask your job search" panel links to the Reports screen (Phase 5). It is a link, not a second reports feature, and it uses no AI or API key.
+  - [ ] Every number and name comes from the snapshot: swapping the demo snapshot for another changes every tile number, the top fit score's company caption, every bar, every card and the "View all N" count, and a test proves it with two fixtures. The heading, subtitle and the other three captions are fixed text.
+  - [ ] With fewer than three matches (or none), the screen shows what there is and says so, never an empty gap or an error.
+  - [ ] The screen works at 390 px wide (tiles in two columns, bars and cards stacked) and with the keyboard alone.
+- **Before the release is judged:** Phase 6 is merged and the bet's 14-day window is running.
 
 ## Non-goals
 
