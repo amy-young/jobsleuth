@@ -45,12 +45,17 @@ ol.grid{list-style:none;margin:0;padding:0}
 .job h3{line-height:1.3}
 .track{height:9px;background:var(--tint);border-radius:8px;overflow:hidden}
 .track i{display:block;height:100%;border-radius:8px;background:var(--accent)}
+.ico{width:19px;height:19px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+/* Departs from the reference: the place line wraps, so the location chip drops under a long location at 390 px,
+   and the pin sits inline at the start of the location text, so a long location wraps beside it rather than below it. */
+.place{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:14px;color:var(--muted)}
+.place .ico{width:16px;height:16px;margin-right:5px;vertical-align:-3px}
 /* Departs from the reference: the app owns this rule, so the background is not forced with !important,
-   and the chip takes its colours from the pay verdict's tone (src/web/pay.ts). */
-.paychip{display:inline-block;align-self:flex-start;padding:3px 7px;border-radius:5px;font-size:13px;background:var(--tint);color:var(--accent)}
-.paychip.good{background:var(--good);color:var(--green)}
-.paychip.bad{background:var(--bad);color:var(--red)}
-.paychip.none{color:var(--muted)}
+   and each chip takes its colours from its tone (src/web/pay.ts for pay, src/web/location.ts for location). */
+.paychip,.flag{display:inline-block;align-self:flex-start;padding:3px 7px;border-radius:5px;font-size:13px;background:var(--tint);color:var(--accent)}
+.paychip.good,.flag.good{background:var(--good);color:var(--green)}
+.paychip.bad,.flag.bad{background:var(--bad);color:var(--red)}
+.paychip.none,.flag.none{color:var(--muted)}
 @media(max-width:1150px){aside{width:185px}
 main{margin-left:185px}
 .grid{grid-template-columns:repeat(2,minmax(0,1fr))}

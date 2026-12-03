@@ -38,6 +38,26 @@ test("each match is a card with its rank, company, score chip, title, fit bar an
   expect(card(html, "Senior UX Researcher, AI Products")).toContain('<span class="paychip none">No pay listed</span>');
 });
 
+test("each card shows its location with the pin icon and a location chip in plain English", () => {
+  const html = render({ source: "demo", snapshot: demo });
+  const top = card(html, "AI Enablement Lead");
+  expect(top).toContain('<div class="place"><span><svg class="ico"');
+  expect(top).toContain('</svg>United States</span><span class="flag good">Location OK</span></div>');
+  const flagged = demo.jobs.find((job) => job.locationFlag?.category === "office days unstated")!;
+  expect(card(html, flagged.title)).toContain('<span class="flag bad">Office days unstated</span>');
+});
+
+test("an unchecked location is grey, and a job with no location still renders a full card", () => {
+  const [first] = demo.jobs;
+  const jobs = [{ ...first!, id: "a", title: "Unchecked", locationVerdict: null, locationFlag: null },
+    { ...first!, id: "b", title: "Nowhere", location: null }];
+  const html = render({ source: "demo", snapshot: { ...demo, jobs } });
+  expect(card(html, "Unchecked")).toContain('<span class="flag none">Location not checked</span>');
+  const nowhere = card(html, "Nowhere");
+  for (const part of ["<h3>Nowhere</h3>", '<span class="paychip accent">', "</svg>Location not listed</span>",
+    '<span class="flag good">Location OK</span>']) expect(nowhere).toContain(part);
+});
+
 test("a match with no score says Not scored and has an empty fit bar", () => {
   const [first] = demo.jobs;
   const html = render({ source: "demo", snapshot: { ...demo, jobs: [{ ...first!, score: null }] } });
@@ -59,17 +79,38 @@ test("no pay verdict reaches the screen as its raw code", () => {
   expect(showsRawCode(html.replace("· Target", "· target "))).toBe(true);
 });
 
+test("no location verdict or raw category reaches the screen", () => {
+  const [first] = demo.jobs;
+  const jobs = [{ ...first!, id: "a", locationVerdict: "FLAG" as const, locationFlag: { category: "onsite_4_plus_days", reason: null } },
+    { ...first!, id: "b", locationVerdict: "PASS" as const }];
+  const html = render({ source: "demo", snapshot: { ...demo, jobs } });
+  expect(html).toContain("Onsite 4 plus days");
+  expect(html).not.toContain("onsite_4_plus_days");
+  expect(html).not.toContain(">PASS<");
+  expect(html).not.toContain(">FLAG<");
+});
+
 test("the fit verdict and the language flag stay off the cards", () => {
   const [first] = demo.jobs;
   const job = { ...first!, verdict: "Strong Fit", languageFlag: { note: "Requires German" } };
   const html = render({ source: "demo", snapshot: { ...demo, jobs: [job] } });
   expect(html).not.toContain("Strong Fit");
   expect(html).not.toContain("Requires German");
+  const reasons = demo.jobs.flatMap((j) => (j.locationFlag?.reason ? [j.locationFlag.reason] : []));
+  expect(reasons.length).toBeGreaterThan(0);
+  const all = render({ source: "demo", snapshot: demo });
+  for (const reason of reasons) expect(all).not.toContain(reason);
 });
 
 test("markup in a snapshot shows as text", () => {
   const html = render({ source: "own", snapshot: fixture("hostile-snapshot.json") });
   expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
+  expect(html).toContain("Bellevue, WA &lt;script&gt;alert(1)&lt;/script&gt;");
+  expect(html).toContain("Seattle, WA &lt;svg onload=alert(1)&gt;");
+  expect(html).toContain("Heavy travel &lt;b onmouseover=alert(1)&gt;bold&lt;/b&gt;");
+  expect(html).not.toContain("<svg onload");
+  expect(html).not.toContain("<b ");
+  expect(html).not.toContain("<iframe");
   expect(html).not.toContain("<img");
   expect(html).not.toContain("<script");
   expect(html).not.toContain("<a ");

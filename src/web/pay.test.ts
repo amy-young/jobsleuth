@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Pay, PayVerdict, Snapshot } from "../shared/snapshot";
-import { PAY_VERDICTS, type PayTone, payChip } from "./pay";
+import { PAY_VERDICTS, type ChipTone, payChip } from "./pay";
 
 const targets: Snapshot["targets"] = { currency: "USD", unit: "thousands", floor: 170, target: 200, optimum: 240 };
 const pay = (over: Partial<Pay>): Pay => ({
@@ -21,7 +21,7 @@ test("no pay says so, in grey", () => {
 });
 
 test("each verdict has its plain-English label and colour", () => {
-  const expected: Record<PayVerdict, [string, PayTone]> = {
+  const expected: Record<PayVerdict, [string, ChipTone]> = {
     optimum: ["Optimum", "good"],
     target: ["Target", "accent"],
     floor: ["Floor", "accent"],
@@ -29,7 +29,7 @@ test("each verdict has its plain-English label and colour", () => {
     below_floor: ["Below floor", "bad"],
     total_comp_below_floor: ["Total comp, below floor", "bad"],
   };
-  for (const [verdict, [label, tone]] of Object.entries(expected) as [PayVerdict, [string, PayTone]][]) {
+  for (const [verdict, [label, tone]] of Object.entries(expected) as [PayVerdict, [string, ChipTone]][]) {
     const chip = payChip(pay({ verdict }), targets);
     expect({ verdict, label: chip.label, tone: chip.tone }).toEqual({ verdict, label, tone });
   }
