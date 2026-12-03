@@ -62,12 +62,13 @@ test("the app stylesheet uses no amber", () => {
   expect(css).not.toMatch(/amber|#fbefd6|#916e26|#db9a54/i);
 });
 
-test("at 390 px the cards stack in one column and nothing in them can widen the page", () => {
+test("at 390 px the cards stack in one column, nothing in them can widen the page, and the rank never breaks", () => {
   // bun test has no layout engine, so this reads the rules that make it true; the PR records a browser check.
   const narrow = css.match(/@media\(max-width:620px\)\{([\s\S]*?)\n\}/)?.[1];
   expect(narrow).toContain(".grid{grid-template-columns:1fr}");
   expect(css).toContain(".grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))");
   expect(css).toMatch(/\.cardtop\{[^}]*flex-wrap:wrap/);
+  expect(css).toMatch(/\.rank\{[^}]*flex:none/);
   expect(css).toMatch(/#view\{[^}]*overflow-wrap:anywhere/);
 });
 

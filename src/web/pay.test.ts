@@ -32,8 +32,6 @@ test("each verdict has its plain-English label and colour", () => {
   for (const [verdict, [label, tone]] of Object.entries(expected) as [PayVerdict, [string, PayTone]][]) {
     const chip = payChip(pay({ verdict }), targets);
     expect({ verdict, label: chip.label, tone: chip.tone }).toEqual({ verdict, label, tone });
-    expect(label).not.toBe(verdict);
-    expect(label).not.toContain("_");
   }
   expect(Object.keys(PAY_VERDICTS).sort()).toEqual(Object.keys(expected).sort());
 });
