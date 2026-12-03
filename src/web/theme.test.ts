@@ -19,9 +19,12 @@ const THEMES = { light: tokens(":root"), dark: tokens("html\\.dark") };
 // Every text colour on every background the app uses: [text, background, where].
 const PAIRS: [string, string, string][] = [
   ["ink", "bg", "match list, problem screen"],
-  ["ink", "panel", "brand name, header screen name"],
+  ["ink", "panel", "brand name, header screen name, match card title and company"],
   ["muted", "panel", "header date, theme toggle"],
-  ["accent", "tint", "Demo data chip"],
+  ["accent", "tint", "Demo data chip; Target, Floor and Total comp pay chips"],
+  ["green", "good", "score chip, Optimum pay chip"],
+  ["red", "bad", "Below floor pay chips"],
+  ["muted", "tint", "No pay listed and Not scored chips"],
 ];
 
 function luminance(hex: string): number {
@@ -53,6 +56,19 @@ test("every text and background pair used reaches 4.5:1 in both themes", () => {
 test("the contrast check fails a pair that is too faint", () => {
   expect(contrast("#000000", "#ffffff")).toBeCloseTo(21, 5);
   expect(contrast("#acafbb", "#ffffff")).toBeLessThan(4.5);
+});
+
+test("the app stylesheet uses no amber", () => {
+  expect(css).not.toMatch(/amber|#fbefd6|#916e26|#db9a54/i);
+});
+
+test("at 390 px the cards stack in one column and nothing in them can widen the page", () => {
+  // bun test has no layout engine, so this reads the rules that make it true; the PR records a browser check.
+  const narrow = css.match(/@media\(max-width:620px\)\{([\s\S]*?)\n\}/)?.[1];
+  expect(narrow).toContain(".grid{grid-template-columns:1fr}");
+  expect(css).toContain(".grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))");
+  expect(css).toMatch(/\.cardtop\{[^}]*flex-wrap:wrap/);
+  expect(css).toMatch(/#view\{[^}]*overflow-wrap:anywhere/);
 });
 
 test("design-reference/README.md lists every token's light and dark value", () => {
