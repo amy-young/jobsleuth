@@ -20,11 +20,11 @@ const THEMES = { light: tokens(":root"), dark: tokens("html\\.dark") };
 const PAIRS: [string, string, string][] = [
   ["ink", "bg", "match list, problem screen"],
   ["ink", "panel", "brand name, header screen name, match card title and company"],
-  ["muted", "panel", "header date, theme toggle"],
+  ["muted", "panel", "header date, theme toggle, location line"],
   ["accent", "tint", "Demo data chip; Target, Floor and Total comp pay chips"],
-  ["green", "good", "score chip, Optimum pay chip"],
-  ["red", "bad", "Below floor pay chips"],
-  ["muted", "tint", "No pay listed and Not scored chips"],
+  ["green", "good", "score chip, Optimum pay chip, Location OK chip"],
+  ["red", "bad", "Below floor pay chips, location flag chip"],
+  ["muted", "tint", "No pay listed, Not scored and Location not checked chips"],
 ];
 
 function luminance(hex: string): number {
@@ -69,6 +69,9 @@ test("at 390 px the cards stack in one column, nothing in them can widen the pag
   expect(css).toContain(".grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))");
   expect(css).toMatch(/\.cardtop\{[^}]*flex-wrap:wrap/);
   expect(css).toMatch(/\.rank\{[^}]*flex:none/);
+  expect(css).toMatch(/\.place\{[^}]*flex-wrap:wrap/);
+  expect(css).toMatch(/\.paychip,\.flag\{/);
+  expect(css).not.toMatch(/\.flag[^{]*\{[^}]*nowrap/);
   expect(css).toMatch(/#view\{[^}]*overflow-wrap:anywhere/);
 });
 
