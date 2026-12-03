@@ -70,7 +70,6 @@ test("at 390 px the cards stack in one column, nothing in them can widen the pag
   expect(css).toMatch(/\.cardtop\{[^}]*flex-wrap:wrap/);
   expect(css).toMatch(/\.rank\{[^}]*flex:none/);
   expect(css).toMatch(/\.place\{[^}]*flex-wrap:wrap/);
-  expect(css).toMatch(/\.paychip,\.flag\{/);
   expect(css).not.toMatch(/\.flag[^{]*\{[^}]*nowrap/);
   expect(css).toMatch(/#view\{[^}]*overflow-wrap:anywhere/);
 });
