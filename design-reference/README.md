@@ -18,6 +18,25 @@ Theme tokens are the custom properties on `:root` (light) and `html.dark` (dark)
 
 The mockup shows pay chips all in the tint colour. Verdict colours are new: optimum uses `--good`/`--green`, target and floor use `.amber`, below floor uses the red-orange of `.bar-bad`, and "not listed" uses `--tint`/`--muted`. Check contrast in both themes.
 
+### Final colours
+
+The colours the app uses, light and dark. The app's tokens live in `src/web/jobsleuth.css`; a test keeps this table in step, and every text and background pair the app uses is checked against 4.5:1 in both themes.
+
+| Token | Light | Dark | Note |
+|---|---|---|---|
+| `--bg` | `#f7f8fb` | `#141722` | as reference |
+| `--panel` | `#ffffff` | `#1d2130` | as reference (`white` written as hex) |
+| `--ink` | `#1c2030` | `#eef0fa` | as reference |
+| `--muted` | `#626b7d` | `#b0b6c8` | as reference |
+| `--line` | `#e1e4eb` | `#35394a` | as reference (borders, not text) |
+| `--accent` | `#6553c7` | `#b9adff` | as reference |
+| `--tint` | `#efedfc` | `#312e48` | as reference |
+| `--green` | `#27705a` | `#91dec4` | as reference |
+| `--good` | `#e2f3ec` | `#223d36` | as reference |
+| `.mark` | `#745ed5`, bars `#ffffff` | `#745ed5`, bars `#ffffff` | as reference (decorative, not text) |
+
+The reference's `header b` separator (`#acafbb`) fails 4.5:1 on the panel; the app does not use it.
+
 ## Fonts
 
-The mockup names Inter but never loads it. Bundle Inter in the repo; nothing loads from a CDN (see `architecture.md`).
+Inter 4.1, the upright variable font, is bundled at `src/web/fonts/InterVariable.woff2` with its licence (SIL OFL 1.1) and loaded with `@font-face` from the app itself. Nothing loads from a CDN (see `architecture.md`).

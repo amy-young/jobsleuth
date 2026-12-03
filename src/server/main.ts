@@ -12,4 +12,4 @@ app.use("/*", serveStatic({ root: "./dist" }));
 app.get("*", serveStatic({ path: "./dist/index.html" }));
 
 Bun.serve({ port, hostname: "127.0.0.1", fetch: app.fetch });
-console.log(`App on http://127.0.0.1:${port}`);
+console.log(`JobSleuth on http://127.0.0.1:${port}`);
