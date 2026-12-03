@@ -126,7 +126,7 @@ The switch: one local screen that shows ranked matches, pay against the owner's 
   - [ ] A "Top fit scores" bar chart (the reference's `.bars`/`.barrow`/`.track`) shows the three highest-scoring matches, highest first, each labelled with its company and title and showing its score, on a fixed 0–100 scale. Equal scores keep snapshot order, and unscored matches are left out.
   - [ ] Below it, the top three matches by fit show as the same cards as the match list, with pay and location chips, and a "View all N" link (N is the number of matches in the snapshot) goes to the match list.
   - [ ] A short "Ask your job search" panel links to the Reports screen (Phase 5). It is a link, not a second reports feature, and it uses no AI or API key.
-  - [ ] Every number, name and label comes from the snapshot: swapping the demo snapshot for another changes every tile, caption, bar, card and the "View all N" count, and a test proves it with two fixtures.
+  - [ ] Every number and name comes from the snapshot: swapping the demo snapshot for another changes every tile number, the top fit score's company caption, every bar, every card and the "View all N" count, and a test proves it with two fixtures. The heading, subtitle and the other three captions are fixed text.
   - [ ] With fewer than three matches (or none), the screen shows what there is and says so, never an empty gap or an error.
   - [ ] The screen works at 390 px wide (tiles in two columns, bars and cards stacked) and with the keyboard alone.
 - **Before the release is judged:** Phase 6 is merged and the bet's 14-day window is running.
