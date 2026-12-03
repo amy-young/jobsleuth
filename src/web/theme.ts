@@ -7,6 +7,11 @@ export function effectiveDark(override: boolean | null, systemDark: boolean): bo
   return override ?? systemDark;
 }
 
+/** What the toggle sets: the opposite of what shows now, held until the page reloads. */
+export function nextOverride(override: boolean | null, systemDark: boolean): boolean {
+  return !effectiveDark(override, systemDark);
+}
+
 /** Whether the system asks for dark. False outside a browser. */
 export function systemPrefersDark(): boolean {
   return typeof matchMedia === "function" && matchMedia(DARK_QUERY).matches;
@@ -33,5 +38,5 @@ export function useTheme(): { dark: boolean; toggle: () => void } {
 
   useEffect(() => applyTheme(dark), [dark]);
 
-  return { dark, toggle: () => setOverride(!dark) };
+  return { dark, toggle: () => setOverride((current) => nextOverride(current, system)) };
 }

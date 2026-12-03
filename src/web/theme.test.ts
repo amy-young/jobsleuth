@@ -1,7 +1,10 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { effectiveDark } from "./theme";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Frame } from "./Frame";
+import { applyTheme, effectiveDark, nextOverride, systemPrefersDark } from "./theme";
 
 const css = readFileSync(join(import.meta.dir, "jobsleuth.css"), "utf8");
 const readme = readFileSync(join(import.meta.dir, "../../design-reference/README.md"), "utf8");
@@ -66,4 +69,45 @@ test("the system setting picks the theme and the toggle overrides it", () => {
   expect(effectiveDark(null, false)).toBe(false);
   expect(effectiveDark(false, true)).toBe(false);
   expect(effectiveDark(true, false)).toBe(true);
+});
+
+test("the toggle flips what shows, a second press flips it back, and its choice outlasts a system change", () => {
+  const first = nextOverride(null, false);
+  expect(effectiveDark(first, false)).toBe(true);
+  expect(effectiveDark(first, true)).toBe(true);
+  const second = nextOverride(first, false);
+  expect(effectiveDark(second, false)).toBe(false);
+  expect(effectiveDark(nextOverride(null, true), true)).toBe(false);
+});
+
+// bun test has no DOM: these stand in for the two browser globals the theme reads and writes.
+const globals = globalThis as { matchMedia?: unknown; document?: unknown };
+afterEach(() => {
+  delete globals.matchMedia;
+  delete globals.document;
+});
+const systemIs = (dark: boolean) => {
+  globals.matchMedia = (query: string) => ({ matches: dark && query === "(prefers-color-scheme: dark)" });
+};
+
+test("the system setting is read from prefers-color-scheme, and is light without a browser", () => {
+  expect(systemPrefersDark()).toBe(false);
+  systemIs(true);
+  expect(systemPrefersDark()).toBe(true);
+  systemIs(false);
+  expect(systemPrefersDark()).toBe(false);
+});
+
+test("a dark system shows the toggle pressed", () => {
+  systemIs(true);
+  expect(renderToStaticMarkup(createElement(Frame, { children: null }))).toContain('aria-pressed="true"');
+});
+
+test("the theme is applied as the class the stylesheet switches on: html.dark", () => {
+  const calls: [string, boolean][] = [];
+  globals.document = { documentElement: { classList: { toggle: (name: string, on: boolean) => calls.push([name, on]) } } };
+  applyTheme(true);
+  applyTheme(false);
+  expect(calls).toEqual([["dark", true], ["dark", false]]);
+  expect(css).toContain("html.dark{");
 });

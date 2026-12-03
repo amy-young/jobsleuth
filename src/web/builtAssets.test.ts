@@ -17,7 +17,7 @@ afterAll(() => rmSync(outDir, { recursive: true, force: true }));
 
 const EXTERNAL = [
   /url\(\s*["']?https?:[^)]*/gi,
-  /@import\s+(?:url\()?\s*["']?https?:[^;]*/gi,
+  /@import\s*(?:url\()?\s*["']?https?:[^;]*/gi,
   /<link\b[^>]*\bhref\s*=\s*["']?https?:[^>]*/gi,
 ];
 
@@ -37,6 +37,7 @@ test("the guard catches a font, an @import and a <link> from another host", () =
   expect(externalRequests('@font-face{src:url("https://fonts.example/inter.woff2")}')).not.toEqual([]);
   expect(externalRequests("@import url(http://cdn.example/x.css);")).not.toEqual([]);
   expect(externalRequests("@import 'https://cdn.example/x.css';")).not.toEqual([]);
+  expect(externalRequests('@import"https://cdn.example/x.css";')).not.toEqual([]); // as Vite minifies it
   expect(externalRequests('<link rel="stylesheet" HREF="https://cdn.example/x.css">')).not.toEqual([]);
   expect(externalRequests('src:url("/assets/InterVariable.woff2");<link href="/assets/x.css">')).toEqual([]);
 });

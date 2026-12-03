@@ -21,8 +21,9 @@ test("the job matches show in the JobSleuth frame: mark, name, toggle, screen na
   expect(html).toContain("Northwind Analytics");
 });
 
-test("an own snapshot shows no demo label, and its markup shows as text", () => {
-  const html = render({ source: "own", snapshot: fixture("hostile-snapshot.json") });
+test("an own snapshot shows no demo label, and markup in its date shows as text", () => {
+  // The list's own hostile check is in JobMatches.test.ts; this covers what the frame renders.
+  const html = render({ source: "own", snapshot: { ...fixture("demo-snapshot.json"), generatedAt: "<img src=x onerror=alert(1)>" } });
   expect(html).not.toContain("Demo data");
   expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
   expect(html).not.toContain("<img");
@@ -35,7 +36,14 @@ test("a problem shows in the frame with no screen header", () => {
   expect(html).not.toContain("<header>");
 });
 
-test("the snapshot date is short and in UTC, and shown as given when it is not a date", () => {
-  expect(formatSnapshotDate("2026-11-20T23:30:00Z")).toBe("Nov 20, 2026");
+test("the snapshot date is short and in UTC whatever the local zone, and shown as given when it is not a date", () => {
+  // bun test runs in UTC; west of it, midnight UTC is still the day before locally.
+  const saved = process.env.TZ;
+  process.env.TZ = "America/Los_Angeles";
+  try {
+    expect(formatSnapshotDate("2026-11-20T00:00:00Z")).toBe("Nov 20, 2026");
+  } finally {
+    process.env.TZ = saved ?? "UTC";
+  }
   expect(formatSnapshotDate("not a date")).toBe("not a date");
 });
