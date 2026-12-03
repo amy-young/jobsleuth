@@ -92,7 +92,7 @@ The switch: one local screen that shows ranked matches, pay against the owner's 
   - [ ] Clicking a match opens its details: strengths and gaps as lists, each flag with its reason, pay details and a posting link. Escape closes it and focus returns to the match.
   - [ ] Typing in a search box narrows the list to matches whose title, company or location contain the text; a "Location OK only" toggle hides matches with a location flag; and I can sort by fit, pay or newest.
   - [ ] A posting link that isn't http or https shows as plain text, not a link.
-  - [ ] When the snapshot is more than 7 days old, a notice says the data may be out of date and shows its date.
+  - [ ] When the snapshot is older than the out-of-date threshold, a notice says the data may be out of date and shows its date. The threshold is 14 days unless I set `STALE_AFTER_DAYS` to another whole number of days; an invalid value falls back to 14 and the notice says so.
   - [ ] Every control can be reached and used with the keyboard alone.
 - **Before Phase 4 is filed:** Phase 3 is merged and I can find and open any demo match using only the keyboard.
 
@@ -129,6 +129,6 @@ The switch: one local screen that shows ranked matches, pay against the owner's 
 ## Open questions
 
 - [ ] Confirm: the snapshot is chosen by an environment variable holding a file path outside the repository, with the demo file as the default. Settle by trying it on the first day of real use. Agreed 2026-12-01 as the starting assumption.
-- [ ] Confirm: "out of date" means older than 7 days. Settle after the first week of real use. Agreed 2026-12-01 as the starting assumption.
+- [x] "Out of date" means older than 14 days by default, and the owner can change it with `STALE_AFTER_DAYS`. Settled 2026-12-02: the right age depends on the industry, so it is the user's call.
 - [ ] Confirm: the two fit scores (match ranking vs tracker) stay separate and are labelled differently rather than reconciled. Settle in Phase 4 review. Agreed 2026-12-01 as the starting assumption.
 - [ ] Does this repository later fold back into the job-search framework as its app, or stay separate? Settle after the bet is judged.
