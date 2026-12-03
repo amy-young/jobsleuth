@@ -7,7 +7,7 @@
 - **Sidebar** (`aside`, 214 px, fixed; stacks on top under the small-screen breakpoint): brand mark and "JobSleuth" name, the screen nav (`nav`, active item marked), and a footer with the theme toggle.
 - **Main** (`main`): a header with the current screen name and the snapshot date (`header`, `time`), then the screen.
 - **Match list**: a `.grid` of cards (3 columns, 2 and then 1 on smaller screens).
-- **Match card** (`.job`, a button): a top row (`.cardtop`) with the company and the fit score (`.score`, for example "79 fit"), then the title (`h3`), the location with a pin icon (`.place`), and a bottom row (`.bottom`) with the pay range in bold and "Details".
+- **Match card** (`.job`, a button): a top row (`.cardtop`) with the company and the fit score (`.score`, for example "79 fit"), then the title (`h3`), the location with a pin icon (`.place`), and a bottom row (`.bottom`) with the pay range in bold and "Details". In the app the card is not a button yet (details are Phase 3): it shows the rank, the company, the score chip, the title, a fit bar and the pay range as a pay chip.
 - **Chips** (`.paychip`, `.flag`, `.pill`): small rounded labels on the tint colour.
 - **Fit bars** (`.track` with an inner `i` sized to the score).
 - **Details** open in a `dialog`.
@@ -16,7 +16,7 @@
 
 Theme tokens are the custom properties on `:root` (light) and `html.dark` (dark): `--bg`, `--panel`, `--ink`, `--muted`, `--line`, `--accent`, `--tint`, `--green`, `--good`. Accent tiles: `.violet`, `.mint`, `.amber`, `.blue`.
 
-The mockup shows pay chips all in the tint colour. Verdict colours are new: optimum uses `--good`/`--green`, target and floor use `.amber`, below floor uses the red-orange of `.bar-bad`, and "not listed" uses `--tint`/`--muted`. Check contrast in both themes.
+The mockup shows pay chips all in the tint colour. Verdict colours are new and stay in the brand palette, with no amber anywhere in the app: optimum uses `--good`/`--green`, target, floor and total comp keep the default purple chip (`--tint`/`--accent`), below floor uses a new red pair (`--bad`/`--red`), and "No pay listed" uses `--tint`/`--muted`. The table under "Pay chip colours" lists the final values.
 
 ### Final colours
 
@@ -33,7 +33,27 @@ The colours the app uses, light and dark. The app's tokens live in `src/web/jobs
 | `--tint` | `#efedfc` | `#312e48` | as reference |
 | `--green` | `#27705a` | `#91dec4` | as reference |
 | `--good` | `#e2f3ec` | `#223d36` | as reference |
+| `--red` | `#b42318` | `#ffb4ab` | new: below-floor pay chip text |
+| `--bad` | `#fde8e8` | `#4a2328` | new: below-floor pay chip background |
 | `.mark` | `#745ed5`, bars `#ffffff` | `#745ed5`, bars `#ffffff` | as reference (decorative, not text) |
+
+### Pay chip colours
+
+The words come from `src/web/pay.ts`; no verdict code is shown. The score chip is listed too, since it sits on the same card.
+
+| Chip | Label | Background / text | Light | Dark |
+|---|---|---|---|---|
+| pay `optimum` | Optimum | `--good` / `--green` | `#e2f3ec` / `#27705a` | `#223d36` / `#91dec4` |
+| pay `target` | Target | `--tint` / `--accent` | `#efedfc` / `#6553c7` | `#312e48` / `#b9adff` |
+| pay `floor` | Floor | `--tint` / `--accent` | `#efedfc` / `#6553c7` | `#312e48` / `#b9adff` |
+| pay `total_comp` | Total comp | `--tint` / `--accent` | `#efedfc` / `#6553c7` | `#312e48` / `#b9adff` |
+| pay `below_floor` | Below floor | `--bad` / `--red` | `#fde8e8` / `#b42318` | `#4a2328` / `#ffb4ab` |
+| pay `total_comp_below_floor` | Total comp, below floor | `--bad` / `--red` | `#fde8e8` / `#b42318` | `#4a2328` / `#ffb4ab` |
+| no pay | No pay listed | `--tint` / `--muted` | `#efedfc` / `#626b7d` | `#312e48` / `#b0b6c8` |
+| score | 84 fit | `--good` / `--green` | `#e2f3ec` / `#27705a` | `#223d36` / `#91dec4` |
+| no score | Not scored | `--tint` / `--muted` | `#efedfc` / `#626b7d` | `#312e48` / `#b0b6c8` |
+
+The fit bar fills with `--accent` on `--tint`.
 
 The reference's `header b` separator (`#acafbb`) fails 4.5:1 on the panel; the app does not use it.
 
