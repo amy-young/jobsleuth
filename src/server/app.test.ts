@@ -111,9 +111,14 @@ test("opens survive a restart", async () => {
   expect(opens()).toBe(1);
 });
 
-/** Runs `bun run stats` against a data folder and returns its lines. */
+/**
+ * Runs `bun run stats` against a data folder and returns its lines.
+ * bun test runs in UTC but a child process uses the machine's zone, so hand the
+ * child this process's zone: its local dates then match `localDate` here.
+ */
 function stats(dataDir: string): string[] {
-  const p = Bun.spawnSync(["bun", "scripts/stats.ts"], { env: { ...process.env, DATA_DIR: dataDir }, stdout: "pipe" });
+  const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const p = Bun.spawnSync(["bun", "scripts/stats.ts"], { env: { ...process.env, DATA_DIR: dataDir, TZ }, stdout: "pipe" });
   return p.stdout.toString().trim().split(/\r?\n/);
 }
 
