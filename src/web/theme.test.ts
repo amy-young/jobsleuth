@@ -59,6 +59,10 @@ test("the contrast check fails a pair that is too faint", () => {
   expect(contrast("#acafbb", "#ffffff")).toBeLessThan(4.5);
 });
 
+test("a location flag chip uses the blue check pair, not the below-floor red", () => {
+  expect(css).toContain(".flag.check{background:var(--check);color:var(--blue)}");
+});
+
 test("the app stylesheet uses no amber", () => {
   expect(css).not.toMatch(/amber|#fbefd6|#916e26|#db9a54/i);
 });

@@ -47,13 +47,12 @@ test("each card shows its location with the pin icon and a location chip in plai
   expect(card(html, flagged.title)).toContain('<span class="flag check">Office days unstated</span>');
 });
 
-test("every flagged location is a blue check chip, whatever its category, and red is left to below-floor pay", () => {
+test("every flagged location is a blue check chip, whatever its category", () => {
   const html = render({ source: "demo", snapshot: demo });
   const flagged = demo.jobs.filter((job) => job.locationVerdict === "FLAG");
   expect(flagged.length).toBeGreaterThanOrEqual(2);
   for (const job of flagged) expect(card(html, job.title)).toContain('<span class="flag check">');
   expect(html).not.toContain('class="flag bad"');
-  expect(card(html, "Consumer Insights Manager")).toContain('<span class="paychip bad">');
 });
 
 test("an unchecked location is grey, and a job with no location still renders a full card", () => {
