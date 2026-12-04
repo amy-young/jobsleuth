@@ -23,9 +23,10 @@ const PAIRS: [string, string, string][] = [
   ["muted", "panel", "header date, theme toggle, location line"],
   ["accent", "tint", "Demo data chip; Target, Floor and Total comp pay chips"],
   ["green", "good", "score chip, Optimum pay chip, Location OK chip"],
-  ["red", "bad", "Below floor pay chips"],
+  ["amber", "warn", "Below floor and Total comp, below floor pay chips"],
   ["blue", "check", "location flag chip"],
-  ["muted", "tint", "No pay listed, Not scored and Location not checked chips"],
+  ["muted", "tint", "Not scored and Location not checked chips"],
+  ["muted", "plain", "No pay listed chip"],
 ];
 
 function luminance(hex: string): number {
@@ -59,12 +60,9 @@ test("the contrast check fails a pair that is too faint", () => {
   expect(contrast("#acafbb", "#ffffff")).toBeLessThan(4.5);
 });
 
-test("a location flag chip uses the blue check pair, not the below-floor red", () => {
+test("a location flag chip uses the blue check pair, never a pay tone", () => {
   expect(css).toContain(".flag.check{background:var(--check);color:var(--blue)}");
-});
-
-test("the app stylesheet uses no amber", () => {
-  expect(css).not.toMatch(/amber|#fbefd6|#916e26|#db9a54/i);
+  expect(css).not.toMatch(/\.flag\.(warn|plain)/);
 });
 
 test("at 390 px the cards stack in one column, nothing in them can widen the page, and the rank never breaks", () => {

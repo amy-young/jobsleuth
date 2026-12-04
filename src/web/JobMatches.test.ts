@@ -34,8 +34,8 @@ test("each match is a card with its rank, company, score chip, title, fit bar an
     'style="width:84%"', '<span class="paychip accent">$185K–$230K · Target</span>']) expect(top).toContain(part);
   expect(card(html, "AI Operations Program Manager")).toContain('<span class="paychip good">');
   expect(card(html, "Consumer Insights Manager")).toContain("#6");
-  expect(card(html, "Consumer Insights Manager")).toContain('<span class="paychip bad">$110K–$150K · Total comp, below floor</span>');
-  expect(card(html, "Senior UX Researcher, AI Products")).toContain('<span class="paychip none">No pay listed</span>');
+  expect(card(html, "Consumer Insights Manager")).toContain('<span class="paychip warn">$110K–$150K · Total comp, below floor</span>');
+  expect(card(html, "Senior UX Researcher, AI Products")).toContain('<span class="paychip plain">No pay listed</span>');
 });
 
 test("each card shows its location with the pin icon and a location chip in plain English", () => {
@@ -52,7 +52,7 @@ test("every flagged location is a blue check chip, whatever its category", () =>
   const flagged = demo.jobs.filter((job) => job.locationVerdict === "FLAG");
   expect(flagged.length).toBeGreaterThanOrEqual(2);
   for (const job of flagged) expect(card(html, job.title)).toContain('<span class="flag check">');
-  expect(html).not.toContain('class="flag bad"');
+  for (const payTone of ["warn", "plain"]) expect(html).not.toContain(`class="flag ${payTone}"`);
 });
 
 test("an unchecked location is grey, and a job with no location still renders a full card", () => {
