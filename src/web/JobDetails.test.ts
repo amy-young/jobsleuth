@@ -93,9 +93,14 @@ test("markup in a snapshot shows as text in the details", () => {
     "<p>javascript:alert(document.cookie)</p>", // a location reason and a language note
     "<p>&lt;b onmouseover=alert(1)&gt;bold&lt;/b&gt;</p>", // a location reason
     "Basis: &lt;iframe src=javascript:alert(1)&gt;&lt;/iframe&gt;", // a pay basis
+    "Posting link (not a web address):  JavaScript:alert(document.cookie)", // a posting URL
+    "Posting link (not a web address): &lt;a href=&quot;javascript:alert(1)&quot;&gt;click&lt;/a&gt;", // a posting URL
   ]) expect(all).toContain(text);
   for (const tag of ["<img", "<script", "<iframe", "<svg onload", "<b "]) expect(all).not.toContain(tag);
-  expect(all.match(/<a /g)?.length).toBe(hostile.jobs.length);
-  expect(all.match(/<a href="https:\/\//g)?.length).toBe(hostile.jobs.length);
-  expect(all).not.toContain('href="javascript:');
+  // Only the jobs whose posting URL is http or https get a link; every other URL above is text.
+  const webJobs = hostile.jobs.filter((j) => j.url?.startsWith("https://")).length;
+  expect(webJobs).toBeLessThan(hostile.jobs.length);
+  expect(all.match(/<a /g)?.length).toBe(webJobs);
+  expect(all.match(/<a href="https:\/\//g)?.length).toBe(webJobs);
+  expect(all).not.toMatch(/href="\s*javascript:/i);
 });
