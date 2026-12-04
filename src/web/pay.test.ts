@@ -17,7 +17,7 @@ test("a single figure shows once", () => {
 });
 
 test("no pay says so, in grey", () => {
-  expect(payChip(null, targets)).toEqual({ text: "No pay listed", label: null, tone: "none" });
+  expect(payChip(null, targets)).toEqual({ text: "No pay listed", label: null, tone: "plain" });
 });
 
 test("each verdict has its plain-English label and colour", () => {
@@ -26,8 +26,8 @@ test("each verdict has its plain-English label and colour", () => {
     target: ["Target", "accent"],
     floor: ["Floor", "accent"],
     total_comp: ["Total comp", "accent"],
-    below_floor: ["Below floor", "bad"],
-    total_comp_below_floor: ["Total comp, below floor", "bad"],
+    below_floor: ["Below floor", "warn"],
+    total_comp_below_floor: ["Total comp, below floor", "warn"],
   };
   for (const [verdict, [label, tone]] of Object.entries(expected) as [PayVerdict, [string, ChipTone]][]) {
     const chip = payChip(pay({ verdict }), targets);

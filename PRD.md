@@ -78,7 +78,7 @@ The switch: one local screen that shows ranked matches, pay against the owner's 
 - **Outcome:** my matches show as designed cards I can scan for fit, pay and location without opening anything.
 - **Acceptance:**
   - [ ] The app uses the colours, type, spacing and light and dark themes in `design-reference/jobsleuth.css`, with the Inter font bundled in the repo so no font request leaves the machine.
-  - [ ] Each match is a card showing rank, title, company, a fit bar with its score, and a pay chip with the posted range (for example "$182K–$250K"), coloured by verdict in the brand palette: optimum green (the fit score's green), target or floor the default purple chip, below floor red, not listed grey. No amber.
+  - [ ] Each match is a card showing rank, title, company, a fit bar with its score, and a pay chip with the posted range (for example "$182K–$250K"), coloured by verdict in the brand palette: optimum green (the fit score's green), target or floor the default purple chip, below floor amber, not listed grey.
   - [ ] Pay verdicts and flags read as plain English everywhere ("Below floor", "No pay listed"), never as a raw code such as `total_comp_below_floor`.
   - [ ] Each card shows its location and a location chip: "Location OK" when the location passes, otherwise the flag's short reason (for example "On-site 4+ days", "Office days unstated").
   - [ ] The page is usable at 390 px wide, and text meets WCAG AA contrast in both themes.
