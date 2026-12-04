@@ -17,7 +17,7 @@ export function locationFlagLabel(category: string | null | undefined): string {
 /** What a location chip says, and its tone. The verdict decides; the flag only supplies the words. */
 export function locationChip(job: Pick<Job, "locationVerdict" | "locationFlag">): { text: string; tone: ChipTone } {
   if (job.locationVerdict === "PASS") return { text: "Location OK", tone: "good" };
-  if (job.locationVerdict === "FLAG") return { text: locationFlagLabel(job.locationFlag?.category), tone: "bad" };
+  if (job.locationVerdict === "FLAG") return { text: locationFlagLabel(job.locationFlag?.category), tone: "check" };
   return { text: "Location not checked", tone: "none" };
 }
 
