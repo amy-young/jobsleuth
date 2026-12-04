@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Pay, PayVerdict, Snapshot } from "../shared/snapshot";
-import { PAY_VERDICTS, type ChipTone, payChip } from "./pay";
+import { PAY_VERDICTS, type ChipTone, payChip, payNotes } from "./pay";
 
 const targets: Snapshot["targets"] = { currency: "USD", unit: "thousands", floor: 170, target: 200, optimum: 240 };
 const pay = (over: Partial<Pay>): Pay => ({
@@ -34,4 +34,19 @@ test("each verdict has its plain-English label and colour", () => {
     expect({ verdict, label: chip.label, tone: chip.tone }).toEqual({ verdict, label, tone });
   }
   expect(Object.keys(PAY_VERDICTS).sort()).toEqual(Object.keys(expected).sort());
+});
+
+test("the details add a line for total comp, the basis and a low end below the floor, in that order", () => {
+  expect(payNotes(pay({}), targets)).toEqual([]);
+  expect(payNotes(pay({ basis: "   " }), targets)).toEqual([]);
+  expect(payNotes(null, targets)).toEqual([]);
+  expect(payNotes(pay({ totalComp: true, basis: "Total cash", minBelowFloor: true }), targets)).toEqual([
+    "Total compensation, not base pay",
+    "Basis: Total cash",
+    "The low end is below your floor of $170K",
+  ]);
+});
+
+test("the floor in the below-floor line comes from the targets", () => {
+  expect(payNotes(pay({ minBelowFloor: true }), { ...targets, floor: 155 })).toEqual(["The low end is below your floor of $155K"]);
 });

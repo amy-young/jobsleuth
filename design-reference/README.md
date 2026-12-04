@@ -7,10 +7,25 @@
 - **Sidebar** (`aside`, 214 px, fixed; stacks on top under the small-screen breakpoint): brand mark and "JobSleuth" name, the screen nav (`nav`, active item marked), and a footer with the theme toggle.
 - **Main** (`main`): a header with the current screen name and the snapshot date (`header`, `time`), then the screen.
 - **Match list**: a `.grid` of cards (3 columns, 2 and then 1 on smaller screens).
-- **Match card** (`.job`, a button): a top row (`.cardtop`) with the company and the fit score (`.score`, for example "79 fit"), then the title (`h3`), the location with a pin icon (`.place`), and a bottom row (`.bottom`) with the pay range in bold and "Details". In the app the card is not a button yet (details are Phase 3): it shows the rank, the company, the score chip, the title, the location line (`.place`: pin icon, the location, and a location chip, `.flag`), a fit bar and the pay range as a pay chip.
+- **Match card** (`.job`, a button): a top row (`.cardtop`) with the company and the fit score (`.score`, for example "79 fit"), then the title (`h3`), the location with a pin icon (`.place`), and a bottom row (`.bottom`) with the pay range in bold and "Details". In the app the card is a button inside each list item that opens the job's details: it shows the rank, the company, the score chip, the title (`.title`, a span, since a button holds no heading), the location line (`.place`: pin icon, the location, and a location chip, `.flag`), a fit bar and the pay range as a pay chip.
 - **Chips** (`.paychip`, `.flag`, `.pill`): small rounded labels on the tint colour.
 - **Fit bars** (`.track` with an inner `i` sized to the score).
-- **Details** open in a `dialog`.
+- **Details** open in a `dialog` (see "Details dialog").
+
+## Details dialog
+
+Clicking a match card, or pressing Enter or Space on it, opens one modal `dialog` (`#detail` inside it) for that job. From top to bottom:
+
+1. **Close button** (`#close`, a `×` labelled "Close"), floated right, inside a `<form method="dialog">`. It and Escape close the dialog the same way, and focus goes back to the card that opened it.
+2. **Company and title** as the `h2`: "Company — Title".
+3. **Score chip and fit verdict**: the same score chip as the card ("84 fit" or "Not scored"), then the fit verdict as given (`job.verdict`, for example "Strong Fit"), when there is one.
+4. **Pay** (`h4` "Pay"): the same pay chip as the card (the range or single figure and the verdict in words, or "No pay listed"), then one line each, when they apply: "Total compensation, not base pay" when `pay.totalComp`, "Basis: …" when `pay.basis` has text, and "The low end is below your floor of $…" when `pay.minBelowFloor`, with the floor from the snapshot's targets. The wording comes from `src/web/pay.ts`.
+5. **Location** (`h4` "Location"): the place line with the pin icon, the location chip (`.flag`), and for a flagged location its reason; a flag with no reason shows the category in words instead. The wording comes from `src/web/location.ts`.
+6. **Language flag**, when there is one: its note, or "Language flagged" when it has none. The wording comes from `src/web/language.ts`.
+7. **Strengths and gaps**: two `.sg` blocks, each an `h4` ("Strengths", "Gaps") and a `ul` with one item per entry, or "None listed" when the list is empty.
+8. **Posting link**: "View posting", an `<a>` that opens in a new tab (`target="_blank"`, `rel="noopener noreferrer"`), only when `safeLink` in `src/web/safeLink.ts` accepts the URL (http or https). Any other URL shows as plain text and is never a link; a job with no URL says "No posting link".
+
+Every snapshot string in the dialog is text, never markup. The styles are the reference's `dialog`, `dialog::backdrop`, `#close`, `#detail h2`, `.sg h4` and `.sg ul` rules, with these departures: the dialog scrolls inside itself when long (`overflow-y:auto`), long snapshot strings wrap rather than scroll it sideways (`overflow-wrap:anywhere`), its padding drops to 20 px at 620 px and below so it fits a 390 px screen, and the section headings (`h4`), the score and verdict line (`.fit`) and the posting line get spacing of their own. The posting link is `--accent` on `--panel`.
 
 ## Colours
 
