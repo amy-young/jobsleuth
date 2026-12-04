@@ -19,7 +19,7 @@ const THEMES = { light: tokens(":root"), dark: tokens("html\\.dark") };
 // Every text colour on every background the app uses: [text, background, where].
 const PAIRS: [string, string, string][] = [
   ["ink", "bg", "match list, problem screen"],
-  ["ink", "panel", "brand name, header screen name, match card title and company"],
+  ["ink", "panel", "brand name, header screen name, match card title and company, details dialog text"],
   ["muted", "panel", "header date, theme toggle, location line"],
   ["accent", "tint", "Demo data chip; Target, Floor and Total comp pay chips"],
   ["green", "good", "score chip, Optimum pay chip, Location OK chip"],
@@ -27,6 +27,7 @@ const PAIRS: [string, string, string][] = [
   ["blue", "check", "location flag chip"],
   ["muted", "tint", "Not scored and Location not checked chips"],
   ["muted", "plain", "No pay listed chip"],
+  ["accent", "panel", "posting link in the details dialog"],
 ];
 
 function luminance(hex: string): number {
@@ -75,6 +76,13 @@ test("at 390 px the cards stack in one column, nothing in them can widen the pag
   expect(css).toMatch(/\.place\{[^}]*flex-wrap:wrap/);
   expect(css).not.toMatch(/\.flag[^{]*\{[^}]*nowrap/);
   expect(css).toMatch(/#view\{[^}]*overflow-wrap:anywhere/);
+});
+
+test("at 390 px the details dialog fits the screen, scrolls inside itself and never sideways", () => {
+  // As above: the rules that make it true; the PR records a browser check.
+  expect(css).toMatch(/\ndialog\{[^}]*width:min\(705px,94vw\)[^}]*max-height:85vh[^}]*overflow-y:auto;overflow-wrap:anywhere/);
+  const narrow = css.match(/@media\(max-width:620px\)\{([\s\S]*?)\n\}/)?.[1];
+  expect(narrow).toContain("dialog{padding:20px}");
 });
 
 test("design-reference/README.md lists every token's light and dark value", () => {

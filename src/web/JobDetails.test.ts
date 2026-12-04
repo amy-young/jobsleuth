@@ -1,0 +1,106 @@
+import { expect, test } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { Job, Snapshot } from "../shared/snapshot";
+import { JobDetails } from "./JobDetails";
+import { fixture, showsRawCode } from "./testHelpers";
+
+const demo = fixture("demo-snapshot.json");
+const render = (job: Job, targets: Snapshot["targets"] = demo.targets) =>
+  renderToStaticMarkup(createElement(JobDetails, { job, targets }));
+const top = demo.jobs.find((job) => job.title === "AI Enablement Lead")!;
+// Test jobs for the edge cases the demo snapshot does not have. Built here, never added as data.
+const job = (over: Partial<Job>): Job => ({ ...top, ...over });
+
+test("the demo's top job shows its details in the README order, with a safe posting link", () => {
+  const html = render(top);
+  const parts = [
+    '<form method="dialog"><button id="close" type="submit" aria-label="Close">×</button></form>',
+    '<h2 id="detail-title">Northwind Analytics — AI Enablement Lead</h2>',
+    '<span class="score">84 fit</span>',
+    "<span>Strong Fit</span>",
+    "<h4>Pay</h4>",
+    '<span class="paychip accent">$185K–$230K · Target</span>',
+    "<h4>Location</h4>",
+    '</svg>United States</span><span class="flag good">Location OK</span>',
+    '<div class="sg"><h4>Strengths</h4><ul>',
+    `<li>${top.strengths[0]!.replace(/'/g, "&#x27;")}</li>`,
+    `<h4>Gaps</h4><ul><li>${top.gaps[0]}</li></ul>`,
+    `<a href="${top.url}" target="_blank" rel="noopener noreferrer">View posting</a>`,
+  ];
+  const positions = parts.map((part) => html.indexOf(part));
+  expect(parts.filter((_, i) => positions[i]! < 0)).toEqual([]);
+  expect(positions).toEqual([...positions].sort((a, b) => a - b));
+  expect(html).not.toContain("<h4>Language</h4>");
+  expect(showsRawCode(html)).toBe(false);
+});
+
+test("empty strengths and gaps each say None listed", () => {
+  const html = render(job({ strengths: [], gaps: [] }));
+  expect(html).toContain("<h4>Strengths</h4><p>None listed</p><h4>Gaps</h4><p>None listed</p>");
+  expect(html).not.toContain("<ul>");
+});
+
+test("a location flag shows its reason, or its category in words when the reason is missing", () => {
+  const flagged = (reason: string | null) =>
+    render(job({ locationVerdict: "FLAG", locationFlag: { category: "office_days_unstated", reason } }));
+  expect(flagged("Office days are not stated in the posting")).toContain(
+    '<span class="flag check">Office days unstated</span></span><p>Office days are not stated in the posting</p>',
+  );
+  const fallback = flagged(null);
+  expect(fallback).toContain('<span class="flag check">Office days unstated</span></span><p>Office days unstated</p>');
+  expect(fallback).not.toContain("office_days_unstated");
+  expect(showsRawCode(fallback)).toBe(false);
+});
+
+test("a language flag shows its note, or Language flagged when the note is null", () => {
+  expect(render(job({ languageFlag: { note: "Requires German" } }))).toContain("<h4>Language</h4><p>Requires German</p>");
+  expect(render(job({ languageFlag: { note: null } }))).toContain("<h4>Language</h4><p>Language flagged</p>");
+});
+
+test("pay shows a single figure or a range, its notes, and No pay listed when there is none", () => {
+  const pay = top.pay!;
+  expect(render(job({ pay: { ...pay, min: 200, max: 200, single: true } }))).toContain(
+    '<span class="paychip accent">$200K · Target</span>',
+  );
+  expect(render(top)).toContain("$185K–$230K");
+  const below = render(job({ pay: { ...pay, min: 140, verdict: "floor", minBelowFloor: true } }));
+  expect(below).toContain(`<p>The low end is below your floor of $${demo.targets.floor}K</p>`);
+  const total = render(
+    job({ pay: { ...pay, totalComp: true, basis: "Total cash", verdict: "total_comp_below_floor", minBelowFloor: true } }),
+  );
+  expect(total).toContain("<p>Total compensation, not base pay</p><p>Basis: Total cash</p><p>The low end is below your floor");
+  expect(total).toContain("Total comp, below floor");
+  expect(showsRawCode(total)).toBe(false);
+  expect(render(job({ pay: null }))).toContain('<h4>Pay</h4><span class="paychip plain">No pay listed</span></section>');
+});
+
+test("a posting URL that is not http or https shows as text and is never a link", () => {
+  const html = render(job({ url: "javascript:alert(1)" }));
+  expect(html).toContain("Posting link (not a web address): javascript:alert(1)");
+  expect(html).not.toContain("<a ");
+  expect(html).not.toContain("href=");
+  expect(render(job({ url: null }))).toContain('<p class="posting">No posting link</p>');
+});
+
+test("markup in a snapshot shows as text in the details", () => {
+  const hostile = fixture("hostile-snapshot.json");
+  const all = hostile.jobs.map((j) => render(j, hostile.targets)).join("");
+  for (const text of [
+    "Strong Fit &lt;svg onload=alert(1)&gt;", // a fit verdict
+    "enablement work &lt;a href=&quot;javascript:alert(1)&quot;&gt;click&lt;/a&gt;", // a strength
+    "heavy travel is flagged &lt;script&gt;alert(1)&lt;/script&gt;", // a gap
+    "<p>javascript:alert(document.cookie)</p>", // a location reason and a language note
+    "<p>&lt;b onmouseover=alert(1)&gt;bold&lt;/b&gt;</p>", // a location reason
+    "Basis: &lt;iframe src=javascript:alert(1)&gt;&lt;/iframe&gt;", // a pay basis
+    "Posting link (not a web address):  JavaScript:alert(document.cookie)", // a posting URL
+    "Posting link (not a web address): &lt;a href=&quot;javascript:alert(1)&quot;&gt;click&lt;/a&gt;", // a posting URL
+  ]) expect(all).toContain(text);
+  for (const tag of ["<img", "<script", "<iframe", "<svg onload", "<b "]) expect(all).not.toContain(tag);
+  // Only the jobs whose posting URL is http or https get a link; every other URL above is text.
+  const webJobs = hostile.jobs.filter((j) => j.url?.startsWith("https://")).length;
+  expect(webJobs).toBeLessThan(hostile.jobs.length);
+  expect(all.match(/<a /g)?.length).toBe(webJobs);
+  expect(all.match(/<a href="https:\/\//g)?.length).toBe(webJobs);
+  expect(all).not.toMatch(/href="\s*javascript:/i);
+});

@@ -1,6 +1,8 @@
-import type { LoadedSnapshot } from "../shared/snapshot";
-import { locationChip, placeText } from "./location";
-import { payChip } from "./pay";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import type { Job, LoadedSnapshot } from "../shared/snapshot";
+import { PayChip, PlaceLine, ScoreChip } from "./chips";
+import { JobDetails } from "./JobDetails";
 import { rankJobs } from "./rankJobs";
 
 /** How full the fit bar is, in percent: empty when the job is not scored. */
@@ -11,45 +13,51 @@ export function fitWidth(score: number | null): number {
 // The job matches screen: the snapshot's jobs ranked by fit, one card each, with the location line and its chip
 // under the title. Every snapshot string is React text.
 // The frame around it names the screen and says when the data is the demo.
-// Cards are not clickable yet: details come in Phase 3.
+// Each card is a button that opens the job's details in the one modal dialog. Escape and the close button both close
+// it through the dialog's close event, which puts focus back on the card that opened it. The closed dialog keeps the
+// last job's content, hidden, so opening never waits on that event.
 export function JobMatches({ snapshot }: LoadedSnapshot) {
+  const [openJob, setOpenJob] = useState<Job | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const openerRef = useRef<HTMLButtonElement | null>(null);
+
+  const open = (job: Job, opener: HTMLButtonElement) => {
+    openerRef.current = opener;
+    // The content is in place before showModal, so the dialog opens with focus on its close button.
+    flushSync(() => setOpenJob(job));
+    dialogRef.current?.showModal();
+  };
+
   return (
-    <ol className="grid">
-      {rankJobs(snapshot.jobs).map((job, i) => {
-        const pay = payChip(job.pay, snapshot.targets);
-        const loc = locationChip(job);
-        return (
-          <li key={job.id} className="job">
-            <div className="cardtop">
-              <span className="company">
-                <span className="rank">#{i + 1}</span> {job.company}
+    <>
+      <ol className="grid">
+        {rankJobs(snapshot.jobs).map((job, i) => (
+          <li key={job.id}>
+            <button
+              type="button"
+              className="job"
+              aria-haspopup="dialog"
+              onClick={(e) => open(job, e.currentTarget)}
+            >
+              <span className="cardtop">
+                <span className="company">
+                  <span className="rank">#{i + 1}</span> {job.company}
+                </span>
+                <ScoreChip score={job.score} />
               </span>
-              {job.score === null ? (
-                <span className="score none">Not scored</span>
-              ) : (
-                <span className="score">{job.score} fit</span>
-              )}
-            </div>
-            <h3>{job.title}</h3>
-            <div className="place">
-              <span>
-                <svg className="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                  <path d="M12 21s-7-6.1-7-11.5a7 7 0 0 1 14 0C19 14.9 12 21 12 21z" />
-                  <circle cx="12" cy="9.5" r="2.5" />
-                </svg>
-                {placeText(job.location)}
+              <span className="title">{job.title}</span>
+              <PlaceLine job={job} />
+              <span className="track" aria-hidden="true">
+                <i style={{ width: `${fitWidth(job.score)}%` }} />
               </span>
-              <span className={`flag ${loc.tone}`}>{loc.text}</span>
-            </div>
-            <div className="track" aria-hidden="true">
-              <i style={{ width: `${fitWidth(job.score)}%` }} />
-            </div>
-            <span className={`paychip ${pay.tone}`}>
-              {pay.label ? `${pay.text} · ${pay.label}` : pay.text}
-            </span>
+              <PayChip pay={job.pay} targets={snapshot.targets} />
+            </button>
           </li>
-        );
-      })}
-    </ol>
+        ))}
+      </ol>
+      <dialog ref={dialogRef} aria-labelledby="detail-title" onClose={() => openerRef.current?.focus()}>
+        {openJob && <JobDetails job={openJob} targets={snapshot.targets} />}
+      </dialog>
+    </>
   );
 }

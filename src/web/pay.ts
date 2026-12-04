@@ -21,16 +21,30 @@ export const PAY_VERDICTS: Record<PayVerdict, { label: string; tone: ChipTone }>
 type Targets = Snapshot["targets"];
 const UNIT: Record<Targets["unit"], number> = { thousands: 1000 };
 
-/** What a pay chip says: the posted range, the verdict in words, and its tone. */
-export function payChip(pay: Pay | null, targets: Targets): { text: string; label: string | null; tone: ChipTone } {
-  if (!pay) return { text: "No pay listed", label: null, tone: "plain" };
-  const money = new Intl.NumberFormat("en-US", {
+/** An amount in the snapshot's currency and unit, for example $185K. */
+function money(n: number, targets: Targets): string {
+  const format = new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: targets.currency,
     notation: "compact",
     maximumFractionDigits: 1,
   });
-  const fmt = (n: number) => money.format(n * UNIT[targets.unit]);
-  const text = pay.single ? fmt(pay.min) : `${fmt(pay.min)}–${fmt(pay.max)}`;
+  return format.format(n * UNIT[targets.unit]);
+}
+
+/** What a pay chip says: the posted range, the verdict in words, and its tone. */
+export function payChip(pay: Pay | null, targets: Targets): { text: string; label: string | null; tone: ChipTone } {
+  if (!pay) return { text: "No pay listed", label: null, tone: "plain" };
+  const text = pay.single ? money(pay.min, targets) : `${money(pay.min, targets)}–${money(pay.max, targets)}`;
   return { text, ...PAY_VERDICTS[pay.verdict] };
+}
+
+/** The lines under the pay chip in a job's details: total comp, the basis as given, and a low end below the floor. */
+export function payNotes(pay: Pay | null, targets: Targets): string[] {
+  if (!pay) return [];
+  const notes: string[] = [];
+  if (pay.totalComp) notes.push("Total compensation, not base pay");
+  if (pay.basis?.trim()) notes.push(`Basis: ${pay.basis}`);
+  if (pay.minBelowFloor) notes.push(`The low end is below your floor of ${money(targets.floor, targets)}`);
+  return notes;
 }

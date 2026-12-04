@@ -1,13 +1,11 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { LoadedSnapshot, PayVerdict, Snapshot } from "../shared/snapshot";
+import type { LoadedSnapshot, PayVerdict } from "../shared/snapshot";
 import { JobMatches } from "./JobMatches";
 import { PAY_VERDICTS } from "./pay";
+import { fixture, showsRawCode } from "./testHelpers";
 
-const fixture = (name: string) => JSON.parse(readFileSync(join(import.meta.dir, "../../fixtures", name), "utf8")) as Snapshot;
 const render = (loaded: LoadedSnapshot) => renderToStaticMarkup(createElement(JobMatches, loaded));
 const demo = fixture("demo-snapshot.json");
 
@@ -23,14 +21,22 @@ test("lists the jobs by fit, highest first, whatever the snapshot order", () => 
 // One card's markup: from the start of the card holding this title to its end.
 const card = (html: string, title: string) => {
   const at = html.indexOf(title);
-  return html.slice(html.lastIndexOf('<li class="job">', at), html.indexOf("</li>", at));
+  return html.slice(html.lastIndexOf('<button type="button" class="job"', at), html.indexOf("</button>", at));
 };
+
+test("every card is a button that opens a dialog, and the one dialog is empty until a card opens it", () => {
+  const html = render({ source: "demo", snapshot: demo });
+  const buttons = html.match(/<li><button type="button" class="job" aria-haspopup="dialog">/g) ?? [];
+  expect(buttons.length).toBe(demo.jobs.length);
+  expect(html).not.toContain('<li class="job"');
+  expect(html).toEndWith('</ol><dialog aria-labelledby="detail-title"></dialog>');
+});
 
 test("each match is a card with its rank, company, score chip, title, fit bar and pay chip", () => {
   const html = render({ source: "demo", snapshot: demo });
   expect(html).toStartWith('<ol class="grid">');
   const top = card(html, "AI Enablement Lead");
-  for (const part of ["#1", "Northwind Analytics", '<span class="score">84 fit</span>', "<h3>AI Enablement Lead</h3>",
+  for (const part of ["#1", "Northwind Analytics", '<span class="score">84 fit</span>', '<span class="title">AI Enablement Lead</span>',
     'style="width:84%"', '<span class="paychip accent">$185K–$230K · Target</span>']) expect(top).toContain(part);
   expect(card(html, "AI Operations Program Manager")).toContain('<span class="paychip good">');
   expect(card(html, "Consumer Insights Manager")).toContain("#6");
@@ -41,8 +47,8 @@ test("each match is a card with its rank, company, score chip, title, fit bar an
 test("each card shows its location with the pin icon and a location chip in plain English", () => {
   const html = render({ source: "demo", snapshot: demo });
   const top = card(html, "AI Enablement Lead");
-  expect(top).toContain('<div class="place"><span><svg class="ico"');
-  expect(top).toContain('</svg>United States</span><span class="flag good">Location OK</span></div>');
+  expect(top).toContain('<span class="place"><span><svg class="ico"');
+  expect(top).toContain('</svg>United States</span><span class="flag good">Location OK</span></span>');
   const flagged = demo.jobs.find((job) => job.locationFlag?.category === "office days unstated")!;
   expect(card(html, flagged.title)).toContain('<span class="flag check">Office days unstated</span>');
 });
@@ -62,7 +68,7 @@ test("an unchecked location is grey, and a job with no location still renders a 
   const html = render({ source: "demo", snapshot: { ...demo, jobs } });
   expect(card(html, "Unchecked")).toContain('<span class="flag none">Location not checked</span>');
   const nowhere = card(html, "Nowhere");
-  for (const part of ["<h3>Nowhere</h3>", '<span class="paychip accent">', "</svg>Location not listed</span>",
+  for (const part of ['<span class="title">Nowhere</span>', '<span class="paychip accent">', "</svg>Location not listed</span>",
     '<span class="flag good">Location OK</span>']) expect(nowhere).toContain(part);
 });
 
@@ -73,10 +79,6 @@ test("a match with no score says Not scored and has an empty fit bar", () => {
   expect(html).toContain('style="width:0%"');
   expect(html).not.toContain(" fit<");
 });
-
-// A raw verdict code is on screen when it is text in the markup, or anywhere at all when it has an underscore.
-const showsRawCode = (html: string) =>
-  Object.keys(PAY_VERDICTS).some((code) => html.includes(`>${code}<`) || html.includes(` ${code} `) || (code.includes("_") && html.includes(code)));
 
 test("no pay verdict reaches the screen as its raw code", () => {
   const [first] = demo.jobs;

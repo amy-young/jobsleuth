@@ -21,6 +21,13 @@ export function locationChip(job: Pick<Job, "locationVerdict" | "locationFlag">)
   return { text: "Location not checked", tone: "none" };
 }
 
+/** Why a flagged location was flagged: the reason as given, or the category in words when there is none. Null when not flagged. */
+export function locationReason(job: Pick<Job, "locationVerdict" | "locationFlag">): string | null {
+  if (job.locationVerdict !== "FLAG") return null;
+  const reason = job.locationFlag?.reason;
+  return reason?.trim() ? reason : locationFlagLabel(job.locationFlag?.category);
+}
+
 /** The job's location as shown on the place line. */
 export function placeText(location: string | null): string {
   return location?.trim() ? location : "Location not listed";
