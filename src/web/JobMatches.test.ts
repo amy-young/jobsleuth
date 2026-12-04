@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { LoadedSnapshot, PayVerdict } from "../shared/snapshot";
-import { JobMatches } from "./JobMatches";
+import { NO_FILTERS, type MatchFilters } from "./filterAndSortJobs";
+import { focusTarget, JobMatches } from "./JobMatches";
 import { PAY_VERDICTS } from "./pay";
 import { fixture, showsRawCode } from "./testHelpers";
 
@@ -29,12 +30,13 @@ test("every card is a button that opens a dialog, and the one dialog is empty un
   const buttons = html.match(/<li><button type="button" class="job" aria-haspopup="dialog">/g) ?? [];
   expect(buttons.length).toBe(demo.jobs.length);
   expect(html).not.toContain('<li class="job"');
-  expect(html).toEndWith('</ol><dialog aria-labelledby="detail-title"></dialog>');
+  expect(html).toContain('</ol><dialog aria-labelledby="detail-title"></dialog>');
+  expect(html).toEndWith("</dialog>");
 });
 
 test("each match is a card with its rank, company, score chip, title, fit bar and pay chip", () => {
   const html = render({ source: "demo", snapshot: demo });
-  expect(html).toStartWith('<ol class="grid">');
+  expect(html).toContain('</div><ol class="grid">');
   const top = card(html, "AI Enablement Lead");
   for (const part of ["#1", "Northwind Analytics", '<span class="score">84 fit</span>', '<span class="title">AI Enablement Lead</span>',
     'style="width:84%"', '<span class="paychip accent">$185K–$230K · Target</span>']) expect(top).toContain(part);
@@ -125,4 +127,60 @@ test("markup in a snapshot shows as text", () => {
   expect(html).not.toContain("<script");
   expect(html).not.toContain("<a ");
   expect(html).not.toContain('href="javascript:');
+});
+
+const withFilters = (filters: Partial<MatchFilters>, snapshot = demo) =>
+  renderToStaticMarkup(createElement(JobMatches, { source: "demo", snapshot, initialFilters: { ...NO_FILTERS, ...filters } }));
+const order = (html: string) => [...html.matchAll(/<span class="title">([^<]*)<\/span>/g)].map((m) => m[1]);
+
+test("a search box, a Location OK only toggle and a sort sit above the cards, each in its visible label", () => {
+  const html = render({ source: "demo", snapshot: demo });
+  expect(html).toStartWith('<div class="controls">');
+  expect(html.indexOf('<div class="controls">')).toBeLessThan(html.indexOf('<ol class="grid">'));
+  expect(html).toContain('<label class="search"><span>Search</span><input type="search" autoComplete="off" value=""/></label>');
+  expect(html).toContain('<label class="toggle"><input type="checkbox"/>Location OK only</label>');
+  expect(html).toContain('<label class="sort"><span>Sort by</span><select>');
+  expect(html).toContain('<option value="fit" selected="">Fit</option><option value="pay">Pay</option><option value="newest">Newest</option>');
+});
+
+test("each card keeps its fit rank under the pay and newest sorts", () => {
+  const byPay = withFilters({ sort: "pay" });
+  expect(order(byPay)[0]).toBe("AI Operations Program Manager");
+  expect(card(byPay, "AI Operations Program Manager")).toContain('<span class="rank">#3</span>');
+  expect(card(byPay, "Senior UX Researcher, AI Products")).toContain('<span class="rank">#5</span>');
+  const newest = withFilters({ sort: "newest" });
+  expect(order(newest)[0]).toBe("Senior UX Researcher, AI Products");
+  expect(card(newest, "Senior UX Researcher, AI Products")).toContain('<span class="rank">#5</span>');
+  expect(card(newest, "AI Enablement Lead")).toContain('<span class="rank">#1</span>');
+});
+
+test("a search narrows the cards, which keep their fit ranks", () => {
+  const html = withFilters({ query: "seattle", locationOkOnly: true });
+  expect(order(html)).toEqual(["Product Marketing Manager, AI", "Consumer Insights Manager"]);
+  expect(card(html, "Consumer Insights Manager")).toContain('<span class="rank">#6</span>');
+  expect(html).toContain('<input type="checkbox" checked=""/>');
+});
+
+test("a search with no results says so and names the search, with no empty grid, and the dialog stays", () => {
+  const html = withFilters({ query: "zebra" });
+  expect(html).toContain('<p class="notice" role="status">No matches for “zebra”.</p>');
+  expect(html).not.toContain("<ol");
+  expect(html).toEndWith('<dialog aria-labelledby="detail-title"></dialog>');
+  expect(withFilters({}, { ...demo, jobs: [] })).toContain("No matches in this snapshot.");
+});
+
+test("markup typed into the search box finds hostile text as text", () => {
+  const html = withFilters({ query: "<img src=x onerror=alert(1)>" }, fixture("hostile-snapshot.json"));
+  expect(order(html)).toEqual(["&lt;img src=x onerror=alert(1)&gt;"]);
+  expect(html).toContain('value="&lt;img src=x onerror=alert(1)&gt;"');
+  expect(withFilters({ query: "<script>" }, fixture("hostile-snapshot.json"))).not.toContain("<script");
+  expect(withFilters({ query: "<b>zz" })).toContain("No matches for “&lt;b&gt;zz”.");
+});
+
+test("closing the dialog focuses the card for the job it showed, wherever that card now is, else the search box", () => {
+  const cards = new Map([["j1", "card one"], ["j2", "card two"]]);
+  expect(focusTarget(cards, "j2", "search")).toBe("card two");
+  expect(focusTarget(cards, "gone", "search")).toBe("search");
+  expect(focusTarget(cards, null, "search")).toBe("search");
+  expect(focusTarget(new Map<string, string>(), "j1", null)).toBeNull();
 });
