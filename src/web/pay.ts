@@ -4,7 +4,7 @@ import type { Pay, PayVerdict, Snapshot } from "../shared/snapshot";
 // so no raw verdict code reaches the screen. The verdict is shown as given, never recalculated.
 
 /** The colour of every toned chip (`.paychip`, `.flag`): a class name in jobsleuth.css. Never a verdict code. */
-export type ChipTone = "good" | "accent" | "bad" | "none";
+export type ChipTone = "good" | "accent" | "bad" | "check" | "none";
 
 export const PAY_VERDICTS: Record<PayVerdict, { label: string; tone: ChipTone }> = {
   optimum: { label: "Optimum", tone: "good" },

@@ -16,7 +16,7 @@
 
 Theme tokens are the custom properties on `:root` (light) and `html.dark` (dark): `--bg`, `--panel`, `--ink`, `--muted`, `--line`, `--accent`, `--tint`, `--green`, `--good`. Accent tiles: `.violet`, `.mint`, `.amber`, `.blue`.
 
-The mockup shows pay chips all in the tint colour. Verdict colours are new and stay in the brand palette, with no amber anywhere in the app: optimum uses `--good`/`--green`, target, floor and total comp keep the default purple chip (`--tint`/`--accent`), below floor uses a new red pair (`--bad`/`--red`), and "No pay listed" uses `--tint`/`--muted`. The location chip uses the same pairs: `--good`/`--green` when the location passes, `--bad`/`--red` when it is flagged, `--tint`/`--muted` when it was not checked. The table under "Chip colours" lists the final values.
+The mockup shows pay chips all in the tint colour. Verdict colours are new and stay in the brand palette, with no amber anywhere in the app: optimum uses `--good`/`--green`, target, floor and total comp keep the default purple chip (`--tint`/`--accent`), below floor uses a new red pair (`--bad`/`--red`), and "No pay listed" uses `--tint`/`--muted`. The location chip uses `--good`/`--green` when the location passes, a blue check pair (`--check`/`--blue`) when it is flagged, whatever the flag's category, and `--tint`/`--muted` when it was not checked. A flag means "check this", not "fails", so red (`--bad`/`--red`) is used only for below-floor pay chips. The table under "Chip colours" lists the final values.
 
 ### Final colours
 
@@ -33,8 +33,10 @@ The colours the app uses, light and dark. The app's tokens live in `src/web/jobs
 | `--tint` | `#efedfc` | `#312e48` | as reference |
 | `--green` | `#27705a` | `#91dec4` | as reference |
 | `--good` | `#e2f3ec` | `#223d36` | as reference |
-| `--red` | `#b42318` | `#ffb4ab` | new: below-floor pay chip and location flag chip text |
-| `--bad` | `#fde8e8` | `#4a2328` | new: below-floor pay chip and location flag chip background |
+| `--red` | `#b42318` | `#ffb4ab` | new: below-floor pay chip text only |
+| `--bad` | `#fde8e8` | `#4a2328` | new: below-floor pay chip background only |
+| `--blue` | `#3a5ba8` | `#aecbff` | new: location flag chip text (the reference's `.blue` tile text `#526fb1` darkened to pass 4.5:1) |
+| `--check` | `#e5edff` | `#23304a` | new: location flag chip background (the reference's `.blue` tile) |
 | `.mark` | `#745ed5`, bars `#ffffff` | `#745ed5`, bars `#ffffff` | as reference (decorative, not text) |
 
 ### Chip colours
@@ -53,7 +55,7 @@ The pay words come from `src/web/pay.ts` and the location words from `src/web/lo
 | score | 84 fit | `--good` / `--green` | `#e2f3ec` / `#27705a` | `#223d36` / `#91dec4` |
 | no score | Not scored | `--tint` / `--muted` | `#efedfc` / `#626b7d` | `#312e48` / `#b0b6c8` |
 | location `PASS` | Location OK | `--good` / `--green` | `#e2f3ec` / `#27705a` | `#223d36` / `#91dec4` |
-| location `FLAG` | the category in words, for example Office days unstated | `--bad` / `--red` | `#fde8e8` / `#b42318` | `#4a2328` / `#ffb4ab` |
+| location `FLAG` | the category in words, for example Office days unstated | `--check` / `--blue` | `#e5edff` / `#3a5ba8` | `#23304a` / `#aecbff` |
 | location not checked | Location not checked | `--tint` / `--muted` | `#efedfc` / `#626b7d` | `#312e48` / `#b0b6c8` |
 
 The fit bar fills with `--accent` on `--tint`. The location line and its pin are `--muted` on `--panel`.

@@ -3,8 +3,8 @@
    Only the rules the app uses are here: add a reference rule when a screen needs it. */
 @font-face{font-family:Inter;src:url("./fonts/InterVariable.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
 *{box-sizing:border-box}
-:root{--bg:#f7f8fb;--panel:#ffffff;--ink:#1c2030;--muted:#626b7d;--line:#e1e4eb;--accent:#6553c7;--tint:#efedfc;--green:#27705a;--good:#e2f3ec;--red:#b42318;--bad:#fde8e8;color-scheme:light}
-html.dark{--bg:#141722;--panel:#1d2130;--ink:#eef0fa;--muted:#b0b6c8;--line:#35394a;--accent:#b9adff;--tint:#312e48;--green:#91dec4;--good:#223d36;--red:#ffb4ab;--bad:#4a2328;color-scheme:dark}
+:root{--bg:#f7f8fb;--panel:#ffffff;--ink:#1c2030;--muted:#626b7d;--line:#e1e4eb;--accent:#6553c7;--tint:#efedfc;--green:#27705a;--good:#e2f3ec;--red:#b42318;--bad:#fde8e8;--blue:#3a5ba8;--check:#e5edff;color-scheme:light}
+html.dark{--bg:#141722;--panel:#1d2130;--ink:#eef0fa;--muted:#b0b6c8;--line:#35394a;--accent:#b9adff;--tint:#312e48;--green:#91dec4;--good:#223d36;--red:#ffb4ab;--bad:#4a2328;--blue:#aecbff;--check:#23304a;color-scheme:dark}
 body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.5 Inter,"Segoe UI",sans-serif}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -55,6 +55,7 @@ ol.grid{list-style:none;margin:0;padding:0}
 .paychip,.flag{display:inline-block;align-self:flex-start;padding:3px 7px;border-radius:5px;font-size:13px;background:var(--tint);color:var(--accent)}
 .paychip.good,.flag.good{background:var(--good);color:var(--green)}
 .paychip.bad,.flag.bad{background:var(--bad);color:var(--red)}
+.flag.check{background:var(--check);color:var(--blue)}
 .paychip.none,.flag.none{color:var(--muted)}
 @media(max-width:1150px){aside{width:185px}
 main{margin-left:185px}

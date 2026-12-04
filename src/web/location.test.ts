@@ -35,8 +35,8 @@ test("the verdict decides the chip; the flag only supplies the words", () => {
   const flag = { category: "heavy travel", reason: null };
   expect(locationChip({ locationVerdict: "PASS", locationFlag: null })).toEqual({ text: "Location OK", tone: "good" });
   expect(locationChip({ locationVerdict: "PASS", locationFlag: flag })).toEqual({ text: "Location OK", tone: "good" });
-  expect(locationChip({ locationVerdict: "FLAG", locationFlag: flag })).toEqual({ text: "Heavy travel", tone: "bad" });
-  expect(locationChip({ locationVerdict: "FLAG", locationFlag: null })).toEqual({ text: "Location flagged", tone: "bad" });
+  expect(locationChip({ locationVerdict: "FLAG", locationFlag: flag })).toEqual({ text: "Heavy travel", tone: "check" });
+  expect(locationChip({ locationVerdict: "FLAG", locationFlag: null })).toEqual({ text: "Location flagged", tone: "check" });
   expect(locationChip({ locationVerdict: null, locationFlag: null })).toEqual({ text: "Location not checked", tone: "none" });
 });
 

@@ -23,7 +23,8 @@ const PAIRS: [string, string, string][] = [
   ["muted", "panel", "header date, theme toggle, location line"],
   ["accent", "tint", "Demo data chip; Target, Floor and Total comp pay chips"],
   ["green", "good", "score chip, Optimum pay chip, Location OK chip"],
-  ["red", "bad", "Below floor pay chips, location flag chip"],
+  ["red", "bad", "Below floor pay chips"],
+  ["blue", "check", "location flag chip"],
   ["muted", "tint", "No pay listed, Not scored and Location not checked chips"],
 ];
 
