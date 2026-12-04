@@ -18,9 +18,10 @@ const THEMES = { light: tokens(":root"), dark: tokens("html\\.dark") };
 
 // Every text colour on every background the app uses: [text, background, where].
 const PAIRS: [string, string, string][] = [
-  ["ink", "bg", "match list, problem screen"],
-  ["ink", "panel", "brand name, header screen name, match card title and company, details dialog text"],
-  ["muted", "panel", "header date, theme toggle, location line"],
+  ["ink", "bg", "match list, problem screen, search, toggle and sort labels"],
+  ["muted", "bg", "no-matches notice under the controls"],
+  ["ink", "panel", "brand name, header screen name, match card title and company, details dialog text, search and sort field text"],
+  ["muted", "panel", "header date, theme toggle, location line, search and sort field borders (3:1 needed)"],
   ["accent", "tint", "Demo data chip; Target, Floor and Total comp pay chips"],
   ["green", "good", "score chip, Optimum pay chip, Location OK chip"],
   ["amber", "warn", "Below floor and Total comp, below floor pay chips"],
@@ -83,6 +84,14 @@ test("at 390 px the details dialog fits the screen, scrolls inside itself and ne
   expect(css).toMatch(/\ndialog\{[^}]*width:min\(705px,94vw\)[^}]*max-height:85vh[^}]*overflow-y:auto;overflow-wrap:anywhere/);
   const narrow = css.match(/@media\(max-width:620px\)\{([\s\S]*?)\n\}/)?.[1];
   expect(narrow).toContain("dialog{padding:20px}");
+});
+
+test("at 390 px the controls wrap, the search box takes the full width, and the fields can shrink", () => {
+  // bun test has no layout engine, so this reads the rules that make it true; the PR records a browser check.
+  const narrow = css.match(/@media\(max-width:620px\)\{([\s\S]*?)\n\}/)?.[1];
+  expect(narrow).toContain(".controls .search{flex-basis:100%}");
+  expect(css).toMatch(/\.controls\{[^}]*flex-wrap:wrap/);
+  expect(css).toMatch(/\.controls input\[type=search\]\{[^}]*min-width:0/);
 });
 
 test("design-reference/README.md lists every token's light and dark value", () => {
