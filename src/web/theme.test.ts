@@ -62,7 +62,7 @@ test("the contrast check fails a pair that is too faint", () => {
 
 test("a location flag chip uses the blue check pair, never a pay tone", () => {
   expect(css).toContain(".flag.check{background:var(--check);color:var(--blue)}");
-  expect(css).not.toMatch(/\.flag\.(warn|plain)/);
+  expect(css).not.toMatch(/\.flag\.(warn|plain)/);
 });
 
 test("at 390 px the cards stack in one column, nothing in them can widen the page, and the rank never breaks", () => {
