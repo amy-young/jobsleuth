@@ -2,21 +2,25 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadSnapshot } from "./snapshot";
+import { loadSnapshot, parseStaleAfterDays } from "./snapshot";
 
 const fixture = (name: string) => join(import.meta.dir, "../../fixtures", name);
 const demo = () => JSON.parse(readFileSync(fixture("demo-snapshot.json"), "utf8"));
 
-// These tests set SNAPSHOT_PATH themselves; put back whatever the shell had.
+// These tests set SNAPSHOT_PATH and STALE_AFTER_DAYS themselves; put back whatever the shell had.
 const saved = process.env.SNAPSHOT_PATH;
+const savedStaleAfter = process.env.STALE_AFTER_DAYS;
 let dir: string;
 beforeEach(() => {
   delete process.env.SNAPSHOT_PATH;
+  delete process.env.STALE_AFTER_DAYS;
   dir = mkdtempSync(join(tmpdir(), "snapshot-test-"));
 });
 afterEach(() => {
   if (saved === undefined) delete process.env.SNAPSHOT_PATH;
   else process.env.SNAPSHOT_PATH = saved;
+  if (savedStaleAfter === undefined) delete process.env.STALE_AFTER_DAYS;
+  else process.env.STALE_AFTER_DAYS = savedStaleAfter;
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -29,7 +33,30 @@ function snapshotFile(text: string): string {
 }
 
 test("with SNAPSHOT_PATH unset, reads the demo snapshot and says so", () => {
-  expect(loadSnapshot()).toEqual({ source: "demo", snapshot: demo() });
+  expect(loadSnapshot()).toEqual({ source: "demo", snapshot: demo(), staleAfter: { days: 14, invalid: null } });
+});
+
+test("an unset STALE_AFTER_DAYS is 14 days", () => {
+  expect(parseStaleAfterDays(undefined)).toEqual({ days: 14, invalid: null });
+});
+
+test("a whole number of days of 1 or more is used, with outer spaces ignored", () => {
+  expect(parseStaleAfterDays("7")).toEqual({ days: 7, invalid: null });
+  expect(parseStaleAfterDays(" 10 ")).toEqual({ days: 10, invalid: null });
+  expect(parseStaleAfterDays("1")).toEqual({ days: 1, invalid: null });
+});
+
+test("anything else falls back to 14 days and keeps the raw value", () => {
+  for (const raw of ["0", "-3", "7.5", "abc", ""]) {
+    expect(parseStaleAfterDays(raw)).toEqual({ days: 14, invalid: raw });
+  }
+});
+
+test("the loaded snapshot carries the threshold STALE_AFTER_DAYS gives, read on every call", () => {
+  process.env.STALE_AFTER_DAYS = "7";
+  expect(loadSnapshot()).toMatchObject({ staleAfter: { days: 7, invalid: null } });
+  process.env.STALE_AFTER_DAYS = "abc";
+  expect(loadSnapshot()).toMatchObject({ staleAfter: { days: 14, invalid: "abc" } });
 });
 
 test("with SNAPSHOT_PATH set, reads that file as the person's own snapshot", () => {

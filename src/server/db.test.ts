@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { localDate, openDb, recordEvent, summarizeEvents } from "./db";
+import { openDb, recordEvent, summarizeEvents } from "./db";
+import { localDate } from "../shared/localDate";
 
 // Days are local days. Run in a zone far from UTC so a summary that used UTC dates would give wrong answers.
 const savedTz = process.env.TZ;

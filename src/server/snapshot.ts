@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type { Snapshot, SnapshotAnswer } from "../shared/snapshot";
+import type { Snapshot, SnapshotAnswer, StaleAfter } from "../shared/snapshot";
 
 const DEMO_PATH = fileURLToPath(new URL("../../fixtures/demo-snapshot.json", import.meta.url));
 
@@ -30,11 +30,27 @@ function hasType(value: unknown, type: string): boolean {
   return type === "integer" ? Number.isInteger(value) : jsonType(value) === type;
 }
 
+/** The out-of-date threshold, in days, when STALE_AFTER_DAYS is unset or invalid. */
+const DEFAULT_STALE_AFTER_DAYS = 14;
+
+/**
+ * The out-of-date threshold from STALE_AFTER_DAYS: a whole number of days, 1 or more, with outer spaces ignored.
+ * Unset gives the default. Anything else (0, negative, a decimal, text, empty) gives the default and keeps the raw value.
+ */
+export function parseStaleAfterDays(raw: string | undefined): StaleAfter {
+  if (raw === undefined) return { days: DEFAULT_STALE_AFTER_DAYS, invalid: null };
+  const trimmed = raw.trim();
+  const days = Number(trimmed);
+  if (/^\d+$/.test(trimmed) && Number.isSafeInteger(days) && days >= 1) return { days, invalid: null };
+  return { days: DEFAULT_STALE_AFTER_DAYS, invalid: raw };
+}
+
 /**
  * Reads the snapshot file, read-only: the file SNAPSHOT_PATH names (source `own`), or the bundled
  * demo fixture when it is unset (source `demo`). Read on every call, so a re-export shows on the next reload.
  * A snapshot that cannot be used (missing, unreadable, not JSON, a schemaVersion major other than 1, or
  * missing required fields, or a required field of the wrong type) is answered as a problem naming why and the path, never thrown.
+ * A usable snapshot comes with the out-of-date threshold from STALE_AFTER_DAYS, also read on every call.
  */
 export function loadSnapshot(): SnapshotAnswer {
   const path = process.env.SNAPSHOT_PATH || DEMO_PATH;
@@ -80,5 +96,5 @@ export function loadSnapshot(): SnapshotAnswer {
     return problem(`Snapshot file has fields of the wrong type: ${named.join(", ")}.`);
   }
 
-  return { source, snapshot: data as Snapshot };
+  return { source, snapshot: data as Snapshot, staleAfter: parseStaleAfterDays(process.env.STALE_AFTER_DAYS) };
 }

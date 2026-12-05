@@ -14,12 +14,13 @@
 
 ## Choosing the snapshot
 - `SNAPSHOT_PATH`: absolute path to a snapshot JSON file. When it is unset, the server uses `fixtures/demo-snapshot.json` and the UI says "Demo data".
+- `STALE_AFTER_DAYS`: whole days (1 or more) after which the page says the snapshot may be out of date, counted in local calendar days from the snapshot's `today`. Default 14; an invalid value falls back to 14 and the page says so.
 - The user's real snapshot lives outside this repository (in their job-search workspace). It is read, never copied in, never written.
 
 ## Shape
 - Browser UI -> HTTP API -> snapshot file (read-only) and SQLite file (usage log).
-- `src/server/snapshot.ts`: reads the snapshot file, checks `schemaVersion` major is 1 and that the top-level fields `schema/snapshot.schema.json` requires are present and of the type the schema gives them, and returns it with its source (`demo` or `own`). A file that is missing, unreadable, not JSON, a different major version, missing required fields or a required field of the wrong type is answered as a problem naming why and the path, not a broken screen.
-- `src/server/app.ts`: `/health`; `GET /api/snapshot` returns the snapshot and its source, or a 500 with `{ problem, path }` when the snapshot cannot be used; `POST /api/opened` records an `opened` event only when the source is `own`.
+- `src/server/snapshot.ts`: reads the snapshot file, checks `schemaVersion` major is 1 and that the top-level fields `schema/snapshot.schema.json` requires are present and of the type the schema gives them, and returns it with its source (`demo` or `own`) and the out-of-date threshold parsed from `STALE_AFTER_DAYS`. A file that is missing, unreadable, not JSON, a different major version, missing required fields or a required field of the wrong type is answered as a problem naming why and the path, not a broken screen.
+- `src/server/app.ts`: `/health`; `GET /api/snapshot` returns the snapshot, its source and `staleAfter` (the out-of-date threshold in days, and the raw `STALE_AFTER_DAYS` when it fell back), or a 500 with `{ problem, path }` when the snapshot cannot be used; `POST /api/opened` records an `opened` event only when the source is `own`.
 - `src/server/db.ts`: the SQLite file and its tables (additive changes only), and `EVENT_TYPES`, the one list of event names.
 - `src/web/`: the React UI. `App.tsx` is the first screen (job matches). Later screens use hash routes (`#jobs`, `#applications`, `#research`, `#reports`, `#overview`).
 - `scripts/stats.ts`: the bet's command. It reads `opened` events and prints the PRD's three lines, the same format with no data.

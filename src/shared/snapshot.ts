@@ -188,10 +188,20 @@ export interface Stats {
 /** Where the snapshot came from: the bundled demo fixture, or the file SNAPSHOT_PATH names. */
 export type SnapshotSource = "demo" | "own";
 
-/** What GET /api/snapshot answers. */
+/**
+ * The out-of-date threshold the server used, from STALE_AFTER_DAYS: whole days, and the raw value when it was
+ * invalid and the default was used instead (`null` when it was valid or unset).
+ */
+export interface StaleAfter {
+  days: number;
+  invalid: string | null;
+}
+
+/** What GET /api/snapshot answers: the snapshot, where it came from, and the out-of-date threshold to judge it by. */
 export interface LoadedSnapshot {
   source: SnapshotSource;
   snapshot: Snapshot;
+  staleAfter: StaleAfter;
 }
 
 /** What GET /api/snapshot answers when the snapshot cannot be used: why, in one sentence, and which file. */
