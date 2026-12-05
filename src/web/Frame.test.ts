@@ -1,17 +1,17 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { Snapshot, SnapshotAnswer } from "../shared/snapshot";
+import type { SnapshotAnswer } from "../shared/snapshot";
 import { SnapshotScreen } from "./App";
 import { formatSnapshotDate } from "./formatSnapshotDate";
+import { fixture, staleAfter } from "./testHelpers";
 
-const fixture = (name: string) => JSON.parse(readFileSync(join(import.meta.dir, "../../fixtures", name), "utf8")) as Snapshot;
-const render = (answer: SnapshotAnswer) => renderToStaticMarkup(createElement(SnapshotScreen, answer));
+// A fixed "now" on the demo snapshot's own day, so these tests never depend on the real clock.
+const render = (answer: SnapshotAnswer) =>
+  renderToStaticMarkup(createElement(SnapshotScreen, { ...answer, now: new Date(2026, 10, 20) }));
 
 test("the job matches show in the JobSleuth frame: mark, name, toggle, screen name, snapshot date, demo label", () => {
-  const html = render({ source: "demo", snapshot: fixture("demo-snapshot.json") });
+  const html = render({ source: "demo", staleAfter, snapshot: fixture("demo-snapshot.json") });
   expect(html).toContain('class="mark"');
   expect(html).toContain("JobSleuth");
   expect(html).toContain('<button id="theme" type="button" aria-pressed="false">');
@@ -23,7 +23,7 @@ test("the job matches show in the JobSleuth frame: mark, name, toggle, screen na
 
 test("an own snapshot shows no demo label, and markup in its date shows as text", () => {
   // The list's own hostile check is in JobMatches.test.ts; this covers what the frame renders.
-  const html = render({ source: "own", snapshot: { ...fixture("demo-snapshot.json"), generatedAt: "<img src=x onerror=alert(1)>" } });
+  const html = render({ source: "own", staleAfter, snapshot: { ...fixture("demo-snapshot.json"), generatedAt: "<img src=x onerror=alert(1)>" } });
   expect(html).not.toContain("Demo data");
   expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
   expect(html).not.toContain("<img");

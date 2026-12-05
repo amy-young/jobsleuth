@@ -3,6 +3,7 @@ import type { SnapshotAnswer } from "../shared/snapshot";
 import { fetchSnapshot } from "./fetchSnapshot";
 import { Frame } from "./Frame";
 import { JobMatches } from "./JobMatches";
+import { SnapshotNotices } from "./SnapshotNotices";
 import { SnapshotProblem } from "./SnapshotProblem";
 
 type State =
@@ -10,8 +11,11 @@ type State =
   | { status: "loaded"; data: SnapshotAnswer }
   | { status: "error"; message: string };
 
-/** The screen for what GET /api/snapshot answered: the job matches, or why the snapshot cannot be used. */
-export function SnapshotScreen(answer: SnapshotAnswer) {
+/**
+ * The screen for what GET /api/snapshot answered: the job matches, or why the snapshot cannot be used.
+ * `now` is the time the snapshot's age is judged at; tests pass a fixed one.
+ */
+export function SnapshotScreen({ now = new Date(), ...answer }: SnapshotAnswer & { now?: Date }) {
   if ("problem" in answer) {
     return (
       <Frame>
@@ -21,6 +25,7 @@ export function SnapshotScreen(answer: SnapshotAnswer) {
   }
   return (
     <Frame heading={{ screen: "Job matches", generatedAt: answer.snapshot.generatedAt, source: answer.source }}>
+      <SnapshotNotices {...answer} now={now} />
       <JobMatches {...answer} />
     </Frame>
   );

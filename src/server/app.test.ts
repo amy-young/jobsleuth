@@ -4,18 +4,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
 import { createApp } from "./app";
-import { localDate, openDb, recordEvent, summarizeEvents } from "./db";
+import { openDb, recordEvent, summarizeEvents } from "./db";
+import { localDate } from "../shared/localDate";
 
 let dir: string;
 let db: Database;
-// Some tests set SNAPSHOT_PATH; put back whatever the shell had.
+// Some tests set SNAPSHOT_PATH or STALE_AFTER_DAYS; put back whatever the shell had.
 const savedSnapshotPath = process.env.SNAPSHOT_PATH;
+const savedStaleAfter = process.env.STALE_AFTER_DAYS;
 
 const DEMO = join(import.meta.dir, "../../fixtures/demo-snapshot.json");
 const opens = () => summarizeEvents(db, "opened").count;
 
 beforeEach(() => {
   delete process.env.SNAPSHOT_PATH;
+  delete process.env.STALE_AFTER_DAYS;
   dir = mkdtempSync(join(tmpdir(), "app-test-"));
   db = openDb(join(dir, "app.db"));
 });
@@ -25,6 +28,8 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
   if (savedSnapshotPath === undefined) delete process.env.SNAPSHOT_PATH;
   else process.env.SNAPSHOT_PATH = savedSnapshotPath;
+  if (savedStaleAfter === undefined) delete process.env.STALE_AFTER_DAYS;
+  else process.env.STALE_AFTER_DAYS = savedStaleAfter;
 });
 
 test("health answers ok", async () => {
@@ -47,6 +52,16 @@ test("a snapshot that cannot be used is a 500 naming the problem and path, and t
   expect(fixed.status).toBe(200);
   expect((await fixed.json()).source).toBe("own");
   expect((await app.request("/health")).status).toBe(200);
+});
+
+test("the snapshot answer carries the out-of-date threshold, and the raw value when it fell back", async () => {
+  const app = createApp(db);
+  const staleAfter = async () => (await (await app.request("/api/snapshot")).json()).staleAfter;
+  expect(await staleAfter()).toEqual({ days: 14, invalid: null });
+  process.env.STALE_AFTER_DAYS = "7";
+  expect(await staleAfter()).toEqual({ days: 7, invalid: null });
+  process.env.STALE_AFTER_DAYS = "abc";
+  expect(await staleAfter()).toEqual({ days: 14, invalid: "abc" });
 });
 
 test("a snapshot with a required field of the wrong type is a 500 naming the field and path, and the server keeps serving", async () => {

@@ -5,14 +5,14 @@ import type { LoadedSnapshot, PayVerdict } from "../shared/snapshot";
 import { NO_FILTERS, type MatchFilters } from "./filterAndSortJobs";
 import { focusTarget, JobMatches } from "./JobMatches";
 import { PAY_VERDICTS } from "./pay";
-import { fixture, showsRawCode } from "./testHelpers";
+import { fixture, showsRawCode, staleAfter } from "./testHelpers";
 
 const render = (loaded: LoadedSnapshot) => renderToStaticMarkup(createElement(JobMatches, loaded));
 const demo = fixture("demo-snapshot.json");
 
 test("lists the jobs by fit, highest first, whatever the snapshot order", () => {
   // The demo file is already in fit order; reversed, the screen has to do the ranking.
-  const html = render({ source: "demo", snapshot: { ...demo, jobs: [...demo.jobs].reverse() } });
+  const html = render({ source: "demo", staleAfter, snapshot: { ...demo, jobs: [...demo.jobs].reverse() } });
   const positions = ["AI Enablement Lead", "Deployment Strategist", "AI Operations Program Manager",
     "Product Marketing Manager, AI", "Senior UX Researcher, AI Products", "Consumer Insights Manager"].map((t) => html.indexOf(t));
   expect(positions.every((p) => p >= 0)).toBe(true);
@@ -26,7 +26,7 @@ const card = (html: string, title: string) => {
 };
 
 test("every card is a button that opens a dialog, and the one dialog is empty until a card opens it", () => {
-  const html = render({ source: "demo", snapshot: demo });
+  const html = render({ source: "demo", staleAfter, snapshot: demo });
   const buttons = html.match(/<li><button type="button" class="job" aria-haspopup="dialog">/g) ?? [];
   expect(buttons.length).toBe(demo.jobs.length);
   expect(html).not.toContain('<li class="job"');
@@ -35,7 +35,7 @@ test("every card is a button that opens a dialog, and the one dialog is empty un
 });
 
 test("each match is a card with its rank, company, score chip, title, fit bar and pay chip", () => {
-  const html = render({ source: "demo", snapshot: demo });
+  const html = render({ source: "demo", staleAfter, snapshot: demo });
   expect(html).toContain('</div><ol class="grid">');
   const top = card(html, "AI Enablement Lead");
   for (const part of ["#1", "Northwind Analytics", '<span class="score">84 fit</span>', '<span class="title">AI Enablement Lead</span>',
@@ -47,7 +47,7 @@ test("each match is a card with its rank, company, score chip, title, fit bar an
 });
 
 test("each card shows its location with the pin icon and a location chip in plain English", () => {
-  const html = render({ source: "demo", snapshot: demo });
+  const html = render({ source: "demo", staleAfter, snapshot: demo });
   const top = card(html, "AI Enablement Lead");
   expect(top).toContain('<span class="place"><span><svg class="ico"');
   expect(top).toContain('</svg>United States</span><span class="flag good">Location OK</span></span>');
@@ -56,7 +56,7 @@ test("each card shows its location with the pin icon and a location chip in plai
 });
 
 test("every flagged location is a blue check chip, whatever its category", () => {
-  const html = render({ source: "demo", snapshot: demo });
+  const html = render({ source: "demo", staleAfter, snapshot: demo });
   const flagged = demo.jobs.filter((job) => job.locationVerdict === "FLAG");
   expect(flagged.length).toBeGreaterThanOrEqual(2);
   for (const job of flagged) expect(card(html, job.title)).toContain('<span class="flag check">');
@@ -67,7 +67,7 @@ test("an unchecked location is grey, and a job with no location still renders a 
   const [first] = demo.jobs;
   const jobs = [{ ...first!, id: "a", title: "Unchecked", locationVerdict: null, locationFlag: null },
     { ...first!, id: "b", title: "Nowhere", location: null }];
-  const html = render({ source: "demo", snapshot: { ...demo, jobs } });
+  const html = render({ source: "demo", staleAfter, snapshot: { ...demo, jobs } });
   expect(card(html, "Unchecked")).toContain('<span class="flag none">Location not checked</span>');
   const nowhere = card(html, "Nowhere");
   for (const part of ['<span class="title">Nowhere</span>', '<span class="paychip accent">', "</svg>Location not listed</span>",
@@ -76,7 +76,7 @@ test("an unchecked location is grey, and a job with no location still renders a 
 
 test("a match with no score says Not scored and has an empty fit bar", () => {
   const [first] = demo.jobs;
-  const html = render({ source: "demo", snapshot: { ...demo, jobs: [{ ...first!, score: null }] } });
+  const html = render({ source: "demo", staleAfter, snapshot: { ...demo, jobs: [{ ...first!, score: null }] } });
   expect(html).toContain('<span class="score none">Not scored</span>');
   expect(html).toContain('style="width:0%"');
   expect(html).not.toContain(" fit<");
@@ -85,7 +85,7 @@ test("a match with no score says Not scored and has an empty fit bar", () => {
 test("no pay verdict reaches the screen as its raw code", () => {
   const [first] = demo.jobs;
   const jobs = (Object.keys(PAY_VERDICTS) as PayVerdict[]).map((verdict, i) => ({ ...first!, id: `j${i}`, pay: { ...first!.pay!, verdict } }));
-  const html = render({ source: "demo", snapshot: { ...demo, jobs } });
+  const html = render({ source: "demo", staleAfter, snapshot: { ...demo, jobs } });
   expect(showsRawCode(html)).toBe(false);
   expect(showsRawCode(html.replace("· Below floor", "· below_floor"))).toBe(true);
   expect(showsRawCode(html.replace("· Target", "· target "))).toBe(true);
@@ -95,7 +95,7 @@ test("no location verdict or raw category reaches the screen", () => {
   const [first] = demo.jobs;
   const jobs = [{ ...first!, id: "a", locationVerdict: "FLAG" as const, locationFlag: { category: "onsite_4_plus_days", reason: null } },
     { ...first!, id: "b", locationVerdict: "PASS" as const }];
-  const html = render({ source: "demo", snapshot: { ...demo, jobs } });
+  const html = render({ source: "demo", staleAfter, snapshot: { ...demo, jobs } });
   expect(html).toContain("Onsite 4 plus days");
   expect(html).not.toContain("onsite_4_plus_days");
   expect(html).not.toContain(">PASS<");
@@ -105,17 +105,17 @@ test("no location verdict or raw category reaches the screen", () => {
 test("the fit verdict and the language flag stay off the cards", () => {
   const [first] = demo.jobs;
   const job = { ...first!, verdict: "Strong Fit", languageFlag: { note: "Requires German" } };
-  const html = render({ source: "demo", snapshot: { ...demo, jobs: [job] } });
+  const html = render({ source: "demo", staleAfter, snapshot: { ...demo, jobs: [job] } });
   expect(html).not.toContain("Strong Fit");
   expect(html).not.toContain("Requires German");
   const reasons = demo.jobs.flatMap((j) => (j.locationFlag?.reason ? [j.locationFlag.reason] : []));
   expect(reasons.length).toBeGreaterThan(0);
-  const all = render({ source: "demo", snapshot: demo });
+  const all = render({ source: "demo", staleAfter, snapshot: demo });
   for (const reason of reasons) expect(all).not.toContain(reason);
 });
 
 test("markup in a snapshot shows as text", () => {
-  const html = render({ source: "own", snapshot: fixture("hostile-snapshot.json") });
+  const html = render({ source: "own", staleAfter, snapshot: fixture("hostile-snapshot.json") });
   expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
   expect(html).toContain("Bellevue, WA &lt;script&gt;alert(1)&lt;/script&gt;");
   expect(html).toContain("Seattle, WA &lt;svg onload=alert(1)&gt;");
@@ -130,11 +130,11 @@ test("markup in a snapshot shows as text", () => {
 });
 
 const withFilters = (filters: Partial<MatchFilters>, snapshot = demo) =>
-  renderToStaticMarkup(createElement(JobMatches, { source: "demo", snapshot, initialFilters: { ...NO_FILTERS, ...filters } }));
+  renderToStaticMarkup(createElement(JobMatches, { source: "demo", staleAfter, snapshot, initialFilters: { ...NO_FILTERS, ...filters } }));
 const order = (html: string) => [...html.matchAll(/<span class="title">([^<]*)<\/span>/g)].map((m) => m[1]);
 
 test("a search box, a Location OK only toggle and a sort sit above the cards, each in its visible label", () => {
-  const html = render({ source: "demo", snapshot: demo });
+  const html = render({ source: "demo", staleAfter, snapshot: demo });
   expect(html).toStartWith('<div class="controls">');
   expect(html.indexOf('<div class="controls">')).toBeLessThan(html.indexOf('<ol class="grid">'));
   expect(html).toContain('<label class="search"><span>Search</span><input type="search" autoComplete="off" value=""/></label>');

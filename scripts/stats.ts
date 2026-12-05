@@ -3,7 +3,8 @@
 // data (zeros and `none` on a fresh clone) and creates nothing when the database does not exist.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { localDate, openDb, summarizeEvents } from "../src/server/db";
+import { openDb, summarizeEvents } from "../src/server/db";
+import { localDate } from "../src/shared/localDate";
 
 const DAYS = 14;
 const path = join(process.env.DATA_DIR ?? "data", "app.db");
