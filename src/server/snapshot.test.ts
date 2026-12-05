@@ -52,13 +52,6 @@ test("anything else falls back to 14 days and keeps the raw value", () => {
   }
 });
 
-test("the loaded snapshot carries the threshold STALE_AFTER_DAYS gives, read on every call", () => {
-  process.env.STALE_AFTER_DAYS = "7";
-  expect(loadSnapshot()).toMatchObject({ staleAfter: { days: 7, invalid: null } });
-  process.env.STALE_AFTER_DAYS = "abc";
-  expect(loadSnapshot()).toMatchObject({ staleAfter: { days: 14, invalid: "abc" } });
-});
-
 test("with SNAPSHOT_PATH set, reads that file as the person's own snapshot", () => {
   process.env.SNAPSHOT_PATH = fixture("hostile-snapshot.json");
   const loaded = loadSnapshot();

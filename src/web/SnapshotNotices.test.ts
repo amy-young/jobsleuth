@@ -19,7 +19,8 @@ test("13 and exactly 14 days old show no notice", () => {
 });
 
 test("15 days old says the data may be out of date, with the snapshot's date, under the header", () => {
-  const html = render(december(5));
+  // generatedAt on another day: the age and the date come from today, never from generatedAt.
+  const html = render(december(5), staleAfter, { snapshot: { ...demo, generatedAt: "2026-11-25T03:00:00Z" } });
   expect(html).toContain(
     `This snapshot is from <time dateTime="2026-11-20">Nov 20, 2026</time> (15 days ago). ${STALE}`,
   );
