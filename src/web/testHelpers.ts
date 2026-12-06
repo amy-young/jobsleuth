@@ -20,20 +20,6 @@ export const showsRawCode = (html: string) =>
     (code) => html.includes(`>${code}<`) || html.includes(`· ${code}`) || (code.includes("_") && html.includes(code)),
   );
 
-/** A fictional tracker item whose applicationId matches no application in the fixtures. */
-export const orphan: Closing = {
-  deadline: "2026-11-25",
-  days: 5,
-  where: "tracker",
-  applicationId: "a000000000000",
-  jobId: null,
-  company: "Tidewater Analytics",
-  title: "Research Operations Lead",
-  url: null,
-  status: "Applied",
-  score: null,
-};
-
 /** The snapshot with these closingSoon items and, when given, this closing window. */
 export const withClosing = (
   snapshot: Snapshot,

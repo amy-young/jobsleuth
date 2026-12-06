@@ -79,8 +79,8 @@ ol.grid{list-style:none;margin:0;padding:0}
 /* The applications screen: a closing-soon section, then the application list, each under its own heading, with one
    panel card per item. The stage chip is the reference's .pill in the tint pair; the tracker fit is plain muted text,
    so it never looks like the match card's green score chip. Long snapshot strings wrap through #view's overflow-wrap. */
-#view section h2{margin:0 0 14px}
-#view section+section{margin-top:28px}
+.closing h2,.closing+section h2{margin:0 0 14px}
+.closing+section{margin-top:28px}
 ul.apps,ul.closings{list-style:none;margin:0;padding:0;display:grid;gap:14px}
 .app,.closing-item{border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:8px}
 .app .title,.closing-item .title{font-size:18px;letter-spacing:-.35px;font-weight:700;line-height:1.3}

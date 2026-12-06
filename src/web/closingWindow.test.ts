@@ -2,17 +2,29 @@ import { expect, test } from "bun:test";
 import type { Closing } from "../shared/snapshot";
 import { stageText } from "./applicationText";
 import {
-  closingHeading,
   closingSourceText,
   closingWithinWindow,
   daysLeftText,
   MISSING_APPLICATION,
-  noneClosingText,
 } from "./closingWindow";
-import { fixture, orphan, withClosing } from "./testHelpers";
+import { fixture, withClosing } from "./testHelpers";
 
 const demo = fixture("demo-snapshot.json");
 const [bluefin, quillmark, orchard] = demo.closingSoon.items as [Closing, Closing, Closing];
+
+/** A fictional tracker item whose applicationId matches no application in the demo. */
+const orphan: Closing = {
+  deadline: "2026-11-25",
+  days: 5,
+  where: "tracker",
+  applicationId: "a000000000000",
+  jobId: null,
+  company: "Tidewater Analytics",
+  title: "Research Operations Lead",
+  url: null,
+  status: "Applied",
+  score: null,
+};
 
 test("the demo's deadlines within its window come soonest first, the tracker one matched to its application", () => {
   const rows = closingWithinWindow(demo);
@@ -48,8 +60,6 @@ test("a past deadline is outside the window, and a window of 0 keeps only what c
   expect(closingWithinWindow(withClosing(demo, [today, quillmark], 0)).map((row) => row.item)).toEqual([today]);
 });
 
-test("the wording", () => {
+test("days left wording", () => {
   expect([0, 1, 4].map(daysLeftText)).toEqual(["Closes today", "1 day left", "4 days left"]);
-  expect(closingHeading(30)).toBe("Closing within 30 days");
-  expect(noneClosingText(7)).toBe("Nothing closes within 7 days of the snapshot's date.");
 });

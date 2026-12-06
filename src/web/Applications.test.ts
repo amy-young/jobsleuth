@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { Closing, Snapshot } from "../shared/snapshot";
+import type { Snapshot } from "../shared/snapshot";
 import { Applications } from "./Applications";
 import { dateLabel, NO_APPLICATIONS, stageText, trackerFitText } from "./applicationText";
 import {
@@ -9,12 +9,11 @@ import {
   closingSourceText,
   closingWithinWindow,
   daysLeftText,
-  MISSING_APPLICATION,
   noneClosingText,
 } from "./closingWindow";
 import { formatSnapshotDate } from "./formatSnapshotDate";
 import { safeLink } from "./safeLink";
-import { fixture, orphan, withClosing } from "./testHelpers";
+import { fixture, withClosing } from "./testHelpers";
 
 const render = (snapshot: Snapshot) => renderToStaticMarkup(createElement(Applications, { snapshot }));
 const demo = fixture("demo-snapshot.json");
@@ -79,26 +78,12 @@ test("the demo's deadlines within its closing window show soonest first, with da
   expect(items[0]).toContain("Ranked match, not applied");
 });
 
-test("only items within the snapshot's window show, and an orphan tracker item says its application is missing", () => {
-  const [bluefin, quillmark, orchard] = demo.closingSoon.items as [Closing, Closing, Closing];
-  const items = closings(render(withClosing(demo, [orchard, quillmark, orphan, bluefin], quillmark.days)));
-  expect(items.map((li) => li.split('<span class="company">')[1]!.split("</span>")[0])).toEqual([
-    bluefin.company,
-    orphan.company,
-    quillmark.company,
-  ]);
-  const shown = items[1]!;
-  expect(shown).toContain(`<span class="title">${orphan.title}</span>`);
-  expect(shown).toContain(`<time dateTime="${orphan.deadline}">${formatSnapshotDate(orphan.deadline)}</time>`);
-  expect(shown).toContain(`<span class="source">${MISSING_APPLICATION}</span>`);
-  expect(shown).toContain("No posting link");
-});
-
-test("when nothing is within the window the section says so, naming the snapshot's window", () => {
-  const snapshot = withClosing(demo, []);
-  const html = render(snapshot);
-  const text = noneClosingText(snapshot.thresholds.closingWindowDays).replace("'", "&#x27;");
-  expect(html).toContain(`<p class="notice" role="status">${text}</p>`);
+test("the heading and the empty notice name the snapshot's own window", () => {
+  const html = render(withClosing(demo, [], 7));
+  expect(html).toContain(`<h2 id="closing-heading">${closingHeading(7)}</h2>`);
+  expect(html).toContain(`<p class="notice" role="status">${noneClosingText(7).replace("'", "&#x27;")}</p>`);
+  expect(html).toContain("within 7 days");
+  expect(html).not.toContain("30 days");
   expect(html).not.toContain('class="closings"');
 });
 
