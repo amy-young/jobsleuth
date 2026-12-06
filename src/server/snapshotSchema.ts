@@ -28,9 +28,16 @@ function jsonType(value: unknown): string {
 /** How many characters of a snapshot value an issue shows, so a long value can't flood the message. */
 const SHOWN_MAX = 60;
 
-/** A value as JSON text (strings quoted, newlines and quotes escaped), capped at SHOWN_MAX characters with an ellipsis. */
+/**
+ * A value as JSON text (strings quoted, newlines and quotes escaped), capped at SHOWN_MAX characters with an ellipsis.
+ * Invisible format characters and line or paragraph separators (such as U+202E, which turns the rest of the message
+ * backwards) are written as `\uXXXX` too, so they show as text instead of acting on the message around them.
+ */
 function shown(value: unknown): string {
-  const text = Array.from(JSON.stringify(value) ?? String(value));
+  const json = (JSON.stringify(value) ?? String(value)).replace(/[\p{Cf}\p{Zl}\p{Zp}]/gu, (char) =>
+    Array.from({ length: char.length }, (_, i) => `\\u${char.charCodeAt(i).toString(16).padStart(4, "0")}`).join(""),
+  );
+  const text = Array.from(json);
   return text.length > SHOWN_MAX ? `${text.slice(0, SHOWN_MAX).join("")}…` : text.join("");
 }
 

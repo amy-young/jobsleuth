@@ -36,6 +36,15 @@ test("a long or hostile value outside an enum is shown as escaped JSON text, cap
   expect(issues[0]).not.toContain("\n");
 });
 
+test("a direction-control character in a value is shown escaped, so it can't turn the message backwards", () => {
+  const snapshot = fixture("demo-snapshot.json");
+  snapshot.targets.currency = "\u202eEUR";
+  snapshot.jobs[0].tracked = "both";
+  const issues = snapshotIssues(snapshot);
+  expect(issues[0]).toBe(String.raw`targets.currency is not one of the allowed values (expected "USD", got "\u202eEUR")`);
+  expect(issues.join("; ")).not.toContain("\u202e");
+});
+
 test("a value outside a nullable enum lists null among the allowed values", () => {
   const snapshot = fixture("demo-snapshot.json");
   snapshot.jobs[0].tracked = "both";
