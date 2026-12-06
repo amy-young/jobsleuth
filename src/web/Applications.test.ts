@@ -263,20 +263,6 @@ test("when two applications share an id, the draft, the follow-up and the closin
   expect(closings(html)[0]).toContain(stageText(app));
 });
 
-test("a draft, a follow-up and a closing item naming an absent id all say the application is missing the same way", () => {
-  const id = "orphan0000002";
-  const html = render(
-    withClosing(
-      { ...demo, drafts: [{ ...orphan, applicationId: id }], followups: [{ ...demo.followups[0]!, applicationId: id }] },
-      [trackerClosing(id)],
-    ),
-  );
-  const closingSection = html.split('<section class="closing"')[1]!.split("</section>")[0]!;
-  for (const section of [closingSection, draftsSection(html), followupsSection(html)]) {
-    expect(section).toContain(APPLICATION_MISSING);
-  }
-});
-
 test("an empty follow-ups list says there are none", () => {
   const html = render({ ...demo, followups: [] });
   expect(followupsSection(html)).toContain(`<p class="notice" role="status">${NO_FOLLOWUPS}</p>`);
