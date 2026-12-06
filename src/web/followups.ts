@@ -1,4 +1,5 @@
 import type { Application, Followup } from "../shared/snapshot";
+import { findApplication } from "./findApplication";
 
 export interface ListedFollowup {
   followup: Followup;
@@ -11,11 +12,8 @@ export interface ListedFollowup {
  * The order and the due mark come from the snapshot's fields only, never from the viewer's clock.
  */
 export function listFollowups(followups: Followup[], applications: Application[]): ListedFollowup[] {
-  // When two applications share an id, the first one in the snapshot is the one a follow-up names.
-  const byId = new Map<string, Application>();
-  for (const app of applications) if (!byId.has(app.id)) byId.set(app.id, app);
   return followups
-    .map((followup, index) => ({ followup, application: byId.get(followup.applicationId) ?? null, index }))
+    .map((followup, index) => ({ followup, application: findApplication(applications, followup.applicationId), index }))
     .sort(
       (a, b) =>
         Number(b.followup.due) - Number(a.followup.due) ||

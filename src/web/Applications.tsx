@@ -8,7 +8,6 @@ import {
   draftEntries,
   FOLLOWUP_DUE,
   followupsSentText,
-  missingApplicationText,
   NO_APPLICATIONS,
   NO_DRAFTS,
   NO_FOLLOWUPS,
@@ -123,8 +122,8 @@ export function Applications({
   );
 }
 
-// Each draft names its application (or says it is not in the snapshot) and its age. The stale mark is the snapshot's
-// own `stale` verdict, worded with its `thresholds.draftStaleDays`; it is text, not colour alone.
+// Each draft names its application (or says it is not in the snapshot, with the id it names) and its age. The stale
+// mark is the snapshot's own `stale` verdict, worded with its `thresholds.draftStaleDays`; it is text, not colour alone.
 function Drafts({ snapshot }: { snapshot: Snapshot }) {
   return (
     <section className="drafts" aria-labelledby="drafts-heading">
@@ -138,7 +137,10 @@ function Drafts({ snapshot }: { snapshot: Snapshot }) {
           {draftEntries(snapshot).map(({ draft, app }, i) => (
             <li key={`${draft.applicationId}-${i}`} className="app draft">
               {app === null ? (
-                <span className="title">{missingApplicationText(draft.applicationId)}</span>
+                <>
+                  <span className="title">{APPLICATION_MISSING}</span>
+                  <span className="appid">{draft.applicationId}</span>
+                </>
               ) : (
                 <>
                   <span className="company">{app.company}</span>

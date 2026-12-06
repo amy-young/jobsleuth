@@ -6,11 +6,11 @@ import { Applications } from "./Applications";
 import {
   APPLICATION_MISSING,
   dateLabel,
+  draftEntries,
   daysQuietText,
   draftAgeText,
   FOLLOWUP_DUE,
   followupsSentText,
-  missingApplicationText,
   NO_APPLICATIONS,
   NO_DRAFTS,
   NO_FOLLOWUPS,
@@ -26,6 +26,7 @@ import {
   noneClosingText,
 } from "./closingWindow";
 import { APP_SORTS, type AppFilters, filterAndSortApplications, NO_APP_FILTERS, noApplicationsMatchText } from "./filterAndSortApplications";
+import { listFollowups } from "./followups";
 import { formatSnapshotDate } from "./formatSnapshotDate";
 import { safeLink } from "./safeLink";
 import { fixture, withClosing } from "./testHelpers";
@@ -174,7 +175,8 @@ test("the stale mark's threshold comes from the snapshot", () => {
 test("a draft whose application is not in the snapshot still shows, and says so", () => {
   for (const applications of [demo.applications, []]) {
     const section = draftsSection(render({ ...demo, applications, drafts: [orphan] }));
-    expect(section).toContain(missingApplicationText("orphan0000001"));
+    expect(section).toContain(`<span class="title">${APPLICATION_MISSING}</span>`);
+    expect(section).toContain(`<span class="appid">orphan0000001</span>`);
     expect(section).toContain(draftAgeText(12));
     expect(section).toContain(staleText(demo.thresholds.draftStaleDays));
   }
@@ -231,6 +233,48 @@ test("due follow-ups are marked in words and come first; an orphan shows its own
   expect(items[1]).toContain(followupsSentText(orphanFollowup.followupsSent));
   expect(items[1]).toContain(orphanFollowup.action);
   expect(items[2]).toContain(daysQuietText(40));
+});
+
+// A fictional tracker closing item, within the demo's window, naming this applicationId.
+const trackerClosing = (applicationId: string) => ({ ...demo.closingSoon.items[0]!, where: "tracker" as const, applicationId, days: 3 });
+
+test("when two applications share an id, the draft, the follow-up and the closing item all name the first", () => {
+  const app = demo.applications[0]!;
+  const second = { ...app, company: "Second Harbor Labs", bucket: "Interview" as const, status: "onsite" };
+  const snapshot = withClosing(
+    {
+      ...demo,
+      applications: [app, second],
+      drafts: [{ ...orphan, applicationId: app.id }],
+      followups: [{ ...demo.followups[0]!, applicationId: app.id }],
+    },
+    [trackerClosing(app.id)],
+  );
+  expect(draftEntries(snapshot)[0]!.app).toBe(app);
+  expect(listFollowups(snapshot.followups, snapshot.applications)[0]!.application).toBe(app);
+  expect(closingWithinWindow(snapshot)[0]!.application).toBe(app);
+
+  const html = render(snapshot);
+  const company = app.company.replace("&", "&amp;");
+  for (const section of [draftsSection(html), followupsSection(html)]) {
+    expect(section).toContain(company);
+    expect(section).not.toContain(second.company);
+  }
+  expect(closings(html)[0]).toContain(stageText(app));
+});
+
+test("a draft, a follow-up and a closing item naming an absent id all say the application is missing the same way", () => {
+  const id = "orphan0000002";
+  const html = render(
+    withClosing(
+      { ...demo, drafts: [{ ...orphan, applicationId: id }], followups: [{ ...demo.followups[0]!, applicationId: id }] },
+      [trackerClosing(id)],
+    ),
+  );
+  const closingSection = html.split('<section class="closing"')[1]!.split("</section>")[0]!;
+  for (const section of [closingSection, draftsSection(html), followupsSection(html)]) {
+    expect(section).toContain(APPLICATION_MISSING);
+  }
 });
 
 test("an empty follow-ups list says there are none", () => {

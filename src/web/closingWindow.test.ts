@@ -1,11 +1,10 @@
 import { expect, test } from "bun:test";
 import type { Closing } from "../shared/snapshot";
-import { stageText } from "./applicationText";
+import { APPLICATION_MISSING, stageText } from "./applicationText";
 import {
   closingSourceText,
   closingWithinWindow,
   daysLeftText,
-  MISSING_APPLICATION,
 } from "./closingWindow";
 import { fixture, withClosing } from "./testHelpers";
 
@@ -41,7 +40,7 @@ test("only items within the snapshot's window show, and an orphan tracker item s
   expect(rows.map((row) => row.item.company)).toEqual([bluefin.company, orphan.company, quillmark.company]);
   expect(rows.map(closingSourceText)).toEqual([
     "Ranked match, not applied",
-    MISSING_APPLICATION,
+    APPLICATION_MISSING,
     `Your application · ${stageText(rows[2]!.application!)}`,
   ]);
   expect(snapshot.closingSoon.items[0]).toBe(quillmark); // the snapshot's own order is left alone

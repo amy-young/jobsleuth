@@ -1,4 +1,5 @@
 import type { Application, Draft, Snapshot } from "../shared/snapshot";
+import { findApplication } from "./findApplication";
 
 // How the applications screen words an application. The screen renders these as React text.
 
@@ -31,8 +32,7 @@ export interface DraftEntry {
 
 /** Each of the snapshot's drafts, in snapshot order, joined to its application on `applicationId`. */
 export function draftEntries(snapshot: Snapshot): DraftEntry[] {
-  const byId = new Map(snapshot.applications.map((app) => [app.id, app]));
-  return snapshot.drafts.map((draft) => ({ draft, app: byId.get(draft.applicationId) ?? null }));
+  return snapshot.drafts.map((draft) => ({ draft, app: findApplication(snapshot.applications, draft.applicationId) }));
 }
 
 /** How long ago the draft was written, as the snapshot counts it. */
@@ -47,11 +47,6 @@ export function draftAgeText(ageDays: number | null): string {
  */
 export function staleText(thresholdDays: number): string {
   return `Stale · over ${days(thresholdDays)}`;
-}
-
-/** What a draft says when its application is not in the snapshot. */
-export function missingApplicationText(id: string): string {
-  return `Application ${id} is not in the snapshot`;
 }
 
 const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
@@ -71,5 +66,6 @@ export function followupsSentText(count: number): string {
 
 /** The mark on a follow-up the snapshot says is due: a word, so it never relies on colour alone. */
 export const FOLLOWUP_DUE = "Follow-up due";
+/** The one wording for any part of the screen whose applicationId names no application in the snapshot. */
 export const APPLICATION_MISSING = "Application not in this snapshot";
 export const NO_FOLLOWUPS = "No follow-ups in this snapshot.";
