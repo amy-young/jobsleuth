@@ -4,13 +4,14 @@
 # points to.
 settings:
   # What the project is for and what is in and out of scope.
-  product_policy: direction.md
+  # The product review also holds UI to the design reference (.archon/factory/policy/product.md links it).
+  product_policy: .archon/factory/policy/product.md
   triage_policy: direction.md
 
   # The engineering conventions every change follows (architecture.md is reached from AGENTS.md).
   plan_policy: engineering.md
   build_policy: engineering.md
-  review_policy: engineering.md
+  review_policy: .archon/factory/policy/review.md
   test_policy: engineering.md
 
   # No project document of its own; the pack's default applies. (After a change lands, an
@@ -24,9 +25,9 @@ settings:
   admit_policy: ""
   # Advice only in the pack today: the attend stage suggests an answer to each ask.
   attend_policy: ""
-  # Which ready changes may land without asking you. Empty: the land gate asks every time, and
-  # answering `land` makes the factory merge.
-  land_policy: ""
+  # Which ready changes may land without asking you. With land_gate: shadow the gate still asks every
+  # time and says what this policy would have done; answering `land` makes the factory merge.
+  land_policy: .archon/factory/policy/land.md
   # `shadow`: the land gate always asks you. `policy`: it lands what land_policy allows.
   land_gate: shadow
   # A label (it must already exist) put on an issue while it is in work. Empty adds none.
