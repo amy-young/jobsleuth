@@ -1,34 +1,12 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Snapshot, SnapshotAnswer, StaleAfter } from "../shared/snapshot";
+import { snapshotIssues } from "./snapshotSchema";
 
 const DEMO_PATH = fileURLToPath(new URL("../../fixtures/demo-snapshot.json", import.meta.url));
 
-type SchemaNode = { type?: string | string[]; $ref?: string };
-
-/** The snapshot schema: it owns which top-level fields are required and their types, so both are read from here. */
-const SCHEMA: { required: string[]; properties: Record<string, SchemaNode>; $defs: Record<string, SchemaNode> } = JSON.parse(
-  readFileSync(fileURLToPath(new URL("../../schema/snapshot.schema.json", import.meta.url)), "utf8"),
-);
-const REQUIRED = SCHEMA.required;
-
-/** The JSON types the schema allows for a top-level field, following a `#/$defs/` ref; empty when it names none. */
-function expectedTypes(field: string): string[] {
-  let node = SCHEMA.properties[field] ?? {};
-  if (node.$ref?.startsWith("#/$defs/")) node = SCHEMA.$defs[node.$ref.slice("#/$defs/".length)] ?? {};
-  return node.type === undefined ? [] : [node.type].flat();
-}
-
-/** The JSON type of a parsed value, by JSON Schema's names. */
-function jsonType(value: unknown): string {
-  if (value === null) return "null";
-  if (Array.isArray(value)) return "array";
-  return typeof value;
-}
-
-function hasType(value: unknown, type: string): boolean {
-  return type === "integer" ? Number.isInteger(value) : jsonType(value) === type;
-}
+/** How many schema problems the message names, so a file of a thousand bad entries still gives a readable one. */
+const MAX_ISSUES = 5;
 
 /** The out-of-date threshold, in days, when STALE_AFTER_DAYS is unset or invalid. */
 const DEFAULT_STALE_AFTER_DAYS = 14;
@@ -48,8 +26,10 @@ export function parseStaleAfterDays(raw: string | undefined): StaleAfter {
 /**
  * Reads the snapshot file, read-only: the file SNAPSHOT_PATH names (source `own`), or the bundled
  * demo fixture when it is unset (source `demo`). Read on every call, so a re-export shows on the next reload.
- * A snapshot that cannot be used (missing, unreadable, not JSON, a schemaVersion major other than 1, or
- * missing required fields, or a required field of the wrong type) is answered as a problem naming why and the path, never thrown.
+ * A snapshot that cannot be used (missing, unreadable, not JSON, a schemaVersion major other than 1, or not
+ * matching its schema's shape anywhere in the file) is answered as a problem naming why and the path, never thrown.
+ * The shape check covers types, required fields, allowed values, minimums and calendar dates, and names where each
+ * problem is (such as `jobs[0]`); it does not check URL or id formats, and it allows unknown extra fields.
  * A usable snapshot comes with the out-of-date threshold from STALE_AFTER_DAYS, also read on every call.
  */
 export function loadSnapshot(): SnapshotAnswer {
@@ -83,17 +63,10 @@ export function loadSnapshot(): SnapshotAnswer {
     return problem(`Snapshot schema version ${version} is not supported; this app reads version 1.x.`);
   }
 
-  const missing = REQUIRED.filter((field) => !(field in data));
-  if (missing.length > 0) return problem(`Snapshot file is missing required fields: ${missing.join(", ")}.`);
-
-  const fields = data as Record<string, unknown>;
-  const wrong = REQUIRED.filter((field) => {
-    const types = expectedTypes(field);
-    return types.length > 0 && !types.some((type) => hasType(fields[field], type));
-  });
-  if (wrong.length > 0) {
-    const named = wrong.map((field) => `${field} (expected ${expectedTypes(field).join(" or ")}, got ${jsonType(fields[field])})`);
-    return problem(`Snapshot file has fields of the wrong type: ${named.join(", ")}.`);
+  const issues = snapshotIssues(data);
+  if (issues.length > 0) {
+    const more = issues.length > MAX_ISSUES ? `; and ${issues.length - MAX_ISSUES} more` : "";
+    return problem(`Snapshot file does not match its schema: ${issues.slice(0, MAX_ISSUES).join("; ")}${more}.`);
   }
 
   return { source, snapshot: data as Snapshot, staleAfter: parseStaleAfterDays(process.env.STALE_AFTER_DAYS) };

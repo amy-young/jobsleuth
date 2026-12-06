@@ -1,5 +1,5 @@
 // The one helper engineering.md asks for: it decides whether a URL may be a link. Every link in the app goes through it.
-// The snapshot loader checks only top-level fields, so a job's URL can be anything, javascript: included.
+// The snapshot loader does not check URL formats, so a job's URL can be anything, javascript: included.
 
 /** The URL, trimmed, when it is an absolute http or https address; null for anything else, so it shows as text. */
 export function safeLink(url: string | null | undefined): string | null {
