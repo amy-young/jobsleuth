@@ -27,11 +27,11 @@ import {
 import { listFollowups } from "./followups";
 import { formatSnapshotDate } from "./formatSnapshotDate";
 
-// The applications screen: the roles closing soon, all applications, the drafts, then the follow-ups. All applications has a search
-// box and a sort above one card per application, with its company, role, stage, tracker fit and dates. The search and
-// sort are one AppFilters value owned by the screen above (SnapshotScreen), so they outlive a visit to another screen;
-// they do not filter the drafts or the follow-ups. A search that leaves nothing says so and offers to clear it; clearing puts focus back
-// in the search box, since the button goes away. Every snapshot string is React text.
+// The applications screen: the roles closing soon, all applications, the drafts, then the follow-ups. All applications
+// has a search box and a sort above one card per application, with its company, role, stage, tracker fit and dates. The
+// search and sort are one AppFilters value owned by the screen above (SnapshotScreen), so they outlive a visit to
+// another screen; they do not filter the drafts or the follow-ups. A search that leaves nothing says so and offers to
+// clear it; clearing puts focus back in the search box, since the button goes away. Every snapshot string is React text.
 export function Applications({
   snapshot,
   filters,
