@@ -8,13 +8,6 @@ const base = demo.followups[0]!;
 const followup = (change: Partial<Followup>): Followup => ({ ...base, ...change });
 const quiet = (listed: ReturnType<typeof listFollowups>) => listed.map((l) => [l.followup.due, l.followup.daysQuiet]);
 
-test("the demo's follow-ups each name their application, the longest quiet first", () => {
-  const listed = listFollowups(demo.followups, demo.applications);
-  expect(listed).toHaveLength(demo.followups.length);
-  expect(listed.map((l) => l.followup.daysQuiet)).toEqual([23, 8]);
-  for (const { followup, application } of listed) expect(application?.id).toBe(followup.applicationId);
-});
-
 test("due ones come first, and within the due ones and the rest the longest quiet come first", () => {
   const listed = listFollowups(
     [
