@@ -57,3 +57,19 @@ export function missingApplicationText(id: string): string {
 const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 
 export const NO_DRAFTS = "No drafts in this snapshot.";
+
+/** How long the application has been quiet, as the snapshot counts it. */
+export function daysQuietText(days: number): string {
+  return days === 1 ? "Quiet 1 day" : `Quiet ${days} days`;
+}
+
+/** How many follow-ups have been sent for the application. */
+export function followupsSentText(count: number): string {
+  if (count === 0) return "No follow-ups sent";
+  return count === 1 ? "1 follow-up sent" : `${count} follow-ups sent`;
+}
+
+/** The mark on a follow-up the snapshot says is due: a word, so it never relies on colour alone. */
+export const FOLLOWUP_DUE = "Follow-up due";
+export const APPLICATION_MISSING = "Application not in this snapshot";
+export const NO_FOLLOWUPS = "No follow-ups in this snapshot.";
