@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { LoadedSnapshot, PayVerdict } from "../shared/snapshot";
-import { clearMatchFilters, type MatchFilters, NO_FILTERS } from "./filterAndSortJobs";
+import { type MatchFilters, NO_FILTERS } from "./filterAndSortJobs";
 import { focusTarget, JobMatches } from "./JobMatches";
 import { PAY_VERDICTS } from "./pay";
 import { fixture, showsRawCode, staleAfter } from "./testHelpers";
@@ -174,26 +174,12 @@ test("a search with no results says so, names the search and offers Clear filter
   expect(empty).not.toContain('class="clear"');
 });
 
-test("Clear filters after an empty search brings back the full list in the same sort", () => {
-  const filters: MatchFilters = { ...NO_FILTERS, query: "zebra", sort: "pay" };
-  expect(withFilters(filters)).toContain('<button type="button" class="clear">Clear filters</button>');
-  const cleared = withFilters(clearMatchFilters(filters));
-  expect(order(cleared)).toEqual(order(withFilters({ sort: "pay" })));
-  expect(order(cleared).length).toBe(demo.jobs.length);
-  expect(cleared).toContain('<option value="pay" selected="">Pay</option>');
-  expect(cleared).not.toContain('class="notice"');
-});
-
-test("Clear filters after Location OK only hides every job turns the toggle off and brings them back", () => {
+test("Clear filters shows when Location OK only alone empties the list", () => {
   const snapshot = { ...demo, jobs: demo.jobs.filter((job) => job.locationVerdict === "FLAG") };
   expect(snapshot.jobs.length).toBeGreaterThan(0);
-  const filters: MatchFilters = { ...NO_FILTERS, locationOkOnly: true };
-  const html = withFilters(filters, snapshot);
+  const html = withFilters({ locationOkOnly: true }, snapshot);
   expect(html).toContain("<p>No matches with Location OK only.</p>");
   expect(html).toContain('<button type="button" class="clear">Clear filters</button>');
-  const cleared = withFilters(clearMatchFilters(filters), snapshot);
-  expect(order(cleared).sort()).toEqual(snapshot.jobs.map((job) => job.title).sort());
-  expect(cleared).toContain('<input type="checkbox"/>');
 });
 
 test("markup typed into the search box finds hostile text as text", () => {

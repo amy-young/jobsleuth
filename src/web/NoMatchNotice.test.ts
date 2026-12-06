@@ -1,17 +1,21 @@
 import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { clearAndFocus, NoMatchNotice } from "./NoMatchNotice";
+import { NoMatchNotice } from "./NoMatchNotice";
 
-test("clearing runs the clear, then focuses the search box", () => {
+// The button's click handler, from the notice called as a plain function (it has no hooks).
+const click = (onClear: () => void, search: { focus(): void } | null) =>
+  NoMatchNotice({ text: "", label: "", onClear, searchRef: { current: search as HTMLInputElement | null } }).props.children[1].props.onClick();
+
+test("the button clears, then focuses the search box", () => {
   const calls: string[] = [];
-  clearAndFocus(() => calls.push("clear"), { focus: () => calls.push("focus") });
+  click(() => calls.push("clear"), { focus: () => calls.push("focus") });
   expect(calls).toEqual(["clear", "focus"]);
 });
 
-test("clearing with no search box only clears", () => {
+test("the button only clears when there is no search box", () => {
   const calls: string[] = [];
-  clearAndFocus(() => calls.push("clear"), null);
+  click(() => calls.push("clear"), null);
   expect(calls).toEqual(["clear"]);
 });
 
