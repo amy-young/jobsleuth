@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { SnapshotAnswer } from "../shared/snapshot";
 import { Applications } from "./Applications";
 import { fetchSnapshot } from "./fetchSnapshot";
+import { type AppFilters, NO_APP_FILTERS } from "./filterAndSortApplications";
 import { type MatchFilters, NO_FILTERS } from "./filterAndSortJobs";
 import { Frame } from "./Frame";
 import { JobMatches } from "./JobMatches";
@@ -16,8 +17,9 @@ type State =
 
 /**
  * The screen for what GET /api/snapshot answered: the given screen of a loaded snapshot, or why the snapshot cannot be
- * used. It holds the match list's search, toggle and sort, so they survive a visit to another screen: App renders it in
- * the same place whatever the screen, so it stays mounted while the screen changes.
+ * used. It holds each screen's search and sort (the match list's search, toggle and sort, and the applications' search
+ * and sort), so they survive a visit to another screen: App renders it in the same place whatever the screen, so it
+ * stays mounted while the screen changes, by the nav or the browser's back and forward buttons.
  * `now` is the time the snapshot's age is judged at; tests pass a fixed one.
  */
 export function SnapshotScreen({
@@ -26,6 +28,7 @@ export function SnapshotScreen({
   ...answer
 }: SnapshotAnswer & { now?: Date; screen?: ScreenKey }) {
   const [matchFilters, setMatchFilters] = useState<MatchFilters>(NO_FILTERS);
+  const [appFilters, setAppFilters] = useState<AppFilters>(NO_APP_FILTERS);
   if ("problem" in answer) {
     return (
       <Frame>
@@ -37,7 +40,7 @@ export function SnapshotScreen({
     <Frame heading={{ screen, today: answer.snapshot.today, source: answer.source }}>
       <SnapshotNotices {...answer} now={now} />
       {screen === "applications" ? (
-        <Applications snapshot={answer.snapshot} />
+        <Applications snapshot={answer.snapshot} filters={appFilters} onFiltersChange={setAppFilters} />
       ) : (
         <JobMatches {...answer} filters={matchFilters} onFiltersChange={setMatchFilters} />
       )}
