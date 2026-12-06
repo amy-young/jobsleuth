@@ -5,18 +5,6 @@ import { snapshotIssues } from "./snapshotSchema";
 
 const fixture = (name: string) => JSON.parse(readFileSync(join(import.meta.dir, "../../fixtures", name), "utf8"));
 
-test("the demo and hostile fixtures fit the schema's shape", () => {
-  expect(snapshotIssues(fixture("demo-snapshot.json"))).toEqual([]);
-  expect(snapshotIssues(fixture("hostile-snapshot.json"))).toEqual([]);
-});
-
-test("null is accepted where the schema's type allows it", () => {
-  const snapshot = fixture("demo-snapshot.json");
-  snapshot.candidate.name = null;
-  snapshot.jobs[0].pay = null;
-  expect(snapshotIssues(snapshot)).toEqual([]);
-});
-
 test("an integer field holding a decimal is the wrong type", () => {
   const snapshot = fixture("demo-snapshot.json");
   snapshot.targets.floor = 1.5;

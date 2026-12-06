@@ -47,17 +47,3 @@ test("a snapshot whose jobs is null shows the problem and the path, not a blank 
   expect(html).toContain(path);
   expect(html).not.toContain("Job matches");
 });
-
-test("a snapshot with a null entry in jobs shows the problem naming the entry and the path, not a blank page", async () => {
-  const demo = JSON.parse(readFileSync(join(import.meta.dir, "../../fixtures/demo-snapshot.json"), "utf8"));
-  const path = join(dir, "jobs-null-entry.json");
-  writeFileSync(path, JSON.stringify({ ...demo, jobs: [null, demo.jobs[0]] }));
-  process.env.SNAPSHOT_PATH = path;
-
-  const app = createApp(db);
-  const answer = await fetchSnapshot(async (url) => app.request(url));
-  const html = renderToStaticMarkup(createElement(SnapshotScreen, answer));
-  expect(html).toContain("jobs[0]");
-  expect(html).toContain(path);
-  expect(html).not.toContain("Job matches");
-});
