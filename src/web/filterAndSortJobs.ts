@@ -1,4 +1,5 @@
 import type { Job, Pay } from "../shared/snapshot";
+import { descending } from "./compare";
 import { rankJobs } from "./rankJobs";
 
 // The match list's search, "Location OK only" toggle and sort, as one plain function the screen renders from.
@@ -36,14 +37,6 @@ export function payTop(pay: Pay | null): number | null {
 /** The posted date when it is a YYYY-MM-DD date, which then sorts as text; null otherwise. */
 function postedKey(date: string | null): string | null {
   return typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
-}
-
-/** Highest first, missing last. Equal keys compare as 0, so the stable sort keeps fit order. */
-function descending<T extends number | string>(a: T | null, b: T | null): number {
-  if (a === null && b === null) return 0;
-  if (a === null) return 1;
-  if (b === null) return -1;
-  return a > b ? -1 : a < b ? 1 : 0;
 }
 
 /** Whether the job's title, company or location contains the query, ignoring case. Missing fields never match. */

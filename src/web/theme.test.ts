@@ -29,6 +29,7 @@ const PAIRS: [string, string, string][] = [
   ["muted", "tint", "Not scored and Location not checked chips"],
   ["muted", "plain", "No pay listed chip"],
   ["accent", "panel", "posting link in the details dialog"],
+  ["accent", "bg", "Clear search button in the applications no-match notice"],
 ];
 
 function luminance(hex: string): number {
