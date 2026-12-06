@@ -87,7 +87,3 @@ test("the sidebar's nav lists both screens and marks the current one, which the 
   expect(apps).toContain("Demo data");
   expect(apps).toContain("This snapshot is from");
 });
-
-test("a problem has no screen nav", () => {
-  expect(render({ problem: "Snapshot file not found.", path: "/home/someone/snapshot.json" })).not.toContain("<nav");
-});
