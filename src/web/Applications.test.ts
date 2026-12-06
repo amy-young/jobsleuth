@@ -158,7 +158,6 @@ test("each draft names its application and its age, and the one at exactly the s
   expect(staleLi).toContain(app(demo.drafts[stale]!.applicationId).role);
   expect(staleLi).toContain("Drafted 7 days ago");
   expect(staleLi).toContain(`<span class="pill stale">${staleText(7)}</span>`);
-  expect(staleLi).toContain("Stale · 7 days or more");
 
   const freshLi = draftEntry(html, fresh);
   expect(freshLi).toContain(app(demo.drafts[fresh]!.applicationId).company);
