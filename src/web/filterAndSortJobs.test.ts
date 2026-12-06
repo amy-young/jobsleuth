@@ -1,6 +1,14 @@
 import { expect, test } from "bun:test";
 import type { Job, Pay } from "../shared/snapshot";
-import { filterAndSortJobs, type MatchFilters, NO_FILTERS, noMatchesText, payTop } from "./filterAndSortJobs";
+import {
+  clearMatchFilters,
+  filterAndSortJobs,
+  filtersActive,
+  type MatchFilters,
+  NO_FILTERS,
+  noMatchesText,
+  payTop,
+} from "./filterAndSortJobs";
 import { fixture } from "./testHelpers";
 
 const demo = fixture("demo-snapshot.json");
@@ -101,4 +109,15 @@ test("the no-matches text names the search and the toggle", () => {
   expect(noMatchesText({ ...NO_FILTERS, locationOkOnly: true })).toBe("No matches with Location OK only.");
   expect(noMatchesText({ ...NO_FILTERS, query: "zebra", locationOkOnly: true })).toBe("No matches for “zebra” with Location OK only.");
   expect(noMatchesText(NO_FILTERS)).toBe("No matches in this snapshot.");
+});
+
+test("the filters are active when the search has text or the toggle is on", () => {
+  expect(filtersActive(NO_FILTERS)).toBe(false);
+  expect(filtersActive({ ...NO_FILTERS, query: "   " })).toBe(false);
+  expect(filtersActive({ ...NO_FILTERS, query: "zebra" })).toBe(true);
+  expect(filtersActive({ ...NO_FILTERS, locationOkOnly: true })).toBe(true);
+});
+
+test("clearing the filters turns off the search and the toggle and keeps the sort", () => {
+  expect(clearMatchFilters({ query: "x", locationOkOnly: true, sort: "pay" })).toEqual({ query: "", locationOkOnly: false, sort: "pay" });
 });
