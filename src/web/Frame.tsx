@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
-import type { SnapshotSource } from "../shared/snapshot";
+import type { IsoDate, SnapshotSource } from "../shared/snapshot";
 import { formatSnapshotDate } from "./formatSnapshotDate";
 import { useTheme } from "./theme";
 
 /** What the header names: the screen, the snapshot it shows and where that came from. */
 export interface FrameHeading {
   screen: string;
-  generatedAt: string;
+  /** The snapshot's own calendar date, as the exporter saw it. */
+  today: IsoDate;
   source: SnapshotSource;
 }
 
@@ -42,7 +43,7 @@ export function Frame({ heading, children }: { heading?: FrameHeading; children:
           <header>
             <h1>{heading.screen}</h1>
             <span>
-              Snapshot <time dateTime={heading.generatedAt}>{formatSnapshotDate(heading.generatedAt)}</time>
+              Snapshot <time dateTime={heading.today}>{formatSnapshotDate(heading.today)}</time>
             </span>
             {heading.source === "demo" && <span className="chip">Demo data</span>}
           </header>

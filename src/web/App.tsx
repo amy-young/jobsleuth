@@ -24,7 +24,7 @@ export function SnapshotScreen({ now = new Date(), ...answer }: SnapshotAnswer &
     );
   }
   return (
-    <Frame heading={{ screen: "Job matches", generatedAt: answer.snapshot.generatedAt, source: answer.source }}>
+    <Frame heading={{ screen: "Job matches", today: answer.snapshot.today, source: answer.source }}>
       <SnapshotNotices {...answer} now={now} />
       <JobMatches {...answer} />
     </Frame>

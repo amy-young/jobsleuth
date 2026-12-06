@@ -1,4 +1,7 @@
-/** The snapshot's generatedAt timestamp or today date as a short UTC date ("Nov 20, 2026"), or as given when it is not a date. */
+/**
+ * The snapshot's `today` (YYYY-MM-DD) as a short date ("Nov 20, 2026"), or as given when it is not a date.
+ * A bare date parses as UTC midnight and is formatted in UTC, so the local zone never shifts the day.
+ */
 export function formatSnapshotDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
