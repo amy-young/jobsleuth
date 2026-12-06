@@ -4,13 +4,14 @@
 
 ## Layout
 
-- **Sidebar** (`aside`, 214 px, fixed; stacks on top under the small-screen breakpoint): brand mark and "JobSleuth" name, the screen nav (`nav`, active item marked), and a footer with the theme toggle.
+- **Sidebar** (`aside`, 214 px, fixed; stacks on top under the small-screen breakpoint): brand mark and "JobSleuth" name, the screen nav (`nav`, active item marked), and a footer with the theme toggle. In the app the nav is `nav aria-label="Screens"` with a button per screen ("Job matches", "Applications"); a button sets the hash route (`#jobs`, `#applications`), and the current one carries `aria-current="page"`, styled as the reference's `.active`. Under 800 px the nav is one row that scrolls sideways.
 - **Main** (`main`): a header with the current screen name and the snapshot date (`header`, `time`), then the screen.
 - **Match list**: a `.grid` of cards (3 columns, 2 and then 1 on smaller screens).
 - **Match card** (`.job`, a button): a top row (`.cardtop`) with the company and the fit score (`.score`, for example "79 fit"), then the title (`h3`), the location with a pin icon (`.place`), and a bottom row (`.bottom`) with the pay range in bold and "Details". In the app the card is a button inside each list item that opens the job's details: it shows the rank, the company, the score chip, the title (`.title`, a span, since a button holds no heading), the location line (`.place`: pin icon, the location, and a location chip, `.flag`), a fit bar and the pay range as a pay chip.
 - **Chips** (`.paychip`, `.flag`, `.pill`): small rounded labels on the tint colour.
 - **Fit bars** (`.track` with an inner `i` sized to the score).
 - **Details** open in a `dialog` (see "Details dialog").
+- **Applications screen** (`ul.apps`): one panel card (`.app`) per application in snapshot order, with the company, the role (`.title`), a stage chip (`.pill`, the bucket, followed by the tracker's status when it says more, for example "Active · applied"), the tracker's fit as plain muted text (`.trackerfit`, "Tracker fit 82", so it never reads like a match card's "84 fit" chip), and the dates: "Applied" (or "Drafted" for a draft) and "Deadline" when there is one. No applications says "No applications in this snapshot." The wording comes from `src/web/applicationText.ts`.
 
 ## Details dialog
 
@@ -74,7 +75,7 @@ The pay words come from `src/web/pay.ts` and the location words from `src/web/lo
 | location `FLAG` | the category in words, for example Office days unstated | `--check` / `--blue` | `#e5edff` / `#3a5ba8` | `#23304a` / `#aecbff` |
 | location not checked | Location not checked | `--tint` / `--muted` | `#efedfc` / `#626b7d` | `#312e48` / `#b0b6c8` |
 
-The fit bar fills with `--accent` on `--tint`. The location line and its pin are `--muted` on `--panel`.
+The fit bar fills with `--accent` on `--tint`. The active nav item and the application stage chip are `--accent` on `--tint`; the other nav items, the tracker fit and the application dates are `--muted` on `--panel`. The location line and its pin are `--muted` on `--panel`.
 
 The reference's `header b` separator (`#acafbb`) fails 4.5:1 on the panel; the app does not use it.
 

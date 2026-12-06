@@ -20,9 +20,9 @@ const THEMES = { light: tokens(":root"), dark: tokens("html\\.dark") };
 const PAIRS: [string, string, string][] = [
   ["ink", "bg", "match list, problem screen, search, toggle and sort labels"],
   ["muted", "bg", "no-matches notice under the controls"],
-  ["ink", "panel", "brand name, header screen name, match card title and company, details dialog text, search and sort field text"],
-  ["muted", "panel", "header date, theme toggle, location line, search and sort field borders (3:1 needed)"],
-  ["accent", "tint", "Demo data chip; Target, Floor and Total comp pay chips"],
+  ["ink", "panel", "brand name, header screen name, match card title and company, details dialog text, search and sort field text, application company and role"],
+  ["muted", "panel", "header date, theme toggle, nav items, location line, application tracker fit and dates, search and sort field borders (3:1 needed)"],
+  ["accent", "tint", "Demo data chip; Target, Floor and Total comp pay chips; active nav item; application stage chip"],
   ["green", "good", "score chip, Optimum pay chip, Location OK chip"],
   ["amber", "warn", "Below floor and Total comp, below floor pay chips"],
   ["blue", "check", "location flag chip"],

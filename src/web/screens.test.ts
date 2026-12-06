@@ -1,0 +1,23 @@
+import { expect, test } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { screenFromHash, useHashScreen } from "./screens";
+
+test("each screen's hash opens it, and an empty, unknown or bare hash opens the match list", () => {
+  expect(screenFromHash("#jobs")).toBe("jobs");
+  expect(screenFromHash("#applications")).toBe("applications");
+  for (const hash of ["", "#", "#research", "applications"]) expect(screenFromHash(hash)).toBe("jobs");
+});
+
+test("a page loaded with a screen's hash opens that screen", () => {
+  const Probe = () => useHashScreen();
+  const g = globalThis as { location?: unknown };
+  const saved = Object.getOwnPropertyDescriptor(g, "location");
+  Object.defineProperty(g, "location", { value: { hash: "#applications" }, configurable: true, writable: true });
+  try {
+    expect(renderToStaticMarkup(createElement(Probe))).toBe("applications");
+  } finally {
+    if (saved) Object.defineProperty(g, "location", saved);
+    else delete g.location;
+  }
+});
