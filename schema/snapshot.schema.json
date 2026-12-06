@@ -31,7 +31,7 @@
    "properties": {
     "followupDays": {"type": "integer", "minimum": 0},
     "maxFollowups": {"type": "integer", "minimum": 0},
-    "draftStaleDays": {"type": "integer", "minimum": 0},
+    "draftStaleDays": {"type": "integer", "minimum": 0, "description": "Days at which a draft counts as stale: the producer sets drafts[].stale when ageDays >= draftStaleDays (at least, not more than)."},
     "closingWindowDays": {"type": "integer", "minimum": 0},
     "researchTtlDays": {"type": "integer", "minimum": 0}
    }
@@ -177,7 +177,7 @@
     "applicationId": {"$ref": "#/$defs/id"},
     "ageDays": {"type": ["integer", "null"]},
     "deadlineDays": {"type": ["integer", "null"]},
-    "stale": {"type": "boolean"}
+    "stale": {"type": "boolean", "description": "The producer's verdict: true when ageDays >= thresholds.draftStaleDays, so a draft exactly draftStaleDays old is stale. The app shows it as given and never recomputes it."}
    }
   },
   "closing": {

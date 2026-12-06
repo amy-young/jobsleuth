@@ -103,7 +103,7 @@ The switch: one local screen that shows ranked matches, pay against the owner's 
 - **Acceptance:**
   - [ ] An applications screen lists each application with company, role, stage and dates. Its fit score is labelled differently from the match list's, so the two are never confused.
   - [ ] Follow-ups are listed with the due ones marked and first, and roles closing within the snapshot's closing window (`thresholds.closingWindowDays`) are listed soonest first, with how many days are left as of the snapshot's date.
-  - [ ] Drafts older than the snapshot's stale-draft threshold are marked as stale.
+  - [ ] Drafts at least as old as the snapshot's stale-draft threshold are marked as stale.
   - [ ] Moving between the matches and applications screens keeps each screen's search and sort.
 - **Before Phase 5 is filed:** Phase 4 is merged and the demo data's follow-ups and deadlines appear in date order.
 
