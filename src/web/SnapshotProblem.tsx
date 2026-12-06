@@ -5,7 +5,9 @@ export function SnapshotProblem({ problem, path }: Problem) {
   return (
     <>
       <h1>Can't show your job search</h1>
-      <p role="alert">{problem}</p>
+      <p role="alert" style={{ overflowWrap: "anywhere" }}>
+        {problem}
+      </p>
       <p>
         File: <code style={{ overflowWrap: "anywhere" }}>{path}</code>
       </p>

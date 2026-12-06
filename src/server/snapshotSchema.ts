@@ -25,6 +25,15 @@ function jsonType(value: unknown): string {
   return typeof value;
 }
 
+/** How many characters of a snapshot value an issue shows, so a long value can't flood the message. */
+const SHOWN_MAX = 60;
+
+/** A value as JSON text (strings quoted, newlines and quotes escaped), capped at SHOWN_MAX characters with an ellipsis. */
+function shown(value: unknown): string {
+  const text = Array.from(JSON.stringify(value) ?? String(value));
+  return text.length > SHOWN_MAX ? `${text.slice(0, SHOWN_MAX).join("")}…` : text.join("");
+}
+
 function hasType(value: unknown, type: string): boolean {
   return type === "integer" ? Number.isInteger(value) : jsonType(value) === type;
 }
@@ -52,7 +61,9 @@ function walk(value: unknown, node: SchemaNode, at: string, issues: string[]): v
       return;
     }
   }
-  if (node.enum && !node.enum.includes(value)) issues.push(`${at} is not one of the allowed values`);
+  if (node.enum && !node.enum.includes(value)) {
+    issues.push(`${at} is not one of the allowed values (expected ${node.enum.map(shown).join(" or ")}, got ${shown(value)})`);
+  }
   if (node.minimum !== undefined && typeof value === "number" && value < node.minimum) {
     issues.push(`${at} is below the minimum of ${node.minimum}`);
   }
@@ -73,8 +84,9 @@ function walk(value: unknown, node: SchemaNode, at: string, issues: string[]): v
 
 /**
  * Where a parsed snapshot breaks its schema's shape, in file order: wrong types, missing required fields, values outside
- * an enum, numbers below a minimum, and `format: "date"` strings that are not calendar days. Each issue names its location
- * (`jobs[0]`, `closingSoon.items[1].deadline`, `today`). URL, id and version patterns are not checked, and unknown fields are allowed.
+ * an enum (naming the value found, capped, and the values allowed), numbers below a minimum, and `format: "date"` strings
+ * that are not calendar days. Each issue names its location (`jobs[0]`, `closingSoon.items[1].deadline`, `today`).
+ * URL, id and version patterns are not checked, and unknown fields are allowed.
  */
 export function snapshotIssues(data: object): string[] {
   const issues: string[] = [];

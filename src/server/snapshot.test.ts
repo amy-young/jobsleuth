@@ -152,9 +152,9 @@ test("a date inside an array entry that is not a calendar date is named by where
   expect(loadSnapshot()).toEqual({ problem: schemaProblem("applications[0].deadline is not a calendar date"), path });
 });
 
-test("a value the schema does not allow is named without echoing it", () => {
+test("a value the schema does not allow is named with what was found and what is allowed", () => {
   const path = snapshotFile(JSON.stringify({ ...demo(), targets: { ...demo().targets, currency: "EUR" } }));
-  expect(loadSnapshot()).toEqual({ problem: schemaProblem("targets.currency is not one of the allowed values"), path });
+  expect(loadSnapshot()).toEqual({ problem: schemaProblem('targets.currency is not one of the allowed values (expected "USD", got "EUR")'), path });
 });
 
 test("more than five problems names the first five and counts the rest", () => {

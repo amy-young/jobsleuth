@@ -12,6 +12,11 @@ test("says what is wrong with the snapshot and which file", () => {
   expect(html).toContain("/home/someone/snapshot.json");
 });
 
+test("a long unbroken problem wraps rather than overflowing a narrow screen", () => {
+  const html = renderToStaticMarkup(createElement(SnapshotProblem, { problem: "x".repeat(200), path: "/tmp/s.json" }));
+  expect(html).toMatch(/<p role="alert" style="overflow-wrap:anywhere">/);
+});
+
 test("markup in the problem or the path shows as text", () => {
   const html = renderToStaticMarkup(
     createElement(SnapshotProblem, { problem: "<script>alert(1)</script>", path: "/tmp/<img src=x onerror=alert(1)>.json" }),
