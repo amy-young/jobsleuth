@@ -39,7 +39,7 @@ test("a job with no location still matches on title or company, and searching it
   expect(titles({ query: "data" }, jobs)).toEqual(["Data Lead"]);
   expect(titles({ query: "harbor" }, jobs)).toEqual(["Data Lead"]);
   expect(titles({ query: "remote" }, jobs)).toEqual(["Title b"]);
-  // The loader checks only top-level fields, so a string field can arrive as anything.
+  // Search guards each field's type itself, so a job with odd field types does not throw.
   const odd = job("c", { title: null as unknown as string, company: 7 as unknown as string });
   expect(() => titles({ query: "x" }, [odd])).not.toThrow();
   expect(titles({ query: "x" }, [odd])).toEqual([]);
