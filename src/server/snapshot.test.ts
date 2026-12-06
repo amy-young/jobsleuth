@@ -85,7 +85,7 @@ test("JSON that is not an object (null or a number) is answered as a problem, wi
 test("missing required fields are named, with the path", () => {
   const { schemaVersion: _version, jobs: _jobs, targets: _targets, ...rest } = demo();
   const path = snapshotFile(JSON.stringify(rest));
-  expect(loadSnapshot()).toEqual({ problem: "Snapshot file is missing required fields: schemaVersion, targets, jobs.", path });
+  expect(loadSnapshot()).toEqual({ problem: "Snapshot file does not match its schema: schemaVersion is missing; targets is missing; jobs is missing.", path });
 });
 
 test("a schemaVersion that is not a string is a version problem, not a good snapshot", () => {
@@ -107,10 +107,66 @@ test("a schemaVersion major other than 1 names the version, even when fields are
 
 test("a required field of the wrong type is named with the type the schema expects, with the path", () => {
   const path = snapshotFile(JSON.stringify({ ...demo(), jobs: null }));
-  expect(loadSnapshot()).toEqual({ problem: "Snapshot file has fields of the wrong type: jobs (expected array, got null).", path });
+  expect(loadSnapshot()).toEqual({ problem: "Snapshot file does not match its schema: jobs is the wrong type (expected array, got null).", path });
 });
 
 test("an array where the schema wants an object is the wrong type too", () => {
   const path = snapshotFile(JSON.stringify({ ...demo(), targets: [] }));
-  expect(loadSnapshot()).toEqual({ problem: "Snapshot file has fields of the wrong type: targets (expected object, got array).", path });
+  expect(loadSnapshot()).toEqual({ problem: "Snapshot file does not match its schema: targets is the wrong type (expected object, got array).", path });
+});
+
+/** The problem text for a snapshot that breaks its schema in the given places. */
+const schemaProblem = (issues: string) => `Snapshot file does not match its schema: ${issues}.`;
+
+test("a wrong-typed entry inside an array is named by where it is, with the path", () => {
+  const path = snapshotFile(JSON.stringify({ ...demo(), jobs: [null, demo().jobs[0]] }));
+  expect(loadSnapshot()).toEqual({ problem: schemaProblem("jobs[0] is the wrong type (expected object, got null)"), path });
+});
+
+test("a wrong-typed entry inside a nested object's array is named by its dotted location", () => {
+  const path = snapshotFile(JSON.stringify({ ...demo(), closingSoon: { ...demo().closingSoon, items: [42] } }));
+  expect(loadSnapshot()).toEqual({
+    problem: schemaProblem("closingSoon.items[0] is the wrong type (expected object, got number)"),
+    path,
+  });
+});
+
+test("a missing nested field is named", () => {
+  const snapshot = demo();
+  delete snapshot.targets.floor;
+  const path = snapshotFile(JSON.stringify(snapshot));
+  expect(loadSnapshot()).toEqual({ problem: schemaProblem("targets.floor is missing"), path });
+});
+
+test("a today that is not a calendar date is named, so the out-of-date notice is never silently off", () => {
+  for (const today of ["2026-02-30", "2026-13-45"]) {
+    const path = snapshotFile(JSON.stringify({ ...demo(), today }));
+    expect(loadSnapshot()).toEqual({ problem: schemaProblem("today is not a calendar date"), path });
+  }
+});
+
+test("a date inside an array entry that is not a calendar date is named by where it is", () => {
+  const snapshot = demo();
+  snapshot.applications[0].deadline = "2026-02-30";
+  const path = snapshotFile(JSON.stringify(snapshot));
+  expect(loadSnapshot()).toEqual({ problem: schemaProblem("applications[0].deadline is not a calendar date"), path });
+});
+
+test("a value the schema does not allow is named without echoing it", () => {
+  const path = snapshotFile(JSON.stringify({ ...demo(), targets: { ...demo().targets, currency: "EUR" } }));
+  expect(loadSnapshot()).toEqual({ problem: schemaProblem("targets.currency is not one of the allowed values"), path });
+});
+
+test("more than five problems names the first five and counts the rest", () => {
+  const path = snapshotFile(JSON.stringify({ ...demo(), jobs: Array(7).fill(null) }));
+  const named = [0, 1, 2, 3, 4].map((i) => `jobs[${i}] is the wrong type (expected object, got null)`);
+  expect(loadSnapshot()).toEqual({ problem: schemaProblem(`${named.join("; ")}; and 2 more`), path });
+});
+
+test("unknown fields, at the top level or inside a job, still load", () => {
+  const snapshot = demo();
+  snapshot.addedLater = { anything: true };
+  snapshot.jobs[0].addedLater = 1;
+  snapshotFile(JSON.stringify(snapshot));
+  expect("source" in loadSnapshot()).toBe(true);
 });
