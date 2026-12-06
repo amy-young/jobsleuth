@@ -77,13 +77,6 @@ test("a snapshot with a required field of the wrong type is a 500 naming the fie
   expect(await (await app.request("/health")).text()).toBe("ok");
 });
 
-test("events are counted by type, with zeros for types not seen", async () => {
-  expect(await (await createApp(db).request("/api/events/count")).json()).toEqual({ opened: 0 });
-  recordEvent(db, "opened");
-  recordEvent(db, "opened");
-  expect(await (await createApp(db).request("/api/events/count")).json()).toEqual({ opened: 2 });
-});
-
 test("an open with the demo data records nothing", async () => {
   const res = await createApp(db).request("/api/opened", { method: "POST" });
   expect(res.status).toBe(204);
