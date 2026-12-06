@@ -26,16 +26,6 @@ export function recordEvent(db: Database, type: EventType, at = new Date()): voi
   db.query("INSERT INTO events (type, at) VALUES (?, ?)").run(type, at.toISOString());
 }
 
-/** How many events of each type were recorded. Types with none still appear, with 0. */
-export function countEvents(db: Database): Record<EventType, number> {
-  const counts = Object.fromEntries(EVENT_TYPES.map((t) => [t, 0])) as Record<EventType, number>;
-  const rows = db.query("SELECT type, COUNT(*) AS n FROM events GROUP BY type").all() as { type: string; n: number }[];
-  for (const row of rows) {
-    if ((EVENT_TYPES as readonly string[]).includes(row.type)) counts[row.type as EventType] = row.n;
-  }
-  return counts;
-}
-
 /**
  * Events of one type over the last `days` local days (today and the `days - 1` before it):
  * how many, on how many distinct local days, and when the latest one was (over all time).
