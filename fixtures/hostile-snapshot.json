@@ -441,7 +441,7 @@
     "jobId": "jd9f33823ec3e",
     "company": "Bluefin Robotics <script>alert(1)</script>",
     "title": "AI Operations Program Manager <a href=\"javascript:alert(1)\">click</a>",
-    "url": "https://jobs.example.com/bluefin/ai-operations-program-manager",
+    "url": " JavaScript:alert(document.cookie)",
     "status": "not applied <b onmouseover=alert(1)>bold</b>",
     "score": 74,
     "days": 4
@@ -465,7 +465,7 @@
     "jobId": "ja3ad437c3508",
     "company": "Orchard Labs <script>alert(1)</script>",
     "title": "Senior UX Researcher, AI Products <a href=\"javascript:alert(1)\">click</a>",
-    "url": "https://jobs.example.com/orchard/senior-ux-researcher-ai-products",
+    "url": "<a href=\"javascript:alert(1)\">click</a>",
     "status": "not applied <b onmouseover=alert(1)>bold</b>",
     "score": 66,
     "days": 15
