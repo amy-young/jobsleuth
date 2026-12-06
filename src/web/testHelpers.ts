@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Snapshot, StaleAfter } from "../shared/snapshot";
+import type { Closing, Snapshot, StaleAfter } from "../shared/snapshot";
 import { PAY_VERDICTS } from "./pay";
 
 // Shared by the screen tests only; nothing in the app imports this.
@@ -19,3 +19,14 @@ export const showsRawCode = (html: string) =>
   [...Object.keys(PAY_VERDICTS), "PASS", "FLAG"].some(
     (code) => html.includes(`>${code}<`) || html.includes(`· ${code}`) || (code.includes("_") && html.includes(code)),
   );
+
+/** The snapshot with these closingSoon items and, when given, this closing window. */
+export const withClosing = (
+  snapshot: Snapshot,
+  items: Closing[],
+  closingWindowDays = snapshot.thresholds.closingWindowDays,
+): Snapshot => ({
+  ...snapshot,
+  thresholds: { ...snapshot.thresholds, closingWindowDays },
+  closingSoon: { ...snapshot.closingSoon, items },
+});

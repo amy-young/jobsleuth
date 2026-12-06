@@ -1,16 +1,14 @@
 import type { Job, Snapshot } from "../shared/snapshot";
-import { PayChip, PlaceLine, ScoreChip } from "./chips";
+import { PayChip, PlaceLine, PostingLink, ScoreChip } from "./chips";
 import { languageNote } from "./language";
 import { locationReason } from "./location";
 import { payNotes } from "./pay";
-import { safeLink } from "./safeLink";
 
 // The content of a job's details dialog, in the order design-reference/README.md ("Details dialog") lays out.
-// Every snapshot string is React text; the only attribute that takes one is the posting link's href, and only from safeLink.
+// Every snapshot string is React text; the only attribute that takes one is the posting link's href, through PostingLink.
 export function JobDetails({ job, targets }: { job: Job; targets: Snapshot["targets"] }) {
   const language = languageNote(job.languageFlag);
   const reason = locationReason(job);
-  const href = safeLink(job.url);
   return (
     <div id="detail">
       <form method="dialog">
@@ -48,15 +46,7 @@ export function JobDetails({ job, targets }: { job: Job; targets: Snapshot["targ
         <List heading="Gaps" items={job.gaps} />
       </div>
       <p className="posting">
-        {href ? (
-          <a href={href} target="_blank" rel="noopener noreferrer">
-            View posting
-          </a>
-        ) : job.url ? (
-          <>Posting link (not a web address): {job.url}</>
-        ) : (
-          "No posting link"
-        )}
+        <PostingLink url={job.url} />
       </p>
     </div>
   );

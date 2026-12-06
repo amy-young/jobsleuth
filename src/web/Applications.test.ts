@@ -4,9 +4,17 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { Snapshot } from "../shared/snapshot";
 import { Applications } from "./Applications";
 import { dateLabel, NO_APPLICATIONS, stageText, trackerFitText } from "./applicationText";
+import {
+  closingHeading,
+  closingSourceText,
+  closingWithinWindow,
+  daysLeftText,
+  noneClosingText,
+} from "./closingWindow";
 import { APP_SORTS, type AppFilters, filterAndSortApplications, NO_APP_FILTERS, noApplicationsMatchText } from "./filterAndSortApplications";
 import { formatSnapshotDate } from "./formatSnapshotDate";
-import { fixture } from "./testHelpers";
+import { safeLink } from "./safeLink";
+import { fixture, withClosing } from "./testHelpers";
 
 const render = (snapshot: Snapshot, filters: Partial<AppFilters> = {}) =>
   renderToStaticMarkup(
@@ -16,7 +24,11 @@ const demo = fixture("demo-snapshot.json");
 
 // One application's markup: its list item, found by its position on screen.
 const entry = (html: string, index: number) => html.split('<li class="app">')[index + 1]!.split("</li>")[0]!;
-const shownCompanies = (html: string) => [...html.matchAll(/<span class="company">([^<]*)<\/span>/g)].map((m) => m[1]);
+// The closing-soon items' markup, in the order they render.
+const closings = (html: string) => html.split('<li class="closing-item">').slice(1).map((li) => li.split("</li>")[0]!);
+// The companies of the application cards, in order; the closing-soon cards above them are left out.
+const shownCompanies = (html: string) =>
+  [...(html.split('<ul class="apps">')[1] ?? "").matchAll(/<span class="company">([^<]*)<\/span>/g)].map((m) => m[1]);
 
 test("every application shows its company, role, stage, tracker fit and dates, most recent first", () => {
   const html = render(demo);
@@ -37,7 +49,7 @@ test("every application shows its company, role, stage, tracker fit and dates, m
 test("an application with no date says so", () => {
   const html = render({ ...demo, applications: [{ ...demo.applications[0]!, date: null }] });
   expect(html).toContain(`${dateLabel(demo.applications[0]!)}, no date`);
-  expect(html).not.toContain("<time");
+  expect(entry(html, 0)).not.toContain("<time");
 });
 
 test("the tracker fit looks and reads unlike the match card's score chip", () => {
@@ -69,20 +81,59 @@ test("a search that matches nothing says so and offers to clear it, never a blan
   expect(html).not.toContain('class="apps"');
 });
 
-test("an empty applications list says there are none, with no search or sort", () => {
+test("an empty applications list says there are none, with no search or sort, below the closing-soon section", () => {
   const html = render({ ...demo, applications: [] });
-  expect(html).toBe(`<p class="notice" role="status">${NO_APPLICATIONS}</p>`);
+  expect(html).toContain(`<p class="notice" role="status">${NO_APPLICATIONS}</p>`);
+  expect(html).toContain('<section class="closing"');
+  expect(html).not.toContain('class="apps"');
+  expect(html).not.toContain('class="controls"');
 });
 
-test("markup in an application's text shows as text", () => {
-  const html = render(fixture("hostile-snapshot.json"));
+test("the demo's deadlines within its closing window show soonest first, with days left and where each comes from", () => {
+  const html = render(demo);
+  expect(html).toContain(`<h2 id="closing-heading">${closingHeading(demo.thresholds.closingWindowDays)}</h2>`);
+  const rows = closingWithinWindow(demo);
+  expect(rows.map((row) => row.item.company)).toEqual(["Bluefin Robotics", "Quillmark", "Orchard Labs"]);
+  const items = closings(html);
+  expect(items.length).toBe(rows.length);
+  rows.forEach(({ item }, i) => {
+    const li = items[i]!;
+    expect(li).toContain(`<span class="company">${item.company}</span>`);
+    expect(li).toContain(`<span class="title">${item.title}</span>`);
+    expect(li).toContain(`Deadline <time dateTime="${item.deadline}">${formatSnapshotDate(item.deadline)}</time>`);
+    expect(li).toContain(`<span class="daysleft">${daysLeftText(item.days)}</span>`);
+    expect(li).toContain(`<span class="source">${closingSourceText(rows[i]!)}</span>`);
+    expect(li).toContain(`<a href="${item.url}" target="_blank" rel="noopener noreferrer">View posting</a>`);
+  });
+  expect(items[1]).toContain(stageText(rows[1]!.application!));
+  expect(items[0]).toContain("Ranked match, not applied");
+});
+
+test("the heading and the empty notice name the snapshot's own window", () => {
+  const html = render(withClosing(demo, [], 7));
+  expect(html).toContain(`<h2 id="closing-heading">${closingHeading(7)}</h2>`);
+  expect(html).toContain(`<p class="notice" role="status">${noneClosingText(7).replace("'", "&#x27;")}</p>`);
+  expect(html).toContain("within 7 days");
+  expect(html).not.toContain("30 days");
+  expect(html).not.toContain('class="closings"');
+});
+
+test("markup in the applications and closing-soon text shows as text, and only http links are links", () => {
+  const hostile = fixture("hostile-snapshot.json");
+  const html = render(hostile);
   expect(html).toContain("&lt;svg onload=alert(1)&gt;");
   expect(html).toContain("&lt;iframe src=javascript:alert(1)&gt;&lt;/iframe&gt;");
   expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
   expect(html).not.toContain("<svg");
   expect(html).not.toContain("<script");
   expect(html).not.toContain("<iframe");
-  expect(html).not.toContain("<a ");
+  expect(html).not.toContain("<img");
+  expect(html).not.toContain("<b ");
+  const linked = closingWithinWindow(hostile).filter(({ item }) => safeLink(item.url) !== null);
+  expect(linked.length).toBe(1);
+  expect(html.split("<a ").length - 1).toBe(linked.length);
+  expect(html).toContain("Posting link (not a web address):  JavaScript:alert(document.cookie)");
+  expect(html).toContain("Posting link (not a web address): &lt;a href=&quot;javascript:alert(1)&quot;&gt;click&lt;/a&gt;");
 });
 
 test("markup in the search box and in a no-match notice shows as text", () => {
