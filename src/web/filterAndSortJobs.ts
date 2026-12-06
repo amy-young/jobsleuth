@@ -62,9 +62,20 @@ export function filterAndSortJobs(jobs: readonly Job[], filters: MatchFilters): 
   return shown;
 }
 
+/** Whether the search or the toggle is narrowing the list. */
+export function filtersActive(filters: MatchFilters): boolean {
+  return filters.query.trim() !== "" || filters.locationOkOnly;
+}
+
+/** What Clear filters leaves: no search, the toggle off, the same sort. */
+export function clearMatchFilters(filters: MatchFilters): MatchFilters {
+  return { ...NO_FILTERS, sort: filters.sort };
+}
+
 /** What the list says when nothing is left to show: names the search and the toggle when they are on. */
 export function noMatchesText(filters: MatchFilters): string {
+  if (!filtersActive(filters)) return "No matches in this snapshot.";
   const query = filters.query.trim();
   const parts = [query ? `for “${query}”` : "", filters.locationOkOnly ? "with Location OK only" : ""].filter(Boolean);
-  return parts.length ? `No matches ${parts.join(" ")}.` : "No matches in this snapshot.";
+  return `No matches ${parts.join(" ")}.`;
 }

@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { LoadedSnapshot, PayVerdict } from "../shared/snapshot";
-import { NO_FILTERS, type MatchFilters } from "./filterAndSortJobs";
-import { focusTarget, JobMatches } from "./JobMatches";
+import { type MatchFilters, NO_FILTERS } from "./filterAndSortJobs";
+import { focusTarget, JobMatches, NoMatches } from "./JobMatches";
 import { PAY_VERDICTS } from "./pay";
 import { fixture, showsRawCode, staleAfter } from "./testHelpers";
 
@@ -162,12 +162,35 @@ test("a search narrows the cards, which keep their fit ranks", () => {
   expect(html).toContain('<input type="checkbox" checked=""/>');
 });
 
-test("a search with no results says so and names the search, with no empty grid, and the dialog stays", () => {
+test("a search with no results says so, names the search and offers Clear filters, with no empty grid, and the dialog stays", () => {
   const html = withFilters({ query: "zebra" });
-  expect(html).toContain('<p class="notice" role="status">No matches for “zebra”.</p>');
+  expect(html).toContain(
+    '<div class="notice" role="status"><p>No matches for “zebra”.</p><button type="button" class="clear">Clear filters</button></div>',
+  );
   expect(html).not.toContain("<ol");
   expect(html).toEndWith('<dialog aria-labelledby="detail-title"></dialog>');
-  expect(withFilters({}, { ...demo, jobs: [] })).toContain("No matches in this snapshot.");
+  const empty = withFilters({}, { ...demo, jobs: [] });
+  expect(empty).toContain('<p class="notice" role="status">No matches in this snapshot.</p>');
+  expect(empty).not.toContain('class="clear"');
+});
+
+test("Clear filters shows when Location OK only alone empties the list", () => {
+  const snapshot = { ...demo, jobs: demo.jobs.filter((job) => job.locationVerdict === "FLAG") };
+  expect(snapshot.jobs.length).toBeGreaterThan(0);
+  const html = withFilters({ locationOkOnly: true }, snapshot);
+  expect(html).toContain("<p>No matches with Location OK only.</p>");
+  expect(html).toContain('<button type="button" class="clear">Clear filters</button>');
+});
+
+test("Clear filters on the matches screen turns off the search and the toggle and keeps the sort", () => {
+  const changes: MatchFilters[] = [];
+  const notice = NoMatches({
+    filters: { query: "", locationOkOnly: true, sort: "pay" },
+    onFiltersChange: (next) => changes.push(next),
+    searchRef: { current: null },
+  });
+  notice.props.onClear();
+  expect(changes).toEqual([{ query: "", locationOkOnly: false, sort: "pay" }]);
 });
 
 test("markup typed into the search box finds hostile text as text", () => {

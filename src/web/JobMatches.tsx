@@ -1,9 +1,18 @@
-import { useRef, useState } from "react";
+import { type RefObject, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Job, LoadedSnapshot } from "../shared/snapshot";
 import { PayChip, PlaceLine, ScoreChip } from "./chips";
-import { filterAndSortJobs, type MatchFilters, noMatchesText, SORTS, type SortKey } from "./filterAndSortJobs";
+import {
+  clearMatchFilters,
+  filterAndSortJobs,
+  filtersActive,
+  type MatchFilters,
+  noMatchesText,
+  SORTS,
+  type SortKey,
+} from "./filterAndSortJobs";
 import { JobDetails } from "./JobDetails";
+import { NoMatchNotice } from "./NoMatchNotice";
 
 /** How full the fit bar is, in percent: empty when the job is not scored. */
 export function fitWidth(score: number | null): number {
@@ -15,11 +24,39 @@ export function focusTarget<T>(cards: ReadonlyMap<string, T>, jobId: string | nu
   return (jobId !== null ? cards.get(jobId) : undefined) ?? fallback;
 }
 
+/** What the list says when it is empty: with Clear filters when the search or the toggle emptied it. Hook-free. */
+export function NoMatches({
+  filters,
+  onFiltersChange,
+  searchRef,
+}: {
+  filters: MatchFilters;
+  onFiltersChange: (next: MatchFilters) => void;
+  searchRef: RefObject<HTMLInputElement>;
+}) {
+  if (!filtersActive(filters)) {
+    return (
+      <p className="notice" role="status">
+        {noMatchesText(filters)}
+      </p>
+    );
+  }
+  return (
+    <NoMatchNotice
+      text={noMatchesText(filters)}
+      label="Clear filters"
+      onClear={() => onFiltersChange(clearMatchFilters(filters))}
+      searchRef={searchRef}
+    />
+  );
+}
+
 // The job matches screen: a search box, a "Location OK only" toggle and a sort above the snapshot's jobs, one card
 // each, with the location line and its chip under the title. Each card keeps its fit rank whatever the search or sort.
 // The search, toggle and sort are one MatchFilters value owned by the screen above (SnapshotScreen), so they outlive a
-// visit to another screen. Every snapshot string is React text. The frame around it names the screen and says when the
-// data is the demo.
+// visit to another screen. A search or toggle that leaves nothing offers Clear filters (NoMatchNotice), which turns both
+// off, keeps the sort and focuses the search box. Every snapshot string is React text. The frame around it names the
+// screen and says when the data is the demo.
 // Each card is a button that opens the job's details in the one modal dialog. Escape and the close button both close
 // it through the dialog's close event, which puts focus back on the card for that job: looked up by job id when the
 // dialog closes, so it is the card on screen now, wherever a search or sort has moved it. The closed dialog keeps the
@@ -75,9 +112,7 @@ export function JobMatches({
         </label>
       </div>
       {shown.length === 0 ? (
-        <p className="notice" role="status">
-          {noMatchesText(filters)}
-        </p>
+        <NoMatches filters={filters} onFiltersChange={onFiltersChange} searchRef={searchRef} />
       ) : (
         <ol className="grid">
           {shown.map(({ job, rank }) => (
