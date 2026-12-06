@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 import type { Application } from "../shared/snapshot";
-import { dateLabel, stageText, trackerFitText } from "./applicationText";
+import { dateLabel, draftAgeText, draftEntries, stageText, staleText, trackerFitText } from "./applicationText";
 import { fixture } from "./testHelpers";
 
-const base = fixture("demo-snapshot.json").applications[0]!;
+const demo = fixture("demo-snapshot.json");
+const base = demo.applications[0]!;
 const app = (change: Partial<Application>): Application => ({ ...base, ...change });
 
 test("the stage is the bucket, with the status after it only when the status says something more", () => {
@@ -23,4 +24,27 @@ test("the tracker's fit never reads like a match card's score chip", () => {
   expect(trackerFitText(82)).toBe("Tracker fit 82");
   expect(trackerFitText(82)).not.toMatch(/\d+ fit$/);
   expect(trackerFitText(null)).toBe("No tracker fit");
+});
+
+test("each draft is joined to its application on applicationId, in draft order, or to null when none matches", () => {
+  const orphan = { applicationId: "orphan0000001", ageDays: 12, deadlineDays: null, stale: true };
+  const [first, second] = demo.drafts;
+  const entries = draftEntries({ ...demo, drafts: [second!, orphan, first!] });
+  expect(entries.map((e) => e.draft)).toEqual([second!, orphan, first!]);
+  expect(entries[0]!.app!.id).toBe(second!.applicationId);
+  expect(entries[1]!.app).toBeNull();
+  expect(entries[2]!.app!.id).toBe(first!.applicationId);
+});
+
+test("a draft's age is worded in days, and says so when the snapshot has none", () => {
+  expect(draftAgeText(0)).toBe("Drafted today");
+  expect(draftAgeText(1)).toBe("Drafted 1 day ago");
+  expect(draftAgeText(10)).toBe("Drafted 10 days ago");
+  expect(draftAgeText(null)).toBe("Age not in the snapshot");
+});
+
+test("the stale mark names the threshold it is given", () => {
+  expect(staleText(7)).toBe("Stale · over 7 days");
+  expect(staleText(3)).toBe("Stale · over 3 days");
+  expect(staleText(1)).toBe("Stale · over 1 day");
 });
