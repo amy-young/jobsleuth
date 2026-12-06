@@ -24,3 +24,37 @@ test("a value under a schema for extra keys is checked against it", () => {
 test("a whole snapshot of the wrong type is named as such", () => {
   expect(snapshotIssues([])).toEqual(["the snapshot is the wrong type (expected object, got array)"]);
 });
+
+test("a long or hostile value outside an enum is shown as escaped JSON text, capped", () => {
+  const snapshot = fixture("demo-snapshot.json");
+  snapshot.targets.currency = "<script>alert(1)</script>\n" + "x".repeat(10_000);
+  // 60 characters of JSON text: the opening quote, the markup, the escaped newline as backslash-n, then 32 x's.
+  const found = String.raw`"<script>alert(1)</script>\n` + "x".repeat(32) + "…";
+  const issues = snapshotIssues(snapshot);
+  expect(issues).toEqual([`targets.currency is not one of the allowed values (expected "USD", got ${found})`]);
+  expect(issues[0]!.length).toBeLessThan(200);
+  expect(issues[0]).not.toContain("\n");
+});
+
+test("a direction-control character in a value is shown escaped, so it can't turn the message backwards", () => {
+  const snapshot = fixture("demo-snapshot.json");
+  snapshot.targets.currency = "\u202eEUR";
+  snapshot.jobs[0].tracked = "both";
+  const issues = snapshotIssues(snapshot);
+  expect(issues[0]).toBe(String.raw`targets.currency is not one of the allowed values (expected "USD", got "\u202eEUR")`);
+  expect(issues.join("; ")).not.toContain("\u202e");
+});
+
+test("a value outside a nullable enum lists null among the allowed values", () => {
+  const snapshot = fixture("demo-snapshot.json");
+  snapshot.jobs[0].tracked = "both";
+  expect(snapshotIssues(snapshot)).toEqual([
+    'jobs[0].tracked is not one of the allowed values (expected "role" or "company" or null, got "both")',
+  ]);
+});
+
+test("a non-string value outside an enum is shown as JSON", () => {
+  const snapshot = fixture("demo-snapshot.json");
+  snapshot.targets.currency = 3;
+  expect(snapshotIssues(snapshot)).toEqual(['targets.currency is not one of the allowed values (expected "USD", got 3)']);
+});
