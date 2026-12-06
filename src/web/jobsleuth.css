@@ -34,9 +34,9 @@ h1,h2,p{margin:0}
 h1{font-size:clamp(30px,3vw,44px);letter-spacing:-1.8px;line-height:1.16}
 h2{font-size:23px;letter-spacing:-.8px}
 .chip{background:var(--tint);color:var(--accent);padding:5px 10px;border-radius:7px;margin:3px;font-size:14px}
-/* The match list's controls. Departs from the reference: each control sits in its visible label, the search box grows
-   to fill the row (full width at 620 px, as the reference's .controls input does), and the fields' borders are --muted,
-   not --line, so they reach 3:1 against the panel. The browser's own focus ring stays on every control. */
+/* The lists' controls (job matches and applications). Departs from the reference: each control sits in its visible
+   label, the search box grows to fill the row (full width at 620 px, as the reference's .controls input does), and the
+   fields' borders are --muted, not --line, so they reach 3:1 against the panel. The browser's own focus ring stays on every control. */
 .controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin:0 0 18px}
 .controls label{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
 .controls .search{flex:1 1 260px}
@@ -44,6 +44,9 @@ h2{font-size:23px;letter-spacing:-.8px}
 .controls input[type=search]{flex:1;min-width:0}
 .controls input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--accent)}
 .notice{padding:14px 0;color:var(--muted)}
+/* The no-match notice's way back: an underlined accent text button (theme.test.ts holds the accent to 4.5:1 on the page),
+   with the browser's own focus ring. */
+.notice .clear{margin-top:6px;padding:4px 0;color:var(--accent);font-weight:600;text-decoration:underline;text-underline-offset:3px}
 /* Match cards. Departs from the reference: the card is a button inside each list item, filling it, so a row's cards
    match in height; its parts are spans, since a button holds no heading or div; the hover lift moves only when motion is allowed;
    .cardtop wraps so a long company name pushes the score chip under it at 390 px. */
