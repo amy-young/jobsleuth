@@ -3,7 +3,16 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Snapshot } from "../shared/snapshot";
 import { Applications } from "./Applications";
-import { dateLabel, NO_APPLICATIONS, stageText, trackerFitText } from "./applicationText";
+import {
+  dateLabel,
+  draftAgeText,
+  missingApplicationText,
+  NO_APPLICATIONS,
+  NO_DRAFTS,
+  stageText,
+  staleText,
+  trackerFitText,
+} from "./applicationText";
 import {
   closingHeading,
   closingSourceText,
@@ -26,9 +35,18 @@ const demo = fixture("demo-snapshot.json");
 const entry = (html: string, index: number) => html.split('<li class="app">')[index + 1]!.split("</li>")[0]!;
 // The closing-soon items' markup, in the order they render.
 const closings = (html: string) => html.split('<li class="closing-item">').slice(1).map((li) => li.split("</li>")[0]!);
-// The companies of the application cards, in order; the closing-soon cards above them are left out.
+// The "All applications" section's markup; the closing-soon section above it and the drafts below are left out.
+const appsSection = (html: string) =>
+  html.split('<section aria-labelledby="apps-heading">')[1]!.split("</section>")[0]!;
+// The companies of the application cards, in order.
 const shownCompanies = (html: string) =>
-  [...(html.split('<ul class="apps">')[1] ?? "").matchAll(/<span class="company">([^<]*)<\/span>/g)].map((m) => m[1]);
+  [...appsSection(html).matchAll(/<span class="company">([^<]*)<\/span>/g)].map((m) => m[1]);
+// One draft's markup, by its position in the snapshot's drafts.
+const draftEntry = (html: string, index: number) =>
+  html.split('<li class="app draft">')[index + 1]!.split("</li>")[0]!;
+// The drafts section's markup.
+const draftsSection = (html: string) => html.split('<section class="drafts"')[1]!.split("</section>")[0]!;
+const orphan = { applicationId: "orphan0000001", ageDays: 12, deadlineDays: null, stale: true };
 
 test("every application shows its company, role, stage, tracker fit and dates, most recent first", () => {
   const html = render(demo);
@@ -78,14 +96,14 @@ test("a search that matches nothing says so and offers to clear it, never a blan
   const html = render(demo, { query: "zebra" });
   expect(html).toContain(`<div class="notice" role="status"><p>${noApplicationsMatchText({ ...NO_APP_FILTERS, query: "zebra" })}</p>`);
   expect(html).toContain('<button type="button" class="clear">Clear search</button>');
-  expect(html).not.toContain('class="apps"');
+  expect(appsSection(html)).not.toContain('class="apps"');
 });
 
 test("an empty applications list says there are none, with no search or sort, below the closing-soon section", () => {
   const html = render({ ...demo, applications: [] });
   expect(html).toContain(`<p class="notice" role="status">${NO_APPLICATIONS}</p>`);
   expect(html).toContain('<section class="closing"');
-  expect(html).not.toContain('class="apps"');
+  expect(appsSection(html)).not.toContain('class="apps"');
   expect(html).not.toContain('class="controls"');
 });
 
@@ -118,9 +136,60 @@ test("the heading and the empty notice name the snapshot's own window", () => {
   expect(html).not.toContain('class="closings"');
 });
 
-test("markup in the applications and closing-soon text shows as text, and only http links are links", () => {
+test("each draft names its application and its age, and only the snapshot's stale ones are marked", () => {
+  const html = render(demo);
+  expect(html.indexOf('id="closing-heading"')).toBeLessThan(html.indexOf('id="apps-heading"'));
+  expect(html.indexOf('id="apps-heading"')).toBeLessThan(html.indexOf('id="drafts-heading"'));
+  const app = (id: string) => demo.applications.find((a) => a.id === id)!;
+  const stale = demo.drafts.findIndex((d) => d.ageDays === 10);
+  const fresh = demo.drafts.findIndex((d) => d.ageDays === 5);
+  expect(demo.drafts[stale]!.stale).toBe(true);
+  expect(demo.drafts[fresh]!.stale).toBe(false);
+  expect(demo.thresholds.draftStaleDays).toBe(7);
+
+  const staleLi = draftEntry(html, stale);
+  expect(staleLi).toContain(app(demo.drafts[stale]!.applicationId).company.replace("&", "&amp;"));
+  expect(staleLi).toContain(app(demo.drafts[stale]!.applicationId).role);
+  expect(staleLi).toContain("Drafted 10 days ago");
+  expect(staleLi).toContain(`<span class="pill stale">${staleText(7)}</span>`);
+
+  const freshLi = draftEntry(html, fresh);
+  expect(freshLi).toContain(app(demo.drafts[fresh]!.applicationId).company);
+  expect(freshLi).toContain(app(demo.drafts[fresh]!.applicationId).role);
+  expect(freshLi).toContain("Drafted 5 days ago");
+  expect(freshLi).not.toContain("Stale");
+});
+
+test("the stale mark's threshold comes from the snapshot", () => {
+  const html = render({ ...demo, thresholds: { ...demo.thresholds, draftStaleDays: 3 } });
+  expect(html).toContain(staleText(3));
+  expect(html).not.toContain(staleText(7));
+});
+
+test("a draft whose application is not in the snapshot still shows, and says so", () => {
+  for (const applications of [demo.applications, []]) {
+    const section = draftsSection(render({ ...demo, applications, drafts: [orphan] }));
+    expect(section).toContain(missingApplicationText("orphan0000001"));
+    expect(section).toContain(draftAgeText(12));
+    expect(section).toContain(staleText(demo.thresholds.draftStaleDays));
+  }
+});
+
+test("an empty drafts list says there are none", () => {
+  const section = draftsSection(render({ ...demo, drafts: [] }));
+  expect(section).toContain(`<p class="notice" role="status">${NO_DRAFTS}</p>`);
+  expect(section).not.toContain("<li");
+});
+
+test("the applications search does not filter the drafts", () => {
+  const section = draftsSection(render(demo, { query: "zebra" }));
+  demo.drafts.forEach((_, i) => expect(draftEntry(section, i)).toContain(draftAgeText(demo.drafts[i]!.ageDays)));
+});
+
+test("markup in the applications, closing-soon and drafts text shows as text, and only http links are links", () => {
   const hostile = fixture("hostile-snapshot.json");
   const html = render(hostile);
+  expect(draftsSection(html)).toContain("&lt;iframe src=javascript:alert(1)&gt;&lt;/iframe&gt;");
   expect(html).toContain("&lt;svg onload=alert(1)&gt;");
   expect(html).toContain("&lt;iframe src=javascript:alert(1)&gt;&lt;/iframe&gt;");
   expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");

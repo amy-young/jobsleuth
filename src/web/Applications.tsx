@@ -1,6 +1,16 @@
 import { useRef } from "react";
 import type { Snapshot } from "../shared/snapshot";
-import { dateLabel, NO_APPLICATIONS, stageText, trackerFitText } from "./applicationText";
+import {
+  dateLabel,
+  draftAgeText,
+  draftEntries,
+  missingApplicationText,
+  NO_APPLICATIONS,
+  NO_DRAFTS,
+  stageText,
+  staleText,
+  trackerFitText,
+} from "./applicationText";
 import { ClosingSoon } from "./ClosingSoon";
 import {
   APP_SORTS,
@@ -11,11 +21,11 @@ import {
 } from "./filterAndSortApplications";
 import { formatSnapshotDate } from "./formatSnapshotDate";
 
-// The applications screen: the roles closing soon, then all applications, with a search box and a sort above one card
-// per application, with its company, role, stage, tracker fit and dates. The search and sort are one AppFilters value
-// owned by the screen above (SnapshotScreen), so they outlive a visit to another screen. A search that leaves nothing
-// says so and offers to clear it; clearing puts focus back in the search box, since the button goes away. Every
-// snapshot string is React text.
+// The applications screen: the roles closing soon, all applications, then the drafts. All applications has a search
+// box and a sort above one card per application, with its company, role, stage, tracker fit and dates. The search and
+// sort are one AppFilters value owned by the screen above (SnapshotScreen), so they outlive a visit to another screen;
+// they do not filter the drafts. A search that leaves nothing says so and offers to clear it; clearing puts focus back
+// in the search box, since the button goes away. Every snapshot string is React text.
 export function Applications({
   snapshot,
   filters,
@@ -107,6 +117,41 @@ export function Applications({
           </>
         )}
       </section>
+      <Drafts snapshot={snapshot} />
     </>
+  );
+}
+
+// Each draft names its application (or says it is not in the snapshot) and its age. The stale mark is the snapshot's
+// own `stale` verdict, worded with its `thresholds.draftStaleDays`; it is text, not colour alone.
+function Drafts({ snapshot }: { snapshot: Snapshot }) {
+  return (
+    <section className="drafts" aria-labelledby="drafts-heading">
+      <h2 id="drafts-heading">Drafts</h2>
+      {snapshot.drafts.length === 0 ? (
+        <p className="notice" role="status">
+          {NO_DRAFTS}
+        </p>
+      ) : (
+        <ul className="apps">
+          {draftEntries(snapshot).map(({ draft, app }, i) => (
+            <li key={`${draft.applicationId}-${i}`} className="app draft">
+              {app === null ? (
+                <span className="title">{missingApplicationText(draft.applicationId)}</span>
+              ) : (
+                <>
+                  <span className="company">{app.company}</span>
+                  <span className="title">{app.role}</span>
+                </>
+              )}
+              <span className="stage">
+                <span>{draftAgeText(draft.ageDays)}</span>
+                {draft.stale && <span className="pill stale">{staleText(snapshot.thresholds.draftStaleDays)}</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
