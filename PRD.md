@@ -54,7 +54,7 @@ The switch: one local screen that shows ranked matches, pay against the owner's 
 - [ ] With my own snapshot, the job matches, applications, research and reports screens all show my data, and no name, count or date on any screen is hard-coded.
 - [ ] A snapshot whose text fields are full of markup, script tags and `javascript:` links renders every one of them as visible text, and clicking nothing opens or runs anything unexpected.
 - [ ] Opening a match shows its strengths, gaps and flags with reasons, and closing it returns me to where I was.
-- [ ] Follow-ups due and deadlines in the next 14 days are listed, soonest first.
+- [ ] Follow-ups (due ones marked) and deadlines within the snapshot's closing window are listed, soonest first.
 - [ ] `bun run stats` shows days used and opens for the last 14 days.
 - [ ] One command runs every test, and CI runs it on every pull request.
 
@@ -102,7 +102,7 @@ The switch: one local screen that shows ranked matches, pay against the owner's 
 - **Outcome:** I see my applications, follow-ups due and deadlines in one place.
 - **Acceptance:**
   - [ ] An applications screen lists each application with company, role, stage and dates. Its fit score is labelled differently from the match list's, so the two are never confused.
-  - [ ] Follow-ups due and roles closing in the next 14 days are listed, soonest first, with how many days are left.
+  - [ ] Follow-ups are listed with the due ones marked and first, and roles closing within the snapshot's closing window (`thresholds.closingWindowDays`) are listed soonest first, with how many days are left as of the snapshot's date.
   - [ ] Drafts older than the snapshot's stale-draft threshold are marked as stale.
   - [ ] Moving between the matches and applications screens keeps each screen's search and sort.
 - **Before Phase 5 is filed:** Phase 4 is merged and the demo data's follow-ups and deadlines appear in date order.
