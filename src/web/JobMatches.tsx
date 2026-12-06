@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { type RefObject, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Job, LoadedSnapshot } from "../shared/snapshot";
 import { PayChip, PlaceLine, ScoreChip } from "./chips";
@@ -22,6 +22,33 @@ export function fitWidth(score: number | null): number {
 /** Where focus goes when the dialog closes: the card for the job it showed, else the search box. */
 export function focusTarget<T>(cards: ReadonlyMap<string, T>, jobId: string | null, fallback: T | null): T | null {
   return (jobId !== null ? cards.get(jobId) : undefined) ?? fallback;
+}
+
+/** What the list says when it is empty: with Clear filters when the search or the toggle emptied it. Hook-free. */
+export function NoMatches({
+  filters,
+  onFiltersChange,
+  searchRef,
+}: {
+  filters: MatchFilters;
+  onFiltersChange: (next: MatchFilters) => void;
+  searchRef: RefObject<HTMLInputElement>;
+}) {
+  if (!filtersActive(filters)) {
+    return (
+      <p className="notice" role="status">
+        {noMatchesText(filters)}
+      </p>
+    );
+  }
+  return (
+    <NoMatchNotice
+      text={noMatchesText(filters)}
+      label="Clear filters"
+      onClear={() => onFiltersChange(clearMatchFilters(filters))}
+      searchRef={searchRef}
+    />
+  );
 }
 
 // The job matches screen: a search box, a "Location OK only" toggle and a sort above the snapshot's jobs, one card
@@ -85,18 +112,7 @@ export function JobMatches({
         </label>
       </div>
       {shown.length === 0 ? (
-        filtersActive(filters) ? (
-          <NoMatchNotice
-            text={noMatchesText(filters)}
-            label="Clear filters"
-            onClear={() => onFiltersChange(clearMatchFilters(filters))}
-            searchRef={searchRef}
-          />
-        ) : (
-          <p className="notice" role="status">
-            {noMatchesText(filters)}
-          </p>
-        )
+        <NoMatches filters={filters} onFiltersChange={onFiltersChange} searchRef={searchRef} />
       ) : (
         <ol className="grid">
           {shown.map(({ job, rank }) => (

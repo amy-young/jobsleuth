@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { LoadedSnapshot, PayVerdict } from "../shared/snapshot";
 import { type MatchFilters, NO_FILTERS } from "./filterAndSortJobs";
-import { focusTarget, JobMatches } from "./JobMatches";
+import { focusTarget, JobMatches, NoMatches } from "./JobMatches";
 import { PAY_VERDICTS } from "./pay";
 import { fixture, showsRawCode, staleAfter } from "./testHelpers";
 
@@ -180,6 +180,17 @@ test("Clear filters shows when Location OK only alone empties the list", () => {
   const html = withFilters({ locationOkOnly: true }, snapshot);
   expect(html).toContain("<p>No matches with Location OK only.</p>");
   expect(html).toContain('<button type="button" class="clear">Clear filters</button>');
+});
+
+test("Clear filters on the matches screen turns off the search and the toggle and keeps the sort", () => {
+  const changes: MatchFilters[] = [];
+  const notice = NoMatches({
+    filters: { query: "", locationOkOnly: true, sort: "pay" },
+    onFiltersChange: (next) => changes.push(next),
+    searchRef: { current: null },
+  });
+  notice.props.onClear();
+  expect(changes).toEqual([{ query: "", locationOkOnly: false, sort: "pay" }]);
 });
 
 test("markup typed into the search box finds hostile text as text", () => {
