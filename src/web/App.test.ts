@@ -47,3 +47,14 @@ test("a snapshot whose jobs is null shows the problem and the path, not a blank 
   expect(html).toContain(path);
   expect(html).not.toContain("Job matches");
 });
+
+test("a loaded snapshot shows the match list by default and the applications list on the applications screen", () => {
+  const snapshot = JSON.parse(readFileSync(join(import.meta.dir, "../../fixtures/demo-snapshot.json"), "utf8"));
+  const answer = { source: "demo" as const, staleAfter: { days: 14, invalid: null }, snapshot };
+  const jobs = renderToStaticMarkup(createElement(SnapshotScreen, answer));
+  expect(jobs).toContain('class="grid"');
+  expect(jobs).not.toContain('class="apps"');
+  const apps = renderToStaticMarkup(createElement(SnapshotScreen, { ...answer, screen: "applications" }));
+  expect(apps).toContain('class="apps"');
+  expect(apps).not.toContain('class="grid"');
+});

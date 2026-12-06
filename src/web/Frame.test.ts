@@ -64,3 +64,30 @@ test("the header and the out-of-date notice show the same date when generatedAt 
     process.env.TZ = saved ?? "UTC";
   }
 });
+
+// The nav's buttons, each with whether it is marked current.
+const navItems = (html: string) =>
+  [...(html.match(/<nav aria-label="Screens">(.*?)<\/nav>/)?.[1] ?? "").matchAll(/<button type="button"( aria-current="page")?>([^<]*)<\/button>/g)]
+    .map((m) => ({ name: m[2], current: m[1] !== undefined }));
+
+test("the sidebar's nav lists both screens and marks the current one, which the header names", () => {
+  const demo = fixture("demo-snapshot.json");
+  const jobs = render({ source: "demo", staleAfter, snapshot: demo });
+  expect(navItems(jobs)).toEqual([{ name: "Job matches", current: true }, { name: "Applications", current: false }]);
+  expect(jobs).toContain("<h1>Job matches</h1>");
+  expect(jobs).not.toContain('aria-current="false"');
+
+  // A week past the snapshot's day, so the out-of-date notice shows on this screen too.
+  const apps = renderToStaticMarkup(
+    createElement(SnapshotScreen, { source: "demo", staleAfter: { days: 1, invalid: null }, snapshot: demo, screen: "applications", now: new Date(2026, 10, 27) }),
+  );
+  expect(navItems(apps)).toEqual([{ name: "Job matches", current: false }, { name: "Applications", current: true }]);
+  expect(apps).toContain("<h1>Applications</h1>");
+  expect(apps).toContain('Snapshot <time dateTime="2026-11-20">Nov 20, 2026</time>');
+  expect(apps).toContain("Demo data");
+  expect(apps).toContain("This snapshot is from");
+});
+
+test("a problem has no screen nav", () => {
+  expect(render({ problem: "Snapshot file not found.", path: "/home/someone/snapshot.json" })).not.toContain("<nav");
+});

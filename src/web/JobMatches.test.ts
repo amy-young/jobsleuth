@@ -7,7 +7,8 @@ import { focusTarget, JobMatches } from "./JobMatches";
 import { PAY_VERDICTS } from "./pay";
 import { fixture, showsRawCode, staleAfter } from "./testHelpers";
 
-const render = (loaded: LoadedSnapshot) => renderToStaticMarkup(createElement(JobMatches, loaded));
+const render = (loaded: LoadedSnapshot) =>
+  renderToStaticMarkup(createElement(JobMatches, { ...loaded, filters: NO_FILTERS, onFiltersChange: () => {} }));
 const demo = fixture("demo-snapshot.json");
 
 test("lists the jobs by fit, highest first, whatever the snapshot order", () => {
@@ -130,7 +131,7 @@ test("markup in a snapshot shows as text", () => {
 });
 
 const withFilters = (filters: Partial<MatchFilters>, snapshot = demo) =>
-  renderToStaticMarkup(createElement(JobMatches, { source: "demo", staleAfter, snapshot, initialFilters: { ...NO_FILTERS, ...filters } }));
+  renderToStaticMarkup(createElement(JobMatches, { source: "demo", staleAfter, snapshot, filters: { ...NO_FILTERS, ...filters }, onFiltersChange: () => {} }));
 const order = (html: string) => [...html.matchAll(/<span class="title">([^<]*)<\/span>/g)].map((m) => m[1]);
 
 test("a search box, a Location OK only toggle and a sort sit above the cards, each in its visible label", () => {

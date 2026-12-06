@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import type { IsoDate, SnapshotSource } from "../shared/snapshot";
 import { formatSnapshotDate } from "./formatSnapshotDate";
+import { SCREENS, type ScreenKey, screenName } from "./screens";
 import { useTheme } from "./theme";
 
 /** What the header names: the screen, the snapshot it shows and where that came from. */
 export interface FrameHeading {
-  screen: string;
+  screen: ScreenKey;
   /** The snapshot's own calendar date, as the exporter saw it. */
   today: IsoDate;
   source: SnapshotSource;
@@ -20,8 +21,9 @@ function ThemeToggle() {
   );
 }
 
-// The page shell every answer renders in: the sidebar with the brand and theme toggle, and a
-// header naming the screen and the snapshot date once there is a snapshot to name.
+// The page shell every answer renders in: the sidebar with the brand and theme toggle, and, once there is a snapshot to
+// show, the screen nav and a header naming the screen and the snapshot date. A nav button sets the URL's hash, which
+// is what decides the screen (see screens.ts); aria-current marks the current one, and the CSS styles that attribute.
 export function Frame({ heading, children }: { heading?: FrameHeading; children: ReactNode }) {
   return (
     <>
@@ -34,6 +36,22 @@ export function Frame({ heading, children }: { heading?: FrameHeading; children:
           </span>
           JobSleuth
         </div>
+        {heading && (
+          <nav aria-label="Screens">
+            {SCREENS.map((s) => (
+              <button
+                key={s.key}
+                type="button"
+                aria-current={s.key === heading.screen ? "page" : undefined}
+                onClick={() => {
+                  location.hash = s.hash;
+                }}
+              >
+                {s.name}
+              </button>
+            ))}
+          </nav>
+        )}
         <div className="sidefoot">
           <ThemeToggle />
         </div>
@@ -41,7 +59,7 @@ export function Frame({ heading, children }: { heading?: FrameHeading; children:
       <main>
         {heading && (
           <header>
-            <h1>{heading.screen}</h1>
+            <h1>{screenName(heading.screen)}</h1>
             <span>
               Snapshot <time dateTime={heading.today}>{formatSnapshotDate(heading.today)}</time>
             </span>
