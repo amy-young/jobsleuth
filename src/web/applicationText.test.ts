@@ -1,6 +1,15 @@
 import { expect, test } from "bun:test";
 import type { Application } from "../shared/snapshot";
-import { dateLabel, draftAgeText, draftEntries, stageText, staleText, trackerFitText } from "./applicationText";
+import {
+  dateLabel,
+  daysQuietText,
+  draftAgeText,
+  draftEntries,
+  followupsSentText,
+  stageText,
+  staleText,
+  trackerFitText,
+} from "./applicationText";
 import { fixture } from "./testHelpers";
 
 const demo = fixture("demo-snapshot.json");
@@ -47,4 +56,13 @@ test("the stale mark names the threshold it is given", () => {
   expect(staleText(7)).toBe("Stale · over 7 days");
   expect(staleText(3)).toBe("Stale · over 3 days");
   expect(staleText(1)).toBe("Stale · over 1 day");
+});
+
+test("days quiet and follow-ups sent read as words, singular and plural", () => {
+  expect(daysQuietText(0)).toBe("Quiet 0 days");
+  expect(daysQuietText(1)).toBe("Quiet 1 day");
+  expect(daysQuietText(23)).toBe("Quiet 23 days");
+  expect(followupsSentText(0)).toBe("No follow-ups sent");
+  expect(followupsSentText(1)).toBe("1 follow-up sent");
+  expect(followupsSentText(2)).toBe("2 follow-ups sent");
 });

@@ -4,11 +4,16 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { Snapshot } from "../shared/snapshot";
 import { Applications } from "./Applications";
 import {
+  APPLICATION_MISSING,
   dateLabel,
+  daysQuietText,
   draftAgeText,
+  FOLLOWUP_DUE,
+  followupsSentText,
   missingApplicationText,
   NO_APPLICATIONS,
   NO_DRAFTS,
+  NO_FOLLOWUPS,
   stageText,
   staleText,
   trackerFitText,
@@ -186,10 +191,64 @@ test("the applications search does not filter the drafts", () => {
   demo.drafts.forEach((_, i) => expect(draftEntry(section, i)).toContain(draftAgeText(demo.drafts[i]!.ageDays)));
 });
 
-test("markup in the applications, closing-soon and drafts text shows as text, and only http links are links", () => {
+// The follow-ups section's markup, and its list items in screen order.
+const followupsSection = (html: string) => html.slice(html.indexOf('<section class="followups"'));
+const followupItems = (html: string) =>
+  followupsSection(html)
+    .split('<li class="app followup">')
+    .slice(1)
+    .map((li) => li.split("</li>")[0]!);
+
+test("every follow-up names its application, with its days quiet, follow-ups sent and action, the longest quiet first", () => {
+  const html = render(demo);
+  expect(html.indexOf('id="drafts-heading"')).toBeLessThan(html.indexOf('id="followups-title"'));
+  const items = followupItems(html);
+  expect(items).toHaveLength(demo.followups.length);
+  const byQuiet = [...demo.followups].sort((a, b) => b.daysQuiet - a.daysQuiet);
+  byQuiet.forEach((followup, i) => {
+    const app = demo.applications.find((a) => a.id === followup.applicationId)!;
+    const li = items[i]!;
+    expect(li).toContain(`<span class="company">${app.company.replace("&", "&amp;")}</span>`);
+    expect(li).toContain(`<span class="title">${app.role}</span>`);
+    expect(li).toContain(daysQuietText(followup.daysQuiet));
+    expect(li).toContain(followupsSentText(followup.followupsSent));
+    expect(li).toContain(`<span class="action">${followup.action}</span>`);
+    expect(li).not.toContain(FOLLOWUP_DUE);
+  });
+});
+
+test("due follow-ups are marked in words and come first; an orphan shows its own fields and says its application is missing", () => {
+  const [larkspur, northwind] = demo.followups;
+  const orphanFollowup = { ...northwind!, applicationId: "orphan0000000", due: true, daysQuiet: 2, action: "chase recruiter" };
+  const items = followupItems(
+    render({ ...demo, followups: [{ ...larkspur!, daysQuiet: 40 }, orphanFollowup, { ...northwind!, due: true, daysQuiet: 5 }] }),
+  );
+  expect(items.map((li) => li.includes(FOLLOWUP_DUE))).toEqual([true, true, false]);
+  expect(items[0]).toContain(daysQuietText(5));
+  expect(items[1]).toContain(`<span class="title">${APPLICATION_MISSING}</span>`);
+  expect(items[1]).toContain(orphanFollowup.applicationId);
+  expect(items[1]).toContain(daysQuietText(orphanFollowup.daysQuiet));
+  expect(items[1]).toContain(followupsSentText(orphanFollowup.followupsSent));
+  expect(items[1]).toContain(orphanFollowup.action);
+  expect(items[2]).toContain(daysQuietText(40));
+});
+
+test("an empty follow-ups list says there are none", () => {
+  const html = render({ ...demo, followups: [] });
+  expect(followupsSection(html)).toContain(`<p class="notice" role="status">${NO_FOLLOWUPS}</p>`);
+  expect(followupItems(html)).toHaveLength(0);
+});
+
+test("the applications search does not filter the follow-ups", () => {
+  expect(followupItems(render(demo, { query: "zebra" }))).toHaveLength(demo.followups.length);
+});
+
+test("markup in the applications, closing-soon, drafts and follow-ups text shows as text, and only http links are links", () => {
   const hostile = fixture("hostile-snapshot.json");
   const html = render(hostile);
   expect(draftsSection(html)).toContain("&lt;iframe src=javascript:alert(1)&gt;&lt;/iframe&gt;");
+  expect(followupsSection(html)).toContain("&lt;iframe src=javascript:alert(1)&gt;&lt;/iframe&gt;");
+  expect(followupsSection(html)).toContain("&lt;svg onload=alert(1)&gt;");
   expect(html).toContain("&lt;svg onload=alert(1)&gt;");
   expect(html).toContain("&lt;iframe src=javascript:alert(1)&gt;&lt;/iframe&gt;");
   expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
