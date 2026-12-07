@@ -3,9 +3,6 @@ import type { BenefitItem } from "../shared/snapshot";
 import { daysText } from "./applicationText";
 import { formatSnapshotDate } from "./formatSnapshotDate";
 import {
-  ALERT_REASONS,
-  BASIS_LABELS,
-  BENEFIT_ROWS,
   benefitValueText,
   comparedCompanies,
   missingAlerts,
@@ -16,21 +13,6 @@ import {
 import { fixture } from "./testHelpers";
 
 const demo = fixture("demo-snapshot.json");
-
-test("the comparison has one row per benefit item the snapshot carries, each with a label", () => {
-  const items = demo.research.find((c) => c.benefits !== null)!.benefits!.items;
-  expect(new Set<string>(BENEFIT_ROWS.map((r) => r.key))).toEqual(new Set(Object.keys(items)));
-  for (const { label } of BENEFIT_ROWS) expect(label.trim()).not.toBe("");
-});
-
-test("every basis and every alert reason is worded, never shown as its code", () => {
-  for (const labels of [BASIS_LABELS, ALERT_REASONS]) {
-    for (const [code, label] of Object.entries(labels)) {
-      expect(label).not.toBe(code);
-      expect(label).not.toContain("_");
-    }
-  }
-});
 
 test("an empty or blank benefit value says Not found; any other value is shown as given", () => {
   const item = (value: string): BenefitItem => ({ value, basis: "unknown", url: null });

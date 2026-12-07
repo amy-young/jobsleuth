@@ -95,6 +95,12 @@ test("at 390 px the controls wrap, the search box takes the full width, and the 
   expect(css).toMatch(/\.controls input\[type=search\]\{[^}]*min-width:0/);
 });
 
+test("at 390 px the benefits table scrolls inside its box, and its cells are not squeezed to wrap anywhere", () => {
+  // bun test has no layout engine, so this reads the rules that make it true; the PR records a browser check.
+  expect(css).toMatch(/\.tablewrap\{[^}]*overflow(-x)?:auto/);
+  expect(css).toMatch(/\.tablewrap th,\.tablewrap td\{[^}]*min-width:[^;}]+;[^}]*overflow-wrap:normal/);
+});
+
 test("design-reference/README.md lists every token's light and dark value", () => {
   const lines = readme.split("\n");
   for (const name of Object.keys(THEMES.light)) {
