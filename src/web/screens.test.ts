@@ -6,7 +6,8 @@ import { screenFromHash, useHashScreen } from "./screens";
 test("each screen's hash opens it, and an empty, unknown or bare hash opens the match list", () => {
   expect(screenFromHash("#jobs")).toBe("jobs");
   expect(screenFromHash("#applications")).toBe("applications");
-  for (const hash of ["", "#", "#research", "applications"]) expect(screenFromHash(hash)).toBe("jobs");
+  expect(screenFromHash("#research")).toBe("research");
+  for (const hash of ["", "#", "#reports", "applications", "research"]) expect(screenFromHash(hash)).toBe("jobs");
 });
 
 test("a page loaded with a screen's hash opens that screen", () => {

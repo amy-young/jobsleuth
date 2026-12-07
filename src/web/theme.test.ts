@@ -19,16 +19,16 @@ const THEMES = { light: tokens(":root"), dark: tokens("html\\.dark") };
 // Every text colour on every background the app uses: [text, background, where].
 const PAIRS: [string, string, string][] = [
   ["ink", "bg", "match list, problem screen, search, toggle and sort labels"],
-  ["muted", "bg", "no-matches notice under the controls"],
-  ["ink", "panel", "brand name, header screen name, match card title and company, details dialog text, search and sort field text, application company and role"],
-  ["muted", "panel", "header date, theme toggle, nav items, location line, application tracker fit and dates, follow-up details, search and sort field borders (3:1 needed)"],
-  ["accent", "tint", "Demo data chip; Target, Floor and Total comp pay chips; active nav item; application stage chip"],
+  ["muted", "bg", "no-matches notice under the controls, research gaps notice"],
+  ["ink", "panel", "brand name, header screen name, match card title and company, details dialog text, search and sort field text, application company and role, research cards and benefits table"],
+  ["muted", "panel", "header date, theme toggle, nav items, location line, application tracker fit and dates, follow-up details, research age, benefit basis, search and sort field borders (3:1 needed)"],
+  ["accent", "tint", "Demo data chip; Target, Floor and Total comp pay chips; active nav item; application stage chip; Not researched pill"],
   ["green", "good", "score chip, Optimum pay chip, Location OK chip"],
-  ["amber", "warn", "Below floor and Total comp, below floor pay chips; Follow-up due chip"],
+  ["amber", "warn", "Below floor and Total comp, below floor pay chips; Follow-up due chip; research Stale and Unreadable pills"],
   ["blue", "check", "location flag chip"],
   ["muted", "tint", "Not scored and Location not checked chips"],
   ["muted", "plain", "No pay listed chip"],
-  ["accent", "panel", "posting link in the details dialog"],
+  ["accent", "panel", "posting link in the details dialog, research source and benefit links"],
   ["accent", "bg", "Clear search button in the applications no-match notice"],
 ];
 

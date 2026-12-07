@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import type { SnapshotAnswer } from "../shared/snapshot";
 import { Applications } from "./Applications";
 import { fetchSnapshot } from "./fetchSnapshot";
@@ -6,6 +6,7 @@ import { appFiltersFrom } from "./filterAndSortApplications";
 import { matchFiltersFrom } from "./filterAndSortJobs";
 import { Frame } from "./Frame";
 import { JobMatches } from "./JobMatches";
+import { Research } from "./Research";
 import { type ScreenKey, useHashScreen } from "./screens";
 import { FILTER_KEYS, useSessionState } from "./sessionState";
 import { SnapshotNotices } from "./SnapshotNotices";
@@ -19,10 +20,10 @@ type State =
 /**
  * The screen for what GET /api/snapshot answered: the given screen of a loaded snapshot, or why the snapshot cannot be
  * used. It holds each screen's search and sort (the match list's search, toggle and sort, and the applications' search
- * and sort), so they survive a visit to another screen: App renders it in the same place whatever the screen, so it
- * stays mounted while the screen changes, by the nav or the browser's back and forward buttons. Each screen's filters
- * are also kept in sessionStorage, so they survive a reload of this tab; a stored value that is not valid falls back
- * to the default, field by field.
+ * and sort; research has neither), so they survive a visit to another screen: App renders it in the same place
+ * whatever the screen, so it stays mounted while the screen changes, by the nav or the browser's back and forward
+ * buttons. Each screen's filters are also kept in sessionStorage, so they survive a reload of this tab; a stored value
+ * that is not valid falls back to the default, field by field.
  * `now` is the time the snapshot's age is judged at; tests pass a fixed one.
  */
 export function SnapshotScreen({
@@ -39,14 +40,25 @@ export function SnapshotScreen({
       </Frame>
     );
   }
+  // Every ScreenKey has a case, so a screen added to SCREENS without a body here is a type error, not the match list.
+  let body: ReactNode;
+  switch (screen) {
+    case "jobs":
+      body = <JobMatches {...answer} filters={matchFilters} onFiltersChange={setMatchFilters} />;
+      break;
+    case "applications":
+      body = <Applications snapshot={answer.snapshot} filters={appFilters} onFiltersChange={setAppFilters} />;
+      break;
+    case "research":
+      body = <Research snapshot={answer.snapshot} />;
+      break;
+    default:
+      body = screen satisfies never;
+  }
   return (
     <Frame heading={{ screen, today: answer.snapshot.today, source: answer.source }}>
       <SnapshotNotices {...answer} now={now} />
-      {screen === "applications" ? (
-        <Applications snapshot={answer.snapshot} filters={appFilters} onFiltersChange={setAppFilters} />
-      ) : (
-        <JobMatches {...answer} filters={matchFilters} onFiltersChange={setMatchFilters} />
-      )}
+      {body}
     </Frame>
   );
 }
