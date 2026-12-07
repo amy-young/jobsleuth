@@ -3,7 +3,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { LoadedSnapshot, PayVerdict } from "../shared/snapshot";
 import { type MatchFilters, NO_FILTERS } from "./filterAndSortJobs";
-import { focusTarget, JobMatches, NoMatches } from "./JobMatches";
+import { JobMatches, NoMatches } from "./JobMatches";
+import { focusTarget } from "./MatchCards";
 import { PAY_VERDICTS } from "./pay";
 import { fixture, showsRawCode, staleAfter } from "./testHelpers";
 
