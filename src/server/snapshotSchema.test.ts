@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { snapshotIssues } from "./snapshotSchema";
+import { shown, snapshotIssues } from "./snapshotSchema";
 
 const fixture = (name: string) => JSON.parse(readFileSync(join(import.meta.dir, "../../fixtures", name), "utf8"));
 
@@ -29,7 +29,8 @@ test("a long or hostile value outside an enum is shown as escaped JSON text, cap
   const snapshot = fixture("demo-snapshot.json");
   snapshot.targets.currency = "<script>alert(1)</script>\n" + "x".repeat(10_000);
   // 60 characters of JSON text: the opening quote, the markup, the escaped newline as backslash-n, then 32 x's.
-  const found = String.raw`"<script>alert(1)</script>\n` + "x".repeat(32) + "…";
+  // The ellipsis and the closing quote come after the cap and do not count toward it.
+  const found = String.raw`"<script>alert(1)</script>\n` + "x".repeat(32) + '…"';
   const issues = snapshotIssues(snapshot);
   expect(issues).toEqual([`targets.currency is not one of the allowed values (expected "USD", got ${found})`]);
   expect(issues[0]!.length).toBeLessThan(200);
@@ -60,8 +61,12 @@ test("an escaped control character counts as its escaped text toward the cap", (
   const snapshot = fixture("demo-snapshot.json");
   snapshot.targets.currency = "\u0085" + "x".repeat(100);
   // 60 characters of JSON text: the opening quote, the six characters of the escape, then 53 x's.
-  const found = String.raw`"\u0085` + "x".repeat(53) + "…";
+  const found = String.raw`"\u0085` + "x".repeat(53) + '…"';
   expect(snapshotIssues(snapshot)).toEqual([`targets.currency is not one of the allowed values (expected "USD", got ${found})`]);
+});
+
+test("a non-string value cut off at the cap ends with the ellipsis and no closing quote", () => {
+  expect(shown(Array(100).fill(1))).toBe(`[${"1,".repeat(29)}1…`);
 });
 
 test("a value outside a nullable enum lists null among the allowed values", () => {
