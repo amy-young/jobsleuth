@@ -22,7 +22,7 @@ for (const [label, s] of fixtures) {
     expect(groups.map((g) => g.kind)).toEqual(["research", "jobs", "applications"]);
     expect(groups.map((g) => g.heading)).toEqual(["Research", "Job matches", "Applications"]);
 
-    // Every record whose company holds the word is a hit, in the order its screen shows it.
+    // Every record whose company holds the word is a hit: jobs in fit order, research and applications in snapshot order.
     const has = (text: string) => text.toLowerCase().includes(needle);
     const research = s.research.filter((c) => has(c.company));
     const jobs = rankJobs(s.jobs).filter((j) => has(j.company));
@@ -62,4 +62,24 @@ test("matching is a plain substring that ignores case, and a hit keeps only its 
   expect(hit.fields).toContainEqual({ label: "Notes", text: app.notes });
   expect(app.role.toLowerCase()).not.toContain(slice.toLowerCase());
   expect(hit.fields.map((f) => f.label)).not.toContain("Role");
+});
+
+test("research is searched by its source names and notes and its benefit notes, not only the company", () => {
+  const tried = new Set<string>();
+  for (const [, s] of fixtures)
+    for (const c of s.research) {
+      const fields = [
+        ...c.sources.flatMap((src) => [
+          { label: "Source", text: src.name },
+          { label: "Source notes", text: src.notes },
+        ]),
+        ...(c.benefits ? [{ label: "Benefit notes", text: c.benefits.notes }] : []),
+      ].filter((f) => f.text.trim() !== "" && !c.company.toLowerCase().includes(f.text.trim().toLowerCase()));
+      for (const f of fields) {
+        const hit = group(keywordSearch(s, f.text), "research")?.hits.find((h) => h.label === c.company);
+        expect(hit?.fields).toContainEqual(f);
+        tried.add(f.label);
+      }
+    }
+  expect([...tried].sort()).toEqual(["Benefit notes", "Source", "Source notes"]);
 });

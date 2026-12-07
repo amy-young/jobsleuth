@@ -135,22 +135,30 @@ function expectResults(html: string, s: Snapshot, query: string) {
   }
 }
 
-for (const [label, snapshot] of [["demo", demo], ["hostile", hostile]] as const) {
-  test(`with the ${label} fixture, a question naming no report but found in the data shows the results under each kind`, () => {
-    const query = sharedWord(snapshot).toUpperCase();
-    expect(reportFor(query)).toBeNull();
-    const html = render(snapshot, query);
-    expectResults(html, snapshot, query);
-    for (const heading of ["Research", "Job matches", "Applications"]) expect(html).toContain(`>${heading}</h3>`);
-  });
-}
-
-test("a question with a report's keyword opens that report even when its other words are in the data", () => {
-  const query = `${sharedWord(demo)} deadlines`;
-  expect(keywordSearch(demo, sharedWord(demo)).length).toBeGreaterThan(0);
+test("with the demo fixture, a question naming no report but found in the data shows the results under each kind", () => {
+  const query = sharedWord(demo).toUpperCase();
+  expect(reportFor(query)).toBeNull();
   const html = render(demo, query);
-  expectReport(html, "deadlines", demo);
-  expect(html).not.toContain('class="search-results"');
+  expectResults(html, demo, query);
+  for (const heading of ["Research", "Job matches", "Applications"]) expect(html).toContain(`>${heading}</h3>`);
+});
+
+test("a question found nowhere says the snapshot was searched, and lists every report", () => {
+  const query = absentWord(demo);
+  const shown = body(render(demo, query));
+  expect(shown).toContain(`Nothing in your snapshot contains “${query}”.`);
+  for (const r of REPORTS) expect(shown).toContain(`<li>${esc(r.name)}: ask about ${r.keywords.join(", ")}</li>`);
+});
+
+test("a report keyword the search would also find still opens its report", () => {
+  for (const r of REPORTS)
+    for (const keyword of r.keywords.filter((k) => keywordSearch(demo, k).length > 0)) {
+      expect(reportFor(keyword)).toBe(r.key);
+      const html = render(demo, keyword);
+      expectReport(html, r.key, demo);
+      expect(html).not.toContain('class="search-results"');
+    }
+  expect(REPORTS.some((r) => r.keywords.some((k) => keywordSearch(demo, k).length > 0))).toBe(true);
 });
 
 test("markup in the hostile fixture found by a search shows as text, with no links", () => {
