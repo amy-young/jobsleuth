@@ -334,7 +334,7 @@
   },
   {
    "id": "aed4cce444dbb",
-   "date": "2026-11-10",
+   "date": "2026-11-13",
    "company": "Cedar & Pine Research",
    "role": "Research Program Manager",
    "sector": "Research",
@@ -425,7 +425,7 @@
   },
   {
    "applicationId": "aed4cce444dbb",
-   "ageDays": 10,
+   "ageDays": 7,
    "deadlineDays": null,
    "stale": true
   }

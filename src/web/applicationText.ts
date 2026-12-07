@@ -42,11 +42,12 @@ export function draftAgeText(ageDays: number | null): string {
 }
 
 /**
- * The stale mark, worded with the snapshot's own threshold (`thresholds.draftStaleDays`).
+ * The stale mark, worded with the snapshot's own threshold (`thresholds.draftStaleDays`) to match
+ * the rule described on `drafts[].stale` in schema/snapshot.schema.json.
  * Whether a draft is stale is the snapshot's `stale` verdict, shown as given and never recalculated.
  */
 export function staleText(thresholdDays: number): string {
-  return `Stale · over ${days(thresholdDays)}`;
+  return `Stale · ${days(thresholdDays)} or more`;
 }
 
 const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;

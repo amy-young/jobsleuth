@@ -142,12 +142,12 @@ test("the heading and the empty notice name the snapshot's own window", () => {
   expect(html).not.toContain('class="closings"');
 });
 
-test("each draft names its application and its age, and only the snapshot's stale ones are marked", () => {
+test("each draft names its application and its age, and the one at exactly the snapshot's threshold is marked stale", () => {
   const html = render(demo);
   expect(html.indexOf('id="closing-heading"')).toBeLessThan(html.indexOf('id="apps-heading"'));
   expect(html.indexOf('id="apps-heading"')).toBeLessThan(html.indexOf('id="drafts-heading"'));
   const app = (id: string) => demo.applications.find((a) => a.id === id)!;
-  const stale = demo.drafts.findIndex((d) => d.ageDays === 10);
+  const stale = demo.drafts.findIndex((d) => d.ageDays === demo.thresholds.draftStaleDays);
   const fresh = demo.drafts.findIndex((d) => d.ageDays === 5);
   expect(demo.drafts[stale]!.stale).toBe(true);
   expect(demo.drafts[fresh]!.stale).toBe(false);
@@ -156,7 +156,7 @@ test("each draft names its application and its age, and only the snapshot's stal
   const staleLi = draftEntry(html, stale);
   expect(staleLi).toContain(app(demo.drafts[stale]!.applicationId).company.replace("&", "&amp;"));
   expect(staleLi).toContain(app(demo.drafts[stale]!.applicationId).role);
-  expect(staleLi).toContain("Drafted 10 days ago");
+  expect(staleLi).toContain("Drafted 7 days ago");
   expect(staleLi).toContain(`<span class="pill stale">${staleText(7)}</span>`);
 
   const freshLi = draftEntry(html, fresh);

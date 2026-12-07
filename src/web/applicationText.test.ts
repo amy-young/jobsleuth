@@ -52,10 +52,10 @@ test("a draft's age is worded in days, and says so when the snapshot has none", 
   expect(draftAgeText(null)).toBe("Age not in the snapshot");
 });
 
-test("the stale mark names the threshold it is given", () => {
-  expect(staleText(7)).toBe("Stale · over 7 days");
-  expect(staleText(3)).toBe("Stale · over 3 days");
-  expect(staleText(1)).toBe("Stale · over 1 day");
+test("the stale mark names the threshold it is given, as at least that many days", () => {
+  expect(staleText(7)).toBe("Stale · 7 days or more");
+  expect(staleText(3)).toBe("Stale · 3 days or more");
+  expect(staleText(1)).toBe("Stale · 1 day or more");
 });
 
 test("days quiet and follow-ups sent read as words, singular and plural", () => {
