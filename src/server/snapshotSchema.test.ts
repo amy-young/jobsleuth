@@ -75,6 +75,26 @@ test("an escaped control character counts as its escaped text toward the cap", (
   expect(snapshotIssues(snapshot)).toEqual([`targets.currency is not one of the allowed values (expected "USD", got ${found})`]);
 });
 
+test("a cut that would land inside a \\uXXXX escape drops the whole escape", () => {
+  // The opening quote and 55 A's make 56 characters; the six-character escape would pass the cap of 60.
+  const cut = shown(`${"A".repeat(55)}\u202eB`);
+  expect(cut).toBe(`"${"A".repeat(55)}…"`);
+  expect(cut).not.toMatch(/\\u[0-9a-fA-F]{0,3}…/);
+});
+
+test("a whole escape that ends exactly at the cap is kept", () => {
+  expect(shown(`${"A".repeat(53)}\u202eB`)).toBe(`"${"A".repeat(53)}\\u202e…"`);
+});
+
+test("a cut that would land inside a \\n or \\\" escape leaves no lone backslash before the ellipsis", () => {
+  // The opening quote and 58 A's make 59 characters; a two-character escape would pass the cap of 60.
+  for (const escaped of ["\n", '"']) {
+    const cut = shown(`${"A".repeat(58)}${escaped}B`);
+    expect(cut).toBe(`"${"A".repeat(58)}…"`);
+    expect(cut).not.toMatch(/(^|[^\\])(\\\\)*\\…/);
+  }
+});
+
 test("a non-string value cut off at the cap ends with the ellipsis and no closing quote", () => {
   expect(shown(Array(100).fill(1))).toBe(`[${"1,".repeat(29)}1…`);
 });
