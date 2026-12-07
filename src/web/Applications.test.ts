@@ -142,6 +142,12 @@ test("the heading and the empty notice name the snapshot's own window", () => {
   expect(html).not.toContain('class="closings"');
 });
 
+test("a 1-day window reads in the singular on the page", () => {
+  const html = render(withClosing(demo, [], 1));
+  expect(html).toContain('<h2 id="closing-heading">Closing within 1 day</h2>');
+  expect(html).toContain("Nothing closes within 1 day of the snapshot&#x27;s date.");
+});
+
 test("each draft names its application and its age, and the one at exactly the snapshot's threshold is marked stale", () => {
   const html = render(demo);
   expect(html.indexOf('id="closing-heading"')).toBeLessThan(html.indexOf('id="apps-heading"'));
