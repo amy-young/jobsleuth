@@ -102,9 +102,9 @@ const KINDS = [
 ] satisfies { kind: SearchKind; heading: string; records: (s: Snapshot) => SearchHit[] }[];
 
 /**
- * The records with a field where the question starts a word, ignoring case and outer spaces, grouped by kind (research, job
- * matches in fit order, applications); each hit keeps only the fields that matched. Kinds with no hits are left out,
- * so a blank question or one found nowhere gives [].
+ * The records with a field where the question starts a word, ignoring case and outer spaces, grouped by kind
+ * (research, job matches in fit order, applications); each hit keeps only the fields that matched. Kinds with no hits
+ * are left out, so a blank question or one found nowhere gives [].
  */
 export function keywordSearch(snapshot: Snapshot, query: string): SearchGroup[] {
   const needle = query.trim().toLowerCase();
