@@ -496,7 +496,8 @@
      "name": "Website <svg onload=alert(1)>",
      "notes": "Fictional healthcare AI startup. <script>alert(1)</script>",
      "urls": [
-      "https://larkspur.example.com"
+      "https://larkspur.example.com",
+      " JavaScript:alert(document.cookie)"
      ]
     }
    ],
@@ -509,7 +510,7 @@
      "pto": {
       "value": "Unlimited PTO javascript:alert(document.cookie)",
       "basis": "posting",
-      "url": null
+      "url": "javascript:alert(1)"
      },
      "health": {
       "value": "Comprehensive health coverage <iframe src=javascript:alert(1)></iframe>",
@@ -567,7 +568,9 @@
     {
      "name": "Reviews javascript:alert(document.cookie)",
      "notes": "Not checked. <iframe src=javascript:alert(1)></iframe>",
-     "urls": []
+     "urls": [
+      "<a href=\"javascript:alert(1)\">click</a>"
+     ]
     }
    ],
    "networkNote": "<script>alert(1)</script>",

@@ -4,11 +4,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { SnapshotAnswer } from "../shared/snapshot";
 import { SnapshotScreen } from "./App";
 import { formatSnapshotDate } from "./formatSnapshotDate";
+import type { ScreenKey } from "./screens";
 import { fixture, staleAfter } from "./testHelpers";
 
 // A fixed "now" on the demo snapshot's own day, so these tests never depend on the real clock.
-const render = (answer: SnapshotAnswer) =>
-  renderToStaticMarkup(createElement(SnapshotScreen, { ...answer, now: new Date(2026, 10, 20) }));
+const render = (answer: SnapshotAnswer, screen?: ScreenKey) =>
+  renderToStaticMarkup(createElement(SnapshotScreen, { ...answer, screen, now: new Date(2026, 10, 20) }));
 
 test("the job matches show in the JobSleuth frame: mark, name, toggle, screen name, snapshot date, demo label", () => {
   const html = render({ source: "demo", staleAfter, snapshot: fixture("demo-snapshot.json") });
@@ -70,10 +71,14 @@ const navItems = (html: string) =>
   [...(html.match(/<nav aria-label="Screens">(.*?)<\/nav>/)?.[1] ?? "").matchAll(/<button type="button"( aria-current="page")?>([^<]*)<\/button>/g)]
     .map((m) => ({ name: m[2], current: m[1] !== undefined }));
 
-test("the sidebar's nav lists both screens and marks the current one, which the header names", () => {
+test("the sidebar's nav lists every screen and marks the current one, which the header names", () => {
   const demo = fixture("demo-snapshot.json");
   const jobs = render({ source: "demo", staleAfter, snapshot: demo });
-  expect(navItems(jobs)).toEqual([{ name: "Job matches", current: true }, { name: "Applications", current: false }]);
+  expect(navItems(jobs)).toEqual([
+    { name: "Job matches", current: true },
+    { name: "Applications", current: false },
+    { name: "Research", current: false },
+  ]);
   expect(jobs).toContain("<h1>Job matches</h1>");
   expect(jobs).not.toContain('aria-current="false"');
 
@@ -81,9 +86,17 @@ test("the sidebar's nav lists both screens and marks the current one, which the 
   const apps = renderToStaticMarkup(
     createElement(SnapshotScreen, { source: "demo", staleAfter: { days: 1, invalid: null }, snapshot: demo, screen: "applications", now: new Date(2026, 10, 27) }),
   );
-  expect(navItems(apps)).toEqual([{ name: "Job matches", current: false }, { name: "Applications", current: true }]);
+  expect(navItems(apps)).toEqual([
+    { name: "Job matches", current: false },
+    { name: "Applications", current: true },
+    { name: "Research", current: false },
+  ]);
   expect(apps).toContain("<h1>Applications</h1>");
   expect(apps).toContain('Snapshot <time dateTime="2026-11-20">Nov 20, 2026</time>');
   expect(apps).toContain("Demo data");
   expect(apps).toContain("This snapshot is from");
+
+  const research = render({ source: "demo", staleAfter, snapshot: demo }, "research");
+  expect(navItems(research).filter((item) => item.current)).toEqual([{ name: "Research", current: true }]);
+  expect(research).toContain("<h1>Research</h1>");
 });

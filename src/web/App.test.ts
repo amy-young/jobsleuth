@@ -49,7 +49,7 @@ test("a snapshot whose jobs is null shows the problem and the path, not a blank 
   expect(html).not.toContain("Job matches");
 });
 
-test("a loaded snapshot shows the match list by default and the applications list on the applications screen", () => {
+test("a loaded snapshot shows the match list by default, and the applications and research screens their own lists", () => {
   const snapshot = JSON.parse(readFileSync(join(import.meta.dir, "../../fixtures/demo-snapshot.json"), "utf8"));
   const answer = { source: "demo" as const, staleAfter: { days: 14, invalid: null }, snapshot };
   const jobs = renderToStaticMarkup(createElement(SnapshotScreen, answer));
@@ -58,6 +58,10 @@ test("a loaded snapshot shows the match list by default and the applications lis
   const apps = renderToStaticMarkup(createElement(SnapshotScreen, { ...answer, screen: "applications" }));
   expect(apps).toContain('class="apps"');
   expect(apps).not.toContain('class="grid"');
+  const research = renderToStaticMarkup(createElement(SnapshotScreen, { ...answer, screen: "research" }));
+  expect(research).toContain('class="research"');
+  expect(research).not.toContain('class="grid"');
+  expect(research).not.toContain('class="apps"');
 });
 
 /** Renders with a fake sessionStorage holding the given entries, as a reload of a tab that stored them would. */

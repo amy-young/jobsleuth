@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Job, Snapshot, Url } from "../shared/snapshot";
 import { locationChip, placeText } from "./location";
 import { payChip } from "./pay";
@@ -43,8 +44,36 @@ export function PostingLink({ url }: { url: Url | null }) {
       View posting
     </a>
   ) : url ? (
-    <>Posting link (not a web address): {url}</>
+    <>Posting link ({NOT_A_WEB_ADDRESS}): {url}</>
   ) : (
     "No posting link"
+  );
+}
+
+/** What a URL that safeLink refuses is called beside it, so it never passes for a link. */
+export const NOT_A_WEB_ADDRESS = "not a web address";
+
+/**
+ * Any other snapshot URL (research sources, benefit pages): a link that opens in a new tab when safeLink allows it,
+ * labelled by the children or else the URL itself; otherwise the label and the URL as text, marked as not a web
+ * address. The only attribute that takes a snapshot string is the href, and only from safeLink.
+ */
+export function ExternalLink({ url, children }: { url: Url; children?: ReactNode }) {
+  const href = safeLink(url);
+  if (href) {
+    return (
+      <a href={href} target="_blank" rel="noopener noreferrer">
+        {children ?? url}
+      </a>
+    );
+  }
+  return children === undefined ? (
+    <>
+      {url} ({NOT_A_WEB_ADDRESS})
+    </>
+  ) : (
+    <>
+      {children} ({NOT_A_WEB_ADDRESS}: {url})
+    </>
   );
 }

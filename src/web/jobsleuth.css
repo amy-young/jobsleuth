@@ -91,9 +91,33 @@ ul.apps,ul.closings{list-style:none;margin:0;padding:0;display:grid;gap:14px}
 .app .title,.closing-item .title{font-size:18px;letter-spacing:-.35px;font-weight:700;line-height:1.3}
 .app .stage,.app .dates,.closing-item .dates,.closing-item .source,.closing-item .posting{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:14px;color:var(--muted)}
 .pill{padding:3px 7px;border-radius:5px;font-size:13px;background:var(--tint);color:var(--accent)}
-.pill.stale{background:var(--warn);color:var(--amber)}
+.pill.stale,.pill.unreadable{background:var(--warn);color:var(--amber)}
 .duepill{align-self:flex-start;background:var(--warn);color:var(--amber)}
 .app .appid{font-size:14px;color:var(--muted)}
+/* The research screen: the research gaps notice, one card per company (details.research), then the benefits comparison.
+   The Stale and Unreadable pills are the amber warn pair; the Not researched pill is the plain tint pill. The benefit
+   basis (.bsrc) and the research age are muted text. Departs from the reference: the table cells keep a minimum
+   width and normal wrapping, since #view's overflow-wrap:anywhere would squeeze them to a letter wide at 390 px; the
+   table then scrolls inside .tablewrap, never the page. */
+.notice ul{margin:8px 0 0;padding-left:20px}
+.companies,.benefits{margin-top:28px}
+.companies h2,.benefits h2{margin:0 0 14px}
+details.research{border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:16px;margin-top:14px}
+summary{cursor:pointer;font-weight:600}
+.pills{display:inline-flex;flex-wrap:wrap;gap:6px;vertical-align:middle}
+.research p{margin:5px 0}
+.research h3{margin:14px 0 0;font-size:16px}
+.research ul{margin:5px 0;padding-left:20px}
+.research .age,.bsrc{color:var(--muted)}
+.tablewrap{overflow:auto}
+table{width:100%;border-collapse:collapse}
+td,th{padding:9px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+.tablewrap th,.tablewrap td{min-width:11rem;overflow-wrap:normal}
+.bsrc{display:block;font-size:13px}
+.benefitrows details{padding:12px 0;border-bottom:1px solid var(--line)}
+.benefitrows summary{font-size:18px}
+.benefitrows h4{margin-top:12px}
+.benefitrows p,.benefitrows ul{margin:5px 0}
 /* The details dialog. Departs from the reference: it scrolls inside itself when long, long snapshot strings wrap
    instead of scrolling it sideways, the padding drops at 620 px so it fits a 390 px screen, and the section headings,
    the score and verdict line (.fit) and the posting line get spacing of their own. */
