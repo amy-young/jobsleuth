@@ -121,13 +121,19 @@ td,th{padding:9px;text-align:left;vertical-align:top;border-bottom:1px solid var
 /* The reports screen: the question box, then one .chip button per report in .suggestions (the reference's
    .pills button), the shown one marked by aria-pressed, then the report. The pay ranking reuses the applications'
    panel cards (.app in ol.ranking) under a muted targets line; the benefits and closing-soon sections are the research
-   and applications screens' own. Long names wrap through #view's overflow-wrap; the benefits table scrolls in .tablewrap. */
+   and applications screens' own. A keyword search's hits (.search-results) are .app cards in ul.results under one h3
+   per kind, each matched field a muted line. Long names wrap through #view's overflow-wrap; the benefits table scrolls
+   in .tablewrap. */
 .suggestions{display:flex;flex-wrap:wrap;gap:6px;margin:-8px 0 18px}
 .suggestions .chip{margin:0}
 .suggestions .chip[aria-pressed=true]{background:var(--accent);color:var(--panel)}
 .payranking h2{margin:0 0 6px}
 .payranking .targets{margin:0 0 14px;color:var(--muted)}
 .payranking .chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.search-results h2{margin:0 0 6px}
+.search-results h3{margin:18px 0 10px}
+ul.results,.results .fields{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.results .fields{gap:4px;font-size:14px;color:var(--muted)}
 /* The details dialog. Departs from the reference: it scrolls inside itself when long, long snapshot strings wrap
    instead of scrolling it sideways, the padding drops at 620 px so it fits a 390 px screen, and the section headings,
    the score and verdict line (.fit) and the posting line get spacing of their own. */

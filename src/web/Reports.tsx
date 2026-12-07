@@ -4,6 +4,7 @@ import { BenefitsComparison } from "./BenefitsComparison";
 import { PayChip, ScoreChip } from "./chips";
 import { ClosingSoon } from "./ClosingSoon";
 import { filterAndSortJobs, NO_FILTERS, noMatchesText } from "./filterAndSortJobs";
+import { keywordSearch, type SearchGroup, searchHeading } from "./keywordSearch";
 import { targetsText } from "./pay";
 import { noReportText, REPORTS, type ReportsBox, reportFor } from "./reportText";
 
@@ -11,7 +12,8 @@ import { noReportText, REPORTS, type ReportsBox, reportFor } from "./reportText"
 // (reportFor in reportText.ts). A chip puts its report's name in the box. The box is one ReportsBox value owned by the
 // screen above (SnapshotScreen), so it outlives a visit to another screen. Each report is an existing owner: the
 // research screen's benefits comparison, the match list's pay sort with its pay chips, and the applications screen's
-// closing-soon section. No sort. Every snapshot string and the typed question are React text.
+// closing-soon section. A question that names no report runs a keyword search over the snapshot. No sort. Every
+// snapshot string and the typed question are React text.
 export function Reports({
   snapshot,
   box,
@@ -35,7 +37,7 @@ export function Reports({
       body = <ClosingSoon snapshot={snapshot} />;
       break;
     case null:
-      body = <NoReportMatched query={box.query} />;
+      body = <NoReportMatched snapshot={snapshot} query={box.query} />;
       break;
     default:
       body = key satisfies never;
@@ -94,10 +96,12 @@ function PayRanking({ snapshot }: { snapshot: Snapshot }) {
 }
 
 /**
- * What the screen shows when no report matched the question, or the box is empty: says so and lists the reports.
- * The only place the no-match state renders, so a keyword search over the snapshot plugs in here, before the list.
+ * What the screen shows when no report matched the question, or the box is empty: the keyword search's results
+ * (keywordSearch.ts) when the question is found in the snapshot, otherwise says so and lists the reports.
  */
-export function NoReportMatched({ query }: { query: string }) {
+export function NoReportMatched({ snapshot, query }: { snapshot: Snapshot; query: string }) {
+  const groups = keywordSearch(snapshot, query);
+  if (groups.length > 0) return <KeywordResults query={query} groups={groups} />;
   return (
     <section className="notice" role="status">
       <p>{noReportText(query)}</p>
@@ -109,6 +113,35 @@ export function NoReportMatched({ query }: { query: string }) {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+/** The search's hits under one heading per kind, each with what the record is and the fields that matched, as text. */
+function KeywordResults({ query, groups }: { query: string; groups: SearchGroup[] }) {
+  const headingId = useId();
+  return (
+    <section className="search-results" aria-labelledby={headingId}>
+      <h2 id={headingId}>{searchHeading(query)}</h2>
+      {groups.map((group) => (
+        <section key={group.kind} aria-labelledby={`${headingId}-${group.kind}`}>
+          <h3 id={`${headingId}-${group.kind}`}>{group.heading}</h3>
+          <ul className="results">
+            {group.hits.map((hit, i) => (
+              <li key={`${i}-${hit.label}`} className="app">
+                <span className="title">{hit.label}</span>
+                <ul className="fields">
+                  {hit.fields.map((f, j) => (
+                    <li key={`${j}-${f.label}`}>
+                      {f.label}: {f.text}
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </section>
   );
 }

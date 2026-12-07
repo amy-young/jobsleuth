@@ -36,8 +36,13 @@ export function reportsBoxFrom(value: unknown): ReportsBox {
   return { query: typeof v.query === "string" ? v.query : NO_REPORTS_BOX.query };
 }
 
-/** What the screen says when no report matched the question. */
+/**
+ * What the screen says when no report matched the question and the keyword search found nothing: that the snapshot
+ * was searched, and that a single word or phrase as it appears in the data is what the search finds.
+ */
 export function noReportText(query: string): string {
   const question = query.trim();
-  return question === "" ? "Ask a question or choose a report." : `No report matches “${question}”.`;
+  return question === ""
+    ? "Ask a question or choose a report."
+    : `Nothing in your snapshot matches “${question}”. Search for a word such as a company or a technology, or choose a report.`;
 }
