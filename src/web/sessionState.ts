@@ -5,10 +5,11 @@ import type { ScreenKey } from "./screens";
 
 export type Store = Pick<Storage, "getItem" | "setItem">;
 
-/** Where each screen's search and sort are kept, by ScreenKey. A screen with a search or sort needs a key here; one without (research) has none. */
+/** Where each screen's search box and sort are kept, by ScreenKey. A screen with a search or question box or a sort needs a key here; one without (research) has none. */
 export const FILTER_KEYS = {
   jobs: "jobsleuth.filters.jobs",
   applications: "jobsleuth.filters.applications",
+  reports: "jobsleuth.filters.reports",
 } satisfies Partial<Record<ScreenKey, string>>;
 
 /** The tab's sessionStorage, or null where there is none (outside a browser) or reading it throws (storage blocked). */

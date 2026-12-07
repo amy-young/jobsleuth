@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Pay, PayVerdict, Snapshot } from "../shared/snapshot";
-import { PAY_VERDICTS, type ChipTone, payChip, payNotes } from "./pay";
+import { PAY_VERDICTS, type ChipTone, payChip, payNotes, targetsText } from "./pay";
 
 const targets: Snapshot["targets"] = { currency: "USD", unit: "thousands", floor: 170, target: 200, optimum: 240 };
 const pay = (over: Partial<Pay>): Pay => ({
@@ -49,4 +49,8 @@ test("the details add a line for total comp, the basis and a low end below the f
 
 test("the floor in the below-floor line comes from the targets", () => {
   expect(payNotes(pay({ minBelowFloor: true }), { ...targets, floor: 155 })).toEqual(["The low end is below your floor of $155K"]);
+});
+
+test("the targets line names the floor, target and optimum from the snapshot's targets", () => {
+  expect(targetsText(targets)).toBe("Your targets: floor $170K, target $200K, optimum $240K");
 });
