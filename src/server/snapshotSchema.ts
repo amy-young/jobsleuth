@@ -34,8 +34,8 @@ const SHOWN_MAX = 60;
  * ends; neither the ellipsis nor the closing quote counts toward the cap.
  * Control characters JSON leaves raw (such as U+0085), invisible format characters and line or paragraph separators
  * (such as U+202E, which turns the rest of the message backwards) are written as `\uXXXX` too, so they show as text
- * instead of acting on the message around them. Every load-failure message quotes snapshot values through this:
- * the schema issues and the unsupported schema version.
+ * instead of acting on the message around them. Every load-failure message quotes snapshot values, and keys the schema
+ * does not name, through this: the schema issues and their locations, and the unsupported schema version.
  */
 export function shown(value: unknown): string {
   const json = (JSON.stringify(value) ?? String(value)).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (char) =>
@@ -89,8 +89,10 @@ function walk(value: unknown, node: SchemaNode, at: string, issues: string[]): v
     for (const [key, entry] of Object.entries(value)) {
       // A key the schema does not name is checked only against a schema for extra keys; `additionalProperties: false`
       // is not enforced, so fields a newer 1.x exporter adds still load.
-      const schema = node.properties?.[key] ?? (typeof node.additionalProperties === "object" ? node.additionalProperties : undefined);
-      if (schema) walk(entry, schema, child(at, key), issues);
+      const named = node.properties?.[key];
+      const schema = named ?? (typeof node.additionalProperties === "object" ? node.additionalProperties : undefined);
+      // A key the schema names is part of the location's grammar; any other key is the person's own text, quoted through shown().
+      if (schema) walk(entry, schema, named ? child(at, key) : `${at}[${shown(key)}]`, issues);
     }
   }
 }
@@ -98,7 +100,8 @@ function walk(value: unknown, node: SchemaNode, at: string, issues: string[]): v
 /**
  * Where a parsed snapshot breaks its schema's shape, in file order: wrong types, missing required fields, values outside
  * an enum (naming the value found, capped, and the values allowed), numbers below a minimum, and `format: "date"` strings
- * that are not calendar days. Each issue names its location (`jobs[0]`, `closingSoon.items[1].deadline`, `today`).
+ * that are not calendar days. Each issue names its location (`jobs[0]`, `closingSoon.items[1].deadline`, `today`), with a
+ * key the schema does not name quoted through shown() (`stats.bySector["Health care"]`).
  * URL, id and version patterns are not checked, and unknown fields are allowed.
  */
 export function snapshotIssues(data: object): string[] {

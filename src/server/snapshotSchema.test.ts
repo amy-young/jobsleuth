@@ -16,9 +16,19 @@ test("a value under a schema for extra keys is checked against it", () => {
   snapshot.stats.buckets.Active = -1;
   snapshot.stats.byChannel.Referral = "many";
   expect(snapshotIssues(snapshot)).toEqual([
-    "stats.buckets.Active is below the minimum of 0",
-    "stats.byChannel.Referral is the wrong type (expected integer, got string)",
+    'stats.buckets["Active"] is below the minimum of 0',
+    'stats.byChannel["Referral"] is the wrong type (expected integer, got string)',
   ]);
+});
+
+test("a free key in a location is shown as escaped JSON text, capped", () => {
+  const snapshot = fixture("demo-snapshot.json");
+  snapshot.stats.bySector["\u202e" + "S".repeat(70)] = -1;
+  // 60 characters of JSON text: the opening quote, the six characters of the escape, then 53 S's; then the ellipsis and closing quote.
+  const key = String.raw`"\u202e` + "S".repeat(53) + '…"';
+  const issues = snapshotIssues(snapshot);
+  expect(issues).toEqual([`stats.bySector[${key}] is below the minimum of 0`]);
+  expect(issues.join("; ")).not.toContain("\u202e");
 });
 
 test("a whole snapshot of the wrong type is named as such", () => {
