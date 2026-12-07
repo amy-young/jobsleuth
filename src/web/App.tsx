@@ -6,6 +6,7 @@ import { appFiltersFrom } from "./filterAndSortApplications";
 import { matchFiltersFrom } from "./filterAndSortJobs";
 import { Frame } from "./Frame";
 import { JobMatches } from "./JobMatches";
+import { Overview } from "./Overview";
 import { Reports } from "./Reports";
 import { reportsBoxFrom } from "./reportText";
 import { Research } from "./Research";
@@ -22,7 +23,7 @@ type State =
 /**
  * The screen for what GET /api/snapshot answered: the given screen of a loaded snapshot, or why the snapshot cannot be
  * used. It holds each screen's search and sort (the match list's search, toggle and sort, the applications' search
- * and sort, and the reports' question box; research has none), so they survive a visit to another screen: App renders
+ * and sort, and the reports' question box; the overview and research have none), so they survive a visit to another screen: App renders
  * it in the same place whatever the screen, so it stays mounted while the screen changes, by the nav or the browser's back and forward
  * buttons. Each screen's filters are also kept in sessionStorage, so they survive a reload of this tab; a stored value
  * that is not valid falls back to the default, field by field.
@@ -46,6 +47,9 @@ export function SnapshotScreen({
   // Every ScreenKey has a case, so a screen added to SCREENS without a body here is a type error, not the match list.
   let body: ReactNode;
   switch (screen) {
+    case "overview":
+      body = <Overview snapshot={answer.snapshot} />;
+      break;
     case "jobs":
       body = <JobMatches {...answer} filters={matchFilters} onFiltersChange={setMatchFilters} />;
       break;

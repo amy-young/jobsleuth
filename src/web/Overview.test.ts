@@ -1,0 +1,143 @@
+import { expect, test } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { Snapshot } from "../shared/snapshot";
+import { Overview } from "./Overview";
+import { fixture } from "./testHelpers";
+
+const render = (snapshot: Snapshot) => renderToStaticMarkup(createElement(Overview, { snapshot }));
+const demo = fixture("demo-snapshot.json");
+const hostile = fixture("hostile-snapshot.json");
+const esc = (s: string) =>
+  s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#x27;");
+const between = (html: string, from: string, to: string) => html.split(from).slice(1).map((part) => part.split(to)[0]!);
+
+// A second snapshot built from the demo, with every number and name the overview shows changed: fewer jobs, other
+// scores, companies and titles, another Drafted count and another number of research entries.
+const other: Snapshot = {
+  ...demo,
+  jobs: demo.jobs.slice(0, 4).map((j, i) => ({
+    ...j,
+    id: `other-${i}`,
+    company: ["Zephyr Mills", "Copperline Foods", "Harbor & Pine", "Kestrel Works"][i]!,
+    title: ["Data Steward", "Research Ops Lead", "Field Analyst", "Program Coordinator"][i]!,
+    score: [55, 91, 70, 40][i]!,
+  })),
+  stats: { ...demo.stats, buckets: { ...demo.stats.buckets, Drafted: 5 } },
+  research: [...demo.research, demo.research[0]!],
+};
+
+/** Everything the screen says that comes from the snapshot, and the fixed text around it. */
+function read(html: string) {
+  const tiles = between(html, '<li class="metric">', "</li>").map((tile) => ({
+    tone: tile.match(/class="tile (\w+)"/)![1],
+    label: tile.match(/<\/svg><\/span>([^<]*)<\/span>/)![1],
+    value: tile.match(/<strong>([^<]*)<\/strong>/)![1],
+    caption: tile.match(/<span class="sub">([^<]*)<\/span>/)![1],
+  }));
+  const bars = between(html, '<li class="barrow">', "</li>").map((row) => ({
+    label: row.match(/<span class="barlabel">(.*?)<\/span>/)![1],
+    width: row.match(/style="width:(\d+)%"/)![1],
+    score: row.match(/<b>([^<]*)<\/b>/)![1],
+  }));
+  const cards = between(html, '<button type="button" class="job"', "</button>").map((card) => ({
+    company: card.match(/<span class="rank">#(\d+)<\/span> ([^<]*)<\/span>/)!.slice(1),
+    title: card.match(/<span class="title">([^<]*)<\/span>/)![1],
+  }));
+  const viewAll = html.match(/<a class="link" href="#jobs">([^<]*)<\/a>/)![1];
+  return { tiles, bars, cards, viewAll };
+}
+
+test("every number and name comes from the snapshot, and the fixed text stays the same", () => {
+  const a = read(render(demo));
+  expect(a.tiles).toEqual([
+    { tone: "violet", label: "Ranked matches", value: "6", caption: "Passed search criteria" },
+    { tone: "mint", label: "Top fit score", value: "84", caption: "Northwind Analytics" },
+    { tone: "amber", label: "Drafted applications", value: "2", caption: "Awaiting submission" },
+    { tone: "blue", label: "Researched companies", value: "2", caption: "Benefits on file" },
+  ]);
+  expect(a.bars).toEqual([
+    { label: "Northwind Analytics — AI Enablement Lead", width: "84", score: "84" },
+    { label: "Larkspur Health AI — Deployment Strategist", width: "78", score: "78" },
+    { label: "Bluefin Robotics — AI Operations Program Manager", width: "74", score: "74" },
+  ]);
+  expect(a.cards).toEqual([
+    { company: ["1", "Northwind Analytics"], title: "AI Enablement Lead" },
+    { company: ["2", "Larkspur Health AI"], title: "Deployment Strategist" },
+    { company: ["3", "Bluefin Robotics"], title: "AI Operations Program Manager" },
+  ]);
+  expect(a.viewAll).toBe("View all 6");
+
+  const b = read(render(other));
+  expect(b.tiles).toEqual([
+    { tone: "violet", label: "Ranked matches", value: "4", caption: "Passed search criteria" },
+    { tone: "mint", label: "Top fit score", value: "91", caption: "Copperline Foods" },
+    { tone: "amber", label: "Drafted applications", value: "5", caption: "Awaiting submission" },
+    { tone: "blue", label: "Researched companies", value: "3", caption: "Benefits on file" },
+  ]);
+  expect(b.bars).toEqual([
+    { label: "Copperline Foods — Research Ops Lead", width: "91", score: "91" },
+    { label: "Harbor &amp; Pine — Field Analyst", width: "70", score: "70" },
+    { label: "Zephyr Mills — Data Steward", width: "55", score: "55" },
+  ]);
+  expect(b.cards).toEqual([
+    { company: ["1", "Copperline Foods"], title: "Research Ops Lead" },
+    { company: ["2", "Harbor &amp; Pine"], title: "Field Analyst" },
+    { company: ["3", "Zephyr Mills"], title: "Data Steward" },
+  ]);
+  expect(b.viewAll).toBe("View all 4");
+
+  for (const html of [render(demo), render(other)]) {
+    expect(html).toStartWith('<p class="lead">Where your search stands, from this snapshot.</p>');
+    expect(html).toContain("<h2>Top fit scores</h2>");
+    expect(html).toContain("<h2>Top matches</h2>");
+  }
+});
+
+test("the top matches are the match list's cards, with their chips and the one details dialog", () => {
+  const html = render(demo);
+  expect(html.match(/<li><button type="button" class="job" aria-haspopup="dialog">/g)?.length).toBe(3);
+  const top = between(html, '<button type="button" class="job"', "</button>")[0]!;
+  for (const part of ['<span class="score">84 fit</span>', '<span class="place">', '<span class="flag good">Location OK</span>',
+    '<span class="paychip accent">$185K–$230K · Target</span>', 'style="width:84%"']) expect(top).toContain(part);
+  expect(html).toContain('</ol><dialog aria-labelledby="detail-title"></dialog>');
+});
+
+test("View all goes to the match list, and the ask panel is only a link to the reports", () => {
+  const html = render(demo);
+  expect(html).toContain('<a class="link" href="#jobs">View all 6</a>');
+  const ask = between(html, '<section class="box ask">', "</section>")[0]!;
+  expect(ask).toContain("<h2>Ask your job search</h2>");
+  expect(ask).toContain('<a class="link" href="#reports">Open Reports</a>');
+  for (const tag of ["<input", "<form", "<button", "<textarea"]) expect(ask).not.toContain(tag);
+});
+
+test("with fewer than three matches, or none, the screen shows what there is and says so, with no empty list", () => {
+  const none = render({ ...demo, jobs: [] });
+  expect(none).toContain("No scored matches in this snapshot.");
+  expect(none).toContain("No matches in this snapshot.");
+  expect(none).toContain('<a class="link" href="#jobs">View all 0</a>');
+  expect(none).not.toContain('class="bars"');
+  expect(none).not.toContain('class="grid"');
+  expect(none).toContain('<dialog aria-labelledby="detail-title"></dialog>');
+
+  const two = render({ ...demo, jobs: [demo.jobs[0]!, { ...demo.jobs[1]!, score: null }] });
+  expect(two).toContain("Only 1 scored match in this snapshot.");
+  expect(two).toContain("Only 2 matches in this snapshot.");
+  expect(two.match(/class="barrow"/g)?.length).toBe(1);
+  expect(two.match(/class="job"/g)?.length).toBe(2);
+  expect(read(two).tiles[1]).toEqual({ tone: "mint", label: "Top fit score", value: "84", caption: "Northwind Analytics" });
+
+  const unscored = read(render({ ...demo, jobs: demo.jobs.map((j) => ({ ...j, score: null })) }));
+  expect(unscored.tiles[1]).toEqual({ tone: "mint", label: "Top fit score", value: "–", caption: "Not scored" });
+  expect(unscored.bars).toEqual([]);
+});
+
+test("the hostile fixture's tiles, bars and cards show as text", () => {
+  const html = render(hostile);
+  for (const markup of ["<img src=x onerror=alert(1)>", "<script>alert(1)</script>", "<svg onload=alert(1)>",
+    "<iframe src=javascript:alert(1)></iframe>"]) expect(html).toContain(esc(markup));
+  for (const tag of ["<script", "<svg onload", "<iframe", "<img"]) expect(html).not.toContain(tag);
+  expect(html).not.toMatch(/href="\s*javascript/i);
+  expect([...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1])).toEqual(["#jobs", "#reports"]);
+});
