@@ -45,12 +45,23 @@ test("a direction-control character in a value is shown escaped, so it can't tur
   expect(issues.join("; ")).not.toContain("\u202e");
 });
 
-test("a control character JSON leaves raw is shown as an escape, not acted on", () => {
+test("C1 control characters JSON leaves raw are shown as escapes, not acted on", () => {
   const snapshot = fixture("demo-snapshot.json");
-  snapshot.targets.currency = "a\u0085b";
+  snapshot.targets.currency = "a\u0085b\u009bc";
   const issues = snapshotIssues(snapshot);
-  expect(issues).toEqual([String.raw`targets.currency is not one of the allowed values (expected "USD", got "a\u0085b")`]);
+  expect(issues).toEqual([
+    String.raw`targets.currency is not one of the allowed values (expected "USD", got "a\u0085b\u009bc")`,
+  ]);
   expect(issues.join("; ")).not.toContain("\u0085");
+  expect(issues.join("; ")).not.toContain("\u009b");
+});
+
+test("an escaped control character counts as its escaped text toward the cap", () => {
+  const snapshot = fixture("demo-snapshot.json");
+  snapshot.targets.currency = "\u0085" + "x".repeat(100);
+  // 60 characters of JSON text: the opening quote, the six characters of the escape, then 53 x's.
+  const found = String.raw`"\u0085` + "x".repeat(53) + "…";
+  expect(snapshotIssues(snapshot)).toEqual([`targets.currency is not one of the allowed values (expected "USD", got ${found})`]);
 });
 
 test("a value outside a nullable enum lists null among the allowed values", () => {
