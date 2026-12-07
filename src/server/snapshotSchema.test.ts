@@ -29,6 +29,7 @@ test("a long or hostile value outside an enum is shown as escaped JSON text, cap
   const snapshot = fixture("demo-snapshot.json");
   snapshot.targets.currency = "<script>alert(1)</script>\n" + "x".repeat(10_000);
   // 60 characters of JSON text: the opening quote, the markup, the escaped newline as backslash-n, then 32 x's.
+  // The ellipsis and the closing quote come after the cap and do not count toward it.
   const found = String.raw`"<script>alert(1)</script>\n` + "x".repeat(32) + '…"';
   const issues = snapshotIssues(snapshot);
   expect(issues).toEqual([`targets.currency is not one of the allowed values (expected "USD", got ${found})`]);
@@ -62,16 +63,6 @@ test("an escaped control character counts as its escaped text toward the cap", (
   // 60 characters of JSON text: the opening quote, the six characters of the escape, then 53 x's.
   const found = String.raw`"\u0085` + "x".repeat(53) + '…"';
   expect(snapshotIssues(snapshot)).toEqual([`targets.currency is not one of the allowed values (expected "USD", got ${found})`]);
-});
-
-test("a string value cut off at the cap keeps its closing quote after the ellipsis", () => {
-  const snapshot = fixture("demo-snapshot.json");
-  snapshot.targets.currency = "A".repeat(300);
-  // 60 characters of JSON text (the opening quote and 59 A's), then the ellipsis and the closing quote,
-  // which come after the cap and do not count toward it.
-  expect(snapshotIssues(snapshot)).toEqual([
-    `targets.currency is not one of the allowed values (expected "USD", got "${"A".repeat(59)}…")`,
-  ]);
 });
 
 test("a non-string value cut off at the cap ends with the ellipsis and no closing quote", () => {
