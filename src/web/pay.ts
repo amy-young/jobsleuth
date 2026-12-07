@@ -48,3 +48,8 @@ export function payNotes(pay: Pay | null, targets: Targets): string[] {
   if (pay.minBelowFloor) notes.push(`The low end is below your floor of ${money(targets.floor, targets)}`);
   return notes;
 }
+
+/** The snapshot's pay targets in words, for example "Your targets: floor $160K, target $200K, optimum $240K". */
+export function targetsText(targets: Targets): string {
+  return `Your targets: floor ${money(targets.floor, targets)}, target ${money(targets.target, targets)}, optimum ${money(targets.optimum, targets)}`;
+}

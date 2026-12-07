@@ -78,6 +78,7 @@ test("the sidebar's nav lists every screen and marks the current one, which the 
     { name: "Job matches", current: true },
     { name: "Applications", current: false },
     { name: "Research", current: false },
+    { name: "Reports", current: false },
   ]);
   expect(jobs).toContain("<h1>Job matches</h1>");
   expect(jobs).not.toContain('aria-current="false"');
@@ -90,6 +91,7 @@ test("the sidebar's nav lists every screen and marks the current one, which the 
     { name: "Job matches", current: false },
     { name: "Applications", current: true },
     { name: "Research", current: false },
+    { name: "Reports", current: false },
   ]);
   expect(apps).toContain("<h1>Applications</h1>");
   expect(apps).toContain('Snapshot <time dateTime="2026-11-20">Nov 20, 2026</time>');
@@ -99,4 +101,8 @@ test("the sidebar's nav lists every screen and marks the current one, which the 
   const research = render({ source: "demo", staleAfter, snapshot: demo }, "research");
   expect(navItems(research).filter((item) => item.current)).toEqual([{ name: "Research", current: true }]);
   expect(research).toContain("<h1>Research</h1>");
+
+  const reports = render({ source: "demo", staleAfter, snapshot: demo }, "reports");
+  expect(navItems(reports).filter((item) => item.current)).toEqual([{ name: "Reports", current: true }]);
+  expect(reports).toContain("<h1>Reports</h1>");
 });

@@ -6,6 +6,8 @@ import { appFiltersFrom } from "./filterAndSortApplications";
 import { matchFiltersFrom } from "./filterAndSortJobs";
 import { Frame } from "./Frame";
 import { JobMatches } from "./JobMatches";
+import { Reports } from "./Reports";
+import { reportsBoxFrom } from "./reportText";
 import { Research } from "./Research";
 import { type ScreenKey, useHashScreen } from "./screens";
 import { FILTER_KEYS, useSessionState } from "./sessionState";
@@ -19,9 +21,9 @@ type State =
 
 /**
  * The screen for what GET /api/snapshot answered: the given screen of a loaded snapshot, or why the snapshot cannot be
- * used. It holds each screen's search and sort (the match list's search, toggle and sort, and the applications' search
- * and sort; research has neither), so they survive a visit to another screen: App renders it in the same place
- * whatever the screen, so it stays mounted while the screen changes, by the nav or the browser's back and forward
+ * used. It holds each screen's search and sort (the match list's search, toggle and sort, the applications' search
+ * and sort, and the reports' question box; research has none), so they survive a visit to another screen: App renders
+ * it in the same place whatever the screen, so it stays mounted while the screen changes, by the nav or the browser's back and forward
  * buttons. Each screen's filters are also kept in sessionStorage, so they survive a reload of this tab; a stored value
  * that is not valid falls back to the default, field by field.
  * `now` is the time the snapshot's age is judged at; tests pass a fixed one.
@@ -33,6 +35,7 @@ export function SnapshotScreen({
 }: SnapshotAnswer & { now?: Date; screen?: ScreenKey }) {
   const [matchFilters, setMatchFilters] = useSessionState(FILTER_KEYS.jobs, matchFiltersFrom);
   const [appFilters, setAppFilters] = useSessionState(FILTER_KEYS.applications, appFiltersFrom);
+  const [reportsBox, setReportsBox] = useSessionState(FILTER_KEYS.reports, reportsBoxFrom);
   if ("problem" in answer) {
     return (
       <Frame>
@@ -51,6 +54,9 @@ export function SnapshotScreen({
       break;
     case "research":
       body = <Research snapshot={answer.snapshot} />;
+      break;
+    case "reports":
+      body = <Reports snapshot={answer.snapshot} box={reportsBox} onBoxChange={setReportsBox} />;
       break;
     default:
       body = screen satisfies never;

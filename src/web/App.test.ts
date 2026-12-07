@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createApp } from "../server/app";
 import { SnapshotScreen } from "./App";
 import { fetchSnapshot } from "./fetchSnapshot";
+import { noReportText } from "./reportText";
 import { FILTER_KEYS } from "./sessionState";
 
 // Some tests set SNAPSHOT_PATH; put back whatever the shell had.
@@ -62,10 +63,14 @@ test("a loaded snapshot shows the match list by default, and the applications an
   expect(research).toContain('class="research"');
   expect(research).not.toContain('class="grid"');
   expect(research).not.toContain('class="apps"');
+  const reports = renderToStaticMarkup(createElement(SnapshotScreen, { ...answer, screen: "reports" }));
+  expect(reports).toContain('aria-label="Suggested reports"');
+  expect(reports).not.toContain('class="grid"');
+  expect(reports).not.toContain('class="research"');
 });
 
 /** Renders with a fake sessionStorage holding the given entries, as a reload of a tab that stored them would. */
-function renderStored(entries: Record<string, string>, screen: "jobs" | "applications"): string {
+function renderStored(entries: Record<string, string>, screen: "jobs" | "applications" | "reports"): string {
   const snapshot = JSON.parse(readFileSync(join(import.meta.dir, "../../fixtures/demo-snapshot.json"), "utf8"));
   const answer = { source: "demo" as const, staleAfter: { days: 14, invalid: null }, snapshot, screen };
   const map = new Map(Object.entries(entries));
@@ -88,4 +93,15 @@ test("after a reload, each screen shows its stored search and sort, and a stored
   expect(apps).toContain('value="&lt;img src=x onerror=alert(1)&gt;"');
   expect(apps).not.toContain("<img src=x");
   expect(renderStored(stored, "jobs")).toContain('<option value="pay" selected="">');
+});
+
+test("after a reload, the reports screen shows its stored question and the report it asks for, and an invalid one falls back to the empty box", () => {
+  const pto = renderStored({ [FILTER_KEYS.reports]: JSON.stringify({ query: "pto" }) }, "reports");
+  expect(pto).toContain('value="pto"');
+  expect(pto).toContain('class="benefits"');
+  for (const bad of [JSON.stringify({ query: 3 }), "not json"]) {
+    const html = renderStored({ [FILTER_KEYS.reports]: bad }, "reports");
+    expect(html).toContain(noReportText(""));
+    expect(html).toContain('value=""');
+  }
 });
