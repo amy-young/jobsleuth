@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { Snapshot } from "../shared/snapshot";
+import type { Application } from "../shared/snapshot";
 import { keywordSearch, type SearchGroup } from "./keywordSearch";
 import { rankJobs } from "./rankJobs";
 import { absentWord, fixture, sharedWord } from "./testHelpers";
@@ -13,6 +13,10 @@ const fixtures = [
 const strings = (v: unknown): string[] =>
   typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(strings) : [];
 
+/** The search's rule, written out on its own: the needle starts a word (no letter or digit just before it), any case. */
+const startsAWord = (text: string, needle: string) =>
+  new RegExp(`(^|[^\\p{L}\\p{N}])${needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "iu").test(text);
+
 const group = (groups: SearchGroup[], kind: SearchGroup["kind"]) => groups.find((g) => g.kind === kind);
 
 for (const [label, s] of fixtures) {
@@ -23,7 +27,7 @@ for (const [label, s] of fixtures) {
     expect(groups.map((g) => g.heading)).toEqual(["Research", "Job matches", "Applications"]);
 
     // Every record whose company holds the word is a hit: jobs in fit order, research and applications in snapshot order.
-    const has = (text: string) => text.toLowerCase().includes(needle);
+    const has = (text: string) => startsAWord(text, needle);
     const research = s.research.filter((c) => has(c.company));
     const jobs = rankJobs(s.jobs).filter((j) => has(j.company));
     const apps = s.applications.filter((a) => has(a.company));
@@ -53,15 +57,25 @@ for (const [label, s] of fixtures) {
   });
 }
 
-test("matching is a plain substring that ignores case, and a hit keeps only its matched fields", () => {
+test("matching ignores case and finds the start of a word, not its middle, and a hit keeps only its matched fields", () => {
   const s = fixtures[0][1];
-  const app = s.applications.find((a) => a.notes.length > 12)!;
-  const slice = app.notes.slice(3, 11);
-  const hits = group(keywordSearch(s, slice.toUpperCase()), "applications")!.hits;
-  const hit = hits.find((h) => h.label === `${app.role} · ${app.company}`)!;
+  const fieldsOf = (a: Application) => strings(a);
+  // An application note word whose tail starts no word anywhere in that application.
+  const found = s.applications
+    .flatMap((app) => app.notes.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 7).map((word) => ({ app, word })))
+    .find(({ app, word }) => !fieldsOf(app).some((t) => startsAWord(t, word.slice(2))));
+  expect(found).toBeDefined();
+  const { app, word } = found!;
+  const label = `${app.role} · ${app.company}`;
+  const hitFor = (query: string) => group(keywordSearch(s, query), "applications")?.hits.find((h) => h.label === label);
+
+  const hit = hitFor(word.slice(0, 4).toUpperCase())!;
   expect(hit.fields).toContainEqual({ label: "Notes", text: app.notes });
-  expect(app.role.toLowerCase()).not.toContain(slice.toLowerCase());
+  expect(startsAWord(app.role, word.slice(0, 4))).toBe(false);
   expect(hit.fields.map((f) => f.label)).not.toContain("Role");
+
+  expect(app.notes.toLowerCase()).toContain(word.slice(2).toLowerCase());
+  expect(hitFor(word.slice(2))).toBeUndefined();
 });
 
 test("research is searched by its source names and notes and its benefit notes, not only the company", () => {

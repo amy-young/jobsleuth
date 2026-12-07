@@ -3,7 +3,8 @@ import { rankJobs } from "./rankJobs";
 import { BENEFIT_ROWS } from "./researchText";
 
 // The reports screen's keyword search: what a question that names no report finds in the snapshot's research, job
-// matches and applications. Matching is plain and ignores case: a field matches when it contains the question, trimmed.
+// matches and applications. Matching is plain and ignores case: a field matches when the question, trimmed, starts at
+// the beginning of a word in it, as the report keywords match whole words, so "ai" finds "AI tooling" but not "paid".
 // The labels here are UI wording; every text is the snapshot's own string, shown by the screen as React text.
 
 export type SearchKind = "research" | "jobs" | "applications";
@@ -24,6 +25,16 @@ export interface SearchGroup {
   kind: SearchKind;
   heading: string;
   hits: SearchHit[];
+}
+
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+
+/** Whether the needle (already lower case) occurs in the text at the start of a word, ignoring case. */
+function startsAWordIn(text: string, needle: string): boolean {
+  const hay = text.toLowerCase();
+  for (let at = hay.indexOf(needle); at !== -1; at = hay.indexOf(needle, at + 1))
+    if (at === 0 || !WORD_CHAR.test(hay[at - 1]!)) return true;
+  return false;
 }
 
 const field = (label: string, text: string | null | undefined): SearchField[] => (text ? [{ label, text }] : []);
@@ -91,7 +102,7 @@ const KINDS = [
 ] satisfies { kind: SearchKind; heading: string; records: (s: Snapshot) => SearchHit[] }[];
 
 /**
- * The records whose fields contain the question, ignoring case and outer spaces, grouped by kind (research, job
+ * The records with a field where the question starts a word, ignoring case and outer spaces, grouped by kind (research, job
  * matches in fit order, applications); each hit keeps only the fields that matched. Kinds with no hits are left out,
  * so a blank question or one found nowhere gives [].
  */
@@ -102,7 +113,7 @@ export function keywordSearch(snapshot: Snapshot, query: string): SearchGroup[] 
     kind,
     heading,
     hits: records(snapshot)
-      .map((r) => ({ label: r.label, fields: r.fields.filter((f) => f.text.toLowerCase().includes(needle)) }))
+      .map((r) => ({ label: r.label, fields: r.fields.filter((f) => startsAWordIn(f.text, needle)) }))
       .filter((r) => r.fields.length > 0),
   })).filter((g) => g.hits.length > 0);
 }
