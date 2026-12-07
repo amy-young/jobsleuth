@@ -21,6 +21,21 @@ export interface MatchFilters {
 
 export const NO_FILTERS: MatchFilters = { query: "", locationOkOnly: false, sort: "fit" };
 
+/** Any value as a plain record: an object that is not null or an array, else an empty one. */
+export function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+/** Any stored value as match filters: each field that is not valid falls back to its default. */
+export function matchFiltersFrom(value: unknown): MatchFilters {
+  const v = asRecord(value);
+  return {
+    query: typeof v.query === "string" ? v.query : NO_FILTERS.query,
+    locationOkOnly: typeof v.locationOkOnly === "boolean" ? v.locationOkOnly : NO_FILTERS.locationOkOnly,
+    sort: SORTS.find((s) => s.key === v.sort)?.key ?? NO_FILTERS.sort,
+  };
+}
+
 /** A job with its fit rank: its place in the whole snapshot by fit, whatever the search, toggle or sort. */
 export interface RankedJob {
   job: Job;

@@ -5,6 +5,7 @@ import {
   filterAndSortJobs,
   filtersActive,
   type MatchFilters,
+  matchFiltersFrom,
   NO_FILTERS,
   noMatchesText,
   payTop,
@@ -120,4 +121,17 @@ test("the filters are active when the search has text or the toggle is on", () =
 
 test("clearing the filters turns off the search and the toggle and keeps the sort", () => {
   expect(clearMatchFilters({ query: "x", locationOkOnly: true, sort: "pay" })).toEqual({ query: "", locationOkOnly: false, sort: "pay" });
+});
+
+test("a stored value that is not an object gives the default match filters", () => {
+  for (const value of [undefined, null, "fit", 3, ["pay"]]) expect(matchFiltersFrom(value)).toEqual(NO_FILTERS);
+});
+
+test("stored match filters keep each valid field and put back the default for each one that is not", () => {
+  const kept: MatchFilters = { query: "seattle", locationOkOnly: true, sort: "newest" };
+  expect(matchFiltersFrom(kept)).toEqual(kept);
+  expect(matchFiltersFrom({ ...kept, sort: "salary" })).toEqual({ ...kept, sort: "fit" });
+  expect(matchFiltersFrom({ ...kept, sort: 1 })).toEqual({ ...kept, sort: "fit" });
+  expect(matchFiltersFrom({ ...kept, query: 42 })).toEqual({ ...kept, query: "" });
+  expect(matchFiltersFrom({ ...kept, locationOkOnly: "true" })).toEqual({ ...kept, locationOkOnly: false });
 });
