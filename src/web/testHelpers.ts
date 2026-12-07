@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Closing, Snapshot, StaleAfter } from "../shared/snapshot";
 import { PAY_VERDICTS } from "./pay";
+import { reportFor } from "./reportText";
 
 // Shared by the screen tests only; nothing in the app imports this.
 
@@ -30,3 +31,28 @@ export const withClosing = (
   thresholds: { ...snapshot.thresholds, closingWindowDays },
   closingSoon: { ...snapshot.closingSoon, items },
 });
+
+/**
+ * A word, opening a research company's name, that is also in a job's and an application's company and opens no
+ * report: what the keyword search finds under every kind.
+ */
+export function sharedWord(s: Snapshot): string {
+  const word = s.research
+    .map((c) => c.company.split(" ")[0]!.toLowerCase())
+    .find(
+      (w) =>
+        reportFor(w) === null &&
+        s.jobs.some((j) => j.company.toLowerCase().includes(w)) &&
+        s.applications.some((a) => a.company.toLowerCase().includes(w)),
+    );
+  if (word === undefined) throw new Error("no research company's first word is also in a job and an application");
+  return word;
+}
+
+/** A token found nowhere in the snapshot, and so in no report's keywords either. */
+export function absentWord(s: Snapshot): string {
+  const json = JSON.stringify(s).toLowerCase();
+  const word = `zzqx${json.length}`;
+  if (json.includes(word) || reportFor(word) !== null) throw new Error(`${word} is in the snapshot`);
+  return word;
+}
