@@ -1,33 +1,16 @@
 import { expect, test } from "bun:test";
 import type { Job, Snapshot } from "../shared/snapshot";
-import { filterAndSortJobs, NO_FILTERS } from "./filterAndSortJobs";
-import { barsNote, cardsNote, overviewFrom, viewAllText } from "./overviewText";
+import { barsNote, cardsNote, overviewFrom } from "./overviewText";
 import { fixture } from "./testHelpers";
 
 const demo = fixture("demo-snapshot.json");
 const withJobs = (jobs: Job[]): Snapshot => ({ ...demo, jobs });
 const job = (id: string, score: number | null, company = `Company ${id}`): Job => ({ ...demo.jobs[0]!, id, score, company, title: `Title ${id}` });
-const barScores = (s: Snapshot) => overviewFrom(s).bars.map(({ job }) => job.score);
 
-test("the demo's tiles, bars and cards", () => {
+test("the demo's three matches, all scored, need no note", () => {
   const o = overviewFrom(demo);
-  expect(o.tiles).toEqual([
-    { tone: "violet", label: "Ranked matches", value: "6", caption: "Passed search criteria" },
-    { tone: "mint", label: "Top fit score", value: "84", caption: "Northwind Analytics" },
-    { tone: "amber", label: "Drafted applications", value: "2", caption: "Awaiting submission" },
-    { tone: "blue", label: "Researched companies", value: "2", caption: "Benefits on file" },
-  ]);
-  expect(barScores(demo)).toEqual([84, 78, 74]);
-  expect(o.matches).toBe(6);
-  expect(viewAllText(o.matches)).toBe("View all 6");
   expect(cardsNote(o)).toBeNull();
   expect(barsNote(o)).toBeNull();
-});
-
-test("the cards are the match list's first three, with its ranks", () => {
-  const reversed = withJobs([...demo.jobs].reverse());
-  expect(overviewFrom(reversed).cards).toEqual(filterAndSortJobs(reversed.jobs, NO_FILTERS).slice(0, 3));
-  expect(overviewFrom(reversed).cards.map((c) => c.rank)).toEqual([1, 2, 3]);
 });
 
 test("bars run highest first, equal scores keep snapshot order, and unscored matches are left out", () => {

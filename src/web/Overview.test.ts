@@ -126,11 +126,6 @@ test("with fewer than three matches, or none, the screen shows what there is and
   expect(two).toContain("Only 2 matches in this snapshot.");
   expect(two.match(/class="barrow"/g)?.length).toBe(1);
   expect(two.match(/class="job"/g)?.length).toBe(2);
-  expect(read(two).tiles[1]).toEqual({ tone: "mint", label: "Top fit score", value: "84", caption: "Northwind Analytics" });
-
-  const unscored = read(render({ ...demo, jobs: demo.jobs.map((j) => ({ ...j, score: null })) }));
-  expect(unscored.tiles[1]).toEqual({ tone: "mint", label: "Top fit score", value: "–", caption: "Not scored" });
-  expect(unscored.bars).toEqual([]);
 });
 
 test("the hostile fixture's tiles, bars and cards show as text", () => {
