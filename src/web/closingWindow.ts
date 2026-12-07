@@ -1,5 +1,6 @@
 import type { Application, Closing, Snapshot } from "../shared/snapshot";
-import { stageText } from "./applicationText";
+import { APPLICATION_MISSING, stageText } from "./applicationText";
+import { findApplication } from "./findApplication";
 
 // Which of the snapshot's closingSoon items the applications screen lists, in what order, and how it words them.
 // The window is the snapshot's thresholds.closingWindowDays and the days left are each item's own `days`,
@@ -19,8 +20,7 @@ export function closingWithinWindow(snapshot: Snapshot): ClosingRow[] {
     .sort((a, b) => a.days - b.days || (a.deadline < b.deadline ? -1 : a.deadline > b.deadline ? 1 : 0))
     .map((item) => ({
       item,
-      application:
-        item.where === "tracker" ? (snapshot.applications.find((app) => app.id === item.applicationId) ?? null) : null,
+      application: item.where === "tracker" ? findApplication(snapshot.applications, item.applicationId) : null,
     }));
 }
 
@@ -34,10 +34,8 @@ export function daysLeftText(days: number): string {
  */
 export function closingSourceText(row: ClosingRow): string {
   if (row.item.where === "ranked") return "Ranked match, not applied";
-  return row.application ? `Your application · ${stageText(row.application)}` : MISSING_APPLICATION;
+  return row.application ? `Your application · ${stageText(row.application)}` : APPLICATION_MISSING;
 }
-
-export const MISSING_APPLICATION = "Your application is not in this snapshot";
 
 export function closingHeading(windowDays: number): string {
   return `Closing within ${windowDays} days`;
