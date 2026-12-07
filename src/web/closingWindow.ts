@@ -1,5 +1,5 @@
 import type { Application, Closing, Snapshot } from "../shared/snapshot";
-import { APPLICATION_MISSING, stageText } from "./applicationText";
+import { APPLICATION_MISSING, daysText, stageText } from "./applicationText";
 import { findApplication } from "./findApplication";
 
 // Which of the snapshot's closingSoon items the applications screen lists, in what order, and how it words them.
@@ -25,7 +25,7 @@ export function closingWithinWindow(snapshot: Snapshot): ClosingRow[] {
 }
 
 export function daysLeftText(days: number): string {
-  return days === 0 ? "Closes today" : days === 1 ? "1 day left" : `${days} days left`;
+  return days === 0 ? "Closes today" : `${daysText(days)} left`;
 }
 
 /**
@@ -38,9 +38,9 @@ export function closingSourceText(row: ClosingRow): string {
 }
 
 export function closingHeading(windowDays: number): string {
-  return `Closing within ${windowDays} days`;
+  return `Closing within ${daysText(windowDays)}`;
 }
 
 export function noneClosingText(windowDays: number): string {
-  return `Nothing closes within ${windowDays} days of the snapshot's date.`;
+  return `Nothing closes within ${daysText(windowDays)} of the snapshot's date.`;
 }

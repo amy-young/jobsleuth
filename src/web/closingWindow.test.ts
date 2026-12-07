@@ -2,9 +2,11 @@ import { expect, test } from "bun:test";
 import type { Closing } from "../shared/snapshot";
 import { APPLICATION_MISSING, stageText } from "./applicationText";
 import {
+  closingHeading,
   closingSourceText,
   closingWithinWindow,
   daysLeftText,
+  noneClosingText,
 } from "./closingWindow";
 import { fixture, withClosing } from "./testHelpers";
 
@@ -61,4 +63,13 @@ test("a past deadline is outside the window, and a window of 0 keeps only what c
 
 test("days left wording", () => {
   expect([0, 1, 4].map(daysLeftText)).toEqual(["Closes today", "1 day left", "4 days left"]);
+});
+
+test("the heading and the empty message say day for a 1-day window and days for any other", () => {
+  expect(closingHeading(0)).toBe("Closing within 0 days");
+  expect(closingHeading(1)).toBe("Closing within 1 day");
+  expect(closingHeading(30)).toBe("Closing within 30 days");
+  expect(noneClosingText(0)).toBe("Nothing closes within 0 days of the snapshot's date.");
+  expect(noneClosingText(1)).toBe("Nothing closes within 1 day of the snapshot's date.");
+  expect(noneClosingText(30)).toBe("Nothing closes within 30 days of the snapshot's date.");
 });

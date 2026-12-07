@@ -35,10 +35,15 @@ export function draftEntries(snapshot: Snapshot): DraftEntry[] {
   return snapshot.drafts.map((draft) => ({ draft, app: findApplication(snapshot.applications, draft.applicationId) }));
 }
 
+/** A count of days, singular for exactly 1 ("1 day", "0 days", "30 days"). The one place the day/days choice is made. */
+export function daysText(n: number): string {
+  return `${n} ${n === 1 ? "day" : "days"}`;
+}
+
 /** How long ago the draft was written, as the snapshot counts it. */
 export function draftAgeText(ageDays: number | null): string {
   if (ageDays === null) return "Age not in the snapshot";
-  return ageDays === 0 ? "Drafted today" : `Drafted ${days(ageDays)} ago`;
+  return ageDays === 0 ? "Drafted today" : `Drafted ${daysText(ageDays)} ago`;
 }
 
 /**
@@ -47,16 +52,14 @@ export function draftAgeText(ageDays: number | null): string {
  * Whether a draft is stale is the snapshot's `stale` verdict, shown as given and never recalculated.
  */
 export function staleText(thresholdDays: number): string {
-  return `Stale · ${days(thresholdDays)} or more`;
+  return `Stale · ${daysText(thresholdDays)} or more`;
 }
-
-const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 
 export const NO_DRAFTS = "No drafts in this snapshot.";
 
 /** How long the application has been quiet, as the snapshot counts it. */
 export function daysQuietText(days: number): string {
-  return days === 1 ? "Quiet 1 day" : `Quiet ${days} days`;
+  return `Quiet ${daysText(days)}`;
 }
 
 /** How many follow-ups have been sent for the application. */
