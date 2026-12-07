@@ -30,8 +30,9 @@ const SHOWN_MAX = 60;
 
 /**
  * A value as JSON text (strings quoted, newlines and quotes escaped), capped at SHOWN_MAX characters of JSON text with
- * an ellipsis. A cut string keeps its closing quote after the ellipsis (`"abc…"`), so the message shows where the value
- * ends; neither the ellipsis nor the closing quote counts toward the cap.
+ * an ellipsis. The cut falls between escapes, never inside one, so a cut value can show up to five characters fewer
+ * than SHOWN_MAX rather than half an escape. A cut string keeps its closing quote after the ellipsis (`"abc…"`), so the
+ * message shows where the value ends; neither the ellipsis nor the closing quote counts toward the cap.
  * Control characters JSON leaves raw (such as U+0085), invisible format characters and line or paragraph separators
  * (such as U+202E, which turns the rest of the message backwards) are written as `\uXXXX` too, so they show as text
  * instead of acting on the message around them. Every load-failure message quotes snapshot values, and keys the schema
@@ -41,9 +42,16 @@ export function shown(value: unknown): string {
   const json = (JSON.stringify(value) ?? String(value)).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (char) =>
     Array.from({ length: char.length }, (_, i) => `\\u${char.charCodeAt(i).toString(16).padStart(4, "0")}`).join(""),
   );
-  const text = Array.from(json);
-  if (text.length <= SHOWN_MAX) return json;
-  const cut = `${text.slice(0, SHOWN_MAX).join("")}…`;
+  if (Array.from(json).length <= SHOWN_MAX) return json;
+  // Cut between units, never inside one: a unit is a whole escape (\uXXXX, or \ and one character) or one code point.
+  let kept = "";
+  let width = 0;
+  for (const unit of json.match(/\\u[0-9a-f]{4}|\\.|[\s\S]/gu) ?? []) {
+    width += Array.from(unit).length;
+    if (width > SHOWN_MAX) break;
+    kept += unit;
+  }
+  const cut = `${kept}…`;
   return typeof value === "string" ? `${cut}"` : cut;
 }
 
