@@ -45,6 +45,14 @@ test("a direction-control character in a value is shown escaped, so it can't tur
   expect(issues.join("; ")).not.toContain("\u202e");
 });
 
+test("a control character JSON leaves raw is shown as an escape, not acted on", () => {
+  const snapshot = fixture("demo-snapshot.json");
+  snapshot.targets.currency = "a\u0085b";
+  const issues = snapshotIssues(snapshot);
+  expect(issues).toEqual([String.raw`targets.currency is not one of the allowed values (expected "USD", got "a\u0085b")`]);
+  expect(issues.join("; ")).not.toContain("\u0085");
+});
+
 test("a value outside a nullable enum lists null among the allowed values", () => {
   const snapshot = fixture("demo-snapshot.json");
   snapshot.jobs[0].tracked = "both";

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Snapshot, SnapshotAnswer, StaleAfter } from "../shared/snapshot";
-import { snapshotIssues } from "./snapshotSchema";
+import { shown, snapshotIssues } from "./snapshotSchema";
 
 const DEMO_PATH = fileURLToPath(new URL("../../fixtures/demo-snapshot.json", import.meta.url));
 
@@ -60,7 +60,7 @@ export function loadSnapshot(): SnapshotAnswer {
   // A version that is present but not a "1.x" string (such as 2 or null) is a version problem; an absent one is a missing field.
   const version = (data as { schemaVersion?: unknown }).schemaVersion;
   if ("schemaVersion" in data && (typeof version !== "string" || version.split(".")[0] !== "1")) {
-    return problem(`Snapshot schema version ${version} is not supported; this app reads version 1.x.`);
+    return problem(`Snapshot schema version ${shown(version)} is not supported; this app reads version 1.x.`);
   }
 
   const issues = snapshotIssues(data);
