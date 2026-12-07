@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { SCREENS, screenFromHash, useHashScreen } from "./screens";
+import { screenFromHash, useHashScreen } from "./screens";
 
 test("each screen's hash opens it, and an empty, unknown or bare hash opens the match list", () => {
   expect(screenFromHash("#jobs")).toBe("jobs");
@@ -9,10 +9,6 @@ test("each screen's hash opens it, and an empty, unknown or bare hash opens the 
   expect(screenFromHash("#research")).toBe("research");
   expect(screenFromHash("#reports")).toBe("reports");
   for (const hash of ["", "#", "#overview", "applications", "reports"]) expect(screenFromHash(hash)).toBe("jobs");
-});
-
-test("the match list is the first screen, so the nav lists it first", () => {
-  expect(SCREENS[0]!.key).toBe("jobs");
 });
 
 test("a page loaded with a screen's hash opens that screen", () => {

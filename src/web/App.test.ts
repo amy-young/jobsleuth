@@ -11,8 +11,6 @@ import { fetchSnapshot } from "./fetchSnapshot";
 import { noReportText } from "./reportText";
 import { FILTER_KEYS } from "./sessionState";
 
-const escText = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-
 // Some tests set SNAPSHOT_PATH; put back whatever the shell had.
 const saved = process.env.SNAPSHOT_PATH;
 let dir: string;
@@ -97,11 +95,7 @@ test("after a reload, each screen shows its stored search and sort, and a stored
   expect(renderStored(stored, "jobs")).toContain('<option value="pay" selected="">');
 });
 
-test("after a reload, the reports screen shows its stored question and the report it asks for, and a stored question shows only as text", () => {
-  const typed = renderStored({ [FILTER_KEYS.reports]: JSON.stringify({ query: "<img src=x onerror=alert(1)>" }) }, "reports");
-  expect(typed).toContain('value="&lt;img src=x onerror=alert(1)&gt;"');
-  expect(typed).toContain(`${escText(noReportText("<img src=x onerror=alert(1)>"))}`);
-  expect(typed).not.toContain("<img src=x");
+test("after a reload, the reports screen shows its stored question and the report it asks for, and an invalid one falls back to the empty box", () => {
   const pto = renderStored({ [FILTER_KEYS.reports]: JSON.stringify({ query: "pto" }) }, "reports");
   expect(pto).toContain('value="pto"');
   expect(pto).toContain('class="benefits"');

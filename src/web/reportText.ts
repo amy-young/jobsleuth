@@ -13,10 +13,14 @@ export const REPORTS: { key: ReportKey; name: string; keywords: string[] }[] = [
   { key: "deadlines", name: "Upcoming deadlines", keywords: ["deadline", "closing", "due", "soon"] },
 ];
 
-/** The first report with one of its keywords in the question, ignoring case; null when none has, or the question is blank. */
+/**
+ * The first report with one of its keywords as a word of the question, ignoring case; null when none has, or the
+ * question is blank. A word matches its keyword alone or with a plural ending ("deadlines", "targets"), so "comp" is
+ * not found in "companies" nor "pto" in "laptop".
+ */
 export function reportFor(query: string): ReportKey | null {
-  const question = query.toLowerCase();
-  return REPORTS.find((r) => r.keywords.some((k) => question.includes(k)))?.key ?? null;
+  const words = query.toLowerCase().split(/[^a-z0-9]+/);
+  return REPORTS.find((r) => r.keywords.some((k) => words.some((w) => w === k || w === `${k}s` || w === `${k}es`)))?.key ?? null;
 }
 
 /** What the reports screen keeps across screens and reloads: the box text. */

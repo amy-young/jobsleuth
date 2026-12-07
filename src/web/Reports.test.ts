@@ -5,7 +5,7 @@ import type { Snapshot } from "../shared/snapshot";
 import { closingHeading, closingWithinWindow, daysLeftText } from "./closingWindow";
 import { filterAndSortJobs, NO_FILTERS } from "./filterAndSortJobs";
 import { payChip, targetsText } from "./pay";
-import { noReportText, REPORTS, type ReportKey, reportFor } from "./reportText";
+import { noReportText, REPORTS, type ReportKey, type ReportsBox, reportFor } from "./reportText";
 import { Reports } from "./Reports";
 import { comparedCompanies, NOT_FOUND } from "./researchText";
 import { safeLink } from "./safeLink";
@@ -80,10 +80,25 @@ for (const [label, snapshot] of [["demo", demo], ["hostile", hostile]] as const)
   });
 }
 
-test("a typed question with a report's keyword shows that report", () => {
-  expect(reportFor("When is it due?")).toBe("deadlines");
-  expectReport(render(demo, "When is it due?"), "deadlines", demo);
-  expectReport(render(demo, "How does PTO compare?"), "benefits", demo);
+// The screen called as a plain function (its own markup has no hooks), with every box it hands on recorded.
+function handlers() {
+  const boxes: ReportsBox[] = [];
+  const tree = Reports({ snapshot: demo, box: { query: "" }, onBoxChange: (next) => boxes.push(next) });
+  const [controls, suggestions] = tree.props.children;
+  const input = controls.props.children.props.children[1];
+  return { boxes, input, chips: suggestions.props.children as { props: { onClick(): void } }[] };
+}
+
+test("pressing a chip puts a question in the box that shows that chip's report", () => {
+  const { boxes, chips } = handlers();
+  chips.forEach((chip) => chip.props.onClick());
+  expect(boxes.map((b) => reportFor(b.query))).toEqual(REPORTS.map((r) => r.key));
+});
+
+test("typing in the box hands the typed text on as the box", () => {
+  const { boxes, input } = handlers();
+  input.props.onChange({ target: { value: "When is it due?" } });
+  expect(boxes).toEqual([{ query: "When is it due?" }]);
 });
 
 test("an unmatched question or an empty box says so and lists every report, and presses no chip", () => {
