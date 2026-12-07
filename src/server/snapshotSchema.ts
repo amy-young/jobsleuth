@@ -30,11 +30,13 @@ const SHOWN_MAX = 60;
 
 /**
  * A value as JSON text (strings quoted, newlines and quotes escaped), capped at SHOWN_MAX characters with an ellipsis.
- * Invisible format characters and line or paragraph separators (such as U+202E, which turns the rest of the message
- * backwards) are written as `\uXXXX` too, so they show as text instead of acting on the message around them.
+ * Control characters JSON leaves raw (such as U+0085), invisible format characters and line or paragraph separators
+ * (such as U+202E, which turns the rest of the message backwards) are written as `\uXXXX` too, so they show as text
+ * instead of acting on the message around them. Every load-failure message quotes snapshot values through this:
+ * the schema issues and the unsupported schema version.
  */
-function shown(value: unknown): string {
-  const json = (JSON.stringify(value) ?? String(value)).replace(/[\p{Cf}\p{Zl}\p{Zp}]/gu, (char) =>
+export function shown(value: unknown): string {
+  const json = (JSON.stringify(value) ?? String(value)).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (char) =>
     Array.from({ length: char.length }, (_, i) => `\\u${char.charCodeAt(i).toString(16).padStart(4, "0")}`).join(""),
   );
   const text = Array.from(json);

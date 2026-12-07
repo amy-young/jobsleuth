@@ -100,9 +100,19 @@ test("a schemaVersion major other than 1 names the version, even when fields are
   const { jobs: _jobs, ...rest } = demo();
   const path = snapshotFile(JSON.stringify({ ...rest, schemaVersion: "2.0.0" }));
   expect(loadSnapshot()).toEqual({
-    problem: "Snapshot schema version 2.0.0 is not supported; this app reads version 1.x.",
+    problem: 'Snapshot schema version "2.0.0" is not supported; this app reads version 1.x.',
     path,
   });
+});
+
+test("an unsupported schemaVersion is shown as escaped, capped text", () => {
+  const path = snapshotFile(JSON.stringify({ ...demo(), schemaVersion: "2.0\u202eevil" + "x".repeat(200) }));
+  const answer = loadSnapshot();
+  expect(answer).toEqual({
+    problem: String.raw`Snapshot schema version "2.0\u202eevil` + "x".repeat(46) + "… is not supported; this app reads version 1.x.",
+    path,
+  });
+  expect(JSON.stringify(answer)).not.toContain("\u202e");
 });
 
 test("a required field of the wrong type is named with the type the schema expects, with the path", () => {
