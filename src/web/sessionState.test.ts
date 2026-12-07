@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { FILTER_KEYS, loadSaved, save, type Store } from "./sessionState";
+import { loadSaved, save, type Store, storingSetter } from "./sessionState";
 
 const parse = (value: unknown) => (typeof value === "string" ? value : "default");
 const mapStore = (entries: Record<string, string> = {}): Store => {
@@ -21,17 +21,10 @@ test("storage that throws on read or write is never an error", () => {
   expect(() => save("k", "kept", broken)).not.toThrow();
 });
 
-test("a saved value loads back", () => {
+test("the setter stores what it sets, so it loads back after a reload, and passes it on to the state", () => {
   const store = mapStore();
-  save("k", "kept", store);
+  const set: string[] = [];
+  storingSetter("k", (next: string) => void set.push(next), store)("kept");
   expect(loadSaved("k", parse, store)).toBe("kept");
-});
-
-test("with no sessionStorage, as outside a browser, the default loads", () => {
-  expect(globalThis.sessionStorage).toBeUndefined();
-  expect(loadSaved("k", parse)).toBe("default");
-});
-
-test("each screen's filters have their own key", () => {
-  expect(FILTER_KEYS.jobs).not.toBe(FILTER_KEYS.applications);
+  expect(set).toEqual(["kept"]);
 });

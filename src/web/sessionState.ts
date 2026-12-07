@@ -41,15 +41,19 @@ export function save(key: string, value: unknown, store = browserStore()): void 
   }
 }
 
+/** A setter that stores the value under the key, then hands it to `setState`. */
+export function storingSetter<T>(key: string, setState: (next: T) => void, store = browserStore()): (next: T) => void {
+  return (next) => {
+    save(key, next, store);
+    setState(next);
+  };
+}
+
 /**
  * Like useState, but created from what the tab stored under the key and stored again on every set. Writes happen in the
  * setter, not an effect, so only the person's own changes are stored, never the defaults on the first render.
  */
 export function useSessionState<T>(key: string, parse: (value: unknown) => T): [T, (next: T) => void] {
   const [state, setState] = useState(() => loadSaved(key, parse));
-  const set = (next: T) => {
-    save(key, next);
-    setState(next);
-  };
-  return [state, set];
+  return [state, storingSetter(key, setState)];
 }

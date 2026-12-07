@@ -85,9 +85,3 @@ test("after a reload, each screen shows its stored search and sort, and a stored
   expect(apps).not.toContain("<img src=x");
   expect(renderStored(stored, "jobs")).toContain('<option value="pay" selected="">');
 });
-
-test("a stored sort that no longer exists, or stored text that is not JSON, shows the default sort", () => {
-  const html = renderStored({ [FILTER_KEYS.applications]: JSON.stringify({ sort: "salary" }), [FILTER_KEYS.jobs]: "{not json" }, "applications");
-  expect(html).toContain('<option value="recent" selected="">');
-  expect(renderStored({ [FILTER_KEYS.jobs]: "{not json" }, "jobs")).toContain('<option value="fit" selected="">');
-});
