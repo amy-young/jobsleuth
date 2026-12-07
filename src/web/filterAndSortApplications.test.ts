@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Application } from "../shared/snapshot";
 import {
+  appFiltersFrom,
   type AppFilters,
   filterAndSortApplications,
   NO_APP_FILTERS,
@@ -61,4 +62,16 @@ test("markup in a query matches markup in the text as plain text", () => {
 
 test("the no-match text names the search", () => {
   expect(noApplicationsMatchText({ query: "  zebra ", sort: "fit" })).toBe("No applications for “zebra”.");
+});
+
+test("a stored value that is not an object gives the default applications filters", () => {
+  for (const value of [undefined, null, "deadline", 3, ["fit"]]) expect(appFiltersFrom(value)).toEqual(NO_APP_FILTERS);
+});
+
+test("stored applications filters keep each valid field and put back the default for each one that is not", () => {
+  const kept: AppFilters = { query: "quill", sort: "deadline" };
+  expect(appFiltersFrom(kept)).toEqual(kept);
+  expect(appFiltersFrom({ ...kept, sort: "salary" })).toEqual({ ...kept, sort: "recent" });
+  expect(appFiltersFrom({ ...kept, sort: 2 })).toEqual({ ...kept, sort: "recent" });
+  expect(appFiltersFrom({ ...kept, query: null })).toEqual({ ...kept, query: "" });
 });

@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import type { SnapshotAnswer } from "../shared/snapshot";
 import { Applications } from "./Applications";
 import { fetchSnapshot } from "./fetchSnapshot";
-import { type AppFilters, NO_APP_FILTERS } from "./filterAndSortApplications";
-import { type MatchFilters, NO_FILTERS } from "./filterAndSortJobs";
+import { appFiltersFrom } from "./filterAndSortApplications";
+import { matchFiltersFrom } from "./filterAndSortJobs";
 import { Frame } from "./Frame";
 import { JobMatches } from "./JobMatches";
 import { type ScreenKey, useHashScreen } from "./screens";
+import { FILTER_KEYS, useSessionState } from "./sessionState";
 import { SnapshotNotices } from "./SnapshotNotices";
 import { SnapshotProblem } from "./SnapshotProblem";
 
@@ -19,7 +20,9 @@ type State =
  * The screen for what GET /api/snapshot answered: the given screen of a loaded snapshot, or why the snapshot cannot be
  * used. It holds each screen's search and sort (the match list's search, toggle and sort, and the applications' search
  * and sort), so they survive a visit to another screen: App renders it in the same place whatever the screen, so it
- * stays mounted while the screen changes, by the nav or the browser's back and forward buttons.
+ * stays mounted while the screen changes, by the nav or the browser's back and forward buttons. Each screen's filters
+ * are also kept in sessionStorage, so they survive a reload of this tab; a stored value that is not valid falls back
+ * to the default, field by field.
  * `now` is the time the snapshot's age is judged at; tests pass a fixed one.
  */
 export function SnapshotScreen({
@@ -27,8 +30,8 @@ export function SnapshotScreen({
   screen = "jobs",
   ...answer
 }: SnapshotAnswer & { now?: Date; screen?: ScreenKey }) {
-  const [matchFilters, setMatchFilters] = useState<MatchFilters>(NO_FILTERS);
-  const [appFilters, setAppFilters] = useState<AppFilters>(NO_APP_FILTERS);
+  const [matchFilters, setMatchFilters] = useSessionState(FILTER_KEYS.jobs, matchFiltersFrom);
+  const [appFilters, setAppFilters] = useSessionState(FILTER_KEYS.applications, appFiltersFrom);
   if ("problem" in answer) {
     return (
       <Frame>

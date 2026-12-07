@@ -1,5 +1,6 @@
 import type { Application } from "../shared/snapshot";
 import { ascending, descending } from "./compare";
+import { asRecord } from "./filterAndSortJobs";
 
 // The applications screen's search and sort, as one plain function the screen renders from.
 
@@ -18,6 +19,15 @@ export interface AppFilters {
 }
 
 export const NO_APP_FILTERS: AppFilters = { query: "", sort: "recent" };
+
+/** Any stored value as applications filters: each field that is not valid falls back to its default. */
+export function appFiltersFrom(value: unknown): AppFilters {
+  const v = asRecord(value);
+  return {
+    query: typeof v.query === "string" ? v.query : NO_APP_FILTERS.query,
+    sort: APP_SORTS.find((s) => s.key === v.sort)?.key ?? NO_APP_FILTERS.sort,
+  };
+}
 
 /**
  * The applications the screen shows, in the order it shows them.
