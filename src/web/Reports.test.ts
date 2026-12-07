@@ -146,7 +146,7 @@ test("with the demo fixture, a question naming no report but found in the data s
 test("a question found nowhere says the snapshot was searched, and lists every report", () => {
   const query = absentWord(demo);
   const shown = body(render(demo, query));
-  expect(shown).toContain(`Nothing in your snapshot contains “${query}”.`);
+  expect(shown).toContain(`Nothing in your snapshot matches “${query}”.`);
   for (const r of REPORTS) expect(shown).toContain(`<li>${esc(r.name)}: ask about ${r.keywords.join(", ")}</li>`);
 });
 

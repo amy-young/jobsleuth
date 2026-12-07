@@ -44,5 +44,5 @@ export function noReportText(query: string): string {
   const question = query.trim();
   return question === ""
     ? "Ask a question or choose a report."
-    : `Nothing in your snapshot contains “${question}”. Search for a word such as a company or a technology, or choose a report.`;
+    : `Nothing in your snapshot matches “${question}”. Search for a word such as a company or a technology, or choose a report.`;
 }

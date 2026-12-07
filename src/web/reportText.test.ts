@@ -38,6 +38,6 @@ test("the no-report line asks for a question when the box is empty and names the
   expect(noReportText("")).toBe("Ask a question or choose a report.");
   expect(noReportText("  ")).toBe("Ask a question or choose a report.");
   expect(noReportText("  who replied? ")).toBe(
-    "Nothing in your snapshot contains “who replied?”. Search for a word such as a company or a technology, or choose a report.",
+    "Nothing in your snapshot matches “who replied?”. Search for a word such as a company or a technology, or choose a report.",
   );
 });

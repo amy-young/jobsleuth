@@ -73,9 +73,17 @@ test("matching ignores case and finds the start of a word, not its middle, and a
   expect(hit.fields).toContainEqual({ label: "Notes", text: app.notes });
   expect(startsAWord(app.role, word.slice(0, 4))).toBe(false);
   expect(hit.fields.map((f) => f.label)).not.toContain("Role");
-
-  expect(app.notes.toLowerCase()).toContain(word.slice(2).toLowerCase());
   expect(hitFor(word.slice(2))).toBeUndefined();
+});
+
+test("a word start counts anywhere in a field, after a space or punctuation, even when the text first occurs mid-word", () => {
+  const s = fixtures[0][1];
+  const word = absentWord(s);
+  for (const notes of [`x${word} ${word}`, `(${word.toUpperCase()}`, `ml-${word}`]) {
+    const app = { ...s.applications[0]!, notes };
+    const hits = group(keywordSearch({ ...s, applications: [app] }, word), "applications")?.hits;
+    expect(hits).toEqual([{ label: `${app.role} · ${app.company}`, fields: [{ label: "Notes", text: notes }] }]);
+  }
 });
 
 test("research is searched by its source names and notes and its benefit notes, not only the company", () => {
