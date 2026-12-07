@@ -29,7 +29,9 @@ function jsonType(value: unknown): string {
 const SHOWN_MAX = 60;
 
 /**
- * A value as JSON text (strings quoted, newlines and quotes escaped), capped at SHOWN_MAX characters with an ellipsis.
+ * A value as JSON text (strings quoted, newlines and quotes escaped), capped at SHOWN_MAX characters of JSON text with
+ * an ellipsis. A cut string keeps its closing quote after the ellipsis (`"abc…"`), so the message shows where the value
+ * ends; neither the ellipsis nor the closing quote counts toward the cap.
  * Control characters JSON leaves raw (such as U+0085), invisible format characters and line or paragraph separators
  * (such as U+202E, which turns the rest of the message backwards) are written as `\uXXXX` too, so they show as text
  * instead of acting on the message around them. Every load-failure message quotes snapshot values through this:
@@ -40,7 +42,9 @@ export function shown(value: unknown): string {
     Array.from({ length: char.length }, (_, i) => `\\u${char.charCodeAt(i).toString(16).padStart(4, "0")}`).join(""),
   );
   const text = Array.from(json);
-  return text.length > SHOWN_MAX ? `${text.slice(0, SHOWN_MAX).join("")}…` : text.join("");
+  if (text.length <= SHOWN_MAX) return json;
+  const cut = `${text.slice(0, SHOWN_MAX).join("")}…`;
+  return typeof value === "string" ? `${cut}"` : cut;
 }
 
 function hasType(value: unknown, type: string): boolean {
