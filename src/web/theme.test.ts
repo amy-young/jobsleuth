@@ -20,16 +20,17 @@ const THEMES = { light: tokens(":root"), dark: tokens("html\\.dark") };
 const PAIRS: [string, string, string][] = [
   ["ink", "bg", "match list, problem screen, search, toggle and sort labels"],
   ["muted", "bg", "no-matches notice under the controls, research gaps notice"],
-  ["ink", "panel", "brand name, header screen name, match card title and company, details dialog text, search and sort field text, application company and role, research cards and benefits table"],
-  ["muted", "panel", "header date, theme toggle, nav items, location line, application tracker fit and dates, follow-up details, research age, benefit basis, search and sort field borders (3:1 needed)"],
-  ["accent", "tint", "Demo data chip; Target, Floor and Total comp pay chips; active nav item; application stage chip; Not researched pill"],
-  ["green", "good", "score chip, Optimum pay chip, Location OK chip"],
-  ["amber", "warn", "Below floor and Total comp, below floor pay chips; Follow-up due chip; research Stale and Unreadable pills"],
-  ["blue", "check", "location flag chip"],
+  ["ink", "panel", "brand name, header screen name, match card title and company, details dialog text, search and sort field text, application company and role, research cards and benefits table, overview tile numbers, bar labels and scores, ask panel text"],
+  ["muted", "panel", "header date, theme toggle, nav items, location line, application tracker fit and dates, follow-up details, research age, benefit basis, overview tile labels and captions, search and sort field borders (3:1 needed)"],
+  ["accent", "tint", "Demo data chip; Target, Floor and Total comp pay chips; active nav item; application stage chip; Not researched pill; overview violet tile"],
+  ["green", "good", "score chip, Optimum pay chip, Location OK chip, overview mint tile"],
+  ["amber", "warn", "Below floor and Total comp, below floor pay chips; Follow-up due chip; research Stale and Unreadable pills; overview amber tile"],
+  ["blue", "check", "location flag chip, overview blue tile"],
   ["muted", "tint", "Not scored and Location not checked chips"],
   ["muted", "plain", "No pay listed chip"],
-  ["accent", "panel", "posting link in the details dialog, research source and benefit links"],
-  ["accent", "bg", "Clear search button in the applications no-match notice"],
+  ["accent", "panel", "posting link in the details dialog, research source and benefit links, overview Open Reports link"],
+  ["accent", "bg", "Clear search button in the applications no-match notice, overview View all link"],
+  ["muted", "bg", "overview subtitle"],
 ];
 
 function luminance(hex: string): number {
@@ -66,6 +67,23 @@ test("the contrast check fails a pair that is too faint", () => {
 test("a location flag chip uses the blue check pair, never a pay tone", () => {
   expect(css).toContain(".flag.check{background:var(--check);color:var(--blue)}");
   expect(css).not.toMatch(/\.flag\.(warn|plain)/);
+});
+
+test("each overview accent tile uses a tested token pair, never a raw colour", () => {
+  for (const [tile, bg, text] of [["violet", "tint", "accent"], ["mint", "good", "green"], ["amber", "warn", "amber"], ["blue", "check", "blue"]]) {
+    expect(css).toContain(`\n.${tile}{background:var(--${bg});color:var(--${text})}`);
+    expect(PAIRS.some(([t, b, where]) => t === text && b === bg && where.includes(`overview ${tile} tile`))).toBe(true);
+  }
+});
+
+test("at 390 px the overview's tiles sit two to a row and each bar's label sits above its bar", () => {
+  // bun test has no layout engine, so this reads the rules that make it true; the PR records a browser check.
+  const medium = css.match(/@media\(max-width:800px\)\{([\s\S]*?)\n\}/)?.[1];
+  expect(medium).toContain(".metrics{grid-template-columns:repeat(2,minmax(0,1fr))}");
+  const narrow = css.match(/@media\(max-width:620px\)\{([\s\S]*?)\n\}/)?.[1];
+  expect(narrow).toContain(".barrow{grid-template-columns:1fr 30px}");
+  expect(narrow).toContain(".barlabel{grid-column:1/-1}");
+  expect(css).toContain(".metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))");
 });
 
 test("at 390 px the cards stack in one column, nothing in them can widen the page, and the rank never breaks", () => {

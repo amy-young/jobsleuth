@@ -7,8 +7,11 @@ import { safeLink } from "./safeLink";
 // The markup of each chip, of the place line and of a posting link, shared by the screens that show them.
 // The words and tones come from pay.ts and location.ts; every snapshot string is React text.
 
+/** What a job without a fit score is called, on its chip and wherever else its score would show. */
+export const NOT_SCORED = "Not scored";
+
 export function ScoreChip({ score }: { score: number | null }) {
-  return score === null ? <span className="score none">Not scored</span> : <span className="score">{score} fit</span>;
+  return score === null ? <span className="score none">{NOT_SCORED}</span> : <span className="score">{score} fit</span>;
 }
 
 export function PayChip({ pay, targets }: { pay: Job["pay"]; targets: Snapshot["targets"] }) {

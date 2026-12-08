@@ -75,6 +75,7 @@ test("the sidebar's nav lists every screen and marks the current one, which the 
   const demo = fixture("demo-snapshot.json");
   const jobs = render({ source: "demo", staleAfter, snapshot: demo });
   expect(navItems(jobs)).toEqual([
+    { name: "Overview", current: false },
     { name: "Job matches", current: true },
     { name: "Applications", current: false },
     { name: "Research", current: false },
@@ -88,6 +89,7 @@ test("the sidebar's nav lists every screen and marks the current one, which the 
     createElement(SnapshotScreen, { source: "demo", staleAfter: { days: 1, invalid: null }, snapshot: demo, screen: "applications", now: new Date(2026, 10, 27) }),
   );
   expect(navItems(apps)).toEqual([
+    { name: "Overview", current: false },
     { name: "Job matches", current: false },
     { name: "Applications", current: true },
     { name: "Research", current: false },
@@ -105,4 +107,9 @@ test("the sidebar's nav lists every screen and marks the current one, which the 
   const reports = render({ source: "demo", staleAfter, snapshot: demo }, "reports");
   expect(navItems(reports).filter((item) => item.current)).toEqual([{ name: "Reports", current: true }]);
   expect(reports).toContain("<h1>Reports</h1>");
+
+  const overview = render({ source: "demo", staleAfter, snapshot: demo }, "overview");
+  expect(navItems(overview).filter((item) => item.current)).toEqual([{ name: "Overview", current: true }]);
+  expect(overview).toContain("<h1>Overview</h1>");
+  expect(overview).toContain('<ul class="metrics">');
 });
