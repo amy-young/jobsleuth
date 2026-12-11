@@ -10,6 +10,8 @@ import { allEnd, isAlive, JOB_SEARCH, pidsIn, REPO, STAND_IN, tempDir, until } f
 
 let temp: ReturnType<typeof tempDir>;
 let top: ReturnType<typeof Bun.spawn>;
+/** Where the JobSleuth under test answers. */
+let address: string;
 const pidFile = () => join(temp.dir, "pids.json");
 
 beforeEach(() => {
@@ -32,7 +34,7 @@ const freePort = () =>
 /** Starts JobSleuth with this command and a run in it that never ends; gives the ids of the run's processes. */
 async function startWithRun(command: string[], cwd = REPO): Promise<number[]> {
   const port = await freePort();
-  const address = `http://127.0.0.1:${port}`;
+  address = `http://127.0.0.1:${port}`;
   top = Bun.spawn(command, {
     cwd,
     env: { ...process.env, PORT: String(port), DATA_DIR: join(temp.dir, "data"), JOB_SEARCH_DIR: JOB_SEARCH, CLAUDE_PATH: STAND_IN, STAND_IN_RUN: "hang", STAND_IN_PIDS: pidFile() },
@@ -78,10 +80,9 @@ test("a source change, which restarts the development server, ends its run", asy
   for (const part of ["src", "fixtures", "schema", "package.json"]) cpSync(join(REPO, part), join(copy, part), { recursive: true });
   symlinkSync(join(REPO, "node_modules"), join(copy, "node_modules"), "junction");
   const pids = await startWithRun([process.execPath, "--watch", "src/server/main.ts"], copy);
-  const source = join(copy, "src/server/app.ts");
-  await until("the restart", () => {
-    appendFileSync(source, "\n");
-    return !isAlive(pids[0]!);
-  });
+  appendFileSync(join(copy, "src/server/app.ts"), "
+");
+  // The server holds the run, so a restarted one has none.
+  await until("the restart", () => fetch(`${address}/api/run`).then(async (res) => (await res.json()).run === null, () => false));
   await allEnd(pids);
 }, 60_000);
