@@ -5,10 +5,10 @@ import { runButtonReason } from "./runText";
 
 // The button that starts a run. While it is off, the reason is beside it; a refusal by the server shows the same way.
 export function RunButton({ type }: { type: RunType }) {
-  const { answer, offline, start } = useRun();
+  const { answer, start } = useRun();
   const [refusal, setRefusal] = useState<string | null>(null);
   const reasonId = useId();
-  const reason = runButtonReason(answer, offline);
+  const reason = runButtonReason(answer);
 
   return (
     <div className="runbar">

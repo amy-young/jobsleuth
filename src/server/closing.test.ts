@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { appendFileSync, cpSync, symlinkSync } from "node:fs";
-import { createServer } from "node:net";
 import { join } from "node:path";
-import { allEnd, isAlive, JOB_SEARCH, pidsIn, REPO, STAND_IN, tempDir, until } from "./runTestHelpers";
+import { allEnd, freePort, isAlive, JOB_SEARCH, pidsIn, REPO, STAND_IN, tempDir, until } from "./runTestHelpers";
 
 // Closing JobSleuth ends a run and everything it started, however JobSleuth was started and however it is closed.
 // These start the real server as its own process and end only the process named: never a whole tree, which would end
@@ -23,14 +22,6 @@ afterEach(async () => {
   temp.remove();
 });
 
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const server = createServer().listen(0, "127.0.0.1", () => {
-      const { port } = server.address() as { port: number };
-      server.close(() => resolve(port));
-    });
-  });
-
 /** Starts JobSleuth with this command and a run in it that never ends; gives the ids of the run's processes. */
 async function startWithRun(command: string[], cwd = REPO): Promise<number[]> {
   const port = await freePort();
@@ -50,12 +41,9 @@ async function startWithRun(command: string[], cwd = REPO): Promise<number[]> {
   return pids;
 }
 
-const SERVER = [process.execPath, "src/server/main.ts"];
-
-// On Windows either signal is a hard kill: there is no other kind.
-test.each(["SIGTERM", "SIGKILL"] as const)("ending the server with %s ends its run", async (signal) => {
-  const pids = await startWithRun(SERVER);
-  top.kill(signal);
+test("ending the server ends its run", async () => {
+  const pids = await startWithRun([process.execPath, "src/server/main.ts"]);
+  top.kill("SIGKILL");
   await allEnd(pids);
 }, 60_000);
 

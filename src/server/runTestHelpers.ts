@@ -1,4 +1,5 @@
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isGoing } from "../shared/run";
@@ -29,6 +30,15 @@ export function tempDir(): { dir: string; remove: () => void } {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "jobsleuth-run-test-")));
   return { dir, remove: () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) };
 }
+
+/** A port nothing is listening on. */
+export const freePort = () =>
+  new Promise<number>((resolve) => {
+    const server = createServer().listen(0, "127.0.0.1", () => {
+      const { port } = server.address() as { port: number };
+      server.close(() => resolve(port));
+    });
+  });
 
 /** Waits for the check to give something other than null, undefined or false, and returns it. */
 export async function until<T>(what: string, check: () => T | Promise<T>, ms = 10_000): Promise<NonNullable<Exclude<T, false>>> {

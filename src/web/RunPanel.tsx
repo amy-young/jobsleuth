@@ -8,13 +8,11 @@ import { elapsedText, runName, statusText, stepText } from "./runText";
 export function RunPanelView({
   run,
   now,
-  offline = false,
   onStop,
   onDismiss,
 }: {
   run: Run;
   now: Date;
-  offline?: boolean;
   onStop: () => void;
   onDismiss: () => void;
 }) {
@@ -56,7 +54,6 @@ export function RunPanelView({
         )}
       </div>
       {going && <p className="step">{stepText(run)}</p>}
-      {going && offline && <p>JobSleuth isn't answering.</p>}
       {run.problem && <p>{run.problem}</p>}
       {run.refused.length > 0 && (
         <ul className="refusals" aria-label="Refused">
@@ -78,7 +75,7 @@ export function RunPanelView({
 
 /** The panel for the run there is, if any. The time counts here, between the server's answers. */
 export function RunPanel() {
-  const { shown, offline, stop, dismiss } = useRun();
+  const { shown, stop, dismiss } = useRun();
   const [now, setNow] = useState(() => new Date());
   const going = shown !== null && isGoing(shown);
   useEffect(() => {
@@ -91,7 +88,7 @@ export function RunPanel() {
   if (!shown) return null;
   return (
     <div className="runslot">
-      <RunPanelView run={shown} now={now} offline={offline} onStop={stop} onDismiss={dismiss} />
+      <RunPanelView run={shown} now={now} onStop={stop} onDismiss={dismiss} />
     </div>
   );
 }

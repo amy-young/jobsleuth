@@ -33,8 +33,8 @@ export function announcement(run: Run | null): string {
 }
 
 /** Why a run button is off, or null when it is on. The one place that decides. */
-export function runButtonReason(answer: RunAnswer | null, offline: boolean): string | null {
-  if (!answer) return offline ? "JobSleuth isn't answering." : "Checking…";
+export function runButtonReason(answer: RunAnswer | null): string | null {
+  if (!answer) return "Checking…";
   if (answer.run && isGoing(answer.run)) return `${runName(answer.run)} is running.`;
   return answer.unavailable;
 }
