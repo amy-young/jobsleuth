@@ -14,6 +14,8 @@ const savedSnapshotPath = process.env.SNAPSHOT_PATH;
 const savedStaleAfter = process.env.STALE_AFTER_DAYS;
 
 const DEMO = join(import.meta.dir, "../../fixtures/demo-snapshot.json");
+/** A POST as JobSleuth's own page sends it: the app's test requests go to http://localhost. */
+const OWN_PAGE_POST = { method: "POST", headers: { Origin: "http://localhost" } };
 const opens = () => summarizeEvents(db, "opened").count;
 
 beforeEach(() => {
@@ -78,7 +80,7 @@ test("a snapshot with a required field of the wrong type is a 500 naming the fie
 });
 
 test("an open with the demo data records nothing", async () => {
-  const res = await createApp(db).request("/api/opened", { method: "POST" });
+  const res = await createApp(db).request("/api/opened", OWN_PAGE_POST);
   expect(res.status).toBe(204);
   expect(opens()).toBe(0);
 });
@@ -86,14 +88,14 @@ test("an open with the demo data records nothing", async () => {
 test("each open with an own snapshot records one open", async () => {
   process.env.SNAPSHOT_PATH = DEMO;
   const app = createApp(db);
-  expect((await app.request("/api/opened", { method: "POST" })).status).toBe(204);
-  expect((await app.request("/api/opened", { method: "POST" })).status).toBe(204);
+  expect((await app.request("/api/opened", OWN_PAGE_POST)).status).toBe(204);
+  expect((await app.request("/api/opened", OWN_PAGE_POST)).status).toBe(204);
   expect(opens()).toBe(2);
 });
 
 test("an own snapshot that cannot be used records nothing", async () => {
   process.env.SNAPSHOT_PATH = join(dir, "missing.json");
-  expect((await createApp(db).request("/api/opened", { method: "POST" })).status).toBe(204);
+  expect((await createApp(db).request("/api/opened", OWN_PAGE_POST)).status).toBe(204);
   expect(opens()).toBe(0);
 });
 
@@ -102,7 +104,7 @@ test("a failed open write is logged", async () => {
   const noTable = new Database(":memory:");
   const logged = spyOn(console, "error").mockImplementation(() => {});
   try {
-    const res = await createApp(noTable).request("/api/opened", { method: "POST" });
+    const res = await createApp(noTable).request("/api/opened", OWN_PAGE_POST);
     expect(res.status).toBe(500);
     expect(logged).toHaveBeenCalled();
   } finally {
@@ -113,7 +115,7 @@ test("a failed open write is logged", async () => {
 
 test("opens survive a restart", async () => {
   process.env.SNAPSHOT_PATH = DEMO;
-  await createApp(db).request("/api/opened", { method: "POST" });
+  await createApp(db).request("/api/opened", OWN_PAGE_POST);
   db.close();
   db = openDb(join(dir, "app.db")); // afterEach closes this one
   expect(opens()).toBe(1);

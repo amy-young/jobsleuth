@@ -1,0 +1,4 @@
+{"type": "system", "subtype": "init", "session_id": "stand-in-session"}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": "job_scraper/seen_jobs.json"}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "is_error": false}]}}
+{"type": "result", "subtype": "error_during_execution", "is_error": true, "result": "The stand-in failed on purpose.", "permission_denials": []}

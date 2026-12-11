@@ -1,0 +1,171 @@
+import { afterEach, expect, test } from "bun:test";
+import { createElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Database } from "bun:sqlite";
+import type { Run, RunAnswer } from "../shared/run";
+import { createApp } from "../server/app";
+import { createRuns } from "../server/runs";
+import { ended, JOB_SEARCH, setEnv, STAND_IN } from "../server/runTestHelpers";
+import { App, SnapshotScreen } from "./App";
+import { NO_FILTERS } from "./filterAndSortJobs";
+import { Frame } from "./Frame";
+import { JobMatches } from "./JobMatches";
+import { fetchRun, startRun, stopRun } from "./runClient";
+import { heard, keepAsking, missed, NOTHING_HEARD, onPage } from "./runFollow";
+import { RunContext, type RunState } from "./RunContext";
+import { RunPanelView } from "./RunPanel";
+import { announcement, elapsedText, runButtonReason } from "./runText";
+import { SCREENS } from "./screens";
+import { fixture, staleAfter } from "./testHelpers";
+
+const START = "2026-11-20T10:00:00.000Z";
+const at = (seconds: number) => new Date(Date.parse(START) + seconds * 1000);
+const run = (change: Partial<Run> = {}): Run => ({
+  id: "r1", type: "rank", status: "running", startedAt: START, endedAt: null, step: "Reading seen_jobs.json", refused: [], summary: null, problem: null, ...change,
+});
+const panel = (change: Partial<Run> = {}) =>
+  renderToStaticMarkup(createElement(RunPanelView, { run: run(change), now: at(65), onStop: () => {}, onDismiss: () => {} }));
+
+/** What these children look like in a page that has heard this from the server. */
+function inPage(answer: RunAnswer | null, children: ReactNode): string {
+  const value: RunState = { answer, shown: answer?.run ?? null, start: async () => null, stop: () => {}, dismiss: () => {} };
+  return renderToStaticMarkup(createElement(RunContext.Provider, { value }, children));
+}
+const demo = fixture("demo-snapshot.json");
+const loaded = { source: "demo" as const, staleAfter, snapshot: demo, now: new Date(2026, 10, 20) };
+const matches = createElement(JobMatches, { ...loaded, filters: NO_FILTERS, onFiltersChange: () => {} });
+const rankButton = (html: string) => html.match(/<div class="runbar">(.*?)<\/div>/)![1]!;
+
+test("the matches screen's Rank button is on when a run can start, and off with the reason when it can't", () => {
+  expect(rankButton(inPage({ unavailable: null, run: null }, matches))).toBe('<button type="button" class="primary">Rank</button>');
+
+  const unset = "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.";
+  for (const [answer, reason] of [
+    [{ unavailable: unset, run: null }, unset],
+    [{ unavailable: null, run: run() }, "Rank is running."],
+    [{ unavailable: null, run: run({ status: "stopping" }) }, "Rank is running."],
+    [null, "Checking…"],
+  ] as const) {
+    const html = rankButton(inPage(answer, matches));
+    const id = html.match(/aria-describedby="([^"]+)"/)?.[1];
+    expect(html).toContain('<button type="button" class="primary" disabled=""');
+    expect(html).toContain(`<span id="${id}">${reason}</span>`);
+  }
+  expect(rankButton(inPage({ unavailable: null, run: run({ status: "finished" }) }, matches))).not.toContain("disabled");
+});
+
+test("a running run's panel is on every screen, and while the snapshot loads or can't be used", () => {
+  // The time is the real clock's here, so the run started just now.
+  const answer = { unavailable: null, run: run({ startedAt: new Date().toISOString() }) };
+  const pages: [string, ReactNode][] = [
+    ...SCREENS.map(({ key }): [string, ReactNode] => [key, createElement(SnapshotScreen, { ...loaded, screen: key })]),
+    ["loading", createElement(Frame, { children: "Loading…" })],
+    ["problem", createElement(SnapshotScreen, { problem: "Snapshot file not found.", path: "/nowhere" })],
+  ];
+  for (const [page, element] of pages) {
+    const html = inPage(answer, element);
+    const shown = html.match(/<section class="box runpanel".*?<\/section>/)?.[0] ?? "";
+    for (const part of ["<h2>Rank</h2>", "Running", "Reading seen_jobs.json", '<span class="elapsed">0s</span>', ">Stop</button>"]) {
+      expect({ page, part, shown: shown.includes(part) }).toEqual({ page, part, shown: true });
+    }
+    expect(inPage({ unavailable: null, run: null }, element)).not.toContain("runpanel");
+  }
+});
+
+test("the panel shows each state a run can be in", () => {
+  expect(panel()).toContain("1m 05s");
+  expect(panel({ step: null })).toContain("Starting Claude Code…");
+  expect(panel({ status: "stopping" })).toContain('disabled="">Stopping…</button>');
+
+  const finished = panel({ status: "finished", endedAt: at(20).toISOString(), summary: "Ranked 2 new jobs.", refused: ["Run curl x"] });
+  for (const part of ["Finished", "20s", "Ranked 2 new jobs.", '<span class="pill refused">Refused</span> Run curl x', ">Close</button>"]) expect(finished).toContain(part);
+  expect(finished).not.toContain("Reading seen_jobs.json");
+  expect(panel({ status: "stopped" })).toContain("Stopped");
+  const failed = panel({ status: "failed", problem: "Claude Code wasn't found (claude)." });
+  expect(failed).toContain("Failed");
+  expect(failed).toContain("Claude Code wasn&#x27;t found (claude).");
+});
+
+test("the time reads in seconds, minutes and hours, and never below zero", () => {
+  expect([-5, 0, 59, 60, 3599, 3720].map((s) => elapsedText(run(), at(s)))).toEqual(["0s", "0s", "59s", "1m 00s", "59m 59s", "1h 02m"]);
+});
+
+test("a screen reader is told each step and how the run ended, and nothing when there is no run", () => {
+  expect(announcement(null)).toBe("");
+  expect(announcement(run())).toBe("Rank: Reading seen_jobs.json");
+  expect(announcement(run({ status: "finished" }))).toBe("Rank: Finished");
+  expect(announcement(run({ status: "failed", problem: "It broke." }))).toBe("Rank: Failed. It broke.");
+});
+
+test("once JobSleuth has closed, the run shows as stopped until it answers again", () => {
+  const before = heard(NOTHING_HEARD, { unavailable: null, run: run() }, at(20));
+  const hiccup = missed(missed(before));
+  expect(onPage(hiccup)).toEqual(before.answer);
+  const closed = missed(hiccup);
+  expect(keepAsking(closed)).toBe(true);
+
+  const said = "JobSleuth has closed, which stops the run. Start JobSleuth again.";
+  const shown = onPage(closed)!;
+  const html = panel(shown.run!);
+  for (const part of ["Stopped", said, '<span class="elapsed">20s</span>', ">Close</button>"]) expect(html).toContain(part);
+  for (const part of ["Running", ">Stop</button>"]) expect(html).not.toContain(part);
+  expect(announcement(shown.run)).toBe(`Rank: Stopped. ${said}`);
+  expect(runButtonReason(shown)).toBe("JobSleuth has closed. Start it again to use this.");
+  expect(runButtonReason(onPage(missed(missed(missed(NOTHING_HEARD)))))).toBe("JobSleuth has closed. Start it again to use this.");
+
+  // The same run answers: it was going all along.
+  expect(onPage(heard(closed, before.answer!, at(40)))).toEqual(before.answer);
+});
+
+test("a run that JobSleuth comes back without shows as stopped, and stays until it is closed or another starts", () => {
+  const none = { unavailable: null, run: null };
+  const back = heard(heard(NOTHING_HEARD, { unavailable: null, run: run() }, at(20)), none, at(40));
+  const stopped = run({ status: "stopped", endedAt: at(20).toISOString(), problem: "JobSleuth closed, which stopped the run." });
+  expect(onPage(back)).toEqual({ unavailable: null, run: stopped });
+  expect(keepAsking(back)).toBe(false);
+  expect(runButtonReason(onPage(back))).toBeNull();
+  expect(onPage(heard(back, none, at(60)))!.run).toEqual(stopped);
+  expect(onPage(heard(back, { unavailable: null, run: run({ id: "r2" }) }, at(60)))!.run!.id).toBe("r2");
+});
+
+test("the app follows the run and has the region a screen reader is told about it in", () => {
+  expect(renderToStaticMarkup(createElement(App))).toContain('<div class="sr-only" role="status">');
+});
+
+let restoreEnv = () => {};
+afterEach(() => restoreEnv());
+
+test("the page starts a run, hears about it and stops it through the server's own routes", async () => {
+  restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_RUN: "hang" });
+  const db = new Database(":memory:");
+  const runs = createRuns();
+  const app = createApp(db, runs);
+  // A browser adds the Origin itself.
+  const page = async (url: string, init?: RequestInit) => app.request(url, { ...init, headers: { ...(init?.headers as Record<string, string>), Origin: "http://localhost" } });
+  try {
+    const { run: started } = await startRun("rank", page);
+    expect((await fetchRun(page)).run).toMatchObject({ id: started!.id, status: "running" });
+    expect(startRun("rank", page)).rejects.toThrow("Rank is running.");
+    expect((await stopRun(page)).run).toMatchObject({ id: started!.id, status: "stopping" });
+  } finally {
+    await runs.close();
+    db.close();
+  }
+  expect(fetchRun(async () => new Response("<html>", { status: 502 }))).rejects.toThrow("JobSleuth isn't answering.");
+}, 30_000);
+
+test("markup in what Claude writes shows as text, and never becomes a link", async () => {
+  restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_RUN: "hostile", STAND_IN_DELAY_MS: "0" });
+  const runs = createRuns();
+  runs.start("rank");
+  const hostile = await ended(runs);
+  // The last step is only on screen while the run goes on.
+  const going = { ...hostile, status: "running" as const };
+  expect([hostile.step, hostile.refused.join(), hostile.summary].every((text) => text?.includes("<img src=x onerror=alert(1)>"))).toBe(true);
+  for (const state of [hostile, going]) {
+    const html = panel(state) + renderToStaticMarkup(createElement("div", null, announcement(state)));
+    expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
+    expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+    expect(html).not.toMatch(/<(img|script|a)\b/);
+  }
+}, 30_000);

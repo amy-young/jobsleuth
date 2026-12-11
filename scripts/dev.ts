@@ -9,4 +9,5 @@ const procs = [
 const stopAll = () => procs.forEach((p) => p.kill());
 process.on("SIGINT", stopAll);
 process.on("SIGTERM", stopAll);
+process.on("SIGHUP", stopAll);
 await Promise.all(procs.map((p) => p.exited));

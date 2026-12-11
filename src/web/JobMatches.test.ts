@@ -135,9 +135,9 @@ const withFilters = (filters: Partial<MatchFilters>, snapshot = demo) =>
   renderToStaticMarkup(createElement(JobMatches, { source: "demo", staleAfter, snapshot, filters: { ...NO_FILTERS, ...filters }, onFiltersChange: () => {} }));
 const order = (html: string) => [...html.matchAll(/<span class="title">([^<]*)<\/span>/g)].map((m) => m[1]);
 
-test("a search box, a Location OK only toggle and a sort sit above the cards, each in its visible label", () => {
+test("a search box, a Location OK only toggle and a sort sit under the Rank button and above the cards, each in its visible label", () => {
   const html = render({ source: "demo", staleAfter, snapshot: demo });
-  expect(html).toStartWith('<div class="controls">');
+  expect(html).toMatch(/^<div class="runbar">.*?<\/div><div class="controls">/);
   expect(html.indexOf('<div class="controls">')).toBeLessThan(html.indexOf('<ol class="grid">'));
   expect(html).toContain('<label class="search"><span>Search</span><input type="search" autoComplete="off" value=""/></label>');
   expect(html).toContain('<label class="toggle"><input type="checkbox"/>Location OK only</label>');

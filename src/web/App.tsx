@@ -10,6 +10,7 @@ import { Overview } from "./Overview";
 import { Reports } from "./Reports";
 import { reportsBoxFrom } from "./reportText";
 import { Research } from "./Research";
+import { RunProvider } from "./RunContext";
 import { type ScreenKey, useHashScreen } from "./screens";
 import { FILTER_KEYS, useSessionState } from "./sessionState";
 import { SnapshotNotices } from "./SnapshotNotices";
@@ -73,7 +74,7 @@ export function SnapshotScreen({
   );
 }
 
-// The page: fetches the snapshot, routes between its screens by the URL's hash and renders whatever the server answered.
+// The page: follows the run whatever else happens, fetches the snapshot, routes between its screens by the URL's hash and renders whatever the server answered.
 export function App() {
   const screen = useHashScreen();
   const [state, setState] = useState<State>({ status: "loading" });
@@ -84,7 +85,9 @@ export function App() {
       .catch((err: unknown) => setState({ status: "error", message: String(err) }));
   }, []);
 
-  if (state.status === "loading") return <Frame><p>Loading…</p></Frame>;
-  if (state.status === "error") return <Frame><p role="alert">Could not load the snapshot: {state.message}</p></Frame>;
-  return <SnapshotScreen {...state.data} screen={screen} />;
+  let page: ReactNode;
+  if (state.status === "loading") page = <Frame><p>Loading…</p></Frame>;
+  else if (state.status === "error") page = <Frame><p role="alert">Could not load the snapshot: {state.message}</p></Frame>;
+  else page = <SnapshotScreen {...state.data} screen={screen} />;
+  return <RunProvider>{page}</RunProvider>;
 }

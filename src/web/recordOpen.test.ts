@@ -20,7 +20,7 @@ test("records one open through the route the server serves", async () => {
   const db = openDb(":memory:");
   try {
     const app = createApp(db);
-    await recordOpen(async (url, init) => app.request(url, init));
+    await recordOpen(async (url, init) => app.request(url, { ...init, headers: { Origin: "http://localhost" } })); // as a browser adds
     expect(summarizeEvents(db, "opened").count).toBe(1);
     expect(logged).not.toHaveBeenCalled();
   } finally {
