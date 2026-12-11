@@ -27,6 +27,50 @@ test.each(NEVER)("a run is started with rules against %s", (_what, covers, rules
   expect(permissions.deny).toEqual(expect.arrayContaining(passed));
 });
 
+// Claude Code's matching of a rule to a command, where * is any text. The real one can't be started from a test.
+const refused = (command: string) =>
+  permissions.deny.some((rule) => {
+    const pattern = rule.match(/^Bash\((.*)\)$/s)?.[1];
+    if (pattern === undefined) return false;
+    const texts = pattern.split("*").map((text) => text.replace(/[.+?^${}()|[\]\\]/g, "\\$&"));
+    return new RegExp(`^${texts.join(".*")}$`, "s").test(command);
+  });
+
+// The option that names the file, in full. Python takes any shorter start of it too.
+test.each([
+  ["python tools/fetch_page.py https://jobs.example.com/a", "--out"],
+  ["python tools/posting_guard.py --text --json", "--out"],
+  ["python tools/html_report.py", "--out"],
+  ["python tools/verify_pdf.py cv/main.pdf", "--dump-text"],
+  ["python tools/rank_state.py sweep --write", "--state"],
+  ["python tools/job_key.py --audit job_search_tracker.csv", "--migrate"],
+])("a run can't have `%s` write to a file it names with %s, however short", (command, option) => {
+  expect(refused(command)).toBe(false); // the command itself still runs
+  for (let length = "--x".length; length <= option.length; length++) {
+    const cut = option.slice(0, length);
+    for (const how of [`${cut} CLAUDE.md`, `${cut}=CLAUDE.md`]) {
+      expect({ how, refused: refused(`${command} ${how}`) }).toEqual({ how, refused: true });
+      expect(refused(`${command.replace("python", "python3")} ${how}`)).toBe(true);
+    }
+  }
+});
+
+test("a run can't have pdftotext write to a file it names", () => {
+  expect(refused("pdftotext -layout -enc UTF-8 cv/main.pdf job_search_tracker.csv")).toBe(true);
+});
+
+test("the commands ranking runs are not refused", () => {
+  for (const command of [
+    'python3 tools/rank_state.py candidates --limit 10 --focus "data science"',
+    "python tools/rank_state.py sweep --write --exclude a,b",
+    "python tools/rank_state.py apply --results job_scraper/rank-results.json",
+    "python tools/fetch_page.py 'https://jobs.example.com/a' --text --max-chars 9000",
+    "python tools/posting_guard.py --in documents/postings/a.html --html --json",
+  ]) {
+    expect({ command, refused: refused(command) }).toEqual({ command, refused: false });
+  }
+});
+
 test("a run can't reach outside the job-search folder", () => {
   expect(permissions.blockReadsOutsideWorkingDirectories).toBe(true);
   expect(permissions.blockWritesOutsideWorkingDirectories).toBe(true);

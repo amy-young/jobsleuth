@@ -23,6 +23,12 @@ const deny = (covers: Covers, rules: string[]) => rules.map((rule) => ({ covers,
 const commands = (...names: string[]) => names.map((name) => `Bash(${name} *)`);
 /** Rules against changing files. A bare path matches at any depth, and an Edit rule also covers Write. */
 const changing = (...paths: string[]) => paths.map((path) => `Edit(${path})`);
+/**
+ * Rules against having one of AI Job Search's scripts write to a file of the caller's choosing. Its settings allow the
+ * scripts, so Claude Code would run them unasked, and its rules on Edit never see what a script writes. Each takes the
+ * start of the option that names the file (`--o` for `--out`), because Python accepts an option cut short.
+ */
+const writing = (script: string, option: string) => `Bash(*${script}*${option}*)`;
 
 export const DENY_RULES: { covers: Covers; rule: string }[] = [
   ...deny("framework", changing(".claude/**", ".agents/**", ".github/**", ".git/**", "tools/**", "templates/**", "tests/**", "node_modules/**")),
@@ -30,11 +36,19 @@ export const DENY_RULES: { covers: Covers; rule: string }[] = [
   // No new scripts either: a posting could otherwise have Claude write one and then run it.
   ...deny("framework", changing("*.py", "*.ts", "*.js", "*.mjs", "*.sh", "*.ps1", "*.cmd", "*.bat")),
   ...deny("records", changing("job_search_tracker.csv", "documents/**", "cv/**", "cover_letters/**")),
-  // The profile files are in .claude/ and CLAUDE.md, denied above. With --state, this script writes to a file of the
-  // caller's choosing, which could be the tracker.
-  ...deny("records", ["Bash(*rank_state.py*--state*)"]),
+  // The profile files are in .claude/ and CLAUDE.md, denied above.
   ...deny("delete", commands("rm", "*/rm", "rmdir", "unlink", "shred", "del", "erase", "rd", "mv", "truncate", "dd", "git")),
   ...deny("delete", ["Bash(find *-delete*)", "Bash(find *-exec*)"]),
+  // Every script and program AI Job Search's settings have allowed that can write to a file it is given.
+  ...deny("delete", [
+    writing("fetch_page.py", "--o"), // --out
+    writing("posting_guard.py", "--o"), // --out
+    writing("html_report.py", "--o"), // --out
+    writing("verify_pdf.py", "--d"), // --dump-text
+    writing("rank_state.py", "--s"), // --state
+    writing("job_key.py", "--m"), // --migrate, which rewrites the file --audit names
+  ]),
+  ...deny("delete", commands("pdftotext")), // its second argument, with no option to look for
   ...deny("submit", commands("curl", "wget", "ssh", "scp", "sftp", "nc", "ncat", "netcat", "telnet", "gh", "start", "open", "xdg-open", "explorer")),
   ...deny("email", commands("mail", "sendmail", "mutt", "msmtp")),
   ...deny("gmail", ["mcp__*"]),
