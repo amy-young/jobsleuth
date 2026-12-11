@@ -1,0 +1,76 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { isGoing } from "../shared/run";
+import type { Runs } from "./runs";
+
+// Shared by the run tests only; nothing in the app imports this.
+
+export const REPO = join(import.meta.dir, "../..");
+export const STAND_IN = join(REPO, "fixtures/stand-in-claude.ts");
+export const JOB_SEARCH = join(REPO, "fixtures/job-search");
+
+/** Sets environment variables (undefined unsets one) and returns what puts them back. */
+export function setEnv(values: Record<string, string | undefined>): () => void {
+  const saved = Object.fromEntries(Object.keys(values).map((name) => [name, process.env[name]]));
+  const apply = (vars: Record<string, string | undefined>) => {
+    for (const [name, value] of Object.entries(vars)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  };
+  apply(values);
+  return () => apply(saved);
+}
+
+/** A temporary folder, with what removes it. Windows can take a moment to let go of a process that has just ended. */
+export function tempDir(): { dir: string; remove: () => void } {
+  const dir = mkdtempSync(join(tmpdir(), "jobsleuth-run-test-"));
+  return { dir, remove: () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) };
+}
+
+/** Waits for the check to give something other than null, undefined or false, and returns it. */
+export async function until<T>(what: string, check: () => T | Promise<T>, ms = 10_000): Promise<NonNullable<Exclude<T, false>>> {
+  const deadline = Date.now() + ms;
+  for (;;) {
+    const value = await check();
+    if (value !== null && value !== undefined && value !== false) return value as NonNullable<Exclude<T, false>>;
+    if (Date.now() > deadline) throw new Error(`${what}: nothing after ${ms} ms`);
+    await Bun.sleep(25);
+  }
+}
+
+/** The run, once it has ended. */
+export const ended = (runs: Runs) =>
+  until("the run ends", () => {
+    const { run } = runs.answer();
+    return run && !isGoing(run) ? run : null;
+  });
+
+/** The process ids the stand-in wrote to STAND_IN_PIDS, once it has written them all. */
+export const pidsIn = (path: string) =>
+  until("the stand-in writes its process ids", () => {
+    try {
+      return JSON.parse(readFileSync(path, "utf8")) as number[];
+    } catch {
+      return null;
+    }
+  }, 20_000);
+
+export function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+  if (process.platform !== "linux") return true;
+  try {
+    // A zombie has ended, and only waits to be collected.
+    return !/\) Z /.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
+  } catch {
+    return false;
+  }
+}
+
+/** Waits for every one of these processes to end, within the 10 seconds Stop and closing JobSleuth are given. */
+export const allEnd = (pids: number[]) => until(`processes ${pids.join(", ")} end`, () => !pids.some(isAlive));

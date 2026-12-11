@@ -11,6 +11,7 @@ import {
 } from "./filterAndSortJobs";
 import { MatchCards } from "./MatchCards";
 import { NoMatchNotice } from "./NoMatchNotice";
+import { RunButton } from "./RunButton";
 
 /** What the list says when it is empty: with Clear filters when the search or the toggle emptied it. Hook-free. */
 export function NoMatches({
@@ -39,7 +40,7 @@ export function NoMatches({
   );
 }
 
-// The job matches screen: a search box, a "Location OK only" toggle and a sort above the snapshot's jobs, one card
+// The job matches screen: the Rank button, then a search box, a "Location OK only" toggle and a sort above the snapshot's jobs, one card
 // each, with the location line and its chip under the title. Each card keeps its fit rank whatever the search or sort.
 // The search, toggle and sort are one MatchFilters value owned by the screen above (SnapshotScreen), so they outlive a
 // visit to another screen. A search or toggle that leaves nothing offers Clear filters (NoMatchNotice), which turns both
@@ -58,6 +59,7 @@ export function JobMatches({
 
   return (
     <>
+      <RunButton type="rank" />
       <div className="controls">
         <label className="search">
           <span>Search</span>

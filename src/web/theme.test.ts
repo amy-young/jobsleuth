@@ -20,17 +20,18 @@ const THEMES = { light: tokens(":root"), dark: tokens("html\\.dark") };
 const PAIRS: [string, string, string][] = [
   ["ink", "bg", "match list, problem screen, search, toggle and sort labels"],
   ["muted", "bg", "no-matches notice under the controls, research gaps notice"],
-  ["ink", "panel", "brand name, header screen name, match card title and company, details dialog text, search and sort field text, application company and role, research cards and benefits table, overview tile numbers, bar labels and scores, ask panel text"],
-  ["muted", "panel", "header date, theme toggle, nav items, location line, application tracker fit and dates, follow-up details, research age, benefit basis, overview tile labels and captions, search and sort field borders (3:1 needed)"],
-  ["accent", "tint", "Demo data chip; Target, Floor and Total comp pay chips; active nav item; application stage chip; Not researched pill; overview violet tile"],
+  ["ink", "panel", "brand name, header screen name, match card title and company, details dialog text, search and sort field text, application company and role, research cards and benefits table, overview tile numbers, bar labels and scores, ask panel text, run panel text"],
+  ["muted", "panel", "header date, theme toggle, nav items, location line, application tracker fit and dates, follow-up details, research age, benefit basis, overview tile labels and captions, run time, search and sort field borders (3:1 needed)"],
+  ["accent", "tint", "Demo data chip; Target, Floor and Total comp pay chips; active nav item; application stage chip; run status pill; Not researched pill; overview violet tile"],
   ["green", "good", "score chip, Optimum pay chip, Location OK chip, overview mint tile"],
-  ["amber", "warn", "Below floor and Total comp, below floor pay chips; Follow-up due chip; research Stale and Unreadable pills; overview amber tile"],
+  ["amber", "warn", "Below floor and Total comp, below floor pay chips; Follow-up due chip; research Stale and Unreadable pills; overview amber tile; run panel Refused pill"],
   ["blue", "check", "location flag chip, overview blue tile"],
   ["muted", "tint", "Not scored and Location not checked chips"],
-  ["muted", "plain", "No pay listed chip"],
+  ["muted", "plain", "No pay listed chip; a run button that is off"],
   ["accent", "panel", "posting link in the details dialog, research source and benefit links, overview Open Reports link"],
   ["accent", "bg", "Clear search button in the applications no-match notice, overview View all link"],
-  ["muted", "bg", "overview subtitle"],
+  ["muted", "bg", "overview subtitle, why a run button is off"],
+  ["panel", "accent", "run buttons, Stop and Close; the chip of the report shown"],
 ];
 
 function luminance(hex: string): number {

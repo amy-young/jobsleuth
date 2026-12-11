@@ -1,0 +1,106 @@
+// Claude Code's streaming JSON output. This is the only file that knows the format: the rest of JobSleuth sees the
+// steps, refusals and result it finds. Everything in the stream is untrusted, so nothing here assumes a field is there.
+
+/** What one line of output told us. */
+export interface Progress {
+  /** The latest step, in plain English. */
+  step?: string;
+  /** Things Claude was newly refused. */
+  refused?: string[];
+  /** How Claude says it ended, with its closing words. */
+  result?: { failed: boolean; text: string };
+}
+
+const MAX_STEP = 200;
+const MAX_REFUSAL = 300;
+
+type Fields = Record<string, unknown>;
+const fields = (value: unknown): Fields => (typeof value === "object" && value !== null ? (value as Fields) : {});
+const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+const text = (value: unknown): string => (typeof value === "string" ? value : "");
+
+/** The text on one line, cut to at most `max` characters. */
+export function capped(value: string, max: number): string {
+  const line = value.replace(/\s+/g, " ").trim();
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
+}
+
+const fileName = (path: unknown) => text(path).split(/[\\/]/).pop() || "a file";
+const host = (url: unknown) => URL.parse(text(url))?.host || "a web page";
+
+/** What a tool use is doing, in plain English. */
+function stepFor(tool: string, input: Fields): string {
+  switch (tool) {
+    case "Read":
+      return `Reading ${fileName(input.file_path)}`;
+    case "Edit":
+    case "Write":
+      return `Saving ${fileName(input.file_path)}`;
+    case "WebFetch":
+      return `Opening ${host(input.url)}`;
+    case "WebSearch":
+      return `Searching the web for “${text(input.query)}”`;
+    case "Bash":
+      return text(input.description) || "Running a command";
+    case "Agent":
+      return text(input.description) ? `Handing work to a helper: ${text(input.description)}` : "Handing work to a helper";
+    case "Glob":
+    case "Grep":
+      return "Looking through the folder";
+    default:
+      return `Using ${tool}`;
+  }
+}
+
+/** What a refused tool use wanted to do. */
+function refusalFor(tool: string, input: Fields): string {
+  if (tool === "Bash" && text(input.command)) return `Run ${text(input.command)}`;
+  if ((tool === "Edit" || tool === "Write") && text(input.file_path)) return `Change ${text(input.file_path)}`;
+  if (tool === "Read" && text(input.file_path)) return `Read ${text(input.file_path)}`;
+  if (tool === "WebFetch" && text(input.url)) return `Open ${text(input.url)}`;
+  return `Use ${tool || "a tool"}`;
+}
+
+/** A reader for one run's output, a line at a time. It remembers the tool uses, since a refusal names one only by its id. */
+export function claudeReader(): (line: string) => Progress {
+  const inputs = new Map<string, Fields>();
+  const refusedIds = new Set<string>();
+
+  /** The refusal in words, or nothing when it has been reported already: Claude lists each again at the end. */
+  function refusal(value: unknown): string[] {
+    const { tool_name, tool_use_id, tool_input } = fields(value);
+    const id = text(tool_use_id);
+    if (id && refusedIds.has(id)) return [];
+    refusedIds.add(id);
+    return [capped(refusalFor(text(tool_name), inputs.get(id) ?? fields(tool_input)), MAX_REFUSAL)];
+  }
+
+  return (line) => {
+    let message: Fields;
+    try {
+      message = fields(JSON.parse(line));
+    } catch {
+      return {}; // not a message
+    }
+    if (message.type === "assistant") {
+      let step: string | undefined;
+      for (const block of list(fields(message.message).content).map(fields)) {
+        if (block.type === "tool_use") {
+          inputs.set(text(block.id), fields(block.input));
+          step = stepFor(text(block.name), fields(block.input));
+        } else if (block.type === "text") {
+          step = text(block.text).trim().split("\n")[0] || step;
+        }
+      }
+      return step === undefined ? {} : { step: capped(step, MAX_STEP) };
+    }
+    if (message.type === "system" && message.subtype === "permission_denied") return { refused: refusal(message) };
+    if (message.type === "result") {
+      return {
+        refused: list(message.permission_denials).flatMap(refusal),
+        result: { failed: message.is_error !== false, text: text(message.result).trim() },
+      };
+    }
+    return {};
+  };
+}

@@ -1,0 +1,10 @@
+{"type": "system", "subtype": "init", "session_id": "stand-in-session"}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "<img src=x onerror=alert(1)> reading javascript:alert(1)"}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": "job_scraper/<img src=x onerror=alert(1)>"}}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t2", "name": "WebFetch", "input": {"url": "javascript:alert(1)//<img src=x onerror=alert(1)>"}}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t3", "name": "WebSearch", "input": {"query": "<script>alert(1)</script>"}}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t4", "name": "Evil<img src=x onerror=alert(1)>", "input": {}}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t5", "name": "Bash", "input": {"command": "echo <img src=x onerror=alert(1)> <script>alert(1)</script>", "description": "Run <script>alert(1)</script>"}}]}}
+{"type": "system", "subtype": "permission_denied", "tool_name": "Bash", "tool_use_id": "t5"}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "Last step <img src=x onerror=alert(1)> <script>alert(1)</script>"}]}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Summary <img src=x onerror=alert(1)> <script>alert(1)</script> <a href=\"javascript:alert(1)\">click</a> https://jobs.example.com/x", "permission_denials": [{"tool_name": "Bash", "tool_use_id": "t5", "tool_input": {"command": "echo <img src=x onerror=alert(1)> <script>alert(1)</script>"}}]}

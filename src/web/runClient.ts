@@ -1,0 +1,20 @@
+import type { RunAnswer, RunType } from "../shared/run";
+
+// The page's side of the run API. Each call answers with the run as the server has it, or throws: an error whose
+// message is the server's own reason when it gave one.
+
+type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
+
+async function ask(fetchFn: Fetch, url: string, init?: RequestInit): Promise<RunAnswer> {
+  const res = await fetchFn(url, init);
+  const body = (await res.json().catch(() => null)) as (RunAnswer & { problem?: unknown }) | null;
+  if (res.ok && body) return body;
+  throw new Error(typeof body?.problem === "string" ? body.problem : "JobSleuth isn't answering.");
+}
+
+export const fetchRun = (fetchFn: Fetch = fetch) => ask(fetchFn, "/api/run");
+
+export const startRun = (type: RunType, fetchFn: Fetch = fetch) =>
+  ask(fetchFn, "/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type }) });
+
+export const stopRun = (fetchFn: Fetch = fetch) => ask(fetchFn, "/api/run/stop", { method: "POST" });

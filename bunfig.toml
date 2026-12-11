@@ -1,0 +1,3 @@
+[test]
+# Points every test at the stand-in Claude, so none can start the real one.
+preload = ["./src/testSetup.ts"]

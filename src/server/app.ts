@@ -1,11 +1,15 @@
 import { Hono } from "hono";
 import type { Database } from "bun:sqlite";
+import { isRunType } from "../shared/run";
 import { recordEvent } from "./db";
+import { ownPageOnly } from "./ownPage";
+import { createRuns } from "./runs";
 import { loadSnapshot } from "./snapshot";
 
 // The API. Every route the UI calls lives under /api. /health answers once the app can serve.
-export function createApp(db: Database): Hono {
+export function createApp(db: Database, runs = createRuns()): Hono {
   const app = new Hono();
+  app.use("/api/*", ownPageOnly);
   app.get("/health", (c) => c.text("ok"));
   app.get("/api/snapshot", (c) => {
     const answer = loadSnapshot();
@@ -18,5 +22,16 @@ export function createApp(db: Database): Hono {
     if (!("problem" in answer) && answer.source === "own") recordEvent(db, "opened");
     return c.body(null, 204);
   });
+  // The one run. Its state is the server's, so the page only ever asks for it. Every refusal is `{ problem }`.
+  app.get("/api/run", (c) => c.json(runs.answer()));
+  app.post("/api/run", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { type?: unknown } | null;
+    if (!isRunType(body?.type)) return c.json({ problem: "That isn't a kind of run." }, 400);
+    const problem = runs.start(body.type);
+    return problem === null ? c.json(runs.answer(), 202) : c.json({ problem }, 409);
+  });
+  app.post("/api/run/stop", (c) =>
+    runs.stop() ? c.json(runs.answer(), 202) : c.json({ problem: "Nothing is running." }, 409),
+  );
   return app;
 }
