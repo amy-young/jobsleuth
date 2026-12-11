@@ -80,8 +80,7 @@ test("a source change, which restarts the development server, ends its run", asy
   for (const part of ["src", "fixtures", "schema", "package.json"]) cpSync(join(REPO, part), join(copy, part), { recursive: true });
   symlinkSync(join(REPO, "node_modules"), join(copy, "node_modules"), "junction");
   const pids = await startWithRun([process.execPath, "--watch", "src/server/main.ts"], copy);
-  appendFileSync(join(copy, "src/server/app.ts"), "
-");
+  appendFileSync(join(copy, "src/server/app.ts"), "\n");
   // The server holds the run, so a restarted one has none.
   await until("the restart", () => fetch(`${address}/api/run`).then(async (res) => (await res.json()).run === null, () => false));
   await allEnd(pids);
