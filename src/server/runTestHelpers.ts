@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isGoing } from "../shared/run";
@@ -25,7 +25,8 @@ export function setEnv(values: Record<string, string | undefined>): () => void {
 
 /** A temporary folder, with what removes it. Windows can take a moment to let go of a process that has just ended. */
 export function tempDir(): { dir: string; remove: () => void } {
-  const dir = mkdtempSync(join(tmpdir(), "jobsleuth-run-test-"));
+  // Windows may give the folder by its short name (RUNNER~1), where `bun --watch` sees no changes.
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "jobsleuth-run-test-")));
   return { dir, remove: () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) };
 }
 
