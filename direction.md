@@ -1,27 +1,28 @@
 # Direction
 
-JobSleuth is a local, read-only web page that shows one person their AI-assisted job search (ranked matches, pay against their targets, applications, deadlines and company research) from a single exported snapshot file.
+JobSleuth is a local web app where one person runs their AI-assisted job search. It shows the search (ranked matches, pay, applications, deadlines, research) and, from release 2, runs each step by starting the user's own installed Claude Code in their own AI Job Search folder.
 
 ## It is
-- A viewer for one snapshot file the user exports from their own job-search workspace.
-- Ranked job matches with pay verdicts against the user's own floor, target and optimum.
-- The reasons behind each ranking and flag, shown plainly.
-- Applications, follow-ups and deadlines, soonest first.
-- Company research and benefits, side by side.
+- A view of the user's job search, read from one exported snapshot file.
+- Buttons that run AI Job Search's existing commands: find, rank, apply, record results, check Gmail, prepare for interviews, review skills and keep the profile current.
+- A place to watch a run, answer its questions, approve or decline what it asks to do, and read what it produced.
+- For one person, on their own computer, with their own Claude Code sign-in.
 
 ## It is not
-- A desktop app or installer (a later release).
-- An editor: it never changes the tracker, the snapshot or the workspace.
-- An AI assistant: no "ask" feature, no API keys, no model calls.
-- A scraper or exporter: the user produces the snapshot outside the app.
-- Online: no hosting, accounts, sharing or telemetry.
-- A home for real data: the repository only ever holds fictional demo data.
+- A second copy of AI Job Search: searching, scoring and writing rules live in that framework's commands, never here.
+- An editor of job-search files: JobSleuth never writes them itself. Only AI Job Search's commands and exporter do.
+- Something that submits applications, sends or drafts email, or runs on a schedule. The user clicks every run and sends everything themselves.
+- Something that handles Claude sign-ins or API keys, or calls a model directly.
+- Online or shared: no hosting, accounts, telemetry or other users.
+- A desktop app or installer.
+- A home for real data: the repository only ever holds fictional data.
 
 ## Principles
-- Safety beats convenience: snapshot text is untrusted (much of it came from job postings), so it is always shown as text, and links open only when they are http or https.
-- Every name, number and date comes from the snapshot. A value typed into a component is a bug.
+- Safety beats convenience: postings, snapshots and Claude's own output are untrusted, so they are always shown as text, and links open only when they are http or https.
+- Hard limits are enforced in code. What a run may never do is refused by JobSleuth, even if the user clicks Allow.
+- Anything that changes the user's records is confirmed first. Anything unexpected is asked.
+- Every name, number and date on screen comes from the data. A value typed into a component is a bug.
 - One question, one glance: each screen answers a question the user asks during a search session.
-- Read-only: if a feature needs to write somewhere other than the app's own usage log, it belongs to a later release.
 
 ## Current release
-See `PRD.md`.
+Release 2: see `PRD-release-2.md`. Release 1, the screens, is complete: see `PRD.md`. Where the two differ, release 2 wins.

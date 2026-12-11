@@ -1,8 +1,8 @@
 # JobSleuth
 
-A local, read-only web page that shows one person their job search (ranked matches, pay against their targets, applications, deadlines, research) from an exported snapshot file.
+A local web app where one person runs their job search: it shows ranked matches, pay, applications, deadlines and research from an exported snapshot, and (release 2) runs AI Job Search's commands through the user's own installed Claude Code.
 
-- What we're building and why: `PRD.md`
+- What we're building now and why: `PRD-release-2.md` (release 1, complete: `PRD.md`)
 - What's in and out of scope: `direction.md`
 - Stack, how it runs, and the shape: `architecture.md`
 - Conventions every change follows: `engineering.md`
@@ -12,4 +12,4 @@ Quick commands:
 - `bun run check` must pass before any pull request.
 - `bun run stats` prints the bet's signal.
 
-Only fictional data belongs in this repository. Never render snapshot text as HTML.
+Only fictional data belongs in this repository. Never render snapshot, posting or Claude text as HTML. Never start the real Claude Code from a test, a script that CI runs, or while building a change: use the stand-in.
