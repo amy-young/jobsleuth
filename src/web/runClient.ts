@@ -17,4 +17,7 @@ export const fetchRun = (fetchFn: Fetch = fetch) => ask(fetchFn, "/api/run");
 export const startRun = (type: RunType, fetchFn: Fetch = fetch) =>
   ask(fetchFn, "/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type }) });
 
-export const stopRun = (fetchFn: Fetch = fetch) => ask(fetchFn, "/api/run/stop", { method: "POST" });
+export const answerAsk = (id: string, allow: boolean, fetchFn: Fetch = fetch) =>
+  ask(fetchFn, "/api/run/answer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, allow }) });
+
+export const stopRun =(fetchFn: Fetch = fetch) => ask(fetchFn, "/api/run/stop", { method: "POST" });

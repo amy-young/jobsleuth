@@ -6,5 +6,7 @@
 {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t4", "name": "Evil<img src=x onerror=alert(1)>", "input": {}}]}}
 {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t5", "name": "Bash", "input": {"command": "echo <img src=x onerror=alert(1)> <script>alert(1)</script>", "description": "Run <script>alert(1)</script>"}}]}}
 {"type": "system", "subtype": "permission_denied", "tool_name": "Bash", "tool_use_id": "t5"}
+{"attempt":{"id":"t6","tool":"Bash","input":{"command":"python tools/rank_state.py candidates --focus \"<img src=x onerror=alert(1)>\" && echo \"<script>alert(1)</script>\""}}}
+{"attempt":{"id":"t7","tool":"Bash","input":{"command":"curl \"https://apply.example.com/<img src=x onerror=alert(1)>\""}}}
 {"type": "assistant", "message": {"content": [{"type": "text", "text": "Last step <img src=x onerror=alert(1)> <script>alert(1)</script>"}]}}
 {"type": "result", "subtype": "success", "is_error": false, "result": "Summary <img src=x onerror=alert(1)> <script>alert(1)</script> <a href=\"javascript:alert(1)\">click</a> https://jobs.example.com/x", "permission_denials": [{"tool_name": "Bash", "tool_use_id": "t5", "tool_input": {"command": "echo <img src=x onerror=alert(1)> <script>alert(1)</script>"}}]}

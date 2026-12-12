@@ -1,34 +1,36 @@
 import { afterEach, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Database } from "bun:sqlite";
 import type { Run, RunAnswer } from "../shared/run";
 import { createApp } from "../server/app";
 import { createRuns } from "../server/runs";
-import { ended, JOB_SEARCH, setEnv, STAND_IN } from "../server/runTestHelpers";
+import { ended, JOB_SEARCH, setEnv, STAND_IN, tempDir, until } from "../server/runTestHelpers";
 import { App, SnapshotScreen } from "./App";
 import { NO_FILTERS } from "./filterAndSortJobs";
 import { Frame } from "./Frame";
 import { JobMatches } from "./JobMatches";
-import { fetchRun, startRun, stopRun } from "./runClient";
+import { answerAsk, fetchRun, startRun, stopRun } from "./runClient";
 import { heard, keepAsking, missed, NOTHING_HEARD, onPage } from "./runFollow";
 import { RunContext, type RunState } from "./RunContext";
-import { RunPanelView } from "./RunPanel";
-import { announcement, elapsedText, runButtonReason } from "./runText";
+import { AskButtons, RunPanelView } from "./RunPanel";
+import { announcement, answerLabel, askHeading, elapsedText, runButtonReason } from "./runText";
 import { SCREENS } from "./screens";
 import { fixture, staleAfter } from "./testHelpers";
 
 const START = "2026-11-20T10:00:00.000Z";
 const at = (seconds: number) => new Date(Date.parse(START) + seconds * 1000);
 const run = (change: Partial<Run> = {}): Run => ({
-  id: "r1", type: "rank", status: "running", startedAt: START, endedAt: null, step: "Reading seen_jobs.json", refused: [], summary: null, problem: null, ...change,
+  id: "r1", type: "rank", status: "running", startedAt: START, endedAt: null, step: "Reading seen_jobs.json", asks: [], refused: [], summary: null, problem: null, ...change,
 });
 const panel = (change: Partial<Run> = {}) =>
-  renderToStaticMarkup(createElement(RunPanelView, { run: run(change), now: at(65), onStop: () => {}, onDismiss: () => {} }));
+  renderToStaticMarkup(createElement(RunPanelView, { run: run(change), now: at(65), onStop: () => {}, onReply: async () => null, onDismiss: () => {} }));
 
 /** What these children look like in a page that has heard this from the server. */
 function inPage(answer: RunAnswer | null, children: ReactNode): string {
-  const value: RunState = { answer, shown: answer?.run ?? null, start: async () => null, stop: () => {}, dismiss: () => {} };
+  const value: RunState = { answer, shown: answer?.run ?? null, start: async () => null, stop: () => {}, reply: async () => null, dismiss: () => {} };
   return renderToStaticMarkup(createElement(RunContext.Provider, { value }, children));
 }
 const demo = fixture("demo-snapshot.json");
@@ -77,13 +79,58 @@ test("the panel shows each state a run can be in", () => {
   expect(panel({ step: null })).toContain("Starting Claude Code…");
   expect(panel({ status: "stopping" })).toContain('disabled="">Stopping…</button>');
 
-  const finished = panel({ status: "finished", endedAt: at(20).toISOString(), summary: "Ranked 2 new jobs.", refused: ["Run curl x"] });
+  const finished = panel({ status: "finished", endedAt: at(20).toISOString(), summary: "Ranked 2 new jobs.", refused: [{ what: "Run curl x", reason: "other" }] });
   for (const part of ["Finished", "20s", "Ranked 2 new jobs.", '<span class="pill refused">Refused</span> Run curl x', ">Close</button>"]) expect(finished).toContain(part);
   expect(finished).not.toContain("Reading seen_jobs.json");
   expect(panel({ status: "stopped" })).toContain("Stopped");
   const failed = panel({ status: "failed", problem: "Claude Code wasn't found (claude)." });
   expect(failed).toContain("Failed");
   expect(failed).toContain("Claude Code wasn&#x27;t found (claude).");
+});
+
+const ASKS: Run["asks"] = [
+  { id: "a1", kind: "command", what: "python tools/rank_state.py candidates && ls job_scraper" },
+  { id: "a2", kind: "file", what: "notes/plan.md" },
+];
+
+test("a waiting request shows as a card with its exact text, and Allow and Deny that say what they answer", () => {
+  const html = panel({ asks: ASKS });
+  expect(html.match(/<div class="askcard" role="group"/g)).toHaveLength(2);
+  expect(html).toContain("<h3");
+  expect(html).toContain(">Claude wants to run a command</h3>");
+  expect(html).toContain(">Claude wants to change a file</h3>");
+  expect(html).toContain('<pre tabindex="0" aria-label="Claude wants to run a command">python tools/rank_state.py candidates &amp;&amp; ls job_scraper</pre>');
+  expect(html).toContain('aria-label="Allow: run a command">Allow</button>');
+  expect(html).toContain('aria-label="Deny: change a file">Deny</button>');
+  // Cards come before the step, and none takes focus by itself.
+  expect(html.indexOf("askcard")).toBeLessThan(html.indexOf('class="step"'));
+  expect(html).not.toContain("autofocus");
+  expect(answerLabel(ASKS[1]!, true)).toBe("Allow: change a file");
+  expect(askHeading({ id: "x", kind: "address", what: "https://a.example" })).toBe("Claude wants to open an address");
+  // Once the run is stopping or has ended, nothing can be answered.
+  expect(panel({ asks: ASKS, status: "stopping" })).not.toContain("askcard");
+});
+
+test("a waiting card is on every screen", () => {
+  const answer = { unavailable: null, run: run({ startedAt: new Date().toISOString(), asks: ASKS }) };
+  for (const { key } of SCREENS) {
+    expect({ key, card: inPage(answer, createElement(SnapshotScreen, { ...loaded, screen: key })).includes(">Claude wants to run a command</h3>") }).toEqual({ key, card: true });
+  }
+});
+
+test("each refusal says why: never allowed, not allowed yet, denied by the owner, or a question not answered", () => {
+  const html = panel({
+    status: "finished",
+    refused: [
+      { what: "Run curl x", reason: "never" },
+      { what: "Change job_search_tracker.csv", reason: "phase" },
+      { what: "Run ls && pwd", reason: "denied" },
+      { what: "Ask “Remote first?”", reason: "question" },
+    ],
+  });
+  for (const part of ["Never allowed</span> Run curl x", "Not allowed yet</span> Change job_search_tracker.csv", "You denied this</span> Run ls &amp;&amp; pwd", "Question not answered</span> Ask “Remote first?”"]) {
+    expect(html).toContain(part);
+  }
 });
 
 test("the time reads in seconds, minutes and hours, and never below zero", () => {
@@ -94,6 +141,7 @@ test("a screen reader is told each step and how the run ended, and nothing when 
   expect(announcement(null)).toBe("");
   expect(announcement(run())).toBe("Rank: Reading seen_jobs.json");
   expect(announcement(run({ status: "finished" }))).toBe("Rank: Finished");
+  expect(announcement(run({ asks: ASKS }))).toBe("Rank: Claude wants to run a command and is waiting for your answer. Reading seen_jobs.json");
   expect(announcement(run({ status: "failed", problem: "It broke." }))).toBe("Rank: Failed. It broke.");
 });
 
@@ -154,15 +202,59 @@ test("the page starts a run, hears about it and stops it through the server's ow
   expect(fetchRun(async () => new Response("<html>", { status: 502 }))).rejects.toThrow("JobSleuth isn't answering.");
 }, 30_000);
 
+test("a card's Allow and Deny each send their own answer for that card", () => {
+  const sent: [string, boolean][] = [];
+  // The buttons, from AskButtons called as a plain function (it has no hooks).
+  const [allow, deny] = AskButtons({ ask: ASKS[0]!, sending: false, onAnswer: (id, yes) => sent.push([id, yes]) }).props.children;
+  allow.props.onClick();
+  deny.props.onClick();
+  expect(sent).toEqual([["a1", true], ["a1", false]]);
+});
+
+test("the page's Allow lets the request happen and its Deny refuses it, through the server's own route", async () => {
+  const temp = tempDir();
+  const outcomes = join(temp.dir, "outcomes.jsonl");
+  const db = new Database(":memory:");
+  const runs = createRuns();
+  const app = createApp(db, runs);
+  const page = async (url: string, init?: RequestInit) => app.request(url, { ...init, headers: { ...(init?.headers as Record<string, string>), Origin: "http://localhost" } });
+  restoreEnv = setEnv({
+    CLAUDE_PATH: STAND_IN,
+    JOB_SEARCH_DIR: JOB_SEARCH,
+    STAND_IN_RUN: "attempts",
+    STAND_IN_DELAY_MS: "0",
+    STAND_IN_OUTCOMES: outcomes,
+    STAND_IN_ATTEMPTS: JSON.stringify([{ id: "t1", tool: "Bash", input: { command: "ls job_scraper && pwd" } }]),
+  });
+  try {
+    for (const allow of [true, false]) {
+      await startRun("rank", page);
+      const ask = await until("a card", async () => (await fetchRun(page)).run?.asks[0], 20_000);
+      expect((await answerAsk(ask.id, allow, page)).run!.asks).toEqual([]);
+      const run = await ended(runs);
+      expect(JSON.parse(readFileSync(outcomes, "utf8").trim().split("\n").pop()!)).toMatchObject({ id: "t1", allowed: allow, by: "prompt" });
+      expect(run.refused).toEqual(allow ? [] : [{ what: "Run ls job_scraper && pwd", reason: "denied" }]);
+    }
+  } finally {
+    await runs.close();
+    db.close();
+    temp.remove();
+  }
+}, 40_000);
+
 test("markup in what Claude writes shows as text, and never becomes a link", async () => {
   restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_RUN: "hostile", STAND_IN_DELAY_MS: "0" });
   const runs = createRuns();
   runs.start("rank");
+  // The run waits on the card for its joined command; shown, then denied.
+  const waiting = structuredClone(await until("a card", () => runs.answer().run?.asks[0] && runs.answer().run));
+  runs.answerAsk(waiting.asks[0]!.id, false);
   const hostile = await ended(runs);
   // The last step is only on screen while the run goes on.
   const going = { ...hostile, status: "running" as const };
-  expect([hostile.step, hostile.refused.join(), hostile.summary].every((text) => text?.includes("<img src=x onerror=alert(1)>"))).toBe(true);
-  for (const state of [hostile, going]) {
+  expect([hostile.step, hostile.refused.map(({ what }) => what).join(), hostile.summary].every((text) => text?.includes("<img src=x onerror=alert(1)>"))).toBe(true);
+  expect([waiting.asks[0]!.what, hostile.refused.map(({ what }) => what).join()].every((text) => text.includes("<img src=x onerror=alert(1)>"))).toBe(true);
+  for (const state of [hostile, going, waiting]) {
     const html = panel(state) + renderToStaticMarkup(createElement("div", null, announcement(state)));
     expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
