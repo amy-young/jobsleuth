@@ -304,13 +304,14 @@ function judgePart({ words, redirects }: SimpleCommand, cwd: string, folder: str
     }
   }
   // A reader only reads its arguments, which must be inside the folder, including any part of a short-option word after
-  // its first letter (`-f<path>`, `-uf<path>`). A program off the list may be given patterns (`sed '/a/,/b/p'`), so for
-  // it a full path counts as outside only when it is there; one that writes is judged as Edit is.
+  // its first letter (`-f<path>`, `-uf<path>`). A program off the list that only reads may be given patterns (`sed
+  // '/a/,/b/p'`), so for it a full path counts as outside only when it is there; one that writes is judged as Edit is.
   for (const word of args) {
     for (const path of pathsIn(word.text)) {
       const named = word.glob ? globBase(path) : path;
       const at = locate(named, cwd, folder);
-      if (!at && (!unlisted || !isAbsolute(named) || existsSync(named))) return refuse("outside");
+      const sys = systemPath(named);
+      if (!at && (!unlisted || writes || sys === null || !isAbsolute(sys) || existsSync(sys))) return refuse("outside");
       const kind = at && writes ? protection(at.rel) : null;
       if (kind && kind !== "results") return refuse(kind);
     }
@@ -367,17 +368,8 @@ const caseless = (path: string) => (CASELESS ? path.toLowerCase() : path);
  * the folder (with `/`, in lower case where case doesn't count). Null when it is outside the folder, or can't be told.
  */
 export function locate(path: string, cwd: string, folder: string): { real: string; rel: string } | null {
-  let p = path;
-  if (p.startsWith("~")) return null;
-  if (process.platform === "win32") {
-    // A network share is outside, and is never looked up: that would reach the network.
-    if (/^[\\/]{2}/.test(p) && !/^[\\/]{2}[?.][\\/][A-Za-z]:/.test(p)) return null;
-    p = p.replace(/^[\\/]{2}[?.][\\/]/, ""); // \\?\C:\...
-    p = p.replace(/^\/([A-Za-z])(?=\/|$)/, "$1:"); // Git Bash's /c/...
-    if (/^[A-Za-z]:(?![\\/])/.test(p)) return null; // relative to a drive's own folder
-    const stream = p.indexOf(":", /^[A-Za-z]:/.test(p) ? 2 : 0); // file:stream is the file
-    if (stream !== -1) p = p.slice(0, stream);
-  }
+  const p = systemPath(path);
+  if (p === null) return null;
   const root = isAbsolute(p) ? parse(p).root : "";
   let at = root ? resolve(root) : realPath(cwd);
   if (at === null) return null;
@@ -398,6 +390,25 @@ export function locate(path: string, cwd: string, folder: string): { real: strin
   const rel = relative(base, at);
   if (rel.startsWith("..") || isAbsolute(rel)) return null;
   return { real: at, rel: caseless(rel.replaceAll("\\", "/")) };
+}
+
+/**
+ * A path as the system reads it, with Windows' `\\?\C:\...`, Git Bash's `/c/...` and `file:stream` made plain. Null for
+ * one that is outside and must not be looked up: `~`, a network share (that would reach the network) and a path
+ * relative to a drive's own folder.
+ */
+function systemPath(path: string): string | null {
+  let p = path;
+  if (p.startsWith("~")) return null;
+  if (process.platform === "win32") {
+    if (/^[\\/]{2}/.test(p) && !/^[\\/]{2}[?.][\\/][A-Za-z]:/.test(p)) return null; // a network share
+    p = p.replace(/^[\\/]{2}[?.][\\/]/, ""); // \\?\C:\...
+    p = p.replace(/^\/([A-Za-z])(?=\/|$)/, "$1:"); // Git Bash's /c/...
+    if (/^[A-Za-z]:(?![\\/])/.test(p)) return null; // relative to a drive's own folder
+    const stream = p.indexOf(":", /^[A-Za-z]:/.test(p) ? 2 : 0); // file:stream is the file
+    if (stream !== -1) p = p.slice(0, stream);
+  }
+  return p;
 }
 
 /** The real path of something that exists, the path itself when nothing is there, or null for a link that goes nowhere. */

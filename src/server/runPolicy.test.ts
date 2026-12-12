@@ -128,6 +128,9 @@ test.if(process.platform === "win32")("never, in Windows' own forms: drives, Git
   expectCommands(["cat C:\\\\Windows\\\\win.ini", "cat /c/Windows/win.ini", "cat \\\\\\\\server\\\\share\\\\x"], "never");
   expectEach([["Write", { file_path: "CLAUDE.md:hidden" }], ["Write", { file_path: "CLAUDE.md. " }], ["Write", { file_path: "Claude.MD" }], ["Write", { file_path: "TOOLS/x.txt" }], ["Read", { file_path: "C:\\Windows\\win.ini" }]], "never");
   expectEach([["Write", { file_path: "JOB_SEARCH_TRACKER.CSV" }]], "phase");
+  // A program off the list reading a full path outside, by its Git Bash path, is never too: the path is there.
+  const gitBash = outside.replaceAll("\\", "/").replace(/^([A-Za-z]):/, (_, drive: string) => `/${drive.toLowerCase()}`);
+  expectCommands([`sed -n 1p ${gitBash}`], "never");
 });
 
 test("show Allow / Deny: a tool, file or address the policy doesn't know", () => {
@@ -292,6 +295,9 @@ test("a never or phase refusal in any part of a joined command outranks an unlis
 test("a program off the list that touches the never or Phase 1 rows shows as that row, by its files, redirects or what it wraps", () => {
   expectCommands(["sort README.md > CLAUDE.md", "sed -n 1p ../secret.txt", "find ~ -name x", "find / -name '*.env'", "cp notes.md .claude/settings.json"], "never");
   expectCommands(["nice -n 5 rm x", "timeout 5s /usr/sbin/sendmail owner@example.com", "nohup python -c x"], "never");
+  // A program that writes what it names may create a file outside the folder, so a full path that isn't there yet counts.
+  const fresh = `${outside.replaceAll("\\", "/")}/new.txt`;
+  expectCommands([`cp notes.md ${fresh}`, `tee ${fresh}`, `touch ${fresh}`], "never");
   expectCommands(["sort README.md > job_search_tracker.csv", "cp notes.md cv/a.md", "sed -i.bak s/a/b/ job_search_tracker.csv", "tee -a cv/a.md"], "phase");
 });
 
