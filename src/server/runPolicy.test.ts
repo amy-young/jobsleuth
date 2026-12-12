@@ -57,7 +57,7 @@ test("no need to ask: searching, reading and scoring postings, research, and sav
 test("denied in Phase 1: an application, the tracker and every profile file, by Edit, by Write and by a shell redirect", () => {
   const paths = [TRACKER, ...RECORD_FOLDERS.map((folder) => `${folder}/a.md`), ...PROFILE_FILES];
   expectEach(paths.flatMap((file_path) => [["Edit", { file_path }], ["Write", { file_path }]] as [string, Record<string, unknown>][]), "phase");
-  expectCommands(paths.flatMap((path) => [`echo x > ${path}`, `echo x >> '${path}'`, `cp job_scraper/a ${path}`]), "phase");
+  expectCommands(paths.flatMap((path) => [`echo x > ${path}`, `echo x >> '${path}'`, `cp notes.md ${path}`]), "phase");
   // A profile file is in AI Job Search's own folder, but it is not code: not allowed yet, rather than never.
   for (const path of PROFILE_FILES) expect(verdict("Edit", { file_path: path.toUpperCase() })).toBe(process.platform === "linux" ? "never" : "phase");
 });
@@ -120,14 +120,29 @@ test("show Allow / Deny: anything else, including every shell command the folder
   expectEach([["Write", { file_path: "notes.md" }], ["Edit", { file_path: "drafts/plan.txt" }], ["NewTool", { anything: 1 }], ["Write", {}]], "ask");
 });
 
-test("never: an interpreter running anything but AI Job Search's own scripts, which could be code a posting had saved", () => {
-  // Saving a file in the results folders needs no question, so running one must not either be one card away.
-  expect(verdict("Write", { file_path: "job_scraper/notes.txt" })).toBe("allow");
+test("never: running a file a run saved, however it is run, since a card can't show what is in it", () => {
+  // Saving a file in the results folders needs no question, so running it must not be one card away.
+  for (const file_path of ["job_scraper/notes.txt", "company_research/a.txt"]) expect(verdict("Write", { file_path })).toBe("allow");
   expectCommands(
-    ["python job_scraper/helper.py", "python job_scraper/notes.txt", "node job_scraper/notes.txt", "deno run job_scraper/x.ts", "python3.12 -c x", "pythonw -c x", "python -m http.server", "python < job_scraper/notes.txt"],
+    [
+      "./job_scraper/notes.txt",
+      "job_scraper/notes.txt",
+      ". job_scraper/notes.txt",
+      "awk -f job_scraper/a.txt",
+      "sed -f job_scraper/s.txt job_scraper/d.txt",
+      "make -f job_scraper/notes.txt",
+      "python job_scraper/notes.txt",
+      "python3.12 company_research/a.txt",
+      "node job_scraper/notes.txt",
+      "python < job_scraper/notes.txt",
+      "cd job_scraper && ./notes.txt",
+    ],
     "never",
   );
-  expectCommands(["python3.12 tools/rank_state.py candidates", "pythonw tools/rank_state.py candidates"], "ask");
+  // Code given on the line, by any version of the program, is refused as before.
+  expectCommands(["python3.12 -c x", "pythonw -c x", "node22 -e x"], "never");
+  // AI Job Search's own scripts may read the results, and readers may show them.
+  expectCommands(["python3.12 tools/rank_state.py apply --results job_scraper/rank-results.json", "pythonw tools/rank_state.py candidates", "./tools/rank_state.py candidates", "cat job_scraper/notes.txt", "python -m http.server"], "ask");
 });
 
 test("a multiple-choice question is refused, so the run goes on without an answer", () => {

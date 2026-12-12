@@ -33,7 +33,7 @@ export const RECORD_FOLDERS = ["documents", "cv", "cover_letters"];
 export const FRAMEWORK_FOLDERS = [".claude", ".agents", ".github", ".git", "tools", "templates", "tests", "node_modules"];
 /** Matched by name anywhere in the folder. */
 export const FRAMEWORK_FILES = ["CLAUDE.md", "AGENTS.md", ".mcp.json", ".env", ".env.*", ".npmrc", "bunfig.toml", "package.json"];
-/** No new scripts either. Interpreters run only AI Job Search's own (see judgePart); this keeps the folder free of others. */
+/** No new scripts either. Running a saved file is refused by what it is (see judgePart); this keeps the folder free of them. */
 export const SCRIPT_EXTENSIONS = ["py", "ts", "js", "mjs", "sh", "ps1", "cmd", "bat"];
 /** Where searching, scoring and research save their results. */
 export const RESULTS_FOLDERS = ["job_scraper", "company_research"];
@@ -74,8 +74,14 @@ export const WRITING_OPTIONS: [script: string, option: string][] = [
 
 /** Programs that only read the files they name. Any other program naming a protected file is taken to change it. */
 const READERS = new Set(["cat", "head", "tail", "less", "more", "ls", "dir", "wc", "grep", "rg", "file", "stat", "du", "diff", "jq", "echo", "printf", "pwd", "which", "date", "tree", "cut", "basename", "dirname", "realpath", "test", "[", "[["]);
-/** Programs that run the code in a file: `python`, `python3.12`, `pythonw`, `node`, `bun`, `deno`. */
-const INTERPRETER = /^(python[\d.]*w?|node|bun|deno)$/;
+/**
+ * Programs that run the script named first, used only to know when a command runs one of AI Job Search's own scripts.
+ * One missing here is judged more strictly, never less.
+ */
+const INTERPRETERS = ["python", "node", "bun", "deno"];
+
+/** Whether a program is a listed one, in any version: `python3.12` and `pythonw` are `python`. */
+const isProgram = (name: string, listed: string) => name === listed || (name.startsWith(listed) && /^[\d.]*w?$/.test(name.slice(listed.length)));
 
 /** One tool call Claude wants to make. */
 export interface ToolRequest {
@@ -104,6 +110,8 @@ const MESSAGES: Record<Covers, string> = {
   records: "JobSleuth doesn't let a run change applications, the tracker or the profile yet.",
   shell: "JobSleuth never lets a run start another shell or run code it is given.",
 };
+const RUNS_SAVED =
+  "JobSleuth never lets a run use a file it saved as code: a card can't show what is in the file. Use AI Job Search's own scripts, or read the file.";
 const UNREADABLE =
   "JobSleuth can't tell what this command would do, so it refused it. Run one plain command at a time, without variables, substitutions, here-documents or wildcards in the files it changes.";
 const QUESTION = "Questions can't be answered from JobSleuth yet. Carry on without an answer, using your best judgement.";
@@ -175,17 +183,17 @@ function judgePart({ assignments, words, redirects }: SimpleCommand, cwd: string
   const name = program ? programName(program.text) : "";
   if (program?.glob && name !== "[" && name !== "[[") return refuse("shell", UNREADABLE);
 
-  const refused = REFUSED_PROGRAMS.find(({ programs }) => programs.includes(name));
+  const refused = REFUSED_PROGRAMS.find(({ programs }) => programs.some((listed) => isProgram(name, listed)));
   if (refused) return refuse(refused.covers);
   for (const { covers, program: named, options, anywhere } of REFUSED_OPTIONS) {
-    if (named !== name) continue;
+    if (!isProgram(name, named)) continue;
     const first = args.findIndex((w) => !w.text.startsWith("-"));
     const looked = anywhere || first === -1 ? args : args.slice(0, first);
     if (looked.some((w) => options.some((option) => usesOption(w.text, option)))) return refuse(covers);
   }
 
   // The script an interpreter runs, or the program itself.
-  const interpreter = INTERPRETER.test(name);
+  const interpreter = INTERPRETERS.some((listed) => isProgram(name, listed));
   const script = interpreter ? args.find((w) => !w.text.startsWith("-")) : program;
   const scriptName = script ? programName(script.text) : "";
   for (const [writer, option] of WRITING_OPTIONS) {
@@ -201,18 +209,19 @@ function judgePart({ assignments, words, redirects }: SimpleCommand, cwd: string
     return place ? place.real : refuse("outside");
   }
 
-  // An interpreter runs only AI Job Search's own scripts, which a run can't change: code saved anywhere else, whatever
-  // its name, could have come from a posting, and a card can't show what is in it. Nor is inline code (`-c`) or a module (`-m`).
-  if (interpreter) {
-    const place = script ? locate(script.text, cwd, folder) : null;
-    if (script && !place) return refuse("outside");
-    if (!place?.rel.startsWith(caseless("tools/"))) return refuse("shell");
-  }
-  const reads = READERS.has(name) || interpreter;
+  // A program in the folder runs only from AI Job Search's tools/, which a run can't change. Anything else there could
+  // be code a posting had Claude save, and a card can't show what is in a file.
+  const relIn = (word: Word | undefined) => (word && /[\\/]/.test(word.text) ? locate(word.text, cwd, folder)?.rel : undefined);
+  const inTools = (word: Word | undefined) => !!relIn(word)?.startsWith(caseless("tools/"));
+  if (relIn(program) !== undefined && !inTools(program)) return refuse("shell", RUNS_SAVED);
+  // Readers and AI Job Search's own scripts only read the files they are given. Anything else may change them, or run
+  // them as code (`.`, `awk -f`, `sed -f`, `make -f`, an interpreter), so it can't be given a file a run saved.
+  const reads = READERS.has(name) || inTools(program) || (interpreter && inTools(script));
   const named: { word: Word; write: boolean }[] = [
     ...assignments.map((word) => ({ word: { ...word, text: word.text.slice(word.text.indexOf("=") + 1) }, write: !reads })),
-    ...args.filter((word) => word !== script).map((word) => ({ word, write: !reads })),
-    ...redirects.map(({ write, target }) => ({ word: target, write })),
+    ...args.map((word) => ({ word, write: !reads })),
+    // Input sent in (`<`) is given to the program as much as a file named on its line.
+    ...redirects.map(({ write, target }) => ({ word: target, write: write || !reads })),
   ];
   for (const { word, write } of named) {
     const path = pathIn(word.text);
@@ -225,7 +234,8 @@ function judgePart({ assignments, words, redirects }: SimpleCommand, cwd: string
     const at = locate(path, cwd, folder);
     if (!at) return refuse("outside");
     const kind = write ? protection(at.rel) : null;
-    if (kind && kind !== "results") return refuse(kind);
+    if (kind === "results") return refuse("shell", RUNS_SAVED);
+    if (kind) return refuse(kind);
   }
   return null;
 }
