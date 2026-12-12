@@ -7,6 +7,7 @@ import { Database } from "bun:sqlite";
 import { MAX_FOCUS, type Run, type RunAnswer } from "../shared/run";
 import { createApp } from "../server/app";
 import { createRuns } from "../server/runs";
+import { MAX_QUOTED, troubleMessage } from "../server/runTrouble";
 import { ended, JOB_SEARCH, setEnv, STAND_IN, tempDir, until } from "../server/runTestHelpers";
 import { App, SnapshotScreen } from "./App";
 import { NO_FILTERS } from "./filterAndSortJobs";
@@ -307,6 +308,28 @@ test("markup in what Claude writes shows as text, and never becomes a link", asy
     expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
     expect(html).not.toMatch(/<(img|script|a)\b/);
+  }
+}, 30_000);
+
+test("a failed run says why in the panel and to a screen reader, as text and capped; the buttons come back on and the snapshot isn't fetched again", async () => {
+  restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_RUN: "hostile-failed", STAND_IN_DELAY_MS: "0" });
+  const runs = createRuns();
+  try {
+    runs.start("rank");
+    const failed = await ended(runs);
+    expect(failed.problem).toStartWith(troubleMessage("failed"));
+    expect(failed.problem).toContain(`Claude Code said: “<img src=x onerror=alert(1)>`);
+    const quoted = failed.problem!.slice(failed.problem!.indexOf("“") + 1, -1);
+    expect(quoted).toHaveLength(MAX_QUOTED);
+    expect(quoted).toEndWith("…");
+    const html = panel(failed) + renderToStaticMarkup(createElement("div", null, announcement(failed)));
+    expect(html).toContain("&lt;img src=x onerror=alert(1)&gt; &lt;script&gt;alert(1)&lt;/script&gt;");
+    expect(html).not.toMatch(/<(img|script|a)/);
+    expect(announcement(failed)).toBe(`Rank: Failed. ${failed.problem}`);
+    expect(runButtonReason(runs.answer())).toBeNull();
+    expect(refreshedRun(null, failed)).toBe(false);
+  } finally {
+    await runs.close();
   }
 }, 30_000);
 

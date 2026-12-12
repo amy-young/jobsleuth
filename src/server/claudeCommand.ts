@@ -7,26 +7,32 @@ import { RANK_RESULTS, runSettings, runTools } from "./runRules";
 // How a run's programs are started: Claude Code, with which arguments and in which environment, and the Python that
 // runs AI Job Search's exporter afterwards.
 
+/** AI Job Search's exporter, run in the job-search folder with no arguments. Its being there marks such a folder. */
+export const EXPORTER = "tools/export_snapshot.py";
+
+/** Why a setting names no program JobSleuth can start: there is none (`name` as given), or it is a script file (`name` found). */
+export type ProgramProblem = { problem: "missing" | "script"; name: string };
+
 /**
- * The start of the argument list for the program a setting names (`fallback` when unset), or a sentence saying why
- * there is none. A path is taken from JobSleuth's own folder; a bare name is looked up on the PATH.
+ * The start of the argument list for the program a setting names (`fallback` when unset), or why there is none. A
+ * path is taken from JobSleuth's own folder; a bare name is looked up on the PATH.
  */
-function programFrom(setting: string | undefined, fallback: string, label: string, variable: string): string[] | string {
+function programFrom(setting: string | undefined, fallback: string): string[] | ProgramProblem {
   const name = setting || fallback;
   const path = /[\\/]/.test(name) ? resolve(name) : Bun.which(name);
-  if (!path || !existsSync(path)) return `${label} wasn't found (${name}).`;
+  if (!path || !existsSync(path)) return { problem: "missing", name };
   // Windows hands these to a shell, which reads the arguments as commands of its own.
-  if (/\.(cmd|bat|ps1)$/i.test(path)) return `JobSleuth can't start ${label} from a script file (${path}). Set ${variable} to its program.`;
+  if (/\.(cmd|bat|ps1)$/i.test(path)) return { problem: "script", name: path };
   // A stand-in, which Bun runs in the job-search folder.
   if (/\.(ts|js|mjs)$/i.test(path)) return [process.execPath, ...BUN_IN_FOLDER, path];
   return [path];
 }
 
 /** The Claude Code program CLAUDE_PATH names (`claude` when unset). */
-export const claudeProgram = (setting: string | undefined) => programFrom(setting, "claude", "Claude Code", "CLAUDE_PATH");
+export const claudeProgram = (setting: string | undefined) => programFrom(setting, "claude");
 
 /** The Python program PYTHON_PATH names (`python` when unset), which runs the exporter. */
-export const pythonProgram = (setting: string | undefined) => programFrom(setting, "python", "Python", "PYTHON_PATH");
+export const pythonProgram = (setting: string | undefined) => programFrom(setting, "python");
 
 /**
  * The environment Claude Code gets: this one without API keys, or anything that would send a run to a paid API, so it

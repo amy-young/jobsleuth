@@ -9,9 +9,22 @@ export interface Progress {
   step?: string;
   /** Things Claude was newly refused, with the id of the tool use when there is one. */
   refused?: { id: string; what: string }[];
-  /** How Claude says it ended, with its closing words. */
+  /** How Claude says it ended, with its closing words, or its errors when it failed. */
   result?: { failed: boolean; text: string };
+  /** A cause Claude Code reported for failing. */
+  trouble?: ClaudeTrouble;
 }
+
+/**
+ * The causes Claude Code reports in its own fields, never read from its words: an assistant message's `error`
+ * (`authentication_failed`, `rate_limit`), and a `rate_limit_event` whose `rate_limit_info.status` is `rejected`. They
+ * come from the Agent SDK's TypeScript reference and haven't been seen on a real run.
+ */
+export type ClaudeTrouble = "signedOut" | "limit";
+const ERRORS = new Map<string, ClaudeTrouble>([
+  ["authentication_failed", "signedOut"],
+  ["rate_limit", "limit"],
+]);
 
 const MAX_STEP = 200;
 const MAX_REFUSAL = 300;
@@ -104,6 +117,7 @@ export function claudeReader(): (line: string) => Progress {
       return {}; // not a message
     }
     if (message.type === "assistant") {
+      const trouble = ERRORS.get(text(message.error));
       let step: string | undefined;
       for (const block of list(fields(message.message).content).map(fields)) {
         if (block.type === "tool_use") {
@@ -113,13 +127,15 @@ export function claudeReader(): (line: string) => Progress {
           step = text(block.text).trim().split("\n")[0] || step;
         }
       }
-      return step === undefined ? {} : { step: capped(step, MAX_STEP) };
+      return { ...(step === undefined ? {} : { step: capped(step, MAX_STEP) }), ...(trouble ? { trouble } : {}) };
     }
+    if (message.type === "rate_limit_event" && fields(message.rate_limit_info).status === "rejected") return { trouble: "limit" };
     if (message.type === "system" && message.subtype === "permission_denied") return { refused: refusal(message) };
     if (message.type === "result") {
       return {
         refused: list(message.permission_denials).flatMap(refusal),
-        result: { failed: message.is_error !== false, text: text(message.result).trim() },
+        // A failed result has `errors` in place of `result`.
+        result: { failed: message.is_error !== false, text: text(message.result).trim() || list(message.errors).map(text).filter(Boolean).join(" ") },
       };
     }
     return {};
