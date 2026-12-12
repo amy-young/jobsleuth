@@ -313,7 +313,7 @@ test("closing JobSleuth stops its run, and it is saved as stopped with an end ti
     });
   });
   try {
-    process.emit("SIGTERM");
+    process.emit("SIGINT"); // Ctrl+C; closing.test.ts sends a real SIGTERM
     await closed;
   } finally {
     dispose();
