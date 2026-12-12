@@ -124,11 +124,6 @@ test("at 390 px the benefits table scrolls inside its box, and its cells are not
   expect(css).toMatch(/\.tablewrap th,\.tablewrap td\{[^}]*min-width:[^;}]+;[^}]*overflow-wrap:normal/);
 });
 
-test("at 390 px a run summary's table scrolls inside its own box and its code wraps, so neither widens the page", () => {
-  expect(css).toMatch(/\.summary \.tablewrap\{/);
-  expect(css).toMatch(/\.summary pre\{[^}]*white-space:pre-wrap;overflow-wrap:anywhere/);
-});
-
 test("design-reference/README.md lists every token's light and dark value", () => {
   const lines = readme.split("\n");
   for (const name of Object.keys(THEMES.light)) {

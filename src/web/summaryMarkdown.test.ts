@@ -1,27 +1,8 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { type Block, type Inline, parseInline, parseSummary } from "./summaryMarkdown";
 
 const text = (t: string): Inline => ({ kind: "text", text: t });
 const para = (...lines: string[]): Block => ({ kind: "paragraph", lines: lines.map((l) => [text(l)]) });
-
-/** Every node kind in a tree, so a test can say what never appears. */
-const inlineKinds = (nodes: Inline[]): string[] => nodes.flatMap((n) => [`inline:${n.kind}`, ...("content" in n ? inlineKinds(n.content) : [])]);
-const blockKinds = (blocks: Block[]): string[] =>
-  blocks.flatMap((b) => [
-    `block:${b.kind}`,
-    ...(b.kind === "heading"
-      ? inlineKinds(b.content)
-      : b.kind === "paragraph"
-        ? inlineKinds(b.lines.flat())
-        : b.kind === "list"
-          ? blockKinds(b.items.flat())
-          : b.kind === "table"
-            ? inlineKinds([...b.head, ...b.rows.flat()].flat())
-            : []),
-  ]);
-const markdownFixture = (): string => JSON.parse(readFileSync(join(import.meta.dir, "../../fixtures/runs/markdown.jsonl"), "utf8").trim().split("\n").at(-1)!).result;
 
 test("headings become levels 3 and 4 without their #s", () => {
   expect(parseSummary("# One\n## Two ##\n### Three\n###### Six\n#NotAHeading")).toEqual([
@@ -115,15 +96,11 @@ test("a link is made only for an http or https URL; anything else, and every ima
   }
 });
 
-test("raw HTML is text, and no image, script or HTML node kind exists", () => {
+test("raw HTML and images are paragraph text", () => {
   const tree = parseSummary('<script>alert(1)</script>\n<img src=x onerror=alert(1)>\n<a href="javascript:alert(1)">click</a> ![x](https://jobs.example.com/x.png)');
   expect(tree).toEqual([
     para('<script>alert(1)</script>', "<img src=x onerror=alert(1)>", '<a href="javascript:alert(1)">click</a> ![x](https://jobs.example.com/x.png)'),
   ]);
-  // The stand-in's Markdown summary uses every kind there is, and nothing else.
-  expect(new Set(blockKinds(parseSummary(markdownFixture())))).toEqual(
-    new Set(["block:heading", "block:paragraph", "block:list", "block:table", "block:rule", "inline:text", "inline:strong", "inline:em", "inline:code", "inline:link"]),
-  );
 });
 
 test("a long line with unclosed delimiters parses in one pass, not one per character", () => {

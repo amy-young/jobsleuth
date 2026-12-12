@@ -1,7 +1,7 @@
 // The stand-in for Claude Code: it reads its command from standard input and answers in Claude Code's streaming JSON,
 // without calling anything. CLAUDE_PATH points at it. Environment variables choose what it does:
-//   STAND_IN_RUN       a file in fixtures/runs/ (normal, markdown, scrape, refused, ask, hostile, failed, signed-out,
-//                      limit, unknown, hostile-failed), or hang, crash, leftover or attempts. signed-out and limit carry the
+//   STAND_IN_RUN       a file in fixtures/runs/ (normal, scrape, refused, ask, hostile, failed, signed-out, limit,
+//                      unknown, hostile-failed), or hang, crash, leftover or attempts. signed-out and limit carry the
 //                      fields Claude Code documents for those causes; their words are a guess. unknown's words name
 //                      sign-in, the usage limit and trust without those fields, so only the fields can name a cause.
 //   STAND_IN_DELAY_MS  the pause before each line (800 by default)

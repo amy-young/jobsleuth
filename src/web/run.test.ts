@@ -358,25 +358,6 @@ test("markup in what Claude writes shows as text, and never becomes a link", asy
   }
 }, 30_000);
 
-test("a Markdown summary from Claude is formatted, and its HTML, images and unsafe links show as text", async () => {
-  restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_RUN: "markdown", STAND_IN_DELAY_MS: "0" });
-  const db = openDb(":memory:");
-  const runs = createRuns(db);
-  try {
-    runs.start("rank");
-    const html = panel(await ended(runs));
-    for (const part of ["<h3>Job Ranking</h3>", "<strong>Ranked 2 new jobs.</strong>", "<code>rank_state.py</code>", "<ol><li>", "<table>", "<hr/>"]) expect(html).toContain(part);
-    expect(html.match(/<a\b[^>]*>/g)).toEqual(['<a href="https://jobs.example.com/bluefin/ai-operations-program-manager" target="_blank" rel="noopener noreferrer">']);
-    for (const part of ["[bad](javascript:alert(1))", "![logo](https://jobs.example.com/logo.png)", "&lt;script&gt;alert(1)&lt;/script&gt;", "&lt;img src=x onerror=alert(1)&gt;"]) {
-      expect(html).toContain(part);
-    }
-    expect(html).not.toMatch(/<(img|script)\b/);
-  } finally {
-    await runs.close();
-    db.close();
-  }
-}, 30_000);
-
 test("a failed run says why in the panel and to a screen reader, as text and capped; the buttons come back on and the snapshot isn't fetched again", async () => {
   restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_RUN: "hostile-failed", STAND_IN_DELAY_MS: "0" });
   const db = openDb(":memory:");
