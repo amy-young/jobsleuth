@@ -161,7 +161,7 @@ test("what the folder's own settings approve runs without a card, but the policy
   start(attempts);
   const run = await ended(runs);
   expect(outcomes()).toEqual({ approved: "allowed by settings", "approved-outside": "refused by hook", "approved-phase": "refused by hook", "approved-unknown": "refused by hook" });
-  expect(run.refused.map(({ reason }) => reason)).toEqual(["never", "phase", "never"]);
+  expect(run.refused.map(({ reason }) => reason)).toEqual(["never", "phase", "unlisted"]);
   expect(existsSync(join(temp.dir, "planted-ran"))).toBe(false);
 }, 60_000);
 
@@ -179,7 +179,10 @@ test("Stop works while a card waits, and ends everything, the relay included", a
   expect(runs.answer().run!.asks).toEqual([]);
   expect(runs.answerAsk(ask.id, true)).toBe(false);
   await allEnd(pids);
-  expect(((await ended(runs)) as Run).status).toBe("stopped");
+  const run = (await ended(runs)) as Run;
+  expect(run.status).toBe("stopped");
+  // The card left waiting is listed as stopped before an answer, not as something that refused it.
+  expect(run.refused).toEqual([{ what: "Run ls job_scraper && pwd", reason: "stopped" }]);
 }, 40_000);
 
 test("the hook refuses when it can't reach JobSleuth", async () => {

@@ -164,9 +164,10 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .ask{margin-top:28px}
 /* A run. The panel (.runpanel, a .box in .runslot, which lines it up with #view) sits between the header and the screen.
    .primary is the reference's, without its top margin and with a colour pair for when it is off: the muted text on
-   grey of the No pay listed chip. Each refusal's amber pill says why. The summary, built from Claude's Markdown, uses the
-   reference's type scale and scrolls inside itself; its code is the ask card's, on --bg, and a table scrolls sideways
-   in its own .tablewrap, never the page. .sr-only hides what only a screen reader is told. */
+   grey of the No pay listed chip. Each refusal's amber pill says why, beside the request whole with its line breaks;
+   the list scrolls inside itself (focusable, so a keyboard can scroll it). The summary, built from Claude's Markdown,
+   uses the reference's type scale and scrolls inside itself; its code is the ask card's, on --bg, and a table scrolls
+   sideways in its own .tablewrap, never the page. .sr-only hides what only a screen reader is told. */
 .runslot{padding:20px clamp(20px,3vw,54px) 0;max-width:1630px;margin:auto;overflow-wrap:anywhere}
 .runhead,.runbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 .runhead .primary{margin-left:auto}
@@ -183,7 +184,8 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .primary{padding:9px 15px;background:var(--accent);color:var(--panel);border-radius:8px;font-weight:650;font-size:14px}
 .primary:disabled{background:var(--plain);color:var(--muted);cursor:default;filter:none}
 .pill.refused,.pill.interrupted{background:var(--warn);color:var(--amber)}
-.refusals{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px}
+.refusals{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px;max-height:40vh;overflow:auto}
+.refusals li{white-space:pre-wrap}
 .summary{margin-top:12px;max-height:40vh;overflow:auto;white-space:pre-wrap}
 .summary>:first-child{margin-top:0}
 .summary h3{margin:14px 0 6px;font-size:16px}

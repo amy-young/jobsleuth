@@ -41,7 +41,9 @@ test("a refusal says what was wanted, from the tool use it names", () => {
   expect(refused("WebFetch", { url: "https://a.example" })).toEqual(["Open https://a.example"]);
   expect(refused("mcp__gmail__send", {})).toEqual(["Use mcp__gmail__send"]);
   expect(refused("AskUserQuestion", { questions: [{ question: "Remote first?", options: [] }] })).toEqual(["Ask “Remote first?”"]);
-  expect(refused("Bash", { command: "x".repeat(999) })![0]!.length).toBe(300);
+  // Whole, as a card shows it, line breaks and all.
+  expect(refused("Bash", { command: "x".repeat(999) })).toEqual([`Run ${"x".repeat(999)}`]);
+  expect(refused("Bash", { command: "ls job_scraper\n  rm -rf cv" })).toEqual(["Run ls job_scraper\n  rm -rf cv"]);
 });
 
 test("a request shows whole, as its exact command, file or address, with hidden characters made visible", () => {
