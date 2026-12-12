@@ -82,6 +82,10 @@ export const WRITING_OPTIONS: [script: string, option: string][] = [
  * deliberate change here.
  */
 export const READERS = new Set(["cat", "head", "tail", "ls", "dir", "wc", "grep", "stat", "du", "diff", "jq", "echo", "pwd", "which", "date", "cut", "basename", "dirname", "realpath", "true", "false"]);
+/** A portal's CLI, by its place in the folder: `bun run` runs it as one of AI Job Search's own scripts. */
+const PORTAL_CLI = /^\.agents\/skills\/[^/]+\/cli\/src\/cli\.ts$/;
+/** AI Job Search's check of a posting's text, which reads it from its input with `--text`. */
+const POSTING_GUARD = "tools/posting_guard.py";
 /** Programs that run the script named first, so that `python tools/x.py` is known as one of AI Job Search's own. */
 const INTERPRETERS = ["python", "node", "bun"];
 
@@ -168,8 +172,9 @@ export function decide(request: ToolRequest, folder: string): Decision {
 }
 
 /**
- * A shell command is never allowed here: the ones that need no question are approved by the folder's own settings
- * before they reach the prompt. So this only refuses, or asks; a command of several parts is asked like any other.
+ * Every part of a shell command is judged first, and any refusal stands. Then one shape is allowed, the one readsPosting
+ * names; everything else is asked. The plain commands that need no question are approved by the folder's own settings
+ * before they reach the prompt.
  */
 function decideCommand(command: string, cwd: string, folder: string): Decision {
   const parts = simpleCommands(command);
@@ -180,7 +185,38 @@ function decideCommand(command: string, cwd: string, folder: string): Decision {
     if (typeof verdict === "string") at = verdict;
     else if (verdict) return verdict;
   }
-  return ASK;
+  return readsPosting(parts, cwd, folder) ? ALLOW : ASK;
+}
+
+/**
+ * Whether a command is AI Job Search reading a posting: a portal CLI's `detail` for one web address, piped once into
+ * the posting guard, `bun run .agents/skills/<portal>/cli/src/cli.ts detail <url> [--format plain] | python
+ * tools/posting_guard.py --text [--json]`, by relative or full path. That is "reading and scoring postings" in
+ * PRD-release-2.md's table, which needs no question (#97); the folder's settings could approve a pipe only by matching
+ * its text. Exactly this shape: nothing in front, no redirects, no wildcards, no other options. Only asked after
+ * judgePart found nothing to refuse in either part.
+ */
+function readsPosting(parts: SimpleCommand[], cwd: string, folder: string): boolean {
+  if (parts.length !== 2 || !parts[1]!.piped) return false;
+  if (parts.some(({ words, redirects }) => redirects.length || words.some((word) => word.glob))) return false;
+  const [fetching, guarding] = parts.map(({ words }) => words) as [Word[], Word[]];
+  const script = (words: Word[]) => {
+    const own = ownScript(words, cwd, folder);
+    return own ? { at: locate(own.text, cwd, folder)?.rel, after: words.slice(words.indexOf(own) + 1).map((word) => word.text) } : null;
+  };
+
+  const cli = script(fetching);
+  if (!cli || !PORTAL_CLI.test(cli.at ?? "")) return false;
+  const [subcommand, url, ...format] = cli.after;
+  if (subcommand !== "detail" || !/^https?:\/\//i.test(url ?? "")) return false;
+  if (![[], ["--format", "plain"], ["--format=plain"]].some((allowed) => JSON.stringify(allowed) === JSON.stringify(format))) return false;
+
+  // A bare python, so ownScript found the guard straight after it.
+  const python = guarding[0]!.text;
+  const checked = script(guarding);
+  if (/[\\/]/.test(python) || !isProgram(programName(python), "python") || checked?.at !== caseless(POSTING_GUARD)) return false;
+  const options = new Set(checked.after);
+  return options.size === checked.after.length && options.has("--text") && [...options].every((option) => option === "--text" || option === "--json");
 }
 
 /**
@@ -192,7 +228,7 @@ function decideCommand(command: string, cwd: string, folder: string): Decision {
 function ownScript([program, ...args]: Word[], cwd: string, folder: string): Word | null {
   const rel = (word: Word | undefined) => (word && /[\\/]/.test(word.text) ? locate(word.text, cwd, folder)?.rel : undefined);
   const inTools = (word: Word | undefined) => !!rel(word)?.startsWith(caseless("tools/"));
-  const portalCli = (word: Word | undefined) => /^\.agents\/skills\/[^/]+\/cli\/src\/cli\.ts$/.test(rel(word) ?? "");
+  const portalCli = (word: Word | undefined) => PORTAL_CLI.test(rel(word) ?? "");
   if (!program) return null;
   if (inTools(program)) return program;
   const name = programName(program.text);
