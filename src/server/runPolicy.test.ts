@@ -75,6 +75,13 @@ test("never: submitting, sending email, Gmail and other services, deleting, AI J
   // A file glued to a short option is read as much as one after it.
   const away = `${outside.replaceAll("\\", "/")}/secret.txt`;
   expectCommands([`grep -f${away} job_scraper/seen_jobs.json`, `date -f${away}`, `du -X${away} .`, `jq -L${outside.replaceAll("\\", "/")} . job_scraper/seen_jobs.json`, "grep -f../secret.txt x"], "never");
+  // Glued to a short option, a path with `=` in it is the whole of what follows the letter, not just what follows `=`.
+  const equalsFolder = join(folder, "job_scraper", "x=y");
+  mkdirSync(equalsFolder, { recursive: true });
+  const climb = "../x=y/../../../elsewhere/secret.txt";
+  for (const command of [`date -f${climb}`, `grep -f${climb} ../seen_jobs.json`]) {
+    expect({ command, verdict: verdict("Bash", { command }, equalsFolder) }).toEqual({ command, verdict: "never" });
+  }
 });
 
 test("never, in disguise: joined commands, quoting, paths, wrappers, cut-short options, substitutions and links out of the folder", () => {

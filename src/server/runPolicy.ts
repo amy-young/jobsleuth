@@ -234,33 +234,32 @@ function judgePart({ words, redirects }: SimpleCommand, cwd: string, folder: str
   // Every program that gets this far only reads its arguments, which must be inside the folder, including a file
   // glued to a short option (`-f<path>`).
   for (const word of args) {
-    const path = pathIn(word.text);
-    if (path === null) continue;
-    if (!locate(word.glob ? globBase(path) : path, cwd, folder)) return refuse("outside");
+    for (const path of pathsIn(word.text)) {
+      if (!locate(word.glob ? globBase(path) : path, cwd, folder)) return refuse("outside");
+    }
   }
   for (const { write, target } of redirects) {
-    const path = pathIn(target.text);
-    if (path === null) continue;
-    if (target.glob) return refuse("shell", UNREADABLE);
-    const at = locate(path, cwd, folder);
-    if (!at) return refuse("outside");
-    const kind = write ? protection(at.rel) : null;
-    if (kind === "results") return refuse("shell", RUNS_SAVED);
-    if (kind) return refuse(kind);
+    for (const path of pathsIn(target.text)) {
+      if (target.glob) return refuse("shell", UNREADABLE);
+      const at = locate(path, cwd, folder);
+      if (!at) return refuse("outside");
+      const kind = write ? protection(at.rel) : null;
+      if (kind === "results") return refuse("shell", RUNS_SAVED);
+      if (kind) return refuse(kind);
+    }
   }
   return null;
 }
 
 /**
- * The path a word may name: the value of an `--option=value`, or what follows a short option letter (`-f<path>`, as
- * grep, date, du and jq take one); nothing for a long option alone, a web address or /dev/null.
+ * Every path a word may name, since JobSleuth can't know how a program splits it: the word itself; for a short
+ * option, both what follows its letter (`-f<path>`, as grep, date, du and jq take one) and what follows its first `=`;
+ * for a long option, the value after `=`. Web addresses and /dev/null are not paths.
  */
-function pathIn(text: string): string | null {
-  if (text.includes("=") && text.startsWith("-")) return pathIn(text.slice(text.indexOf("=") + 1));
-  if (text.startsWith("--")) return null;
-  if (text.startsWith("-")) return pathIn(text.slice(2));
-  if (/^https?:\/\//i.test(text) || text === "/dev/null" || text === "") return null;
-  return text;
+function pathsIn(text: string): string[] {
+  const afterEquals = text.includes("=") ? [text.slice(text.indexOf("=") + 1)] : [];
+  const candidates = text.startsWith("--") ? afterEquals : text.startsWith("-") ? [text.slice(2), ...afterEquals] : [text];
+  return candidates.filter((path) => path !== "" && path !== "/dev/null" && !/^https?:\/\//i.test(path));
 }
 
 /** Whether `word` is an abbreviation Python would take for `option`. */
