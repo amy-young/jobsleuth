@@ -136,6 +136,14 @@ test("never: running a file a run saved, however it is run, since a card can't s
       "node job_scraper/notes.txt",
       "python < job_scraper/notes.txt",
       "cd job_scraper && ./notes.txt",
+      // An own script with something in front of it that hands the interpreter the saved file.
+      "python -W tools/rank_state.py job_scraper/notes.txt",
+      "python -X importtime tools/rank_state.py job_scraper/notes.txt",
+      "node --require=./job_scraper/notes.txt tools/rank_state.js",
+      "NODE_OPTIONS=--require=./job_scraper/notes.txt node tools/rank_state.js",
+      // A program working in a folder of saved files.
+      "make -C job_scraper",
+      "cd job_scraper && make",
     ],
     "never",
   );

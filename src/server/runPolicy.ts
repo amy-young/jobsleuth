@@ -215,8 +215,13 @@ function judgePart({ assignments, words, redirects }: SimpleCommand, cwd: string
   const inTools = (word: Word | undefined) => !!relIn(word)?.startsWith(caseless("tools/"));
   if (relIn(program) !== undefined && !inTools(program)) return refuse("shell", RUNS_SAVED);
   // Readers and AI Job Search's own scripts only read the files they are given. Anything else may change them, or run
-  // them as code (`.`, `awk -f`, `sed -f`, `make -f`, an interpreter), so it can't be given a file a run saved.
-  const reads = READERS.has(name) || inTools(program) || (interpreter && inTools(script));
+  // them as code (`.`, `awk -f`, `sed -f`, `make -f`, an interpreter), so it can't be given a file a run saved, nor
+  // work in a folder of them (`cd job_scraper && make`). A command counts as an own script only plainly: nothing set
+  // in front of it, and the tools/ script first, as the program or straight after an interpreter, so no option
+  // (`-W`, `--require=`) can hand the interpreter something else.
+  const ownScript = assignments.length === 0 && (inTools(program) || (interpreter && inTools(args[0])));
+  const reads = READERS.has(name) || ownScript;
+  if (!reads && protection(locate(".", cwd, folder)?.rel ?? "") === "results") return refuse("shell", RUNS_SAVED);
   const named: { word: Word; write: boolean }[] = [
     ...assignments.map((word) => ({ word: { ...word, text: word.text.slice(word.text.indexOf("=") + 1) }, write: !reads })),
     ...args.map((word) => ({ word, write: !reads })),
@@ -327,6 +332,6 @@ function protection(rel: string): Covers | "results" | null {
   const name = rel.split("/").pop()!;
   const named = (file: string) => (file.endsWith(".*") ? name.startsWith(caseless(file.slice(0, -1))) : name === caseless(file));
   if (FRAMEWORK_FOLDERS.some(under) || FRAMEWORK_FILES.some(named) || SCRIPT_EXTENSIONS.some((ext) => name.endsWith(`.${ext}`))) return "framework";
-  if (RESULTS_FOLDERS.some(under) && rel.includes("/")) return "results";
+  if (RESULTS_FOLDERS.some(under)) return "results";
   return null;
 }
