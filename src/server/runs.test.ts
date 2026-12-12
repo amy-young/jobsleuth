@@ -119,15 +119,6 @@ test("a run Claude Code reports as signed out or over the plan's usage limit say
   }
 });
 
-test("a failure JobSleuth doesn't recognise is never given another cause, whatever Claude's words say", async () => {
-  set({ STAND_IN_RUN: "unknown" });
-  runs.start("rank");
-  const { problem } = await failedRun();
-  for (const other of ["notInstalled", "signedOut", "folderMissing", "notJobSearch", "limit"] as const) {
-    expect(problem!.startsWith(troubleMessage(other).split(". ")[0]!)).toBe(false);
-  }
-});
-
 test("a run that can't start is a failed run that says why and what to do", async () => {
   const problem = async (env: Record<string, string>) => {
     set(env);

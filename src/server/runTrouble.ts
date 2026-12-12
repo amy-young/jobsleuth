@@ -19,7 +19,7 @@ const said = (who: string, quoted = "") => {
 
 const TROUBLE: Record<Trouble, (path: string) => string> = {
   // claudeCommand.ts: CLAUDE_PATH, or `claude`, names no program.
-  notInstalled: (path) => `Claude Code wasn't found (${path}). Install Claude Code and try again, or set CLAUDE_PATH to its program and start JobSleuth again.`,
+  notInstalled: (path) => `Claude Code wasn't found (${path}). Install Claude Code, then start JobSleuth again from a new terminal, or set CLAUDE_PATH to its program and start JobSleuth again.`,
   // claudeStream.ts, from Claude Code's own report.
   signedOut: () => "Claude Code isn't signed in. Open a terminal, run claude, sign in with /login, then try again. JobSleuth never signs in for you.",
   // runs.ts jobSearchFolder.
