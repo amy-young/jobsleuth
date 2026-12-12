@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { type Ask, isGoing, type Run } from "../shared/run";
 import { useRun } from "./RunContext";
-import { answerLabel, askHeading, elapsedText, reasonText, runName, statusText, stepText } from "./runText";
+import { answerLabel, askHeading, elapsedText, reasonText, refreshText, runName, statusText, stepText } from "./runText";
 
 type Reply = (id: string, allow: boolean) => Promise<string | null>;
 
@@ -47,8 +47,9 @@ function AskCard({ ask, onReply, onAnswered }: { ask: Ask; onReply: Reply; onAns
   );
 }
 
-// The run panel: what is running, for how long, what is waiting for the owner, its latest step and Stop; then how it
-// ended, with what was refused and why, Claude's closing summary and Close. Everything Claude wrote is React text.
+// The run panel: what is running (with its focus), for how long, what is waiting for the owner, its latest step and
+// Stop; then how it ended, with what was refused and why, Claude's closing summary, what became of the snapshot and
+// Close. Everything Claude wrote, and the focus, is React text.
 export function RunPanelView({
   run,
   now,
@@ -81,7 +82,10 @@ export function RunPanelView({
   return (
     <section className="box runpanel" ref={panelRef} tabIndex={-1} aria-label="Run">
       <div className="runhead">
-        <h2>{runName(run)}</h2>
+        <h2>
+          {runName(run)}
+          {run.focus !== null && <span className="focus"> “{run.focus}”</span>}
+        </h2>
         <span className="pill">{statusText(run)}</span>
         <span className="elapsed">{elapsedText(run, now)}</span>
         {going ? (
@@ -122,6 +126,7 @@ export function RunPanelView({
           {run.summary}
         </div>
       )}
+      {!going && refreshText(run.refresh) && <p className="refreshed">{refreshText(run.refresh)}</p>}
     </section>
   );
 }

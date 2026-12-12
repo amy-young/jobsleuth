@@ -1,10 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Database } from "bun:sqlite";
-import type { Run, RunAnswer } from "../shared/run";
+import { MAX_FOCUS, type Run, type RunAnswer } from "../shared/run";
 import { createApp } from "../server/app";
 import { createRuns } from "../server/runs";
 import { ended, JOB_SEARCH, setEnv, STAND_IN, tempDir, until } from "../server/runTestHelpers";
@@ -13,33 +13,35 @@ import { NO_FILTERS } from "./filterAndSortJobs";
 import { Frame } from "./Frame";
 import { JobMatches } from "./JobMatches";
 import { answerAsk, fetchRun, startRun, stopRun } from "./runClient";
-import { heard, keepAsking, missed, NOTHING_HEARD, onPage } from "./runFollow";
+import { heard, keepAsking, missed, NOTHING_HEARD, onPage, refreshedRun } from "./runFollow";
 import { RunContext, type RunState } from "./RunContext";
 import { AskButtons, RunPanelView } from "./RunPanel";
-import { announcement, answerLabel, askHeading, elapsedText, runButtonReason } from "./runText";
+import { announcement, answerLabel, askHeading, elapsedText, refreshText, runButtonReason } from "./runText";
 import { SCREENS } from "./screens";
 import { fixture, staleAfter } from "./testHelpers";
 
 const START = "2026-11-20T10:00:00.000Z";
 const at = (seconds: number) => new Date(Date.parse(START) + seconds * 1000);
 const run = (change: Partial<Run> = {}): Run => ({
-  id: "r1", type: "rank", status: "running", startedAt: START, endedAt: null, step: "Reading seen_jobs.json", asks: [], refused: [], summary: null, problem: null, ...change,
+  id: "r1", type: "rank", status: "running", startedAt: START, endedAt: null, step: "Reading seen_jobs.json", focus: null, asks: [], refused: [], summary: null, problem: null, refresh: null, ...change,
 });
 const panel = (change: Partial<Run> = {}) =>
   renderToStaticMarkup(createElement(RunPanelView, { run: run(change), now: at(65), onStop: () => {}, onReply: async () => null, onDismiss: () => {} }));
 
 /** What these children look like in a page that has heard this from the server. */
 function inPage(answer: RunAnswer | null, children: ReactNode): string {
-  const value: RunState = { answer, shown: answer?.run ?? null, start: async () => null, stop: () => {}, reply: async () => null, dismiss: () => {} };
+  const value: RunState = { answer, shown: answer?.run ?? null, start: async () => null, stop: () => {}, reply: async () => null, dismiss: () => {}, snapshotRefreshes: 0 };
   return renderToStaticMarkup(createElement(RunContext.Provider, { value }, children));
 }
 const demo = fixture("demo-snapshot.json");
 const loaded = { source: "demo" as const, staleAfter, snapshot: demo, now: new Date(2026, 10, 20) };
 const matches = createElement(JobMatches, { ...loaded, filters: NO_FILTERS, onFiltersChange: () => {} });
-const rankButton = (html: string) => html.match(/<div class="runbar">(.*?)<\/div>/)![1]!;
+const runControls = (html: string) => html.match(/<form class="runbar">(.*?)<\/form>/)![1]!;
 
-test("the matches screen's Rank button is on when a run can start, and off with the reason when it can't", () => {
-  expect(rankButton(inPage({ unavailable: null, run: null }, matches))).toBe('<button type="button" class="primary">Rank</button>');
+test("the matches screen has a focus box, Find jobs and Rank, on when a run can start, and off with one reason for both when it can't", () => {
+  const on = runControls(inPage({ unavailable: null, run: null }, matches));
+  expect(on).toContain(`<label class="focus"><span>Focus (optional)</span><input type="text" maxLength="${MAX_FOCUS}" autoComplete="off" value=""/></label>`);
+  expect(on).toEndWith('<button type="submit" class="primary">Find jobs</button><button type="button" class="primary">Rank</button>');
 
   const unset = "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.";
   for (const [answer, reason] of [
@@ -48,12 +50,16 @@ test("the matches screen's Rank button is on when a run can start, and off with 
     [{ unavailable: null, run: run({ status: "stopping" }) }, "Rank is running."],
     [null, "Checking…"],
   ] as const) {
-    const html = rankButton(inPage(answer, matches));
-    const id = html.match(/aria-describedby="([^"]+)"/)?.[1];
-    expect(html).toContain('<button type="button" class="primary" disabled=""');
-    expect(html).toContain(`<span id="${id}">${reason}</span>`);
+    const html = runControls(inPage(answer, matches));
+    const ids = [...html.matchAll(/<button type="(?:submit|button)" class="primary" disabled="" aria-describedby="([^"]+)">/g)].map((m) => m[1]);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toBe(ids[1]!);
+    expect(html.match(/<span id=/g)).toHaveLength(1);
+    expect(html).toContain(`<span id="${ids[0]}">${reason}</span>`);
   }
-  expect(rankButton(inPage({ unavailable: null, run: run({ status: "finished" }) }, matches))).not.toContain("disabled");
+  expect(runControls(inPage({ unavailable: null, run: run({ type: "scrape", status: "stopping" }) }, matches))).toContain("<span id=\"");
+  expect(runControls(inPage({ unavailable: null, run: run({ type: "scrape" }) }, matches))).toContain(">Find jobs is running.</span>");
+  expect(runControls(inPage({ unavailable: null, run: run({ status: "finished" }) }, matches))).not.toContain("disabled");
 });
 
 test("a running run's panel is on every screen, and while the snapshot loads or can't be used", () => {
@@ -140,9 +146,48 @@ test("the time reads in seconds, minutes and hours, and never below zero", () =>
 test("a screen reader is told each step and how the run ended, and nothing when there is no run", () => {
   expect(announcement(null)).toBe("");
   expect(announcement(run())).toBe("Rank: Reading seen_jobs.json");
-  expect(announcement(run({ status: "finished" }))).toBe("Rank: Finished");
+  expect(announcement(run({ status: "finished" }))).toBe("Rank: Finished.");
   expect(announcement(run({ asks: ASKS }))).toBe("Rank: Claude wants to run a command and is waiting for your answer. Reading seen_jobs.json");
   expect(announcement(run({ status: "failed", problem: "It broke." }))).toBe("Rank: Failed. It broke.");
+  // The arriving data, and how many found jobs wait, once the run has ended; never while it goes on.
+  expect(announcement(run({ type: "scrape", refresh: { status: "refreshing" } }))).toBe("Find jobs: Refreshing the snapshot…");
+  expect(announcement(run({ type: "scrape", status: "finished", refresh: { status: "done", waiting: 12 } }))).toBe(
+    "Find jobs: Finished. The screens show the new results. 12 jobs are waiting to be ranked.",
+  );
+  expect(announcement(run({ status: "stopped", refresh: { status: "failed", message: "Stopped before." } }))).toBe("Rank: Stopped. Stopped before.");
+});
+
+test("what became of the snapshot is worded from the run's refresh alone, with the number from the snapshot", () => {
+  expect([0, 1, 7].map((waiting) => refreshText({ status: "done", waiting }))).toEqual([
+    "The screens show the new results. No jobs are waiting to be ranked.",
+    "The screens show the new results. 1 job is waiting to be ranked.",
+    "The screens show the new results. 7 jobs are waiting to be ranked.",
+  ]);
+  expect(refreshText(null)).toBeNull();
+  expect(refreshText({ status: "refreshing" })).toBeNull();
+  expect(refreshText({ status: "elsewhere", message: "Elsewhere." })).toBe("Elsewhere.");
+  expect(refreshText({ status: "failed", message: "Failed." })).toBe("Failed.");
+
+  const going = panel({ type: "scrape", focus: "product manager", refresh: { status: "refreshing" } });
+  expect(going).toContain('<h2>Find jobs<span class="focus"> “product manager”</span></h2>');
+  expect(going).toContain('<p class="step">Refreshing the snapshot…</p>');
+  expect(going).not.toContain("refreshed");
+  const done = panel({ type: "scrape", status: "finished", endedAt: at(20).toISOString(), summary: "Found 3. Would you like me to rank them now?", refresh: { status: "done", waiting: 3 } });
+  // Claude's summary stays, with the outcome after it.
+  expect(done).toContain("Found 3. Would you like me to rank them now?</div><p class=\"refreshed\">The screens show the new results. 3 jobs are waiting to be ranked.</p>");
+});
+
+test("the page fetches the snapshot again only when a run it watched has just ended with the snapshot refreshed", () => {
+  const going = run({ type: "scrape", refresh: { status: "refreshing" } });
+  const done = run({ type: "scrape", status: "finished", refresh: { status: "done", waiting: 2 } });
+  expect(refreshedRun(going, done)).toBe(true);
+  expect(refreshedRun(null, done)).toBe(false); // first heard of once over: the page loaded after it
+  expect(refreshedRun(done, done)).toBe(false);
+  expect(refreshedRun(going, { ...done, id: "r2" })).toBe(false);
+  for (const refresh of [{ status: "failed", message: "x" }, { status: "elsewhere", message: "x" }, null] as const) {
+    expect(refreshedRun(going, { ...done, refresh })).toBe(false);
+  }
+  expect(refreshedRun(going, run({ status: "stopped" }))).toBe(false);
 });
 
 test("once JobSleuth has closed, the run shows as stopped until it answers again", () => {
@@ -191,9 +236,9 @@ test("the page starts a run, hears about it and stops it through the server's ow
   // A browser adds the Origin itself.
   const page = async (url: string, init?: RequestInit) => app.request(url, { ...init, headers: { ...(init?.headers as Record<string, string>), Origin: "http://localhost" } });
   try {
-    const { run: started } = await startRun("rank", page);
+    const { run: started } = await startRun("rank", null, page);
     expect((await fetchRun(page)).run).toMatchObject({ id: started!.id, status: "running" });
-    expect(startRun("rank", page)).rejects.toThrow("Rank is running.");
+    expect(startRun("rank", null, page)).rejects.toThrow("Rank is running.");
     expect((await stopRun(page)).run).toMatchObject({ id: started!.id, status: "stopping" });
   } finally {
     await runs.close();
@@ -228,7 +273,7 @@ test("the page's Allow lets the request happen and its Deny refuses it, through 
   });
   try {
     for (const allow of [true, false]) {
-      await startRun("rank", page);
+      await startRun("rank", null, page);
       const ask = await until("a card", async () => (await fetchRun(page)).run?.asks[0], 20_000);
       expect((await answerAsk(ask.id, allow, page)).run!.asks).toEqual([]);
       const run = await ended(runs);
@@ -259,5 +304,36 @@ test("markup in what Claude writes shows as text, and never becomes a link", asy
     expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
     expect(html).not.toMatch(/<(img|script|a)\b/);
+  }
+}, 30_000);
+
+test("markup in a focus, in what the exporter says and in a snapshot problem shows as text", async () => {
+  const temp = tempDir();
+  const folder = join(temp.dir, "job-search");
+  cpSync(JOB_SEARCH, folder, { recursive: true });
+  const hostileVersion = join(temp.dir, "hostile-version.json");
+  writeFileSync(hostileVersion, JSON.stringify({ ...fixture("demo-snapshot.json"), schemaVersion: "<img src=x onerror=alert(1)>" }));
+  restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: folder, STAND_IN_RUN: "scrape", STAND_IN_DELAY_MS: "0", STAND_IN_EXPORT: "hostile", STAND_IN_SNAPSHOT: hostileVersion });
+  const runs = createRuns();
+  const focus = "<img src=x onerror=alert(1)> <script>alert(1)</script>";
+  try {
+    const shown: Run[] = [];
+    for (const exporter of ["hostile", "normal"]) {
+      process.env.STAND_IN_EXPORT = exporter;
+      runs.start("scrape", focus);
+      shown.push(await ended(runs));
+    }
+    expect(shown.map((run) => run.refresh?.status)).toEqual(["failed", "failed"]);
+    for (const state of shown) {
+      expect(state.focus).toBe(focus);
+      expect(JSON.stringify(state.refresh)).toContain("<img src=x onerror=alert(1)>");
+      const html = panel(state) + renderToStaticMarkup(createElement("div", null, announcement(state)));
+      expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
+      expect(html).not.toMatch(/<(img|script|a)\b/);
+    }
+    expect(panel(shown[0]!)).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+  } finally {
+    await runs.close();
+    temp.remove();
   }
 }, 30_000);

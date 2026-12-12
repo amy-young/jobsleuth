@@ -6,7 +6,7 @@ import { Database } from "bun:sqlite";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createApp } from "../server/app";
-import { SnapshotScreen } from "./App";
+import { afterFetch, SnapshotScreen, type State } from "./App";
 import { fetchSnapshot } from "./fetchSnapshot";
 import { noReportText } from "./reportText";
 import { FILTER_KEYS } from "./sessionState";
@@ -70,8 +70,11 @@ test("a loaded snapshot shows the match list by default, and the applications an
 });
 
 /** Renders with a fake sessionStorage holding the given entries, as a reload of a tab that stored them would. */
-function renderStored(entries: Record<string, string>, screen: "jobs" | "applications" | "reports"): string {
-  const snapshot = JSON.parse(readFileSync(join(import.meta.dir, "../../fixtures/demo-snapshot.json"), "utf8"));
+function renderStored(
+  entries: Record<string, string>,
+  screen: "jobs" | "applications" | "reports",
+  snapshot = JSON.parse(readFileSync(join(import.meta.dir, "../../fixtures/demo-snapshot.json"), "utf8")),
+): string {
   const answer = { source: "demo" as const, staleAfter: { days: 14, invalid: null }, snapshot, screen };
   const map = new Map(Object.entries(entries));
   const g = globalThis as { sessionStorage?: Pick<Storage, "getItem" | "setItem"> };
@@ -104,4 +107,39 @@ test("after a reload, the reports screen shows its stored question and the repor
     expect(html).toContain(noReportText(""));
     expect(html).toContain('value=""');
   }
+});
+
+test("new data after a run replaces what is shown; a problem while a snapshot is shown keeps it and says so", () => {
+  const snapshot = JSON.parse(readFileSync(join(import.meta.dir, "../../fixtures/demo-snapshot.json"), "utf8"));
+  const before = { source: "own" as const, staleAfter: { days: 14, invalid: null }, snapshot };
+  const after = { ...before, snapshot: { ...snapshot, jobs: [{ ...snapshot.jobs[0], company: "Quillfeather Labs" }] } };
+  const problem = { problem: "Snapshot file not found.", path: "/home/someone/reports/jobsleuth-snapshot.json" };
+  const shown: State = { status: "loaded", data: before, refreshProblem: null };
+
+  expect(afterFetch({ status: "loading" }, { answer: before })).toEqual(shown);
+  expect(afterFetch(shown, { answer: after })).toEqual({ status: "loaded", data: after, refreshProblem: null });
+  const kept = afterFetch(shown, { answer: problem });
+  expect(kept).toEqual({
+    status: "loaded",
+    data: before,
+    refreshProblem: "The new results couldn't be loaded, so this shows the earlier data. Snapshot file not found. (/home/someone/reports/jobsleuth-snapshot.json) Reload to try again.",
+  });
+  expect(afterFetch(shown, { error: "TypeError: Failed to fetch" })).toMatchObject({ data: before, refreshProblem: expect.stringContaining("Failed to fetch") });
+  // Once new data arrives, the old problem goes; a problem on screen is replaced by whatever comes.
+  expect(afterFetch(kept, { answer: after })).toEqual({ status: "loaded", data: after, refreshProblem: null });
+  const broken: State = { status: "loaded", data: problem, refreshProblem: null };
+  expect(afterFetch(broken, { answer: after })).toEqual({ status: "loaded", data: after, refreshProblem: null });
+  expect(afterFetch({ status: "error", message: "x" }, { answer: problem })).toEqual(broken);
+  expect(afterFetch({ status: "loading" }, { error: "x" })).toEqual({ status: "error", message: "x" });
+
+  // The screen renders the new data with the search and sort it had, and a kept snapshot shows why as text.
+  const stored = { [FILTER_KEYS.jobs]: JSON.stringify({ query: "quillfeather", locationOkOnly: false, sort: "pay" }) };
+  const html = renderStored(stored, "jobs", after.snapshot);
+  expect(html).toContain("Quillfeather Labs");
+  expect(html).toContain('value="quillfeather"');
+  expect(html).toContain('<option value="pay" selected="">');
+  const hostile = afterFetch(shown, { answer: { problem: "<img src=x onerror=alert(1)>", path: "/x" } });
+  const alert = renderToStaticMarkup(createElement(SnapshotScreen, { ...before, refreshProblem: (hostile as { refreshProblem: string }).refreshProblem }));
+  expect(alert).toContain('<p class="notice" role="alert">The new results couldn&#x27;t be loaded, so this shows the earlier data. &lt;img src=x onerror=alert(1)&gt; (/x) Reload to try again.</p>');
+  expect(alert).toContain('class="grid"');
 });

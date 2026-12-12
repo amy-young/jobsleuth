@@ -12,10 +12,11 @@ import { type Covers, DENY_RULES } from "./runRules";
 const relay = { port: 4321, token: "a-token" };
 const args = claudeArgs("rank", relay);
 const after = (flag: string) => args[args.indexOf(flag) + 1];
-const { permissions, hooks } = JSON.parse(after("--settings")!) as {
+type Settings = {
   permissions: { deny: string[]; allow: string[]; blockReadsOutsideWorkingDirectories: boolean; blockWritesOutsideWorkingDirectories: boolean };
   hooks: { PreToolUse: { matcher: string; hooks: { type: string; command: string; args: string[]; onFailure: string }[] }[] };
 };
+const { permissions, hooks } = JSON.parse(after("--settings")!) as Settings;
 
 // One row per thing a run may never do, each with rules it cannot lose.
 const NEVER: [string, Covers, string[]][] = [
@@ -125,4 +126,17 @@ test("the environment loses API keys whatever their case, and keeps the owner's 
   const kept = ["PATH", "CLAUDE_CODE_OAUTH_TOKEN", "JOB_SEARCH_DIR"];
   const env = claudeEnv(Object.fromEntries([...dropped, ...kept].map((name) => [name, "x"])));
   expect(Object.keys(env).sort()).toEqual([...kept, "ENABLE_CLAUDEAI_MCP_SERVERS", "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT"].sort());
+});
+
+test("Find jobs has Rank's tools and deny rules, reads the web unasked, and saves its findings only where the policy allows", () => {
+  const scrape = claudeArgs("scrape", relay);
+  const of = (flag: string) => scrape[scrape.indexOf(flag) + 1];
+  const settings = JSON.parse(of("--settings")!) as Settings;
+  expect(of("--tools")).toBe(after("--tools")!);
+  expect(settings.permissions.deny).toEqual(permissions.deny);
+  expect(settings.permissions.allow).toEqual(["WebFetch", "WebSearch"]);
+  const advice = of("--append-system-prompt")!;
+  expect(advice).toContain("Run one shell command at a time; do not join commands together");
+  expect(advice).toContain("inside job_scraper/");
+  expect(advice).toContain("Questions can't be answered");
 });

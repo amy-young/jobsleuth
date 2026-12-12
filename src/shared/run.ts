@@ -1,11 +1,25 @@
 // A run: one AI Job Search command, started from JobSleuth. The shapes GET /api/run answers with.
 
-/** The one list of run types. The browser names one of these and nothing else; the command each stands for is the server's. */
-export const RUN_TYPES = { rank: { name: "Rank" } } as const;
+/**
+ * The one list of run types, with whether each takes a focus. The browser names one of these and nothing else; the
+ * command each stands for is the server's.
+ */
+export const RUN_TYPES = { rank: { name: "Rank", focus: false }, scrape: { name: "Find jobs", focus: true } } as const;
 export type RunType = keyof typeof RUN_TYPES;
 
 export function isRunType(value: unknown): value is RunType {
   return typeof value === "string" && Object.hasOwn(RUN_TYPES, value);
+}
+
+/** The longest focus, in characters, once cleaned. */
+export const MAX_FOCUS = 80;
+
+/**
+ * A focus as it is sent: every run of spaces, line breaks, control, format (such as direction-changing) or separator
+ * characters becomes one space, and the ends are trimmed, so it is always one line of plain text.
+ */
+export function cleanFocus(text: string): string {
+  return text.replace(/[\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").trim();
 }
 
 export type RunStatus = "running" | "stopping" | "finished" | "stopped" | "failed";
@@ -13,6 +27,8 @@ export type RunStatus = "running" | "stopping" | "finished" | "stopped" | "faile
 export interface Run {
   id: string;
   type: RunType;
+  /** What the owner asked the run to look for, cleaned; null for none. */
+  focus: string | null;
   status: RunStatus;
   startedAt: string;
   /** Null until it ends. */
@@ -27,7 +43,19 @@ export interface Run {
   summary: string | null;
   /** Why it failed. */
   problem: string | null;
+  /** What became of refreshing the snapshot once Claude finished. Null until then, and for a run that didn't finish. */
+  refresh: Refresh | null;
 }
+
+/**
+ * Refreshing the snapshot after a run: under way; done, with how many found jobs wait to be ranked (the exported
+ * snapshot's `ranking.new`); done, but JobSleuth reads another file (SNAPSHOT_PATH); or failed, saying what to do.
+ */
+export type Refresh =
+  | { status: "refreshing" }
+  | { status: "done"; waiting: number }
+  | { status: "elsewhere"; message: string }
+  | { status: "failed"; message: string };
 
 /** What a request is for: running a command, changing a file, opening an address, or something else. */
 export type AskKind = "command" | "file" | "address" | "other";

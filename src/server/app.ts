@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { Database } from "bun:sqlite";
-import { isRunType } from "../shared/run";
+import { cleanFocus, isRunType, MAX_FOCUS, RUN_TYPES } from "../shared/run";
 import { recordEvent } from "./db";
 import { ownPageOnly } from "./ownPage";
 import { createRuns } from "./runs";
@@ -25,9 +25,14 @@ export function createApp(db: Database, runs = createRuns()): Hono {
   // The one run. Its state is the server's, so the page only ever asks for it. Every refusal is `{ problem }`.
   app.get("/api/run", (c) => c.json(runs.answer()));
   app.post("/api/run", async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { type?: unknown } | null;
+    const body = (await c.req.json().catch(() => null)) as { type?: unknown; focus?: unknown } | null;
     if (!isRunType(body?.type)) return c.json({ problem: "That isn't a kind of run." }, 400);
-    const problem = runs.start(body.type);
+    // A focus is one line of plain text, kept short; an empty one is none.
+    if (body.focus != null && typeof body.focus !== "string") return c.json({ problem: "That isn't a focus." }, 400);
+    const focus = cleanFocus(body.focus ?? "") || null;
+    if (focus !== null && !RUN_TYPES[body.type].focus) return c.json({ problem: `${RUN_TYPES[body.type].name} doesn't take a focus.` }, 400);
+    if (focus !== null && focus.length > MAX_FOCUS) return c.json({ problem: `The focus can be at most ${MAX_FOCUS} characters.` }, 400);
+    const problem = runs.start(body.type, focus);
     return problem === null ? c.json(runs.answer(), 202) : c.json({ problem }, 409);
   });
   // The owner's Allow or Deny for a waiting request. ownPageOnly keeps other websites out, as for every change.

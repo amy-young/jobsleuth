@@ -4,22 +4,29 @@ import type { RunType } from "../shared/run";
 import { BUN_IN_FOLDER, promptArgs, type Relay } from "./permissionPrompt";
 import { RANK_RESULTS, runSettings, runTools } from "./runRules";
 
-// How Claude Code is started: which program, with which arguments, in which environment.
+// How a run's programs are started: Claude Code, with which arguments and in which environment, and the Python that
+// runs AI Job Search's exporter afterwards.
 
 /**
- * The start of the argument list for the Claude Code program CLAUDE_PATH names (`claude` when unset), or a sentence
- * saying why there is none. A path is taken from JobSleuth's own folder; a bare name is looked up on the PATH.
+ * The start of the argument list for the program a setting names (`fallback` when unset), or a sentence saying why
+ * there is none. A path is taken from JobSleuth's own folder; a bare name is looked up on the PATH.
  */
-export function claudeProgram(setting: string | undefined): string[] | string {
-  const name = setting || "claude";
+function programFrom(setting: string | undefined, fallback: string, label: string, variable: string): string[] | string {
+  const name = setting || fallback;
   const path = /[\\/]/.test(name) ? resolve(name) : Bun.which(name);
-  if (!path || !existsSync(path)) return `Claude Code wasn't found (${name}).`;
+  if (!path || !existsSync(path)) return `${label} wasn't found (${name}).`;
   // Windows hands these to a shell, which reads the arguments as commands of its own.
-  if (/\.(cmd|bat|ps1)$/i.test(path)) return `JobSleuth can't start Claude Code from a script file (${path}). Set CLAUDE_PATH to its program.`;
-  // The stand-in, which Bun runs in the job-search folder.
+  if (/\.(cmd|bat|ps1)$/i.test(path)) return `JobSleuth can't start ${label} from a script file (${path}). Set ${variable} to its program.`;
+  // A stand-in, which Bun runs in the job-search folder.
   if (/\.(ts|js|mjs)$/i.test(path)) return [process.execPath, ...BUN_IN_FOLDER, path];
   return [path];
 }
+
+/** The Claude Code program CLAUDE_PATH names (`claude` when unset). */
+export const claudeProgram = (setting: string | undefined) => programFrom(setting, "claude", "Claude Code", "CLAUDE_PATH");
+
+/** The Python program PYTHON_PATH names (`python` when unset), which runs the exporter. */
+export const pythonProgram = (setting: string | undefined) => programFrom(setting, "python", "Python", "PYTHON_PATH");
 
 /**
  * The environment Claude Code gets: this one without API keys, or anything that would send a run to a paid API, so it
@@ -40,6 +47,12 @@ const ADVICE: Record<RunType, string> = {
     `Keep temporary files inside this folder, and write scoring results to ${RANK_RESULTS}. ` +
     "If something is refused, carry on without it. " +
     "Questions can't be answered during this run: make your best judgement and carry on.",
+  scrape:
+    "Run one shell command at a time; do not join commands together, and do not use variables, substitutions or here-documents in them. " +
+    "Save what you find where the job-scraper skill says, inside job_scraper/. " +
+    "If something is refused, carry on without it. " +
+    "Questions can't be answered during this run: make your best judgement and carry on. " +
+    "Finish with a short summary of what you found.",
 };
 
 /**

@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadSnapshot, parseStaleAfterDays } from "./snapshot";
+import { setEnv } from "./runTestHelpers";
+import { EXPORTED_SNAPSHOT, loadSnapshot, parseStaleAfterDays, snapshotPath } from "./snapshot";
 
 const fixture = (name: string) => join(import.meta.dir, "../../fixtures", name);
 const demo = () => JSON.parse(readFileSync(fixture("demo-snapshot.json"), "utf8"));
@@ -34,6 +35,24 @@ function snapshotFile(text: string): string {
 
 test("with SNAPSHOT_PATH unset, reads the demo snapshot and says so", () => {
   expect(loadSnapshot()).toEqual({ source: "demo", snapshot: demo(), staleAfter: { days: 14, invalid: null } });
+});
+
+test("with JOB_SEARCH_DIR set, reads the file the exporter writes there, unless SNAPSHOT_PATH names another", () => {
+  const restore = setEnv({ JOB_SEARCH_DIR: dir });
+  try {
+    const exported = join(dir, EXPORTED_SNAPSHOT);
+    expect(snapshotPath()).toEqual({ path: exported, source: "own" });
+    expect(loadSnapshot()).toEqual({ problem: "Snapshot file not found.", path: exported });
+    mkdirSync(join(dir, "reports"));
+    writeFileSync(exported, JSON.stringify(demo()));
+    expect(loadSnapshot()).toMatchObject({ source: "own", snapshot: demo() });
+
+    const other = fixture("hostile-snapshot.json");
+    process.env.SNAPSHOT_PATH = other;
+    expect(snapshotPath()).toEqual({ path: other, source: "own" });
+  } finally {
+    restore();
+  }
 });
 
 test("an unset STALE_AFTER_DAYS is 14 days", () => {

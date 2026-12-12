@@ -44,16 +44,19 @@ export const DENY_RULES: { covers: Covers; rule: string }[] = [
 ];
 
 /** The tools each run type has. A list of what exists, so a tool Claude Code adds later does not arrive by itself. */
-const TOOLS: Record<RunType, string[]> = {
-  rank: ["Agent", "Bash", "Edit", "Glob", "Grep", "Read", "Skill", "WebFetch", "WebSearch", "Write"],
-};
+const RUN_TOOLS = ["Agent", "Bash", "Edit", "Glob", "Grep", "Read", "Skill", "WebFetch", "WebSearch", "Write"];
+const TOOLS: Record<RunType, string[]> = { rank: RUN_TOOLS, scrape: RUN_TOOLS };
 
 /** Where a Rank run keeps its scores while it works. */
 export const RANK_RESULTS = "job_scraper/rank-results.json";
 
-/** What each run type may do unasked, beside what the project's own settings allow. */
+/**
+ * What each run type may do unasked, beside what the project's own settings allow. Find jobs saves in job_scraper/,
+ * which the policy allows without a question.
+ */
 const ALLOW: Record<RunType, string[]> = {
   rank: ["WebFetch", "WebSearch", ...changing(RANK_RESULTS)],
+  scrape: ["WebFetch", "WebSearch"],
 };
 
 export function runTools(type: RunType): string {

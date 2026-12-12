@@ -106,12 +106,15 @@ test("at 390 px the details dialog fits the screen, scrolls inside itself and ne
   expect(narrow).toContain("dialog{padding:20px}");
 });
 
-test("at 390 px the controls wrap, the search box takes the full width, and the fields can shrink", () => {
+test("at 390 px the controls wrap, the search and focus boxes take the full width, and the fields can shrink", () => {
   // bun test has no layout engine, so this reads the rules that make it true; the PR records a browser check.
   const narrow = css.match(/@media\(max-width:620px\)\{([\s\S]*?)\n\}/)?.[1];
   expect(narrow).toContain(".controls .search{flex-basis:100%}");
+  expect(narrow).toContain(".runbar .focus{flex-basis:100%}");
   expect(css).toMatch(/\.controls\{[^}]*flex-wrap:wrap/);
+  expect(css).toMatch(/\.runhead,\.runbar\{[^}]*flex-wrap:wrap/);
   expect(css).toMatch(/\.controls input\[type=search\]\{[^}]*min-width:0/);
+  expect(css).toMatch(/\.runbar \.focus input\{[^}]*min-width:0/);
 });
 
 test("at 390 px the benefits table scrolls inside its box, and its cells are not squeezed to wrap anywhere", () => {

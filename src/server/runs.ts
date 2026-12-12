@@ -1,16 +1,21 @@
 import { statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { isGoing, type RefusalReason, type Run, type RunAnswer, type RunType, RUN_TYPES } from "../shared/run";
-import { claudeArgs, claudeProgram } from "./claudeCommand";
+import { isGoing, type RefusalReason, type Refresh, type Run, type RunAnswer, type RunType, RUN_TYPES } from "../shared/run";
+import { claudeArgs, claudeProgram, pythonProgram } from "./claudeCommand";
 import { capped, claudeReader, refusalFor, wanted } from "./claudeStream";
-import { type Judge, openPermissions, type Relay, type Reply } from "./permissionPrompt";
+import { type Judge, openPermissions, type Reply } from "./permissionPrompt";
 import { decide, type ToolRequest } from "./runPolicy";
+import { EXPORTED_SNAPSHOT, readSnapshot, snapshotPath } from "./snapshot";
 
 // The one run: what is going on, starting it and stopping it. It lives here in the server, so the page can be
-// reloaded or closed without touching it. Claude Code itself runs under a keeper (runKeeper.ts).
+// reloaded or closed without touching it. Claude Code runs under a keeper (runKeeper.ts); once it has finished, the
+// run's last step is AI Job Search's own exporter, under a keeper too, which refreshes the snapshot the screens read.
 
-/** The command each run type gives Claude Code. */
-const COMMANDS: Record<RunType, string> = { rank: "/rank" };
+/** The command each run type gives Claude Code; a focus follows it after a space. */
+const COMMANDS: Record<RunType, string> = { rank: "/rank", scrape: "/job-scraper" };
+
+/** The exporter, run in the job-search folder with no arguments. It writes EXPORTED_SNAPSHOT there. */
+const EXPORTER = "tools/export_snapshot.py";
 
 /**
  * JobSleuth's own folder, where a keeper starts. Never the job-search folder: Bun reads .env and bunfig.toml from
@@ -27,8 +32,11 @@ const MAX_PROBLEM = 300;
 
 export interface Runs {
   answer(): RunAnswer;
-  /** Starts a run; or says why it can't, when one is going already or runs are unavailable. */
-  start(type: RunType): string | null;
+  /**
+   * Starts a run, with a focus already cleaned (or null); or says why it can't, when one is going already or runs are
+   * unavailable.
+   */
+  start(type: RunType, focus?: string | null): string | null;
   /** The owner's answer to a waiting request; false when no such request is waiting. */
   answerAsk(id: string, allow: boolean): boolean;
   /** Asks the run to stop; false when none is going. */
@@ -53,7 +61,7 @@ export function createRuns(): Runs {
 
   const unavailable = () => (process.env.JOB_SEARCH_DIR ? null : "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.");
 
-  function start(type: RunType): string | null {
+  function start(type: RunType, focus: string | null = null): string | null {
     if (run && isGoing(run)) return `${RUN_TYPES[run.type].name} is running.`;
     const reason = unavailable();
     if (reason !== null) return reason;
@@ -61,6 +69,7 @@ export function createRuns(): Runs {
     const started: Run = {
       id: crypto.randomUUID(),
       type,
+      focus,
       status: "running",
       startedAt: new Date().toISOString(),
       endedAt: null,
@@ -69,6 +78,7 @@ export function createRuns(): Runs {
       refused: [],
       summary: null,
       problem: null,
+      refresh: null,
     };
     run = started;
     refusals.clear();
@@ -76,12 +86,20 @@ export function createRuns(): Runs {
     try {
       folder = jobSearchFolder();
       permissions = openPermissions(judge);
-      keeper = startKeeper(type, folder, permissions.relay);
+      const program = claudeProgram(process.env.CLAUDE_PATH);
+      if (typeof program === "string") throw new Error(program);
+      const command = focus ? `${COMMANDS[type]} ${focus}` : COMMANDS[type];
+      keeper = startKeeper(folder, [...program, ...claudeArgs(type, permissions.relay)], command, process.env);
       const closing = permissions;
-      ended = follow(started, keeper, refuse).finally(() => {
-        settleAll();
-        closing.close();
-      });
+      ended = follow(started, keeper, refuse)
+        .then(async (outcome) => {
+          const { status, problem } = outcome.status === "finished" ? await refresh(started) : outcome;
+          finish(started, status, problem);
+        })
+        .finally(() => {
+          settleAll();
+          closing.close();
+        });
     } catch (err) {
       permissions?.close();
       finish(started, "failed", (err as Error).message);
@@ -147,6 +165,57 @@ export function createRuns(): Runs {
     for (const { settle } of [...waiting.values()]) settle(GONE);
   }
 
+  /**
+   * The run's last step once Claude has finished: the exporter, in the folder, from a list of arguments, without
+   * SNAPSHOT_PATH. It runs under a keeper that becomes the run's, so Stop and closing JobSleuth end it too. Whatever
+   * becomes of it is recorded in `refresh`; the run still counts as finished unless Stop was pressed.
+   */
+  async function refresh(going: Run): Promise<Outcome> {
+    going.refresh = { status: "refreshing" };
+    const program = pythonProgram(process.env.PYTHON_PATH);
+    if (typeof program === "string") {
+      going.refresh = { status: "failed", message: `${program} ${NOT_REFRESHED} Set PYTHON_PATH to the Python that runs AI Job Search, then ${EXPORT_BY_HAND}` };
+      return FINISHED;
+    }
+    const { SNAPSHOT_PATH: _, ...env } = process.env;
+    const exporter = (keeper = startKeeper(folder, [...program, EXPORTER], "", env));
+    let lastError = "";
+    const output = Promise.all([
+      eachLine(exporter.stdout, () => {}),
+      eachLine(exporter.stderr, (line) => {
+        if (line.trim()) lastError = line;
+      }),
+    ]);
+    await exporter.exited;
+    await Promise.race([output, Bun.sleep(DRAIN_MS)]);
+    if (going.status === "stopping") {
+      going.refresh = { status: "failed", message: "Stopped before the snapshot was refreshed, so the screens show the earlier data." };
+      return stopped(exporter);
+    }
+    going.refresh = exported(exporter.exitCode, lastError);
+    return FINISHED;
+  }
+
+  /** What became of an export that ended by itself with this code. */
+  function exported(code: number | null, lastError: string): Refresh {
+    if (code !== 0) {
+      return { status: "failed", message: `Refreshing the snapshot failed. ${NOT_REFRESHED} To see why, ${EXPORT_BY_HAND} ${capped(lastError, MAX_PROBLEM)}`.trim() };
+    }
+    const path = join(folder, EXPORTED_SNAPSHOT);
+    const answer = readSnapshot(path, "own");
+    if ("problem" in answer) {
+      return { status: "failed", message: `The new snapshot (${path}) can't be used. ${NOT_REFRESHED} ${answer.problem} To try again, ${EXPORT_BY_HAND}` };
+    }
+    const read = snapshotPath().path;
+    if (resolve(read) !== resolve(path)) {
+      return {
+        status: "elsewhere",
+        message: `The snapshot was exported to ${path}, but JobSleuth reads SNAPSHOT_PATH (${read}), so the screens won't show the new results. Unset SNAPSHOT_PATH to read the exported file.`,
+      };
+    }
+    return { status: "done", waiting: answer.snapshot.ranking.new };
+  }
+
   function stop(): boolean {
     if (!run || !isGoing(run)) return false;
     run.status = "stopping";
@@ -168,6 +237,13 @@ export function createRuns(): Runs {
 
 type Keeper = ReturnType<typeof startKeeper>;
 
+/** How a run ends. */
+type Outcome = { status: "finished" | "stopped" | "failed"; problem: string | null };
+const FINISHED: Outcome = { status: "finished", problem: null };
+
+const NOT_REFRESHED = "The screens still show the earlier data.";
+const EXPORT_BY_HAND = `run \`python ${EXPORTER}\` in your job-search folder, then reload JobSleuth.`;
+
 /** The job-search folder. Throws an error whose message is fit to show when there is none. */
 function jobSearchFolder(): string {
   const folder = resolve(process.env.JOB_SEARCH_DIR!);
@@ -175,20 +251,18 @@ function jobSearchFolder(): string {
   return folder;
 }
 
-/** Starts a keeper with the run's command. Throws an error whose message is fit to show when it can't. */
-function startKeeper(type: RunType, folder: string, relay: Relay) {
-  const program = claudeProgram(process.env.CLAUDE_PATH);
-  if (typeof program === "string") throw new Error(program);
-  const keeper = Bun.spawn([process.execPath, KEEPER, folder, ...program, ...claudeArgs(type, relay)], {
+/** Starts a keeper that starts this program in the folder, with `input` as the first line of its standard input. */
+function startKeeper(folder: string, program: string[], input: string, env: Record<string, string | undefined>) {
+  const keeper = Bun.spawn([process.execPath, KEEPER, folder, ...program], {
     cwd: ROOT,
-    env: process.env,
+    env,
     stdin: "pipe",
     stdout: "pipe",
     stderr: "pipe",
     windowsHide: true,
   });
   // Left open: the keeper ends the run when this closes.
-  keeper.stdin.write(`${COMMANDS[type]}\n`);
+  keeper.stdin.write(`${input}\n`);
   keeper.stdin.flush();
   return keeper;
 }
@@ -197,8 +271,8 @@ function closeInput(keeper: Keeper): void {
   void Promise.resolve(keeper.stdin.end()).catch(() => {}); // it had already gone
 }
 
-/** Keeps the run up to date from its keeper's output until the keeper has ended. */
-async function follow(run: Run, keeper: Keeper, refuse: (id: string, what: string, reason: RefusalReason) => void): Promise<void> {
+/** Keeps the run up to date from its keeper's output until the keeper has ended, and says how Claude's part ended. */
+async function follow(run: Run, keeper: Keeper, refuse: (id: string, what: string, reason: RefusalReason) => void): Promise<Outcome> {
   const read = claudeReader();
   let result: { failed: boolean; text: string } | undefined;
   let lastError = "";
@@ -217,18 +291,21 @@ async function follow(run: Run, keeper: Keeper, refuse: (id: string, what: strin
   await Promise.race([Promise.all([output, errors]), Bun.sleep(DRAIN_MS)]);
 
   if (result && !result.failed) run.summary = result.text || null;
-  if (run.status === "stopping") {
-    // A killed keeper takes its run with it on Windows (see processTree.ts); elsewhere it may have left some behind.
-    if (keeper.signalCode === "SIGKILL" && process.platform !== "win32") {
-      return finish(run, "failed", "JobSleuth couldn't confirm that everything Claude started has ended.");
-    }
-    return finish(run, "stopped");
-  }
-  if (result && !result.failed) return finish(run, "finished");
-  finish(run, "failed", `Claude Code ended before it finished. ${capped(result?.text || lastError, MAX_PROBLEM)}`.trim());
+  if (run.status === "stopping") return stopped(keeper);
+  if (result && !result.failed) return FINISHED;
+  return { status: "failed", problem: `Claude Code ended before it finished. ${capped(result?.text || lastError, MAX_PROBLEM)}`.trim() };
 }
 
-function finish(run: Run, status: "finished" | "stopped" | "failed", problem: string | null = null): void {
+/** How a run ends once Stop has ended this keeper. */
+function stopped(keeper: Keeper): Outcome {
+  // A killed keeper takes its program with it on Windows (see processTree.ts); elsewhere it may have left some behind.
+  if (keeper.signalCode === "SIGKILL" && process.platform !== "win32") {
+    return { status: "failed", problem: "JobSleuth couldn't confirm that everything the run started has ended." };
+  }
+  return { status: "stopped", problem: null };
+}
+
+function finish(run: Run, status: Outcome["status"], problem: string | null = null): void {
   run.status = status;
   run.problem = problem;
   run.endedAt = new Date().toISOString();
