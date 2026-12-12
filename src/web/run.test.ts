@@ -3,9 +3,9 @@ import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Database } from "bun:sqlite";
 import { MAX_FOCUS, type Run, type RunAnswer } from "../shared/run";
 import { createApp } from "../server/app";
+import { openDb } from "../server/db";
 import { createRuns } from "../server/runs";
 import { MAX_QUOTED, troubleMessage } from "../server/runTrouble";
 import { ended, JOB_SEARCH, setEnv, STAND_IN, tempDir, until } from "../server/runTestHelpers";
@@ -232,8 +232,8 @@ afterEach(() => restoreEnv());
 
 test("the page starts a run, hears about it and stops it through the server's own routes", async () => {
   restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_RUN: "hang" });
-  const db = new Database(":memory:");
-  const runs = createRuns();
+  const db = openDb(":memory:");
+  const runs = createRuns(db);
   const app = createApp(db, runs);
   // A browser adds the Origin itself.
   const page = async (url: string, init?: RequestInit) => app.request(url, { ...init, headers: { ...(init?.headers as Record<string, string>), Origin: "http://localhost" } });
@@ -263,8 +263,8 @@ test("a card's Allow and Deny each send their own answer for that card", () => {
 test("the page's Allow lets the request happen and its Deny refuses it, through the server's own route", async () => {
   const temp = tempDir();
   const outcomes = join(temp.dir, "outcomes.jsonl");
-  const db = new Database(":memory:");
-  const runs = createRuns();
+  const db = openDb(":memory:");
+  const runs = createRuns(db);
   const app = createApp(db, runs);
   const page = async (url: string, init?: RequestInit) => app.request(url, { ...init, headers: { ...(init?.headers as Record<string, string>), Origin: "http://localhost" } });
   restoreEnv = setEnv({
@@ -293,7 +293,8 @@ test("the page's Allow lets the request happen and its Deny refuses it, through 
 
 test("markup in what Claude writes shows as text, and never becomes a link", async () => {
   restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_RUN: "hostile", STAND_IN_DELAY_MS: "0" });
-  const runs = createRuns();
+  const db = openDb(":memory:");
+  const runs = createRuns(db);
   runs.start("rank");
   // The run waits on the card for its joined command; shown, then denied.
   const waiting = structuredClone(await until("a card", () => runs.answer().run?.asks[0] && runs.answer().run));
@@ -313,7 +314,8 @@ test("markup in what Claude writes shows as text, and never becomes a link", asy
 
 test("a failed run says why in the panel and to a screen reader, as text and capped; the buttons come back on and the snapshot isn't fetched again", async () => {
   restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_RUN: "hostile-failed", STAND_IN_DELAY_MS: "0" });
-  const runs = createRuns();
+  const db = openDb(":memory:");
+  const runs = createRuns(db);
   try {
     runs.start("rank");
     const failed = await ended(runs);
@@ -330,6 +332,7 @@ test("a failed run says why in the panel and to a screen reader, as text and cap
     expect(refreshedRun(null, failed)).toBe(false);
   } finally {
     await runs.close();
+    db.close();
   }
 }, 30_000);
 
@@ -340,7 +343,8 @@ test("markup in a focus, in what the exporter says and in a snapshot problem sho
   const hostileVersion = join(temp.dir, "hostile-version.json");
   writeFileSync(hostileVersion, JSON.stringify({ ...fixture("demo-snapshot.json"), schemaVersion: "<img src=x onerror=alert(1)>" }));
   restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: folder, STAND_IN_RUN: "scrape", STAND_IN_DELAY_MS: "0", STAND_IN_EXPORT: "hostile", STAND_IN_SNAPSHOT: hostileVersion });
-  const runs = createRuns();
+  const db = openDb(":memory:");
+  const runs = createRuns(db);
   const focus = "<img src=x onerror=alert(1)> <script>alert(1)</script>";
   try {
     const shown: Run[] = [];
@@ -360,6 +364,7 @@ test("markup in a focus, in what the exporter says and in a snapshot problem sho
     expect(panel(shown[0]!)).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
   } finally {
     await runs.close();
+    db.close();
     temp.remove();
   }
 }, 30_000);

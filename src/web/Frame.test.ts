@@ -80,6 +80,7 @@ test("the sidebar's nav lists every screen and marks the current one, which the 
     { name: "Applications", current: false },
     { name: "Research", current: false },
     { name: "Reports", current: false },
+    { name: "Runs", current: false },
   ]);
   expect(jobs).toContain("<h1>Job matches</h1>");
   expect(jobs).not.toContain('aria-current="false"');
@@ -94,6 +95,7 @@ test("the sidebar's nav lists every screen and marks the current one, which the 
     { name: "Applications", current: true },
     { name: "Research", current: false },
     { name: "Reports", current: false },
+    { name: "Runs", current: false },
   ]);
   expect(apps).toContain("<h1>Applications</h1>");
   expect(apps).toContain('Snapshot <time dateTime="2026-11-20">Nov 20, 2026</time>');
@@ -112,4 +114,9 @@ test("the sidebar's nav lists every screen and marks the current one, which the 
   expect(navItems(overview).filter((item) => item.current)).toEqual([{ name: "Overview", current: true }]);
   expect(overview).toContain("<h1>Overview</h1>");
   expect(overview).toContain('<ul class="metrics">');
+
+  const history = render({ source: "demo", staleAfter, snapshot: demo }, "runs");
+  expect(navItems(history).filter((item) => item.current)).toEqual([{ name: "Runs", current: true }]);
+  expect(history).toContain("<h1>Runs</h1>");
+  expect(history).toContain("<h2>Last 20 runs, newest first</h2>");
 });

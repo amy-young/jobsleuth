@@ -1,6 +1,8 @@
+import type { Database } from "bun:sqlite";
 import { statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isGoing, type RefusalReason, type Refresh, type Run, type RunAnswer, type RunType, RUN_TYPES } from "../shared/run";
+import { interruptLeftovers, saveRun } from "./db";
 import { claudeArgs, claudeProgram, EXPORTER, pythonProgram } from "./claudeCommand";
 import { type ClaudeTrouble, claudeReader, refusalFor, wanted } from "./claudeStream";
 import { type Judge, openPermissions, type Reply } from "./permissionPrompt";
@@ -11,6 +13,7 @@ import { EXPORTED_SNAPSHOT, readSnapshot, snapshotPath } from "./snapshot";
 // The one run: what is going on, starting it and stopping it. It lives here in the server, so the page can be
 // reloaded or closed without touching it. Claude Code runs under a keeper (runKeeper.ts); once it has finished, the
 // run's last step is AI Job Search's own exporter, under a keeper too, which refreshes the snapshot the screens read.
+// Each run is saved in the database as it starts and as it ends, so one JobSleuth closed on shows as interrupted.
 
 /** The command each run type gives Claude Code; a focus follows it after a space. */
 const COMMANDS: Record<RunType, string> = { rank: "/rank", scrape: "/job-scraper" };
@@ -45,7 +48,9 @@ export interface Runs {
 const DENIED = "The owner denied this. Carry on without it.";
 const GONE: Reply = { allow: false, message: "The run is ending." };
 
-export function createRuns(): Runs {
+/** The run, for this server process. Any run saved as going belongs to an earlier one, so it was interrupted. */
+export function createRuns(db: Database): Runs {
+  interruptLeftovers(db);
   let run: Run | null = null;
   let keeper: Keeper | null = null;
   let ended: Promise<void> = Promise.resolve();
@@ -78,6 +83,7 @@ export function createRuns(): Runs {
       refresh: null,
     };
     run = started;
+    saveRun(db, started);
     refusals.clear();
     let permissions: ReturnType<typeof openPermissions> | null = null;
     try {
@@ -102,6 +108,14 @@ export function createRuns(): Runs {
       finish(started, "failed", (err as Error).message);
     }
     return null;
+  }
+
+  /** Every run ends here, whichever way it ends, and is saved as it ended. */
+  function finish(ending: Run, status: Outcome["status"], problem: string | null = null): void {
+    ending.status = status;
+    ending.problem = problem;
+    ending.endedAt = new Date().toISOString();
+    saveRun(db, ending);
   }
 
   /** Records a refusal once. One JobSleuth only heard of from Claude Code takes the reason JobSleuth learns later. */
@@ -295,12 +309,6 @@ function stopped(keeper: Keeper): Outcome {
     return { status: "failed", problem: "JobSleuth couldn't confirm that everything the run started has ended." };
   }
   return { status: "stopped", problem: null };
-}
-
-function finish(run: Run, status: Outcome["status"], problem: string | null = null): void {
-  run.status = status;
-  run.problem = problem;
-  run.endedAt = new Date().toISOString();
 }
 
 async function eachLine(stream: ReadableStream<Uint8Array>, onLine: (line: string) => void): Promise<void> {

@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { Database } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
 import { createServer } from "vite";
 import { createApp } from "./app";
+import { openDb } from "./db";
 import { createRuns, type Runs } from "./runs";
-import { freePort, JOB_SEARCH, REPO, setEnv, STAND_IN, tempDir, until } from "./runTestHelpers";
+import { ended, freePort, JOB_SEARCH, REPO, setEnv, STAND_IN, tempDir, until } from "./runTestHelpers";
 
 // Starting, stopping and reading a run over HTTP, and who may.
 
@@ -18,8 +19,8 @@ const recordFile = () => join(temp.dir, "record.jsonl");
 
 beforeEach(() => {
   temp = tempDir();
-  db = new Database(":memory:");
-  runs = createRuns();
+  db = openDb(":memory:");
+  runs = createRuns(db);
   app = createApp(db, runs);
   restoreEnv = setEnv({
     CLAUDE_PATH: STAND_IN,
@@ -48,6 +49,16 @@ test("only a known type of run starts, only when runs are available, and only a 
   expect(runs.answer().run).toBeNull();
 });
 
+test("the run history is the runs that have ended, newest first, and none to begin with", async () => {
+  const history = async () => (await app.request("/api/run/history", { headers: OWN })).json();
+  expect(await history()).toEqual({ runs: [] });
+  await startRank();
+  expect(await history()).toEqual({ runs: [] });
+  await post("/api/run/stop");
+  const { id, startedAt, endedAt } = await ended(runs);
+  expect(await history()).toEqual({ runs: [{ id, type: "rank", focus: null, status: "stopped", startedAt, endedAt, summary: null, problem: null }] });
+}, 30_000);
+
 test("another website can't start or stop a run", async () => {
   const foreign: Record<string, string>[] = [{ Origin: "https://evil.example" }, {}, { Origin: "null" }, { Origin: "http://localhost:8080" }];
   for (const headers of foreign) expect((await startRank(headers)).status).toBe(403);
@@ -63,6 +74,7 @@ test("an API request addressed to anything but this computer is refused", async 
   for (const host of ["evil.example", "localhost.evil.example", "192.168.1.2:3000", ""]) {
     expect({ host, status: await asked("/api/snapshot", host) }).toEqual({ host, status: 403 });
     expect(await asked("/api/run", host)).toBe(403);
+    expect(await asked("/api/run/history", host)).toBe(403);
   }
   // Its page agreeing with it makes no difference.
   expect((await startRank({ Host: "evil.example", Origin: "http://evil.example" })).status).toBe(403);

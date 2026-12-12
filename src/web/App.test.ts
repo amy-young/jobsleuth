@@ -2,10 +2,11 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Database } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createApp } from "../server/app";
+import { openDb } from "../server/db";
 import { afterFetch, SnapshotScreen, type State } from "./App";
 import { fetchSnapshot } from "./fetchSnapshot";
 import { noReportText } from "./reportText";
@@ -17,7 +18,7 @@ let dir: string;
 let db: Database;
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "app-screen-test-"));
-  db = new Database(":memory:");
+  db = openDb(":memory:");
 });
 afterEach(() => {
   db.close();

@@ -1,14 +1,17 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { claudeArgs } from "./claudeCommand";
-import type { Run, RunType } from "../shared/run";
+import type { PastRun, Run, RunType } from "../shared/run";
+import type { Database } from "bun:sqlite";
+import { countFinished, openDb, recentRuns, saveRun } from "./db";
 import { createRuns, type Runs } from "./runs";
 import { claudeProblem, EXPORT_STOPPED, exportedElsewhere, exportFailed, troubleMessage } from "./runTrouble";
 import { allEnd, ended, isAlive, JOB_SEARCH, pidsIn, REPO, setEnv, STAND_IN, tempDir } from "./runTestHelpers";
 import { EXPORTED_SNAPSHOT } from "./snapshot";
 
 let temp: ReturnType<typeof tempDir>;
+let db: Database;
 let runs: Runs;
 let restoreEnv: (() => void)[];
 const set = (values: Record<string, string | undefined>) => restoreEnv.push(setEnv(values));
@@ -25,7 +28,8 @@ const exports = () => readRecords(exportRecordFile());
 
 beforeEach(() => {
   temp = tempDir();
-  runs = createRuns();
+  db = openDb(":memory:");
+  runs = createRuns(db);
   restoreEnv = [];
   set({
     CLAUDE_PATH: STAND_IN,
@@ -41,6 +45,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await runs.close();
+  db.close();
   restoreEnv.reverse().forEach((restore) => restore());
   temp.remove();
 });
@@ -267,3 +272,51 @@ test("Stop while the snapshot refreshes ends the exporter, and the run is stoppe
     refresh: { status: "failed", message: EXPORT_STOPPED },
   });
 }, 40_000);
+
+/** What is saved of a run as it is now. */
+const saved = ({ id, type, focus, status, startedAt, endedAt, summary, problem }: Run) => ({ id, type, focus, status, startedAt, endedAt, summary, problem }) as PastRun;
+
+test("every run is saved as it ended, finished, failed or stopped, with its type, focus, times, summary and problem", async () => {
+  const finished = await play("scrape", "scrape", "product manager");
+  const failed = await play("failed");
+  set({ STAND_IN_RUN: "hang" });
+  runs.start("rank");
+  await pidsIn(pidFile());
+  runs.stop();
+  const stopped = await ended(runs);
+  expect(finished.summary).not.toBeNull();
+  expect(failed.problem).not.toBeNull();
+  expect(recentRuns(db)).toEqual([saved(stopped), saved(failed), saved(finished)]);
+  expect(recentRuns(db).map(({ status }) => status)).toEqual(["stopped", "failed", "finished"]);
+}, 40_000);
+
+test("a run whose snapshot export failed afterwards is saved as finished and counts", async () => {
+  ownFolder();
+  set({ STAND_IN_EXPORT: "fail" });
+  const run = await play("normal");
+  expect(run.refresh?.status).toBe("failed");
+  expect(recentRuns(db)).toEqual([saved(run)]);
+  expect(countFinished(db)).toBe(1);
+});
+
+test("a run JobSleuth was closed on shows as interrupted when it starts again, and a new run can start", async () => {
+  const startedAt = new Date().toISOString();
+  saveRun(db, { id: "cut-off", type: "rank", focus: null, status: "running", startedAt, endedAt: null, step: null, asks: [], refused: [], summary: null, problem: null, refresh: null });
+  await runs.close();
+  runs = createRuns(db); // JobSleuth starting again; afterEach closes this one
+  expect(recentRuns(db).find(({ id }) => id === "cut-off")).toMatchObject({ status: "interrupted", endedAt: null });
+  expect((await play("normal")).status).toBe("finished");
+});
+
+test("a run that can't be saved is logged, and still runs and ends", async () => {
+  db.exec("DROP TABLE runs");
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const run = await play("normal");
+    expect(run.status).toBe("finished");
+    expect(runs.answer().run).toBe(run);
+    expect(logged).toHaveBeenCalledTimes(2); // as it started and as it ended
+  } finally {
+    logged.mockRestore();
+  }
+});

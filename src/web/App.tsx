@@ -11,6 +11,7 @@ import { Reports } from "./Reports";
 import { reportsBoxFrom } from "./reportText";
 import { Research } from "./Research";
 import { RunControls } from "./RunControls";
+import { RunHistory } from "./RunHistory";
 import { RunProvider, useRun } from "./RunContext";
 import { type ScreenKey, useHashScreen } from "./screens";
 import { FILTER_KEYS, useSessionState } from "./sessionState";
@@ -82,6 +83,9 @@ export function SnapshotScreen({
       break;
     case "reports":
       body = <Reports snapshot={answer.snapshot} box={reportsBox} onBoxChange={setReportsBox} />;
+      break;
+    case "runs":
+      body = <RunHistory />;
       break;
     default:
       body = screen satisfies never;
