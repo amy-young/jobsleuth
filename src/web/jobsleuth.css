@@ -164,7 +164,7 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .ask{margin-top:28px}
 /* A run. The panel (.runpanel, a .box in .runslot, which lines it up with #view) sits between the header and the screen.
    .primary is the reference's, without its top margin and with a colour pair for when it is off: the muted text on
-   grey of the No pay listed chip. The summary keeps Claude's line breaks and scrolls inside itself. .sr-only hides
+   grey of the No pay listed chip. Each refusal's amber pill says why. The summary keeps Claude's line breaks and scrolls inside itself. .sr-only hides
    what only a screen reader is told. */
 .runslot{padding:20px clamp(20px,3vw,54px) 0;max-width:1630px;margin:auto;overflow-wrap:anywhere}
 .runhead,.runbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
@@ -176,6 +176,15 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .pill.refused{background:var(--warn);color:var(--amber)}
 .refusals{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px}
 .summary{margin-top:12px;max-height:40vh;overflow:auto;white-space:pre-wrap}
+/* A request waiting for the owner (.askcard): a bordered card in the panel with the accent on its left edge, its
+   heading, the exact text in a pre that keeps line breaks, wraps and scrolls inside itself (focusable, so a keyboard can
+   scroll it), then Allow (.primary) and Deny (.deny, the tint pair of the reference's .pill). */
+.askcard{margin-top:12px;padding:12px 14px;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px}
+.askcard h3{margin:0 0 8px;font-size:15px}
+.askcard pre{margin:0;padding:10px;background:var(--bg);border-radius:8px;font-size:13px;max-height:30vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.askbuttons{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.deny{padding:9px 15px;background:var(--tint);color:var(--accent);border-radius:8px;font-weight:650;font-size:14px}
+.deny:disabled{background:var(--plain);color:var(--muted);cursor:default;filter:none}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* The details dialog. Departs from the reference: it scrolls inside itself when long, long snapshot strings wrap
    instead of scrolling it sideways, the padding drops at 620 px so it fits a 390 px screen, and the section headings,

@@ -1,8 +1,10 @@
 import { statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { isGoing, type Run, type RunAnswer, type RunType, RUN_TYPES } from "../shared/run";
+import { isGoing, type RefusalReason, type Run, type RunAnswer, type RunType, RUN_TYPES } from "../shared/run";
 import { claudeArgs, claudeProgram } from "./claudeCommand";
-import { capped, claudeReader } from "./claudeStream";
+import { capped, claudeReader, refusalFor, wanted } from "./claudeStream";
+import { type Judge, openPermissions, type Relay, type Reply } from "./permissionPrompt";
+import { decide, type ToolRequest } from "./runPolicy";
 
 // The one run: what is going on, starting it and stopping it. It lives here in the server, so the page can be
 // reloaded or closed without touching it. Claude Code itself runs under a keeper (runKeeper.ts).
@@ -27,16 +29,27 @@ export interface Runs {
   answer(): RunAnswer;
   /** Starts a run; or says why it can't, when one is going already or runs are unavailable. */
   start(type: RunType): string | null;
+  /** The owner's answer to a waiting request; false when no such request is waiting. */
+  answerAsk(id: string, allow: boolean): boolean;
   /** Asks the run to stop; false when none is going. */
   stop(): boolean;
   /** Stops any run and waits for it to end. */
   close(): Promise<void>;
 }
 
+const DENIED = "The owner denied this. Carry on without it.";
+const GONE: Reply = { allow: false, message: "The run is ending." };
+
 export function createRuns(): Runs {
   let run: Run | null = null;
   let keeper: Keeper | null = null;
   let ended: Promise<void> = Promise.resolve();
+  /** The run's folder, as it was when it started. */
+  let folder = "";
+  /** The requests on cards, by card id, with what answers each. */
+  const waiting = new Map<string, { request: ToolRequest; settle: (reply: Reply) => void }>();
+  /** The run's refusals by tool use id, so one reported again, by Claude Code or JobSleuth, shows once. */
+  const refusals = new Map<string, Run["refused"][number]>();
 
   const unavailable = () => (process.env.JOB_SEARCH_DIR ? null : "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.");
 
@@ -52,23 +65,92 @@ export function createRuns(): Runs {
       startedAt: new Date().toISOString(),
       endedAt: null,
       step: null,
+      asks: [],
       refused: [],
       summary: null,
       problem: null,
     };
     run = started;
+    refusals.clear();
+    let permissions: ReturnType<typeof openPermissions> | null = null;
     try {
-      keeper = startKeeper(type);
-      ended = follow(started, keeper);
+      folder = jobSearchFolder();
+      permissions = openPermissions(judge);
+      keeper = startKeeper(type, folder, permissions.relay);
+      const closing = permissions;
+      ended = follow(started, keeper, refuse).finally(() => {
+        settleAll();
+        closing.close();
+      });
     } catch (err) {
+      permissions?.close();
       finish(started, "failed", (err as Error).message);
     }
     return null;
   }
 
+  /** Records a refusal once. One JobSleuth only heard of from Claude Code takes the reason JobSleuth learns later. */
+  function refuse(id: string, what: string, reason: RefusalReason): void {
+    if (!run) return;
+    const known = id ? refusals.get(id) : undefined;
+    if (known) {
+      if (known.reason === "other") known.reason = reason;
+      return;
+    }
+    const refusal = { what, reason };
+    run.refused.push(refusal);
+    if (id) refusals.set(id, refusal);
+  }
+
+  /** JobSleuth's policy, then the owner. Through the hook, only a refusal counts. */
+  const judge: Judge = async (request, via, cancelled) => {
+    const decision = decide(request, folder);
+    if (decision.verdict === "deny") {
+      refuse(request.id, refusalFor(request.tool, request.input), decision.reason);
+      return { allow: false, message: decision.message };
+    }
+    if (via === "hook" || decision.verdict === "allow") return { allow: true };
+    const going = run;
+    if (!going || going.status !== "running") return GONE;
+    return new Promise<Reply>((resolve) => {
+      const id = crypto.randomUUID();
+      going.asks.push({ id, ...wanted(request.tool, request.input) });
+      const settle = (reply: Reply) => {
+        waiting.delete(id);
+        going.asks = going.asks.filter((ask) => ask.id !== id);
+        resolve(reply);
+      };
+      waiting.set(id, { request, settle });
+      cancelled.addEventListener("abort", () => settle(GONE));
+    });
+  };
+
+  function answerAsk(id: string, allow: boolean): boolean {
+    const card = waiting.get(id);
+    if (!card) return false;
+    const { request, settle } = card;
+    // The policy has the last word: what it refuses now, Allow can't change.
+    const decision = allow ? decide(request, folder) : null;
+    if (decision?.verdict === "deny") {
+      refuse(request.id, refusalFor(request.tool, request.input), decision.reason);
+      settle({ allow: false, message: decision.message });
+    } else if (decision) {
+      settle({ allow: true });
+    } else {
+      refuse(request.id, refusalFor(request.tool, request.input), "denied");
+      settle({ allow: false, message: DENIED });
+    }
+    return true;
+  }
+
+  function settleAll(): void {
+    for (const { settle } of [...waiting.values()]) settle(GONE);
+  }
+
   function stop(): boolean {
     if (!run || !isGoing(run)) return false;
     run.status = "stopping";
+    settleAll();
     const stopping = keeper!;
     closeInput(stopping);
     const overdue = setTimeout(() => stopping.kill("SIGKILL"), STOP_GRACE_MS);
@@ -81,18 +163,23 @@ export function createRuns(): Runs {
     await ended;
   }
 
-  return { answer: () => ({ unavailable: unavailable(), run }), start, stop, close };
+  return { answer: () => ({ unavailable: unavailable(), run }), start, answerAsk, stop, close };
 }
 
 type Keeper = ReturnType<typeof startKeeper>;
 
-/** Starts a keeper with the run's command. Throws an error whose message is fit to show when it can't. */
-function startKeeper(type: RunType) {
+/** The job-search folder. Throws an error whose message is fit to show when there is none. */
+function jobSearchFolder(): string {
   const folder = resolve(process.env.JOB_SEARCH_DIR!);
   if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`The job-search folder wasn't found (${folder}).`);
+  return folder;
+}
+
+/** Starts a keeper with the run's command. Throws an error whose message is fit to show when it can't. */
+function startKeeper(type: RunType, folder: string, relay: Relay) {
   const program = claudeProgram(process.env.CLAUDE_PATH);
   if (typeof program === "string") throw new Error(program);
-  const keeper = Bun.spawn([process.execPath, KEEPER, folder, ...program, ...claudeArgs(type)], {
+  const keeper = Bun.spawn([process.execPath, KEEPER, folder, ...program, ...claudeArgs(type, relay)], {
     cwd: ROOT,
     env: process.env,
     stdin: "pipe",
@@ -111,7 +198,7 @@ function closeInput(keeper: Keeper): void {
 }
 
 /** Keeps the run up to date from its keeper's output until the keeper has ended. */
-async function follow(run: Run, keeper: Keeper): Promise<void> {
+async function follow(run: Run, keeper: Keeper, refuse: (id: string, what: string, reason: RefusalReason) => void): Promise<void> {
   const read = claudeReader();
   let result: { failed: boolean; text: string } | undefined;
   let lastError = "";
@@ -119,7 +206,7 @@ async function follow(run: Run, keeper: Keeper): Promise<void> {
   const output = eachLine(keeper.stdout, (line) => {
     const progress = read(line);
     if (progress.step !== undefined) run.step = progress.step;
-    if (progress.refused) run.refused.push(...progress.refused);
+    for (const { id, what } of progress.refused ?? []) refuse(id, what, "other");
     if (progress.result) result = progress.result;
   });
   const errors = eachLine(keeper.stderr, (line) => {

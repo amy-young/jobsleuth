@@ -1,3 +1,5 @@
+import type { AskKind } from "../shared/run";
+
 // Claude Code's streaming JSON output. This is the only file that knows the format: the rest of JobSleuth sees the
 // steps, refusals and result it finds. Everything in the stream is untrusted, so nothing here assumes a field is there.
 
@@ -5,8 +7,8 @@
 export interface Progress {
   /** The latest step, in plain English. */
   step?: string;
-  /** Things Claude was newly refused. */
-  refused?: string[];
+  /** Things Claude was newly refused, with the id of the tool use when there is one. */
+  refused?: { id: string; what: string }[];
   /** How Claude says it ended, with its closing words. */
   result?: { failed: boolean; text: string };
 }
@@ -52,13 +54,32 @@ function stepFor(tool: string, input: Fields): string {
   }
 }
 
-/** What a refused tool use wanted to do. */
-function refusalFor(tool: string, input: Fields): string {
-  if (tool === "Bash" && text(input.command)) return `Run ${text(input.command)}`;
-  if ((tool === "Edit" || tool === "Write") && text(input.file_path)) return `Change ${text(input.file_path)}`;
-  if (tool === "Read" && text(input.file_path)) return `Read ${text(input.file_path)}`;
-  if (tool === "WebFetch" && text(input.url)) return `Open ${text(input.url)}`;
-  return `Use ${tool || "a tool"}`;
+/** Control and direction-changing characters, shown as escapes so a request can't hide or reorder what it says. */
+const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061C\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+const visible = (value: string) => value.replace(HIDDEN, (c) => `\\u{${c.codePointAt(0)!.toString(16).padStart(4, "0")}}`);
+
+/**
+ * What a tool use wants to do: the exact command, file or address, whole, or the tool and its input. Shared by the
+ * owner's Allow / Deny cards and by refusals.
+ */
+export function wanted(tool: string, input: Fields): { kind: AskKind; what: string } {
+  const path = text(input.file_path) || text(input.notebook_path);
+  if (tool === "Bash" && text(input.command)) return { kind: "command", what: visible(text(input.command)) };
+  if ((tool === "Edit" || tool === "Write" || tool === "NotebookEdit") && path) return { kind: "file", what: visible(path) };
+  if (tool === "WebFetch" && text(input.url)) return { kind: "address", what: visible(text(input.url)) };
+  if (tool === "Read" && path) return { kind: "other", what: visible(`Read ${path}`) };
+  const questions = list(input.questions).map((question) => text(fields(question).question)).filter(Boolean);
+  if (tool === "AskUserQuestion" && questions.length) return { kind: "other", what: visible(`Ask “${questions.join("”, “")}”`) };
+  const given = Object.keys(input).length ? ` ${JSON.stringify(input)}` : "";
+  return { kind: "other", what: visible(`Use ${tool || "a tool"}${given}`) };
+}
+
+const VERB: Record<Exclude<AskKind, "other">, string> = { command: "Run", file: "Change", address: "Open" };
+
+/** What a refused tool use wanted to do, on one line. */
+export function refusalFor(tool: string, input: Fields): string {
+  const { kind, what } = wanted(tool, input);
+  return capped(kind === "other" ? what : `${VERB[kind]} ${what}`, MAX_REFUSAL);
 }
 
 /** A reader for one run's output, a line at a time. It remembers the tool uses, since a refusal names one only by its id. */
@@ -67,12 +88,12 @@ export function claudeReader(): (line: string) => Progress {
   const refusedIds = new Set<string>();
 
   /** The refusal in words, or nothing when it has been reported already: Claude lists each again at the end. */
-  function refusal(value: unknown): string[] {
+  function refusal(value: unknown): { id: string; what: string }[] {
     const { tool_name, tool_use_id, tool_input } = fields(value);
     const id = text(tool_use_id);
     if (id && refusedIds.has(id)) return [];
     refusedIds.add(id);
-    return [capped(refusalFor(text(tool_name), inputs.get(id) ?? fields(tool_input)), MAX_REFUSAL)];
+    return [{ id, what: refusalFor(text(tool_name), inputs.get(id) ?? fields(tool_input)) }];
   }
 
   return (line) => {

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { claudeReader } from "./claudeStream";
+import { claudeReader, wanted } from "./claudeStream";
 
 const toolUse = (name: string, input: unknown, id = "t1") =>
   JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id, name, input }] } });
@@ -30,14 +30,28 @@ test("a refusal says what was wanted, from the tool use it names", () => {
   const refused = (name: string, input: unknown) => {
     const read = claudeReader();
     read(toolUse(name, input));
-    return read(JSON.stringify({ type: "system", subtype: "permission_denied", tool_name: name, tool_use_id: "t1" })).refused;
+    return read(JSON.stringify({ type: "system", subtype: "permission_denied", tool_name: name, tool_use_id: "t1" })).refused?.map(({ id, what }) => {
+      expect(id).toBe("t1");
+      return what;
+    });
   };
   expect(refused("Bash", { command: "rm -r cv" })).toEqual(["Run rm -r cv"]);
   expect(refused("Write", { file_path: "CLAUDE.md" })).toEqual(["Change CLAUDE.md"]);
   expect(refused("Read", { file_path: "/etc/hosts" })).toEqual(["Read /etc/hosts"]);
   expect(refused("WebFetch", { url: "https://a.example" })).toEqual(["Open https://a.example"]);
   expect(refused("mcp__gmail__send", {})).toEqual(["Use mcp__gmail__send"]);
+  expect(refused("AskUserQuestion", { questions: [{ question: "Remote first?", options: [] }] })).toEqual(["Ask “Remote first?”"]);
   expect(refused("Bash", { command: "x".repeat(999) })![0]!.length).toBe(300);
+});
+
+test("a request shows whole, as its exact command, file or address, with hidden characters made visible", () => {
+  const long = `python tools/rank_state.py candidates --focus ${"x".repeat(999)}`;
+  expect(wanted("Bash", { command: long })).toEqual({ kind: "command", what: long });
+  expect(wanted("Write", { file_path: "notes/a.md" })).toEqual({ kind: "file", what: "notes/a.md" });
+  expect(wanted("WebFetch", { url: "https://a.example/x" })).toEqual({ kind: "address", what: "https://a.example/x" });
+  expect(wanted("NewTool", { a: 1 })).toEqual({ kind: "other", what: 'Use NewTool {"a":1}' });
+  // A right-to-left override and an escape would otherwise hide or reorder what is shown; a line break stays.
+  expect(wanted("Bash", { command: "ls \u202Etxt.exe\u001b[2J\nls" }).what).toBe("ls \\u{202e}txt.exe\\u{001b}[2J\nls");
 });
 
 test("output that isn't what it should be is ignored, never thrown", () => {

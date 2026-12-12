@@ -20,7 +20,7 @@ const MISSES_MEAN_CLOSED = 3;
 
 /** The run as it ends when JobSleuth closes, at the time it was last heard of. One that had ended already stays as it was. */
 function cutOff(run: Run, heardAt: string, problem: string): Run {
-  return isGoing(run) ? { ...run, status: "stopped", endedAt: heardAt, problem } : run;
+  return isGoing(run) ? { ...run, status: "stopped", endedAt: heardAt, problem, asks: [] } : run;
 }
 
 /** What is known once the server has given this answer. It forgets a run only by restarting, so then the page keeps it. */

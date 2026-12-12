@@ -1,19 +1,65 @@
-import { useEffect, useRef, useState } from "react";
-import { isGoing, type Run } from "../shared/run";
+import { useEffect, useId, useRef, useState } from "react";
+import { type Ask, isGoing, type Run } from "../shared/run";
 import { useRun } from "./RunContext";
-import { elapsedText, runName, statusText, stepText } from "./runText";
+import { answerLabel, askHeading, elapsedText, reasonText, runName, statusText, stepText } from "./runText";
 
-// The run panel: what is running, for how long, its latest step and Stop; then how it ended, with Claude's closing
-// summary and Close. Everything Claude wrote is React text.
+type Reply = (id: string, allow: boolean) => Promise<string | null>;
+
+/** A card's Allow and Deny, each sending its own answer for this card. */
+export function AskButtons({ ask, sending, onAnswer }: { ask: Ask; sending: boolean; onAnswer: (id: string, allow: boolean) => void }) {
+  return (
+    <div className="askbuttons">
+      <button type="button" className="primary" disabled={sending} aria-label={answerLabel(ask, true)} onClick={() => onAnswer(ask.id, true)}>
+        Allow
+      </button>
+      <button type="button" className="deny" disabled={sending} aria-label={answerLabel(ask, false)} onClick={() => onAnswer(ask.id, false)}>
+        Deny
+      </button>
+    </div>
+  );
+}
+
+/**
+ * A request waiting for the owner: what it is, the exact text, and Allow and Deny. It never takes focus when it
+ * appears; once answered, `onAnswered` moves focus on.
+ */
+function AskCard({ ask, onReply, onAnswered }: { ask: Ask; onReply: Reply; onAnswered: (id: string) => void }) {
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const headingId = useId();
+  const answer = async (id: string, allow: boolean) => {
+    setSending(true);
+    setProblem(null);
+    const refused = await onReply(id, allow);
+    setSending(false);
+    if (refused) setProblem(refused);
+    else onAnswered(id);
+  };
+  return (
+    <div className="askcard" role="group" aria-labelledby={headingId} data-ask={ask.id}>
+      <h3 id={headingId}>{askHeading(ask)}</h3>
+      <pre tabIndex={0} aria-label={askHeading(ask)}>
+        {ask.what}
+      </pre>
+      <AskButtons ask={ask} sending={sending} onAnswer={(id, allow) => void answer(id, allow)} />
+      {problem && <p role="alert">{problem}</p>}
+    </div>
+  );
+}
+
+// The run panel: what is running, for how long, what is waiting for the owner, its latest step and Stop; then how it
+// ended, with what was refused and why, Claude's closing summary and Close. Everything Claude wrote is React text.
 export function RunPanelView({
   run,
   now,
   onStop,
+  onReply,
   onDismiss,
 }: {
   run: Run;
   now: Date;
   onStop: () => void;
+  onReply: Reply;
   onDismiss: () => void;
 }) {
   const panelRef = useRef<HTMLElement>(null);
@@ -24,6 +70,12 @@ export function RunPanelView({
     stopFocused.current = false;
     panelRef.current?.focus();
   }, [run.status]);
+
+  // After an answer, focus goes to the next card waiting, or to the panel when none is left.
+  const answered = (id: string) => {
+    const next = [...(panelRef.current?.querySelectorAll<HTMLElement>("[data-ask]") ?? [])].find((card) => card.dataset.ask !== id);
+    (next?.querySelector<HTMLElement>("button") ?? panelRef.current)?.focus();
+  };
 
   const going = isGoing(run);
   return (
@@ -53,13 +105,14 @@ export function RunPanelView({
           </button>
         )}
       </div>
+      {run.status === "running" && run.asks.map((ask) => <AskCard key={ask.id} ask={ask} onReply={onReply} onAnswered={answered} />)}
       {going && <p className="step">{stepText(run)}</p>}
       {run.problem && <p>{run.problem}</p>}
       {run.refused.length > 0 && (
         <ul className="refusals" aria-label="Refused">
-          {run.refused.map((what, i) => (
+          {run.refused.map(({ what, reason }, i) => (
             <li key={i}>
-              <span className="pill refused">Refused</span> {what}
+              <span className="pill refused">{reasonText(reason)}</span> {what}
             </li>
           ))}
         </ul>
@@ -75,7 +128,7 @@ export function RunPanelView({
 
 /** The panel for the run there is, if any. The time counts here, between the server's answers. */
 export function RunPanel() {
-  const { shown, stop, dismiss } = useRun();
+  const { shown, stop, reply, dismiss } = useRun();
   const [now, setNow] = useState(() => new Date());
   const going = shown !== null && isGoing(shown);
   useEffect(() => {
@@ -88,7 +141,7 @@ export function RunPanel() {
   if (!shown) return null;
   return (
     <div className="runslot">
-      <RunPanelView run={shown} now={now} onStop={stop} onDismiss={dismiss} />
+      <RunPanelView run={shown} now={now} onStop={stop} onReply={reply} onDismiss={dismiss} />
     </div>
   );
 }

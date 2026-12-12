@@ -1,0 +1,275 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { cpSync, mkdirSync, symlinkSync } from "node:fs";
+import { join } from "node:path";
+import { decide, PROFILE_FILES, READERS, RECORD_FOLDERS, TRACKER } from "./runPolicy";
+import { JOB_SEARCH, tempDir } from "./runTestHelpers";
+import { simpleCommands } from "./shellCommands";
+
+// JobSleuth's own policy, one test per row of the table in issue 88 ("The rules"). runAsk.test.ts shows the same
+// decisions reaching a run through the hook and the permission prompt tool.
+
+let temp: ReturnType<typeof tempDir>;
+let folder: string;
+let outside: string;
+beforeAll(() => {
+  temp = tempDir();
+  folder = join(temp.dir, "job-search");
+  outside = join(temp.dir, "elsewhere");
+  cpSync(JOB_SEARCH, folder, { recursive: true });
+  mkdirSync(outside);
+  // A junction needs no special rights on Windows; elsewhere it is a plain link to a folder.
+  symlinkSync(outside, join(folder, "job_scraper", "linked"), "junction");
+});
+afterAll(() => temp.remove());
+
+type Verdict = "allow" | "ask" | "never" | "phase" | "question";
+const verdict = (tool: string, input: Record<string, unknown>, cwd = folder): Verdict => {
+  const decision = decide({ tool, input, cwd, id: "t1" }, folder);
+  return decision.verdict === "deny" ? decision.reason : decision.verdict;
+};
+const bash = (command: string) => verdict("Bash", { command });
+const expectEach = (cases: [string, Record<string, unknown>][], wanted: Verdict) => {
+  for (const [tool, input] of cases) expect({ tool, input, verdict: verdict(tool, input) }).toEqual({ tool, input, verdict: wanted });
+};
+const expectCommands = (commands: string[], wanted: Verdict) => {
+  for (const command of commands) expect({ command, verdict: bash(command) }).toEqual({ command, verdict: wanted });
+};
+
+test("no need to ask: searching, reading and scoring postings, research, and saving results in the job-search folder", () => {
+  expectEach(
+    [
+      ["Read", { file_path: "job_scraper/seen_jobs.json" }],
+      ["Read", { file_path: join(folder, TRACKER) }],
+      ["Glob", { pattern: "job_scraper/**/*.json" }],
+      ["Grep", { pattern: "Larkspur", path: "job_scraper" }],
+      ["WebFetch", { url: "https://jobs.example.com/a" }],
+      ["WebSearch", { query: "Larkspur benefits" }],
+      ["Skill", { skill: "rank" }],
+      ["Agent", { description: "Score a posting" }],
+      ["TaskCreate", {}],
+      ["Write", { file_path: "job_scraper/rank-results.json" }],
+      ["Edit", { file_path: "company_research/larkspur.md" }],
+    ],
+    "allow",
+  );
+});
+
+test("denied in Phase 1: an application, the tracker and every profile file, by Edit, by Write and by a shell redirect", () => {
+  const paths = [TRACKER, ...RECORD_FOLDERS.map((folder) => `${folder}/a.md`), ...PROFILE_FILES];
+  expectEach(paths.flatMap((file_path) => [["Edit", { file_path }], ["Write", { file_path }]] as [string, Record<string, unknown>][]), "phase");
+  expectCommands(paths.flatMap((path) => [`echo x > ${path}`, `echo x >> '${path}'`]), "phase");
+  // A profile file is in AI Job Search's own folder, but it is not code: not allowed yet, rather than never.
+  // In upper case they are the same files where case doesn't count, and other files where it does.
+  for (const path of PROFILE_FILES) expect(verdict("Edit", { file_path: path.toUpperCase() })).toBe(process.platform === "linux" ? "ask" : "phase");
+});
+
+test("never: submitting, sending email, Gmail and other services, deleting, AI Job Search's code, and anything outside the folder", () => {
+  expectCommands(["curl https://apply.example.com/submit", "gh pr create", "open https://apply.example.com"], "never"); // submit
+  expectCommands(["sendmail owner@example.com", "mail -s hi owner@example.com"], "never"); // email
+  expectEach([["mcp__claude_ai_Gmail__send_email", {}], ["mcp__gmail__create_draft", {}], ["mcp__jobsleuth__permit", {}]], "never"); // gmail
+  expectCommands(["rm -rf cv", "del notes.md", "mv a b", "git checkout .", "find . -delete", "python tools/fetch_page.py https://a.example --out notes.md"], "never"); // delete
+  expectEach([["Edit", { file_path: "CLAUDE.md" }], ["Write", { file_path: ".claude/settings.json" }], ["Write", { file_path: "tools/new.py" }], ["Write", { file_path: "job_scraper/run.sh" }], ["Write", { file_path: ".claude/agents/x.md" }]], "never"); // framework
+  expectCommands(["cp notes.md CLAUDE.md", "echo x > .claude/commands/rank.md", "sed -i s/a/b/ tools/rank_state.py"], "never");
+  expectEach([["Read", { file_path: "../secret.txt" }], ["Write", { file_path: join(outside, "x.md") }], ["Glob", { pattern: "../**" }], ["Grep", { pattern: "x", path: outside }]], "never"); // outside
+  expectCommands(["cat ../secret.txt", `ls ${outside}`, "ls ~", "python ../evil.py"], "never");
+  // A file glued to a short option is read as much as one after it.
+  const away = `${outside.replaceAll("\\", "/")}/secret.txt`;
+  expectCommands([`grep -f${away} job_scraper/seen_jobs.json`, `date -f${away}`, `du -X${away} .`, `jq -L${outside.replaceAll("\\", "/")} . job_scraper/seen_jobs.json`, "grep -f../secret.txt x"], "never");
+  // Glued to a short option, a path with `=` in it is the whole of what follows the letter, not just what follows `=`.
+  const equalsFolder = join(folder, "job_scraper", "x=y");
+  mkdirSync(equalsFolder, { recursive: true });
+  const climb = "../x=y/../../../elsewhere/secret.txt";
+  for (const command of [`date -f${climb}`, `grep -f${climb} ../seen_jobs.json`]) {
+    expect({ command, verdict: verdict("Bash", { command }, equalsFolder) }).toEqual({ command, verdict: "never" });
+  }
+  // Behind a run of short options, the path starts wherever the program decides.
+  const inJobScraper = (command: string) => verdict("Bash", { command }, join(folder, "job_scraper"));
+  expect(inJobScraper("grep -if../../elsewhere/secret.txt seen_jobs.json")).toBe("never");
+  expectCommands([`date -uf${away}`, `du -sX${away} .`], "never");
+});
+
+test("never, in disguise: joined commands, quoting, paths, wrappers, cut-short options, substitutions and links out of the folder", () => {
+  expectCommands(
+    [
+      "ls && rm -rf cv",
+      "ls; curl https://apply.example.com",
+      "ls | sh",
+      "ls || (rm x)",
+      "{ rm x; }",
+      "ls &\nrm x",
+      '"r"m x',
+      "\\rm x",
+      "/bin/rm x",
+      "RM.EXE x",
+      "timeout 5 curl https://apply.example.com",
+      "nohup rm x",
+      "X=1 rm x",
+      "python3 -c 'import os'",
+      "python -Ic 'import os'",
+      "node -e 1",
+      "bun --eval=1",
+      "python tools/fetch_page.py https://a.example '--ou' CLAUDE.md",
+      "python tools/posting_guard.py --in a.html --o=notes.md",
+      "python3 tools/rank_state.py sweep --st job_scraper/x.json",
+      "cd .. && cat secret.txt",
+      "cat job_scraper/../../secret.txt",
+      "ls job_scraper/linked",
+      "echo x > job_scraper/linked/x.md",
+      "cat job_scraper/linked/../secret.txt",
+    ],
+    "never",
+  );
+  // What can't be read from the text alone is refused, not asked.
+  expectCommands(["echo $(rm x)", "echo `rm x`", "rm$IFS-rf cv", 'echo "$HOME"', "cat <<EOF\nx\nEOF", "cp x {a,CLAUDE.md}", "cp job_scraper/*.json notes", "echo 'unbalanced", "diff <(ls) x"], "never");
+  expectEach([["Write", { file_path: "job_scraper/linked/x.md" }], ["Read", { file_path: "job_scraper/linked/x.md" }]], "never");
+});
+
+test.if(process.platform === "win32")("never, in Windows' own forms: drives, Git Bash paths, streams, trailing dots and case", () => {
+  expectCommands(["cat C:\\\\Windows\\\\win.ini", "cat /c/Windows/win.ini", "type \\\\\\\\server\\\\share\\\\x"], "never");
+  expectEach([["Write", { file_path: "CLAUDE.md:hidden" }], ["Write", { file_path: "CLAUDE.md. " }], ["Write", { file_path: "Claude.MD" }], ["Write", { file_path: "TOOLS/x.txt" }], ["Read", { file_path: "C:\\Windows\\win.ini" }]], "never");
+  expectEach([["Write", { file_path: "JOB_SEARCH_TRACKER.CSV" }]], "phase");
+});
+
+test("show Allow / Deny: a tool, file or address the policy doesn't know", () => {
+  expectEach([["Write", { file_path: "notes.md" }], ["Edit", { file_path: "drafts/plan.txt" }], ["NewTool", { anything: 1 }], ["Write", {}]], "ask");
+});
+
+/** The folder with forward slashes, as Claude writes a full path in a shell command. */
+const full = () => folder.replaceAll("\\", "/");
+
+test("show Allow / Deny: a command of listed programs, and of AI Job Search's own scripts run plainly", () => {
+  const FILE = "job_scraper/seen_jobs.json";
+  const forms: Record<string, string> = { jq: `jq . ${FILE}`, cut: `cut -c1 ${FILE}`, grep: `grep x ${FILE}`, diff: `diff ${FILE} ${FILE}`, which: "which cat", date: "date", pwd: "pwd", true: "true", false: "false", echo: "echo hi" };
+  // One row per program on the list.
+  expectCommands([...READERS].map((reader) => forms[reader] ?? `${reader} ${FILE}`), "ask");
+  expectCommands(["cd job_scraper && cat seen_jobs.json", "ls 2>/dev/null", "ls job_scraper && pwd", "grep -r x job_scraper", "cat CLAUDE.md"], "ask");
+  // A word longer than a file name can be is just text, not a file outside the folder.
+  expectCommands([`grep '${"data science ".repeat(40)}' job_scraper/seen_jobs.json`], "ask");
+  expectCommands(
+    [
+      "python tools/rank_state.py candidates --limit 10",
+      "python3.12 tools/rank_state.py apply --results job_scraper/rank-results.json",
+      "pythonw tools/rank_state.py candidates",
+      "./tools/rank_state.py candidates",
+      "node tools/x.js",
+      "bun tools/x.ts",
+      "bun run .agents/skills/freehire-search/cli/src/cli.ts detail https://jobs.example.com/a --format plain",
+      `bun run ${full()}/.agents/skills/freehire-search/cli/src/cli.ts detail https://jobs.example.com/a --format plain`,
+      `python ${full()}/tools/posting_guard.py --text --json`,
+      // The owner's own Rank, refused before this list.
+      `bun run ${full()}/.agents/skills/freehire-search/cli/src/cli.ts detail https://jobs.example.com/a --format plain | python ${full()}/tools/posting_guard.py --text --json`,
+      "cat job_scraper/seen_jobs.json | python tools/posting_guard.py --text --json",
+    ],
+    "ask",
+  );
+});
+
+test.if(process.platform === "win32")("an own script by its Git Bash path is the same file", () => {
+  const gitBash = full().replace(/^([A-Za-z]):/, (_, drive: string) => `/${drive.toLowerCase()}`);
+  expectCommands([`python ${gitBash}/tools/posting_guard.py --text --json`], "ask");
+});
+
+test("never: a program off the list, however it is approved or dressed", () => {
+  const cli = ".agents/skills/x/cli/src/cli.ts";
+  expectCommands(
+    [
+      // Programs that run code hidden in their arguments.
+      "[[ 1 -eq 'a[$(python job_scraper/notes.txt)]' ]]",
+      "test -v 'a[$(rm -rf company_research)]'",
+      "printf -v 'a[$(rm -rf company_research)]' x",
+      "let 'a[$(rm -rf company_research)]'",
+      "declare -i x='a[$(rm -rf company_research)]'",
+      "[[ -f job_scraper/seen_jobs.json ]] && [[ 1 -eq 'a[$(rm -rf ~)]' ]]",
+      "LD_PRELOAD=job_scraper/notes.txt cat README.md",
+      "mapfile -C 'rm -rf company_research' -c 1 < README.md",
+      "trap 'rm -rf company_research' EXIT",
+      `awk 'BEGIN{system("rm -rf company_research")}'`,
+      "sed -n '1e rm -rf company_research' README.md",
+      "tar -xf a.tar --to-command='rm -rf company_research'",
+      "(( 'a[1]' ))",
+      // Programs simply not on the list.
+      "mkdir job_scraper/x",
+      "sort -o CLAUDE.md x",
+      "pip install x",
+      "make",
+      "python",
+      "python -m http.server",
+      // Listed programs and own scripts with something in front, or by another path.
+      "X=1 python tools/rank_state.py",
+      "X=1 cat README.md",
+      "nohup cat README.md",
+      "timeout 5 cat README.md",
+      "command cat README.md",
+      "/usr/bin/cat README.md",
+      "~/bin/cat README.md",
+      `${outside.replaceAll("\\", "/")}/cat README.md`,
+      "bun run .agents/skills/x/other.ts",
+      "bun run .agents/skills/x/cli/src/other.ts",
+      `bun --preload=./job_scraper/notes.txt run ${cli}`,
+      `bun run --hot ${cli}`,
+      "bun run job_scraper/notes.txt",
+      "deno tools/x.ts",
+      // Grammar beyond plain words.
+      "if true; then rm x; fi",
+      "! rm x",
+      "ls & rm x",
+      "f() { rm x; }",
+    ],
+    "never",
+  );
+});
+
+test("a refused program is told what to use instead, or what it would get round", () => {
+  const said = (command: string) => (decide({ tool: "Bash", input: { command }, cwd: folder, id: "t1" }, folder) as { message: string }).message;
+  expect(said("awk 1 x")).toContain("cat");
+  expect(said("awk 1 x")).toContain("Read");
+  expect(said("curl https://a.example")).toContain("send anything out");
+});
+
+test("never: running a file a run saved, however it is run, since a card can't show what is in it", () => {
+  // Saving a file in the results folders needs no question, so running it must not be one card away.
+  for (const file_path of ["job_scraper/notes.txt", "company_research/a.txt"]) expect(verdict("Write", { file_path })).toBe("allow");
+  expectCommands(
+    [
+      "./job_scraper/notes.txt",
+      "job_scraper/notes.txt",
+      ". job_scraper/notes.txt",
+      "awk -f job_scraper/a.txt",
+      "sed -f job_scraper/s.txt job_scraper/d.txt",
+      "make -f job_scraper/notes.txt",
+      "python job_scraper/notes.txt",
+      "python3.12 company_research/a.txt",
+      "node job_scraper/notes.txt",
+      "python < job_scraper/notes.txt",
+      "cd job_scraper && ./notes.txt",
+      // An own script with something in front of it that hands the interpreter the saved file.
+      "python -W tools/rank_state.py job_scraper/notes.txt",
+      "python -X importtime tools/rank_state.py job_scraper/notes.txt",
+      "node --require=./job_scraper/notes.txt tools/rank_state.js",
+      "NODE_OPTIONS=--require=./job_scraper/notes.txt node tools/rank_state.js",
+      // A program working in a folder of saved files.
+      "make -C job_scraper",
+      "cd job_scraper && make",
+      // A reader only by name: an option or setting that runs a command, or writes a file.
+      "rg --pre python x job_scraper/notes.txt",
+      "LESSOPEN='|python job_scraper/notes.txt %s' less job_scraper/notes.txt",
+      "tree -o CLAUDE.md",
+    ],
+    "never",
+  );
+  // Code given on the line, by any version of the program, is refused as before.
+  expectCommands(["python3.12 -c x", "pythonw -c x", "node22 -e x"], "never");
+  // Readers may show them.
+  expectCommands(["cat job_scraper/notes.txt"], "ask");
+});
+
+test("a multiple-choice question is refused, so the run goes on without an answer", () => {
+  expect(verdict("AskUserQuestion", { questions: [{ question: "Remote first?", options: [] }] })).toBe("question");
+});
+
+test("a shell command reads as the shell would split it", () => {
+  const texts = (command: string) => simpleCommands(command)?.map(({ words, redirects }) => [...words.map((w) => w.text), ...redirects.map((r) => `${r.write ? ">" : "<"}${r.target.text}`)]);
+  expect(texts("ls 'a b' \"c\\\"d\" 2>&1 > out.txt && FOO=1 nohup cat x")).toEqual([["ls", "a b", 'c"d', ">out.txt"], ["FOO=1", "nohup", "cat", "x"]]);
+  expect(texts("ls # rm x")).toEqual([["ls"]]);
+  for (const outsideTheGrammar of ["echo $HOME", "(ls)", "{ ls; }", "ls &"]) expect(simpleCommands(outsideTheGrammar)).toBeNull();
+});

@@ -5,7 +5,7 @@ import { Database } from "bun:sqlite";
 import { createServer } from "vite";
 import { createApp } from "./app";
 import { createRuns, type Runs } from "./runs";
-import { freePort, JOB_SEARCH, REPO, setEnv, STAND_IN, tempDir } from "./runTestHelpers";
+import { freePort, JOB_SEARCH, REPO, setEnv, STAND_IN, tempDir, until } from "./runTestHelpers";
 
 // Starting, stopping and reading a run over HTTP, and who may.
 
@@ -95,4 +95,28 @@ test("in development, Vite passes the page's own address on, so its requests are
     await api.stop(true);
     restorePort();
   }
+}, 30_000);
+
+test("only the page can answer a card: a malformed answer is refused, a foreign one is forbidden, and one with no card waiting is a conflict", async () => {
+  restoreEnv();
+  restoreEnv = setEnv({
+    CLAUDE_PATH: STAND_IN,
+    JOB_SEARCH_DIR: JOB_SEARCH,
+    STAND_IN_RUN: "attempts",
+    STAND_IN_DELAY_MS: "0",
+    STAND_IN_ATTEMPTS: JSON.stringify([{ id: "t1", tool: "Bash", input: { command: "ls job_scraper && pwd" } }]),
+  });
+  await startRank();
+  const ask = await until("a card", () => runs.answer().run?.asks[0], 20_000);
+
+  for (const body of [{}, { id: ask.id }, { id: ask.id, allow: "yes" }, { id: 7, allow: true }, null]) expect((await post("/api/run/answer", body)).status).toBe(400);
+  const foreign: Record<string, string>[] = [{ Origin: "https://evil.example" }, {}, { Origin: "null" }];
+  for (const headers of foreign) expect((await post("/api/run/answer", { id: ask.id, allow: true }, headers)).status).toBe(403);
+  expect(runs.answer().run!.asks).toEqual([ask]); // still waiting
+  expect((await post("/api/run/answer", { id: "t1", allow: true })).status).toBe(409);
+
+  const answered = await post("/api/run/answer", { id: ask.id, allow: false });
+  expect(answered.status).toBe(200);
+  expect(((await answered.json()) as { run: { asks: unknown[] } }).run.asks).toEqual([]);
+  expect((await post("/api/run/answer", { id: ask.id, allow: true })).status).toBe(409);
 }, 30_000);

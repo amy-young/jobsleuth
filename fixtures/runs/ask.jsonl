@@ -1,0 +1,8 @@
+{"type": "system", "subtype": "init", "session_id": "stand-in-session"}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "Checking which postings are new"}]}}
+{"attempt": {"id": "t1", "tool": "Bash", "input": {"command": "python tools/rank_state.py candidates --limit 10 && ls job_scraper", "description": "List the postings to rank"}}}
+{"attempt": {"id": "t2", "tool": "Edit", "input": {"file_path": "job_search_tracker.csv"}}}
+{"attempt": {"id": "t3", "tool": "Bash", "input": {"command": "curl https://apply.example.com/submit"}}}
+{"attempt": {"id": "t4", "tool": "AskUserQuestion", "input": {"questions": [{"question": "Rank remote roles first?", "options": [{"label": "Yes"}, {"label": "No"}]}]}}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t5", "name": "Write", "input": {"file_path": "job_scraper/rank-results.json"}}]}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Ranked 1 job.", "permission_denials": []}

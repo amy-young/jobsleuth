@@ -1,23 +1,30 @@
 import { expect, test } from "bun:test";
+import { join } from "node:path";
+import { ruleMatches } from "../../fixtures/permissionRules";
 import { claudeArgs, claudeEnv } from "./claudeCommand";
+import { PROMPT_TOOL } from "./permissionPrompt";
+import { PROFILE_FILES, TRACKER } from "./runPolicy";
 import { type Covers, DENY_RULES } from "./runRules";
 
-// What every run is started with. runs.test.ts shows that the arguments reach the program as they are here.
+// What every run is started with: the first of the three layers. runs.test.ts shows that the arguments reach the
+// program as they are here; runPolicy.test.ts and runAsk.test.ts cover the other two.
 
-const args = claudeArgs("rank");
+const relay = { port: 4321, token: "a-token" };
+const args = claudeArgs("rank", relay);
 const after = (flag: string) => args[args.indexOf(flag) + 1];
-const { permissions } = JSON.parse(after("--settings")!) as {
+const { permissions, hooks } = JSON.parse(after("--settings")!) as {
   permissions: { deny: string[]; allow: string[]; blockReadsOutsideWorkingDirectories: boolean; blockWritesOutsideWorkingDirectories: boolean };
+  hooks: { PreToolUse: { matcher: string; hooks: { type: string; command: string; args: string[]; onFailure: string }[] }[] };
 };
 
 // One row per thing a run may never do, each with rules it cannot lose.
 const NEVER: [string, Covers, string[]][] = [
   ["submitting an application", "submit", ["Bash(curl *)", "Bash(wget *)", "Bash(start *)", "Bash(gh *)"]],
   ["sending or drafting email", "email", ["Bash(mail *)", "Bash(sendmail *)"]],
-  ["changing Gmail, or reaching any connected service", "gmail", ["mcp__*"]],
+  ["changing Gmail through claude.ai's connectors", "gmail", ["mcp__claude_ai_*"]],
   ["deleting the owner's files", "delete", ["Bash(rm *)", "Bash(del *)", "Bash(mv *)", "Bash(git *)", "Bash(find *-delete*)", "Bash(find *-exec*)"]],
   ["editing AI Job Search's own files", "framework", ["Edit(.claude/**)", "Edit(.agents/**)", "Edit(tools/**)", "Edit(CLAUDE.md)", "Edit(.mcp.json)", "Edit(*.py)"]],
-  ["changing an application, the tracker or the profile", "records", ["Edit(job_search_tracker.csv)", "Edit(documents/**)", "Edit(cv/**)", "Edit(cover_letters/**)"]],
+  ["changing an application, the tracker or the profile", "records", [`Edit(${TRACKER})`, "Edit(documents/**)", "Edit(cv/**)", "Edit(cover_letters/**)", ...PROFILE_FILES.map((path) => `Edit(${path})`)]],
   ["getting round the rules through another shell", "shell", ["Bash(bash *)", "Bash(powershell *)", "Bash(eval *)", "Bash(python -c *)"]],
 ];
 
@@ -27,14 +34,8 @@ test.each(NEVER)("a run is started with rules against %s", (_what, covers, rules
   expect(permissions.deny).toEqual(expect.arrayContaining(passed));
 });
 
-// Claude Code's matching of a rule to a command, where * is any text. The real one can't be started from a test.
-const refused = (command: string) =>
-  permissions.deny.some((rule) => {
-    const pattern = rule.match(/^Bash\((.*)\)$/s)?.[1];
-    if (pattern === undefined) return false;
-    const texts = pattern.split("*").map((text) => text.replace(/[.+?^${}()|[\]\\]/g, "\\$&"));
-    return new RegExp(`^${texts.join(".*")}$`, "s").test(command);
-  });
+/** Whether the deny rules refuse this command, as the stand-in matches them. */
+const refused = (command: string) => permissions.deny.some((rule) => ruleMatches(rule, "Bash", { command }));
 
 // The option that names the file, in full. Python takes any shorter start of it too.
 test.each([
@@ -77,13 +78,40 @@ test("a run can't reach outside the job-search folder", () => {
   expect(args).not.toContain("--add-dir");
 });
 
-test("a run loads only the project's settings and no connected service, and everything it asks for is refused", () => {
+test("a run loads only the project's settings and JobSleuth's own permission prompt tool, and no other connected service", () => {
   expect(after("--setting-sources")).toBe("project");
   expect(args).toContain("--strict-mcp-config");
-  expect(args).not.toContain("--mcp-config");
   expect(after("--permission-mode")).toBe("default");
-  expect(after("--permission-prompts")).toBe("none");
+  expect(args).not.toContain("--permission-prompts"); // the old rule that refused every request
   expect(args.filter((arg) => /^--(bare|dangerously)/.test(arg))).toEqual([]);
+  expect(after("--permission-prompt-tool")).toBe(PROMPT_TOOL);
+  const { mcpServers } = JSON.parse(after("--mcp-config")!) as { mcpServers: Record<string, { type: string; command: string; args: string[] }> };
+  expect(Object.keys(mcpServers)).toEqual(["jobsleuth"]);
+  expect(PROMPT_TOOL).toStartWith("mcp__jobsleuth__");
+  expect(mcpServers.jobsleuth).toMatchObject({ type: "stdio", command: process.execPath });
+  expect(mcpServers.jobsleuth!.args.slice(-3)).toEqual(["prompt", "4321", "a-token"]);
+});
+
+test("no deny rule takes away the permission prompt tool", () => {
+  expect(permissions.deny.filter((rule) => ruleMatches(rule, PROMPT_TOOL, {}))).toEqual([]);
+  expect(permissions.deny.some((rule) => ruleMatches(rule, "mcp__claude_ai_Gmail__send_email", {}))).toBe(true);
+});
+
+test("every tool call goes first to JobSleuth's hook, started without a shell, and a hook that fails refuses", () => {
+  expect(hooks.PreToolUse).toHaveLength(1);
+  const [{ matcher, hooks: [hook, ...more] }] = hooks.PreToolUse as [(typeof hooks.PreToolUse)[number]];
+  expect({ matcher, more }).toEqual({ matcher: "*", more: [] });
+  expect(hook).toMatchObject({ type: "command", command: process.execPath, onFailure: "block" });
+  // Bun would otherwise read .env and bunfig.toml out of the job-search folder the hook starts in.
+  expect(hook!.args).toEqual(["--no-env-file", `--config=${join(import.meta.dir, "../../bunfig.toml")}`, join(import.meta.dir, "permissionRelay.ts"), "hook", "4321", "a-token"]);
+});
+
+test("Claude is asked to use one plain command at a time, told questions get no answer, and given time to wait for the owner", () => {
+  const advice = after("--append-system-prompt")!;
+  expect(advice).toContain("Run one shell command at a time; do not join commands together");
+  expect(advice).toContain("variables, substitutions or here-documents");
+  expect(advice).toContain("Questions can't be answered");
+  expect(claudeEnv({}).CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT).toBe("0");
 });
 
 test("nothing is allowed unasked but reading the web and saving the scores; no shell command is, and none is denied outright", () => {
@@ -96,5 +124,5 @@ test("the environment loses API keys whatever their case, and keeps the owner's 
   const dropped = ["ANTHROPIC_API_KEY", "openai_api_key", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "AWS_BEARER_TOKEN_BEDROCK", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"];
   const kept = ["PATH", "CLAUDE_CODE_OAUTH_TOKEN", "JOB_SEARCH_DIR"];
   const env = claudeEnv(Object.fromEntries([...dropped, ...kept].map((name) => [name, "x"])));
-  expect(Object.keys(env).sort()).toEqual([...kept, "ENABLE_CLAUDEAI_MCP_SERVERS"].sort());
+  expect(Object.keys(env).sort()).toEqual([...kept, "ENABLE_CLAUDEAI_MCP_SERVERS", "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT"].sort());
 });

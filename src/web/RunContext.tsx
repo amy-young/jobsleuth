@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { isGoing, type Run, type RunAnswer, type RunType } from "../shared/run";
-import { fetchRun, startRun, stopRun } from "./runClient";
+import { answerAsk, fetchRun, startRun, stopRun } from "./runClient";
 import { heard, keepAsking, missed, NOTHING_HEARD, onPage } from "./runFollow";
 import { announcement } from "./runText";
 import { useSessionState } from "./sessionState";
@@ -14,6 +14,8 @@ export interface RunState {
   /** Starts a run; resolves to why it was refused, or null. */
   start: (type: RunType) => Promise<string | null>;
   stop: () => void;
+  /** Allows or denies a waiting request; resolves to why the answer wasn't taken, or null. */
+  reply: (id: string, allow: boolean) => Promise<string | null>;
   /** Closes the panel of a run that has ended. */
   dismiss: () => void;
 }
@@ -23,6 +25,7 @@ export const RunContext = createContext<RunState>({
   shown: null,
   start: async () => null,
   stop: () => {},
+  reply: async () => null,
   dismiss: () => {},
 });
 
@@ -73,6 +76,15 @@ export function RunProvider({ children }: { children: ReactNode }) {
       return (err as Error).message;
     }
   };
+  const reply = async (id: string, allow: boolean) => {
+    try {
+      await hear(answerAsk(id, allow));
+      return null;
+    } catch (err) {
+      void refresh();
+      return (err as Error).message;
+    }
+  };
   // A refusal means the run has ended already, which refresh will show.
   const stop = () => void hear(stopRun()).catch(refresh);
   const answer = onPage(followed);
@@ -81,7 +93,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
   const shown = run && run.id === dismissed && !isGoing(run) ? null : run;
 
   return (
-    <RunContext.Provider value={{ answer, shown, start, stop, dismiss: () => setDismissed(run?.id ?? null) }}>
+    <RunContext.Provider value={{ answer, shown, start, stop, reply, dismiss: () => setDismissed(run?.id ?? null) }}>
       {children}
       <div className="sr-only" role="status">
         {announcement(shown)}
