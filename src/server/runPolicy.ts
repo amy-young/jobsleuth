@@ -193,12 +193,12 @@ function decideCommand(command: string, cwd: string, folder: string): Decision {
  * the posting guard, `bun run .agents/skills/<portal>/cli/src/cli.ts detail <url> [--format plain] | python
  * tools/posting_guard.py --text [--json]`, by relative or full path. That is "reading and scoring postings" in
  * PRD-release-2.md's table, which needs no question (#97); the folder's settings could approve a pipe only by matching
- * its text. Exactly this shape: nothing in front, no redirects, no wildcards, no other options. Only asked after
- * judgePart found nothing to refuse in either part.
+ * its text. Exactly this shape: nothing in front, no redirects (not even `2>&1`), no wildcards, no other options. Only
+ * asked after judgePart found nothing to refuse in either part.
  */
 function readsPosting(parts: SimpleCommand[], cwd: string, folder: string): boolean {
   if (parts.length !== 2 || !parts[1]!.piped) return false;
-  if (parts.some(({ words, redirects }) => redirects.length || words.some((word) => word.glob))) return false;
+  if (parts.some(({ words, redirects, streamsMoved }) => redirects.length || streamsMoved || words.some((word) => word.glob))) return false;
   const [fetching, guarding] = parts.map(({ words }) => words) as [Word[], Word[]];
   const script = (words: Word[]) => {
     const own = ownScript(words, cwd, folder);

@@ -18,6 +18,8 @@ export interface SimpleCommand {
   words: Word[];
   /** Files the command's input or output is sent to or taken from. */
   redirects: { write: boolean; target: Word }[];
+  /** Whether it points one of its streams at another (`2>&1`, `>&2`, `>&-`), which `redirects` leaves out. */
+  streamsMoved: boolean;
   /** Whether its input is the output of the command before it, by one plain `|` (not `|&` or `||`) and nothing else. */
   piped: boolean;
 }
@@ -25,7 +27,7 @@ export interface SimpleCommand {
 /** Every simple command in the text, in order, across `&&`, `||`, `;`, `|` and newlines; or null. */
 export function simpleCommands(source: string): SimpleCommand[] | null {
   const commands: SimpleCommand[] = [];
-  let parts: { words: Word[]; redirects: SimpleCommand["redirects"] } = { words: [], redirects: [] };
+  let parts: Omit<SimpleCommand, "piped"> = { words: [], redirects: [], streamsMoved: false };
   let word: Word | null = null;
   let redirect: { write: boolean; dup: boolean } | null = null;
   // How the next command is joined to the last one so far: by nothing yet, by one `|` (with newlines after it), or otherwise.
@@ -40,7 +42,8 @@ export function simpleCommands(source: string): SimpleCommand[] | null {
     if (!word) return;
     if (redirect) {
       // `2>&1` and `>&-` only point one stream at another.
-      if (!(redirect.dup && /^(\d+|-)$/.test(word.text))) parts.redirects.push({ write: redirect.write, target: word });
+      if (redirect.dup && /^(\d+|-)$/.test(word.text)) parts.streamsMoved = true;
+      else parts.redirects.push({ write: redirect.write, target: word });
       redirect = null;
     } else parts.words.push(word);
     word = null;
@@ -53,7 +56,7 @@ export function simpleCommands(source: string): SimpleCommand[] | null {
       commands.push({ ...parts, piped: commands.length > 0 && join === "pipe" });
       join = "nothing";
     }
-    parts = { words: [], redirects: [] };
+    parts = { words: [], redirects: [], streamsMoved: false };
     if (operator === "|" && join === "nothing") join = "pipe";
     else if (!(operator === "\n" && join === "pipe")) join = "other";
     return true;
