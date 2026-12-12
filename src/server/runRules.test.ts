@@ -141,12 +141,7 @@ test("Find jobs has Rank's tools and deny rules, reads the web unasked, and save
   expect(advice).toContain("Questions can't be answered");
 });
 
-test("both run types tell Claude to name JobSleuth's buttons for /scrape, /job-scraper and /rank, and leave other commands named", () => {
-  for (const type of ["rank", "scrape"] as const) {
-    const run = claudeArgs(type, relay);
-    const advice = run[run.indexOf("--append-system-prompt") + 1]!;
-    expect(advice).toContain(BUTTONS);
-    expect(advice).toContain("the Find jobs button for /scrape or /job-scraper and the Rank button for /rank");
-    expect(advice).toContain("such as /apply, can still be named as an AI Job Search command");
-  }
+test("Claude is told to name the Find jobs and Rank buttons for their commands, and may still name commands with no button", () => {
+  expect(BUTTONS).toContain("the Find jobs button for /scrape or /job-scraper and the Rank button for /rank");
+  expect(BUTTONS).toContain("such as /apply, can still be named as an AI Job Search command");
 });

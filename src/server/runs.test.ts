@@ -210,7 +210,6 @@ test("Rank and Find jobs both start Claude Code told to name JobSleuth's buttons
     ["/rank\n", expect.stringContaining(BUTTONS)],
     ["/job-scraper\n", expect.stringContaining(BUTTONS)],
   ]);
-  expect(BUTTONS).toContain("the Find jobs button");
 });
 
 test("a run that finishes refreshes the snapshot: the exporter runs in the folder without SNAPSHOT_PATH, and the number waiting comes from the new snapshot", async () => {
