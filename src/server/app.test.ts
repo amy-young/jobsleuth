@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
 import { createApp } from "./app";
-import { openDb, recordEvent, summarizeEvents } from "./db";
+import { openDb, recordEvent, saveRun, summarizeEvents } from "./db";
 import { localDate } from "../shared/localDate";
 
 let dir: string;
@@ -104,7 +104,9 @@ test("a failed open write is logged", async () => {
   const noTable = new Database(":memory:");
   const logged = spyOn(console, "error").mockImplementation(() => {});
   try {
-    const res = await createApp(noTable).request("/api/opened", OWN_PAGE_POST);
+    const app = createApp(noTable);
+    logged.mockClear(); // the runs' start-up sweep finds no table either; this is about the open
+    const res = await app.request("/api/opened", OWN_PAGE_POST);
     expect(res.status).toBe(500);
     expect(logged).toHaveBeenCalled();
   } finally {
@@ -134,11 +136,31 @@ function stats(dataDir: string): string[] {
 
 test("stats on a fresh clone prints zeros and none, and creates nothing", () => {
   const empty = join(dir, "fresh");
-  expect(stats(empty)).toEqual(["days used (last 14): 0 of 14", "opens (last 14): 0", "last opened: none"]);
+  expect(stats(empty)).toEqual([
+    "days used (last 14): 0 of 14",
+    "opens (last 14): 0",
+    "last opened: none",
+    "runs finished (last 14): 0",
+    "applications drafted (last 14): 0",
+  ]);
   expect(existsSync(empty)).toBe(false);
 });
 
 test("stats reads opens recorded by another process", () => {
   recordEvent(db, "opened");
-  expect(stats(dir)).toEqual(["days used (last 14): 1 of 14", "opens (last 14): 1", `last opened: ${localDate(new Date())}`]);
+  expect(stats(dir)).toEqual([
+    "days used (last 14): 1 of 14",
+    "opens (last 14): 1",
+    `last opened: ${localDate(new Date())}`,
+    "runs finished (last 14): 0",
+    "applications drafted (last 14): 0",
+  ]);
+});
+
+test("stats counts the runs another process saved as finished, and only those", () => {
+  const time = new Date().toISOString();
+  for (const status of ["finished", "stopped", "failed"] as const) {
+    saveRun(db, { id: status, type: "rank", focus: null, status, startedAt: time, endedAt: time, step: null, asks: [], refused: [], summary: null, problem: null, refresh: null });
+  }
+  expect(stats(dir).slice(3)).toEqual(["runs finished (last 14): 1", "applications drafted (last 14): 0"]);
 });

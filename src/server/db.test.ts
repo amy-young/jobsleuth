@@ -1,7 +1,11 @@
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
-import type { Database } from "bun:sqlite";
-import { openDb, recordEvent, summarizeEvents } from "./db";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, spyOn, test } from "bun:test";
+import { Database } from "bun:sqlite";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { countFinished, interruptLeftovers, openDb, recentRuns, recordEvent, saveRun, summarizeEvents } from "./db";
 import { localDate } from "../shared/localDate";
+import type { Run } from "../shared/run";
 
 // Days are local days. Run in a zone far from UTC so a summary that used UTC dates would give wrong answers.
 const savedTz = process.env.TZ;
@@ -54,4 +58,73 @@ test("the window is today and the 13 local days before it", () => {
 test("opens across several days count each day once", () => {
   open(at(3, 9), at(3, 18), at(8, 7), at(15, 8), at(15, 11));
   expect(summarizeEvents(db, "opened", now())).toEqual({ count: 5, daysUsed: 3, last: at(15, 11) });
+});
+
+/** A run as runs.ts keeps it; only what is saved matters here. */
+const run = (id: string, change: Partial<Run> = {}): Run => ({
+  id, type: "rank", focus: null, status: "finished", startedAt: at(15, 9).toISOString(), endedAt: at(15, 10).toISOString(), step: null, asks: [], refused: [], summary: null, problem: null, refresh: null, ...change,
+});
+
+test("a database from before run history keeps its opens and gains an empty runs table", () => {
+  const dir = mkdtempSync(join(tmpdir(), "db-test-"));
+  const path = join(dir, "app.db");
+  const old = new Database(path);
+  old.exec("CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, at TEXT NOT NULL);");
+  old.query("INSERT INTO events (type, at) VALUES ('opened', ?)").run(at(10, 9).toISOString());
+  old.close();
+  const reopened = openDb(path);
+  try {
+    expect(summarizeEvents(reopened, "opened", now())).toEqual({ count: 1, daysUsed: 1, last: at(10, 9) });
+    expect(recentRuns(reopened)).toEqual([]);
+  } finally {
+    reopened.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a run saved again replaces what was saved of it, and keeps its type, focus and start", () => {
+  saveRun(db, run("r1", { type: "scrape", focus: "product", status: "running", endedAt: null }));
+  saveRun(db, run("r1", { type: "scrape", focus: "product", status: "failed", summary: "Some of it.", problem: "It broke." }));
+  expect(recentRuns(db)).toEqual([
+    { id: "r1", type: "scrape", focus: "product", status: "failed", startedAt: at(15, 9).toISOString(), endedAt: at(15, 10).toISOString(), summary: "Some of it.", problem: "It broke." },
+  ]);
+});
+
+test("the history is the latest 20 runs to have ended, newest first, without the one going on", () => {
+  for (let i = 1; i <= 21; i++) saveRun(db, run(`r${i}`, { startedAt: at(14, 0, i).toISOString() }));
+  saveRun(db, run("going", { status: "running", startedAt: at(15, 11).toISOString(), endedAt: null }));
+  expect(recentRuns(db).map(({ id }) => id)).toEqual(Array.from({ length: 20 }, (_, i) => `r${21 - i}`));
+});
+
+test("runs left going are interrupted, and runs that ended stay as they ended", () => {
+  saveRun(db, run("running", { status: "running", endedAt: null }));
+  saveRun(db, run("stopping", { status: "stopping", endedAt: null }));
+  saveRun(db, run("stopped", { status: "stopped" }));
+  interruptLeftovers(db);
+  expect(Object.fromEntries(recentRuns(db).map(({ id, status, endedAt }) => [id, [status, endedAt]]))).toEqual({
+    running: ["interrupted", null],
+    stopping: ["interrupted", null],
+    stopped: ["stopped", at(15, 10).toISOString()],
+  });
+});
+
+test("runs finished counts only finished runs, by when they ended, over the same local days as the opens", () => {
+  expect(countFinished(db, now())).toBe(0);
+  saveRun(db, run("old", { endedAt: at(1, 23, 59).toISOString() })); // 14 days before today: outside
+  saveRun(db, run("first", { endedAt: at(2, 0, 0).toISOString() })); // local midnight 13 days before today: inside
+  saveRun(db, run("today"));
+  for (const status of ["stopped", "failed", "interrupted", "running"] as const) saveRun(db, run(status, { status }));
+  expect(countFinished(db, now())).toBe(2);
+});
+
+test("a run that can't be saved, or swept, is logged and nothing throws", () => {
+  db.exec("DROP TABLE runs");
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    expect(() => saveRun(db, run("r1"))).not.toThrow();
+    expect(() => interruptLeftovers(db)).not.toThrow();
+    expect(logged).toHaveBeenCalledTimes(2);
+  } finally {
+    logged.mockRestore();
+  }
 });

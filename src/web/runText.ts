@@ -1,4 +1,4 @@
-import { type Ask, type AskKind, isGoing, type RefusalReason, type Refresh, type Run, type RunAnswer, RUN_TYPES } from "../shared/run";
+import { type Ask, type AskKind, HISTORY_LENGTH, isGoing, type PastRun, type RefusalReason, type Refresh, type Run, type RunAnswer, RUN_TYPES } from "../shared/run";
 
 // The words about a run.
 
@@ -8,13 +8,14 @@ const STATUS_TEXT: Record<Run["status"], string> = {
   finished: "Finished",
   stopped: "Stopped",
   failed: "Failed",
+  interrupted: "Interrupted",
 };
 
-export const runName = (run: Run) => RUN_TYPES[run.type].name;
-export const statusText = (run: Run) => STATUS_TEXT[run.status];
+export const runName = (run: Pick<Run, "type">) => RUN_TYPES[run.type].name;
+export const statusText = (run: Pick<Run, "status">) => STATUS_TEXT[run.status];
 
 /** How long the run has taken: up to now while it goes, in all once it has ended. "42s", "3m 05s", "1h 02m". */
-export function elapsedText(run: Run, now: Date): string {
+export function elapsedText(run: Pick<Run, "startedAt" | "endedAt">, now: Date): string {
   const end = run.endedAt === null ? now.getTime() : Date.parse(run.endedAt);
   const seconds = Math.max(0, Math.floor((end - Date.parse(run.startedAt)) / 1000));
   const two = (n: number) => String(n).padStart(2, "0");
@@ -81,4 +82,20 @@ export function runButtonReason(answer: RunAnswer | null): string | null {
   if (!answer) return "Checking…";
   if (answer.run && isGoing(answer.run)) return `${runName(answer.run)} is running.`;
   return answer.unavailable;
+}
+
+/** The run history's heading. */
+export const historyHeading = `Last ${HISTORY_LENGTH} runs, newest first`;
+
+export const historyEmptyText = "No runs yet. Runs you start with Find jobs or Rank show here.";
+
+/**
+ * When a past run started, in local time, and how long it took: "Started Dec 12, 2026, 10:05 AM · took 3m 05s". An
+ * interrupted run's end is unknown, so it says how it ended instead.
+ */
+export function pastRunTimeText(run: PastRun): string {
+  // Built per call, so a test that sets the zone sees it.
+  const started = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(run.startedAt));
+  const took = run.endedAt === null ? "cut off when JobSleuth closed unexpectedly" : `took ${elapsedText(run, new Date())}`;
+  return `Started ${started} · ${took}`;
 }

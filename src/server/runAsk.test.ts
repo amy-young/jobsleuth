@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Run } from "../shared/run";
+import type { Database } from "bun:sqlite";
+import { openDb } from "./db";
 import { createRuns, type Runs } from "./runs";
 import { TRACKER } from "./runPolicy";
 import { allEnd, ended, freePort, JOB_SEARCH, pidsIn, REPO, setEnv, STAND_IN, tempDir, until } from "./runTestHelpers";
@@ -12,6 +14,7 @@ import { allEnd, ended, freePort, JOB_SEARCH, pidsIn, REPO, setEnv, STAND_IN, te
 let temp: ReturnType<typeof tempDir>;
 let folder: string;
 let outside: string;
+let db: Database;
 let runs: Runs;
 let restoreEnv: (() => void)[];
 const set = (values: Record<string, string | undefined>) => restoreEnv.push(setEnv(values));
@@ -24,7 +27,8 @@ beforeEach(() => {
   outside = join(temp.dir, "elsewhere");
   cpSync(JOB_SEARCH, folder, { recursive: true });
   mkdirSync(outside);
-  runs = createRuns();
+  db = openDb(":memory:");
+  runs = createRuns(db);
   restoreEnv = [];
   set({
     CLAUDE_PATH: STAND_IN,
@@ -37,6 +41,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await runs.close();
+  db.close();
   restoreEnv.reverse().forEach((restore) => restore());
   temp.remove();
 });

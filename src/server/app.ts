@@ -1,13 +1,13 @@
 import { Hono } from "hono";
 import type { Database } from "bun:sqlite";
 import { cleanFocus, isRunType, MAX_FOCUS, RUN_TYPES } from "../shared/run";
-import { recordEvent } from "./db";
+import { recentRuns, recordEvent } from "./db";
 import { ownPageOnly } from "./ownPage";
 import { createRuns } from "./runs";
 import { loadSnapshot } from "./snapshot";
 
 // The API. Every route the UI calls lives under /api. /health answers once the app can serve.
-export function createApp(db: Database, runs = createRuns()): Hono {
+export function createApp(db: Database, runs = createRuns(db)): Hono {
   const app = new Hono();
   app.use("/api/*", ownPageOnly);
   app.get("/health", (c) => c.text("ok"));
@@ -43,6 +43,8 @@ export function createApp(db: Database, runs = createRuns()): Hono {
       ? c.json(runs.answer())
       : c.json({ problem: "That request isn't waiting for an answer any more." }, 409);
   });
+  // The runs that have ended, newest first. A failed read goes to Hono's default error handler, which logs it and answers 500.
+  app.get("/api/run/history", (c) => c.json({ runs: recentRuns(db) }));
   app.post("/api/run/stop", (c) =>
     runs.stop() ? c.json(runs.answer(), 202) : c.json({ problem: "Nothing is running." }, 409),
   );

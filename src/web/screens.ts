@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 /** The screens a loaded snapshot has. Each has its own hash route; the match list is the one the app opens on. */
-export type ScreenKey = "overview" | "jobs" | "applications" | "research" | "reports";
+export type ScreenKey = "overview" | "jobs" | "applications" | "research" | "reports" | "runs";
 
 /**
  * The one list of screens: the nav (in this order), the header's screen name, the hash routes and in-app links all
@@ -13,6 +13,7 @@ export const SCREENS: { key: ScreenKey; hash: `#${string}`; name: string }[] = [
   { key: "applications", hash: "#applications", name: "Applications" },
   { key: "research", hash: "#research", name: "Research" },
   { key: "reports", hash: "#reports", name: "Reports" },
+  { key: "runs", hash: "#runs", name: "Runs" },
 ];
 
 /** The screen a hash opens: its entry in SCREENS, else the match list, "jobs" (empty or unknown hash), not the first entry. */

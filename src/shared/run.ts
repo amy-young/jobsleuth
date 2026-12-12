@@ -22,7 +22,8 @@ export function cleanFocus(text: string): string {
   return text.replace(/[\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").trim();
 }
 
-export type RunStatus = "running" | "stopping" | "finished" | "stopped" | "failed";
+/** Interrupted is only ever a saved run's: one JobSleuth closed on without ending, found the next time it starts. */
+export type RunStatus = "running" | "stopping" | "finished" | "stopped" | "failed" | "interrupted";
 
 export interface Run {
   id: string;
@@ -77,6 +78,16 @@ export interface Refusal {
   what: string;
   reason: RefusalReason;
 }
+
+/** A run as it is saved, once it has ended: GET /api/run/history answers with these, newest first. */
+export interface PastRun extends Pick<Run, "id" | "type" | "focus" | "startedAt" | "summary" | "problem"> {
+  status: Exclude<RunStatus, "running" | "stopping">;
+  /** Null only for an interrupted run, whose end is unknown. */
+  endedAt: string | null;
+}
+
+/** How many runs the history shows. */
+export const HISTORY_LENGTH = 20;
 
 export interface RunAnswer {
   /** Why no run can start at all, or null when one can. */
