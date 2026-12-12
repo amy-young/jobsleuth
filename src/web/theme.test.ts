@@ -111,6 +111,7 @@ test("at 390 px the controls wrap, the search and focus boxes take the full widt
   const narrow = css.match(/@media\(max-width:620px\)\{([\s\S]*?)\n\}/)?.[1];
   expect(narrow).toContain(".controls .search{flex-basis:100%}");
   expect(narrow).toContain(".runbar .focus{flex-basis:100%}");
+  expect(css).toMatch(/\.runbar \.hint\{[^}]*flex-basis:100%/);
   expect(css).toMatch(/\.controls\{[^}]*flex-wrap:wrap/);
   expect(css).toMatch(/\.runhead,\.runbar\{[^}]*flex-wrap:wrap/);
   expect(css).toMatch(/\.controls input\[type=search\]\{[^}]*min-width:0/);
