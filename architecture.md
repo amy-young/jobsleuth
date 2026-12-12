@@ -76,7 +76,7 @@ A run is one AI Job Search command started from JobSleuth. Rank and Find jobs ar
 - No secrets and no API keys. JobSleuth never reads or stores Claude credentials.
 - JobSleuth makes no outbound network calls itself; the Claude Code it starts does. Fonts and assets are bundled; nothing loads from a CDN.
 - Single user on localhost, so no accounts. Because JobSleuth can start programs, every API request must have a local `Host`, and every request that changes something must also prove it came from JobSleuth's own page. Listening on 127.0.0.1 alone doesn't stop another website in the same browser.
-- Snapshot, posting and Claude text is untrusted: rendered as React text only. No `dangerouslySetInnerHTML`, `innerHTML` or `eval` anywhere.
+- Snapshot, posting and Claude text is untrusted: rendered as React text only. Claude's closing summary is Markdown built into React elements by `src/web/summaryMarkdown.ts`, never parsed as HTML. No `dangerouslySetInnerHTML`, `innerHTML` or `eval` anywhere.
 - External links: only `http:` and `https:`, opened with `target="_blank"` and `rel="noopener noreferrer"`.
 
 ## Decisions deferred

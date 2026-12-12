@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { ruleMatches } from "../../fixtures/permissionRules";
-import { claudeArgs, claudeEnv } from "./claudeCommand";
+import { BUTTONS, claudeArgs, claudeEnv } from "./claudeCommand";
 import { PROMPT_TOOL } from "./permissionPrompt";
 import { PROFILE_FILES, TRACKER } from "./runPolicy";
 import { type Covers, DENY_RULES } from "./runRules";
@@ -139,4 +139,9 @@ test("Find jobs has Rank's tools and deny rules, reads the web unasked, and save
   expect(advice).toContain("Run one shell command at a time; do not join commands together");
   expect(advice).toContain("inside job_scraper/");
   expect(advice).toContain("Questions can't be answered");
+});
+
+test("Claude is told to name the Find jobs and Rank buttons for their commands, and may still name commands with no button", () => {
+  expect(BUTTONS).toContain("the Find jobs button for /scrape or /job-scraper and the Rank button for /rank");
+  expect(BUTTONS).toContain("such as /apply, can still be named as an AI Job Search command");
 });

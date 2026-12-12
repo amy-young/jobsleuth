@@ -17,7 +17,7 @@ import { answerAsk, fetchRun, startRun, stopRun } from "./runClient";
 import { heard, keepAsking, missed, NOTHING_HEARD, onPage, refreshedRun } from "./runFollow";
 import { RunContext, type RunState } from "./RunContext";
 import { AskButtons, RunPanelView } from "./RunPanel";
-import { announcement, answerLabel, askHeading, elapsedText, refreshText, runButtonReason } from "./runText";
+import { announcement, answerLabel, askHeading, elapsedText, focusHint, refreshText, runButtonReason } from "./runText";
 import { SCREENS } from "./screens";
 import { fixture, staleAfter } from "./testHelpers";
 
@@ -38,11 +38,18 @@ const demo = fixture("demo-snapshot.json");
 const loaded = { source: "demo" as const, staleAfter, snapshot: demo, now: new Date(2026, 10, 20) };
 const matches = createElement(JobMatches, { ...loaded, filters: NO_FILTERS, onFiltersChange: () => {} });
 const runControls = (html: string) => html.match(/<form class="runbar">(.*?)<\/form>/)![1]!;
+const buttons = '<button type="submit" class="primary">Find jobs</button><button type="button" class="primary">Rank</button>';
+/** The id the focus box is described by, after checking it names the hint, the form's last line. */
+function hintId(controls: string): string {
+  const id = controls.match(/<input type="text" [^>]*aria-describedby="([^"]+)"/)![1]!;
+  expect(controls).toEndWith(`<p class="hint" id="${id}">${focusHint}</p>`);
+  return id;
+}
 
 test("the matches screen has a focus box, Find jobs and Rank, on when a run can start, and off with one reason for both when it can't", () => {
   const on = runControls(inPage({ unavailable: null, run: null }, matches));
-  expect(on).toContain(`<label class="focus"><span>Focus (optional)</span><input type="text" maxLength="${MAX_FOCUS}" autoComplete="off" value=""/></label>`);
-  expect(on).toEndWith('<button type="submit" class="primary">Find jobs</button><button type="button" class="primary">Rank</button>');
+  const hint = hintId(on);
+  expect(on).toContain(`<label class="focus"><span>Focus (optional)</span><input type="text" maxLength="${MAX_FOCUS}" autoComplete="off" aria-describedby="${hint}" value=""/></label>${buttons}<p class="hint"`);
 
   const unset = "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.";
   for (const [answer, reason] of [
@@ -57,10 +64,18 @@ test("the matches screen has a focus box, Find jobs and Rank, on when a run can 
     expect(ids[0]).toBe(ids[1]!);
     expect(html.match(/<span id=/g)).toHaveLength(1);
     expect(html).toContain(`<span id="${ids[0]}">${reason}</span>`);
+    expect(hintId(html)).not.toBe(ids[0]!);
   }
   expect(runControls(inPage({ unavailable: null, run: run({ type: "scrape", status: "stopping" }) }, matches))).toContain("<span id=\"");
   expect(runControls(inPage({ unavailable: null, run: run({ type: "scrape" }) }, matches))).toContain(">Find jobs is running.</span>");
   expect(runControls(inPage({ unavailable: null, run: run({ status: "finished" }) }, matches))).not.toContain("disabled");
+});
+
+test("the focus hint says what /job-scraper does with its argument, and never offers health, which finds no jobs", () => {
+  expect(focusHint).toStartWith("Optional.");
+  expect(focusHint).toContain("Leave it empty to search your top categories");
+  expect(focusHint).toContain("“broad”");
+  expect(focusHint).not.toMatch(/health/i);
 });
 
 test("a running run's panel is on every screen, and while the snapshot loads or can't be used", () => {
@@ -93,6 +108,37 @@ test("the panel shows each state a run can be in", () => {
   const failed = panel({ status: "failed", problem: "Claude Code wasn't found (claude)." });
   expect(failed).toContain("Failed");
   expect(failed).toContain("Claude Code wasn&#x27;t found (claude).");
+});
+
+test("a finished run's summary is formatted from its Markdown, while the step it shows as it goes stays as Claude wrote it", () => {
+  const html = panel({
+    status: "finished",
+    summary: [
+      "## Job Ranking",
+      "**Ranked 2** *new* jobs with `rank_state.py`.",
+      "",
+      "1. Bluefin",
+      "   - Remote",
+      "",
+      "| Deadline | Title |",
+      "|---|---|",
+      "| 2026-12-18 | Lead |",
+      "",
+      "[Posting](https://jobs.example.com/x)",
+    ].join("\n"),
+  });
+  const summary = html.match(/<div class="summary" role="region" aria-label="Claude&#x27;s summary" tabindex="0">(.*)<\/div>/)![1]!;
+  for (const part of [
+    "<h3>Job Ranking</h3>",
+    "<p><strong>Ranked 2</strong> <em>new</em> jobs with <code>rank_state.py</code>.</p>",
+    "<ol><li>Bluefin<ul><li>Remote</li></ul></li></ol>",
+    '<div class="tablewrap" tabindex="0" role="region" aria-label="Table in Claude&#x27;s summary"><table><thead><tr><th scope="col">Deadline</th>',
+    '<a href="https://jobs.example.com/x" target="_blank" rel="noopener noreferrer">Posting</a>',
+  ]) {
+    expect(summary).toContain(part);
+  }
+  expect(summary).not.toMatch(/##|\*\*|\||`/);
+  expect(panel({ step: "**Reading** `x`" })).toContain('<p class="step">**Reading** `x`</p>');
 });
 
 const ASKS: Run["asks"] = [
@@ -177,7 +223,7 @@ test("what became of the snapshot is worded from the run's refresh alone, with t
   expect(going).not.toContain("refreshed");
   const done = panel({ type: "scrape", status: "finished", endedAt: at(20).toISOString(), summary: "Found 3. Would you like me to rank them now?", refresh: { status: "done", waiting: 3 } });
   // Claude's summary stays, with the outcome after it.
-  expect(done).toContain("Found 3. Would you like me to rank them now?</div><p class=\"refreshed\">The screens show the new results. 3 jobs are waiting to be ranked.</p>");
+  expect(done).toContain("<p>Found 3. Would you like me to rank them now?</p></div><p class=\"refreshed\">The screens show the new results. 3 jobs are waiting to be ranked.</p>");
 });
 
 test("the page fetches the snapshot again once for each run that has ended with the snapshot refreshed", () => {
@@ -328,7 +374,7 @@ test("a failed run says why in the panel and to a screen reader, as text and cap
     expect(quoted).toEndWith("…");
     const html = panel(failed) + renderToStaticMarkup(createElement("div", null, announcement(failed)));
     expect(html).toContain("&lt;img src=x onerror=alert(1)&gt; &lt;script&gt;alert(1)&lt;/script&gt;");
-    expect(html).not.toMatch(/<(img|script|a)/);
+    expect(html).not.toMatch(/<(img|script|a)\b/);
     expect(announcement(failed)).toBe(`Rank: Failed. ${failed.problem}`);
     expect(runButtonReason(runs.answer())).toBeNull();
     expect(refreshedRun(null, failed)).toBe(false);
@@ -374,7 +420,7 @@ test("markup in a focus, in what the exporter says and in a snapshot problem sho
 test("when the snapshot can't be used, the run controls are still there, so a run can export a new one", () => {
   const problem = createElement(SnapshotScreen, { problem: "Snapshot file not found.", path: "/nowhere/reports/jobsleuth-snapshot.json" });
   const html = inPage({ unavailable: null, run: null }, problem);
-  expect(runControls(html)).toEndWith('<button type="submit" class="primary">Find jobs</button><button type="button" class="primary">Rank</button>');
+  expect(runControls(html)).toContain(`${buttons}<p class="hint"`);
   expect(html).toContain("Snapshot file not found.");
   expect(runControls(inPage({ unavailable: null, run: run() }, problem))).toContain(">Rank is running.</span>");
 });
