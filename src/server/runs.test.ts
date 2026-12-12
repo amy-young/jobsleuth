@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { BUTTONS, claudeArgs } from "./claudeCommand";
+import { closeOnSignals } from "./closing";
 import type { PastRun, Run, RunType } from "../shared/run";
 import type { Database } from "bun:sqlite";
 import { countFinished, openDb, recentRuns, saveRun } from "./db";
@@ -310,7 +311,30 @@ test("a run whose snapshot export failed afterwards is saved as finished and cou
   expect(countFinished(db)).toBe(1);
 });
 
-test("a run JobSleuth was closed on shows as interrupted when it starts again, and a new run can start", async () => {
+test("closing JobSleuth stops its run, and it is saved as stopped with an end time", async () => {
+  set({ STAND_IN_RUN: "hang" });
+  runs.start("rank");
+  const pids = await pidsIn(pidFile());
+  let exited: number | undefined;
+  let dispose = () => {};
+  const closed = new Promise<void>((resolve) => {
+    dispose = closeOnSignals(() => runs.close(), (code) => {
+      exited = code;
+      resolve();
+    });
+  });
+  try {
+    process.emit("SIGINT"); // Ctrl+C; closing.test.ts sends a real SIGTERM
+    await closed;
+  } finally {
+    dispose();
+  }
+  expect(exited).toBe(0);
+  await allEnd(pids);
+  expect(recentRuns(db)).toEqual([expect.objectContaining({ status: "stopped", problem: null, endedAt: expect.any(String) })]);
+}, 40_000);
+
+test("a run cut off by a crash shows as interrupted when JobSleuth starts again, and a new run can start", async () => {
   const startedAt = new Date().toISOString();
   saveRun(db, { id: "cut-off", type: "rank", focus: null, status: "running", startedAt, endedAt: null, step: null, asks: [], refused: [], summary: null, problem: null, refresh: null });
   await runs.close();

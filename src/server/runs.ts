@@ -13,7 +13,8 @@ import { EXPORTED_SNAPSHOT, readSnapshot, snapshotPath } from "./snapshot";
 // The one run: what is going on, starting it and stopping it. It lives here in the server, so the page can be
 // reloaded or closed without touching it. Claude Code runs under a keeper (runKeeper.ts); once it has finished, the
 // run's last step is AI Job Search's own exporter, under a keeper too, which refreshes the snapshot the screens read.
-// Each run is saved in the database as it starts and as it ends, so one JobSleuth closed on shows as interrupted.
+// Each run is saved in the database as it starts and as it ends. Closing JobSleuth stops the run as Stop does
+// (closing.ts), so it is saved as stopped; one cut off by a crash or a kill shows as interrupted.
 
 /** The command each run type gives Claude Code; a focus follows it after a space. */
 const COMMANDS: Record<RunType, string> = { rank: "/rank", scrape: "/job-scraper" };
@@ -48,7 +49,7 @@ export interface Runs {
 const DENIED = "The owner denied this. Carry on without it.";
 const GONE: Reply = { allow: false, message: "The run is ending." };
 
-/** The run, for this server process. Any run saved as going belongs to an earlier one, so it was interrupted. */
+/** The run, for this server process. Any run saved as going belongs to an earlier one that was cut off: interrupted. */
 export function createRuns(db: Database): Runs {
   interruptLeftovers(db);
   let run: Run | null = null;
