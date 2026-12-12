@@ -1,0 +1,3 @@
+{"type": "system", "subtype": "init", "session_id": "stand-in-session"}
+{"type": "assistant", "error": "authentication_failed", "message": {"content": [{"type": "text", "text": "Not logged in · Please run /login"}]}}
+{"type": "result", "subtype": "success", "is_error": true, "result": "Not logged in · Please run /login", "permission_denials": []}

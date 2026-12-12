@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { claudeArgs } from "./claudeCommand";
-import type { RunType } from "../shared/run";
+import type { Run, RunType } from "../shared/run";
 import { createRuns, type Runs } from "./runs";
+import { claudeProblem, EXPORT_STOPPED, exportedElsewhere, exportFailed, troubleMessage } from "./runTrouble";
 import { allEnd, ended, isAlive, JOB_SEARCH, pidsIn, REPO, setEnv, STAND_IN, tempDir } from "./runTestHelpers";
 import { EXPORTED_SNAPSHOT } from "./snapshot";
 
@@ -86,39 +87,79 @@ test("what Claude is refused is listed once each, and the run carries on to its 
   expect(run).toMatchObject({ status: "finished", step: "Reading seen_jobs.json" });
 });
 
-test("a run that fails says so, with Claude's own words", async () => {
-  expect(await play("failed")).toMatchObject({
-    status: "failed",
-    summary: null,
-    problem: "Claude Code ended before it finished. The stand-in failed on purpose.",
-  });
-  expect(await play("crash")).toMatchObject({ status: "failed", problem: "Claude Code ended before it finished. The stand-in crashed on purpose." });
+/** A failed run, once it has ended: nothing refreshed, and the buttons on again, so a run can be tried again. */
+async function failedRun(): Promise<Run> {
+  const run = await ended(runs);
+  expect(run).toMatchObject({ status: "failed", summary: null, refresh: null });
+  expect(run.endedAt).not.toBeNull();
+  expect(runs.answer()).toEqual({ unavailable: null, run });
+  return run;
+}
+
+test("a run that fails says so and what to do, with Claude's own words, and another can start", async () => {
+  for (const [name, quoted] of [
+    ["failed", "The stand-in failed on purpose."],
+    ["crash", "The stand-in crashed on purpose."],
+    ["unknown", "Not logged in · Please run /login. Usage limit reached. Do you trust the files in this folder?"],
+  ]) {
+    set({ STAND_IN_RUN: name });
+    expect(runs.start("rank")).toBeNull();
+    expect((await failedRun()).problem).toBe(troubleMessage("failed", { quoted }));
+  }
 });
 
-test("a run that can't start is a failed run that says why", async () => {
+test("a run Claude Code reports as signed out or over the plan's usage limit says that, and what to do", async () => {
+  for (const [name, trouble, quoted] of [
+    ["signed-out", "signedOut", "Not logged in · Please run /login"],
+    ["limit", "limit", "The stand-in's usage limit was reached on purpose."],
+  ] as const) {
+    set({ STAND_IN_RUN: name });
+    expect(runs.start("rank")).toBeNull();
+    expect((await failedRun()).problem).toBe(troubleMessage(trouble, { quoted }));
+  }
+});
+
+test("a failure JobSleuth doesn't recognise is never given another cause, whatever Claude's words say", async () => {
+  set({ STAND_IN_RUN: "unknown" });
+  runs.start("rank");
+  const { problem } = await failedRun();
+  for (const other of ["notInstalled", "signedOut", "folderMissing", "notJobSearch", "limit"] as const) {
+    expect(problem!.startsWith(troubleMessage(other).split(". ")[0]!)).toBe(false);
+  }
+});
+
+test("a run that can't start is a failed run that says why and what to do", async () => {
   const problem = async (env: Record<string, string>) => {
     set(env);
     expect(runs.start("rank")).toBeNull();
-    const run = await ended(runs);
-    expect(run.status).toBe("failed");
-    return run.problem;
+    return (await failedRun()).problem;
   };
   const missing = join(temp.dir, "missing");
   const script = join(temp.dir, "claude.cmd");
   writeFileSync(script, "");
-  expect(await problem({ CLAUDE_PATH: missing })).toBe(`Claude Code wasn't found (${missing}).`);
-  expect(await problem({ CLAUDE_PATH: script })).toContain("can't start Claude Code from a script file");
+  expect(await problem({ CLAUDE_PATH: missing })).toBe(troubleMessage("notInstalled", { path: missing }));
+  expect(await problem({ CLAUDE_PATH: script })).toBe(claudeProblem({ problem: "script", name: script }));
   // Not a program, so the system itself refuses to start it.
   const notAProgram = join(temp.dir, "claude.exe");
   writeFileSync(notAProgram, "");
   expect(await problem({ CLAUDE_PATH: notAProgram })).toContain(`The program couldn't be started (${notAProgram}).`);
-  expect(await problem({ JOB_SEARCH_DIR: missing })).toBe(`The job-search folder wasn't found (${missing}).`);
+  set({ CLAUDE_PATH: STAND_IN });
+  expect(await problem({ JOB_SEARCH_DIR: missing })).toBe(troubleMessage("folderMissing", { path: missing }));
+  // A folder, but not one AI Job Search set up.
+  const other = join(temp.dir, "other");
+  mkdirSync(other);
+  expect(await problem({ JOB_SEARCH_DIR: other })).toBe(troubleMessage("notJobSearch", { path: other }));
+  // Fixed, it runs.
+  set({ JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_RUN: "normal" });
+  expect(runs.start("rank")).toBeNull();
+  expect((await ended(runs)).status).toBe("finished");
 });
 
 test("Claude Code is started with the fixed arguments, in the job-search folder, its command on standard input and no API key", async () => {
   const folder = join(temp.dir, "my job search");
   set({ JOB_SEARCH_DIR: folder, ANTHROPIC_API_KEY: "planted", OPENAI_API_KEY: "planted", ANTHROPIC_AUTH_TOKEN: "planted" });
   await Bun.write(join(folder, ".env"), "ANTHROPIC_API_KEY=planted\nFROM_DOTENV=planted\n");
+  await Bun.write(join(folder, "tools/export_snapshot.py"), "");
   expect((await play("normal")).status).toBe("finished");
 
   const [started, ...more] = records();
@@ -185,15 +226,16 @@ test("an exporter that fails, writes a snapshot that can't be used, or can't be 
     expect(run).toMatchObject({ status: "finished", problem: null, refresh: { status: "failed" } });
     return (run.refresh as { message: string }).message;
   };
-  const failed = await refreshed({ STAND_IN_EXPORT: "fail" });
-  expect(failed).toStartWith("Refreshing the snapshot failed. The screens still show the earlier data.");
-  expect(failed).toContain("python tools/export_snapshot.py");
-  expect(failed).toEndWith("The stand-in exporter failed on purpose.");
+  // What happened, what to do, then what the exporter said.
+  expect(await refreshed({ STAND_IN_EXPORT: "fail" })).toBe(
+    "Refreshing the snapshot failed, so the screens still show the earlier data. To see why, run python tools/export_snapshot.py in your job-search folder, then reload JobSleuth. The exporter said: “The stand-in exporter failed on purpose.”",
+  );
+  expect(exportFailed("")).toEndWith("then reload JobSleuth.");
   const bad = await refreshed({ STAND_IN_EXPORT: "bad" });
-  expect(bad).toContain(`The new snapshot (${join(folder, EXPORTED_SNAPSHOT)}) can't be used.`);
+  expect(bad).toStartWith(`The new snapshot can't be used (${join(folder, EXPORTED_SNAPSHOT)}), so the screens still show the earlier data. To try again, run python tools/export_snapshot.py`);
   expect(bad).toContain("not valid JSON");
   const missing = join(temp.dir, "python");
-  expect(await refreshed({ PYTHON_PATH: missing })).toStartWith(`Python wasn't found (${missing}). The screens still show the earlier data. Set PYTHON_PATH`);
+  expect(await refreshed({ PYTHON_PATH: missing })).toStartWith(`Python wasn't found (${missing}), so the screens still show the earlier data. Set PYTHON_PATH`);
 });
 
 test("when SNAPSHOT_PATH names another file, a refreshed run says the screens won't show the new results", async () => {
@@ -202,10 +244,7 @@ test("when SNAPSHOT_PATH names another file, a refreshed run says the screens wo
   set({ SNAPSHOT_PATH: other });
   const run = await play("normal");
   expect(run.status).toBe("finished");
-  expect(run.refresh).toEqual({
-    status: "elsewhere",
-    message: `The snapshot was exported to ${join(folder, EXPORTED_SNAPSHOT)}, but JobSleuth reads SNAPSHOT_PATH (${other}), so the screens won't show the new results. Unset SNAPSHOT_PATH to read the exported file.`,
-  });
+  expect(run.refresh).toEqual({ status: "elsewhere", message: exportedElsewhere(join(folder, EXPORTED_SNAPSHOT), other) });
   // The exporter still never sees it.
   expect(Object.keys(exports()[0]!.env)).not.toContain("SNAPSHOT_PATH");
 });
@@ -234,6 +273,6 @@ test("Stop while the snapshot refreshes ends the exporter, and the run is stoppe
   expect(await ended(runs)).toMatchObject({
     status: "stopped",
     problem: null,
-    refresh: { status: "failed", message: "Stopped before the snapshot was refreshed, so the screens show the earlier data." },
+    refresh: { status: "failed", message: EXPORT_STOPPED },
   });
 }, 40_000);

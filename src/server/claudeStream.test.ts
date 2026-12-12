@@ -61,3 +61,28 @@ test("output that isn't what it should be is ignored, never thrown", () => {
   }
   expect(read('{"type":"result"}')).toEqual({ refused: [], result: { failed: true, text: "" } });
 });
+
+test("Claude Code's own fields, never its words, say it is signed out or over the usage limit", () => {
+  const trouble = (message: unknown) => claudeReader()(JSON.stringify(message)).trouble;
+  const said = (text: string) => ({ content: [{ type: "text", text }] });
+  expect(trouble({ type: "assistant", error: "authentication_failed", message: said("Not logged in") })).toBe("signedOut");
+  expect(trouble({ type: "assistant", error: "rate_limit", message: said("Limit reached") })).toBe("limit");
+  expect(trouble({ type: "rate_limit_event", rate_limit_info: { status: "rejected" } })).toBe("limit");
+  for (const message of [
+    { type: "rate_limit_event", rate_limit_info: { status: "allowed_warning" } },
+    { type: "assistant", error: "server_error", message: said("Not logged in · Please run /login") },
+    { type: "assistant", error: "toString", message: said("x") },
+    { type: "assistant", message: said("Your usage limit has been reached. Do you trust this folder? Please run /login") },
+    { type: "result", is_error: true, result: "Not logged in · Please run /login" },
+  ]) {
+    expect(trouble(message)).toBeUndefined();
+  }
+  // The step still shows.
+  expect(claudeReader()(JSON.stringify({ type: "assistant", error: "rate_limit", message: said("Limit reached") }))).toEqual({ step: "Limit reached", trouble: "limit" });
+});
+
+test("a failed result's errors are its closing words", () => {
+  const read = (message: unknown) => claudeReader()(JSON.stringify({ type: "result", is_error: true, ...(message as object) })).result;
+  expect(read({ subtype: "error_during_execution", errors: ["First.", 7, "Second."] })).toEqual({ failed: true, text: "First. Second." });
+  expect(read({ result: "Said.", errors: ["Ignored."] })).toEqual({ failed: true, text: "Said." });
+});

@@ -1,0 +1,4 @@
+{"type": "system", "subtype": "init", "session_id": "stand-in-session"}
+{"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 1798800000}, "session_id": "stand-in-session"}
+{"type": "assistant", "error": "rate_limit", "message": {"content": [{"type": "text", "text": "The stand-in's usage limit was reached on purpose."}]}}
+{"type": "result", "subtype": "success", "is_error": true, "result": "The stand-in's usage limit was reached on purpose.", "permission_denials": []}
