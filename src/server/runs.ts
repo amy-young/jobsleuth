@@ -173,8 +173,12 @@ export function createRuns(db: Database): Runs {
     return true;
   }
 
-  function settleAll(): void {
-    for (const { settle } of [...waiting.values()]) settle(GONE);
+  /** Ends every waiting card. Given a reason, each is first listed as refused for it. */
+  function settleAll(reason?: RefusalReason): void {
+    for (const { request, settle } of [...waiting.values()]) {
+      if (reason) refuse(request.id, refusalFor(request.tool, request.input), reason);
+      settle(GONE);
+    }
   }
 
   /**
@@ -222,7 +226,7 @@ export function createRuns(db: Database): Runs {
   function stop(): boolean {
     if (!run || !isGoing(run)) return false;
     run.status = "stopping";
-    settleAll();
+    settleAll("stopped");
     const stopping = keeper!;
     closeInput(stopping);
     const overdue = setTimeout(() => stopping.kill("SIGKILL"), STOP_GRACE_MS);

@@ -54,9 +54,11 @@ export const answerLabel = (ask: Ask, allow: boolean) => `${allow ? "Allow" : "D
 
 const REASON_TEXT: Record<RefusalReason, string> = {
   never: "Never allowed",
+  unlisted: "Not on JobSleuth's list",
   phase: "Not allowed yet",
   denied: "You denied this",
   question: "Question not answered",
+  stopped: "Stopped before an answer",
   other: "Refused",
 };
 

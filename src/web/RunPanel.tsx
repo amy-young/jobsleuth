@@ -115,7 +115,7 @@ export function RunPanelView({
       {going && <p className="step">{stepText(run)}</p>}
       {run.problem && <p>{run.problem}</p>}
       {run.refused.length > 0 && (
-        <ul className="refusals" aria-label="Refused">
+        <ul className="refusals" aria-label="Refused" tabIndex={0}>
           {run.refused.map(({ what, reason }, i) => (
             <li key={i}>
               <span className="pill refused">{reasonText(reason)}</span> {what}

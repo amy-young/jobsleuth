@@ -72,10 +72,11 @@ export interface Ask {
 }
 
 /**
- * Why something was refused: never allowed, not allowed yet (Phase 1), the owner denied it, a question no one could
- * answer, or a refusal JobSleuth only heard about from Claude Code.
+ * Why something was refused: never allowed (the PRD's "never" row), a shell program not on JobSleuth's list
+ * (`unlisted`), not allowed yet (Phase 1), the owner denied it, a question no one could answer, a card still waiting
+ * when the owner pressed Stop (`stopped`), or a refusal JobSleuth only heard about from Claude Code.
  */
-export type RefusalReason = "never" | "phase" | "denied" | "question" | "other";
+export type RefusalReason = "never" | "unlisted" | "phase" | "denied" | "question" | "stopped" | "other";
 
 export interface Refusal {
   what: string;

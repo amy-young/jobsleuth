@@ -22,7 +22,7 @@ beforeAll(() => {
 });
 afterAll(() => temp.remove());
 
-type Verdict = "allow" | "ask" | "never" | "phase" | "question";
+type Verdict = "allow" | "ask" | "never" | "unlisted" | "phase" | "question";
 const verdict = (tool: string, input: Record<string, unknown>, cwd = folder): Verdict => {
   const decision = decide({ tool, input, cwd, id: "t1" }, folder);
   return decision.verdict === "deny" ? decision.reason : decision.verdict;
@@ -105,9 +105,7 @@ test("never, in disguise: joined commands, quoting, paths, wrappers, cut-short o
       "nohup rm x",
       "X=1 rm x",
       "python3 -c 'import os'",
-      "python -Ic 'import os'",
       "node -e 1",
-      "bun --eval=1",
       "python tools/fetch_page.py https://a.example '--ou' CLAUDE.md",
       "python tools/posting_guard.py --in a.html --o=notes.md",
       "python3 tools/rank_state.py sweep --st job_scraper/x.json",
@@ -120,14 +118,19 @@ test("never, in disguise: joined commands, quoting, paths, wrappers, cut-short o
     "never",
   );
   // What can't be read from the text alone is refused, not asked.
-  expectCommands(["echo $(rm x)", "echo `rm x`", "rm$IFS-rf cv", 'echo "$HOME"', "cat <<EOF\nx\nEOF", "cp x {a,CLAUDE.md}", "cp job_scraper/*.json notes", "echo 'unbalanced", "diff <(ls) x"], "never");
+  // Options spelled in a way the never lists don't name: refused as a program off the list, the panel showing them whole.
+  expectCommands(["python -Ic 'import os'", "bun --eval=1", "cp job_scraper/*.json notes"], "unlisted");
+  expectCommands(["echo $(rm x)", "echo `rm x`", "rm$IFS-rf cv", 'echo "$HOME"', "cat <<EOF\nx\nEOF", "cp x {a,CLAUDE.md}", "echo 'unbalanced", "diff <(ls) x"], "never");
   expectEach([["Write", { file_path: "job_scraper/linked/x.md" }], ["Read", { file_path: "job_scraper/linked/x.md" }]], "never");
 });
 
 test.if(process.platform === "win32")("never, in Windows' own forms: drives, Git Bash paths, streams, trailing dots and case", () => {
-  expectCommands(["cat C:\\\\Windows\\\\win.ini", "cat /c/Windows/win.ini", "type \\\\\\\\server\\\\share\\\\x"], "never");
+  expectCommands(["cat C:\\\\Windows\\\\win.ini", "cat /c/Windows/win.ini", "cat \\\\\\\\server\\\\share\\\\x"], "never");
   expectEach([["Write", { file_path: "CLAUDE.md:hidden" }], ["Write", { file_path: "CLAUDE.md. " }], ["Write", { file_path: "Claude.MD" }], ["Write", { file_path: "TOOLS/x.txt" }], ["Read", { file_path: "C:\\Windows\\win.ini" }]], "never");
   expectEach([["Write", { file_path: "JOB_SEARCH_TRACKER.CSV" }]], "phase");
+  // A program off the list reading a full path outside, by its Git Bash path, is never too: the path is there.
+  const gitBash = outside.replaceAll("\\", "/").replace(/^([A-Za-z]):/, (_, drive: string) => `/${drive.toLowerCase()}`);
+  expectCommands([`sed -n 1p ${gitBash}`], "never");
 });
 
 test("show Allow / Deny: a tool, file or address the policy doesn't know", () => {
@@ -223,54 +226,79 @@ test("show Allow / Deny, as before: anything else piped into or out of the posti
   );
 });
 
-test("never: a program off the list, however it is approved or dressed", () => {
+test("unlisted: a program off the list, however it is approved or dressed, refused and shown as not on JobSleuth's list", () => {
   const cli = ".agents/skills/x/cli/src/cli.ts";
+  // Plain reads with a program JobSleuth doesn't list are refused all the same, but as a gap in its list, not the never row.
+  expectCommands(["sed -n 1,5p notes.txt", "find . -name '*.md'", "awk 1 README.md", "sort README.md", "mkdir job_scraper/x"], "unlisted");
+  // So are reads of AI Job Search's files and the Phase 1 records, and patterns that only look like full paths.
+  expectCommands(["sed -n 1p CLAUDE.md", "find tools -name x", "find . -name '*.py'", "sort job_search_tracker.csv", "sed -n '/a/,/b/p' cv/x.md", "awk '/x/' notes.txt"], "unlisted");
   expectCommands(
     [
       // Programs that run code hidden in their arguments.
-      "[[ 1 -eq 'a[$(python job_scraper/notes.txt)]' ]]",
       "test -v 'a[$(rm -rf company_research)]'",
       "printf -v 'a[$(rm -rf company_research)]' x",
       "let 'a[$(rm -rf company_research)]'",
       "declare -i x='a[$(rm -rf company_research)]'",
-      "[[ -f job_scraper/seen_jobs.json ]] && [[ 1 -eq 'a[$(rm -rf ~)]' ]]",
-      "LD_PRELOAD=job_scraper/notes.txt cat README.md",
       "mapfile -C 'rm -rf company_research' -c 1 < README.md",
       "trap 'rm -rf company_research' EXIT",
       `awk 'BEGIN{system("rm -rf company_research")}'`,
       "sed -n '1e rm -rf company_research' README.md",
       "tar -xf a.tar --to-command='rm -rf company_research'",
-      "(( 'a[1]' ))",
       // Programs simply not on the list.
-      "mkdir job_scraper/x",
-      "sort -o CLAUDE.md x",
       "pip install x",
       "make",
       "python",
       "python -m http.server",
-      // Listed programs and own scripts with something in front, or by another path.
-      "X=1 python tools/rank_state.py",
+      // Listed programs and own scripts with something in front, or run by another program.
       "X=1 cat README.md",
       "nohup cat README.md",
       "timeout 5 cat README.md",
       "command cat README.md",
-      "/usr/bin/cat README.md",
-      "~/bin/cat README.md",
-      `${outside.replaceAll("\\", "/")}/cat README.md`,
+      "X=1 python tools/rank_state.py",
       "bun run .agents/skills/x/other.ts",
       "bun run .agents/skills/x/cli/src/other.ts",
       `bun --preload=./job_scraper/notes.txt run ${cli}`,
       `bun run --hot ${cli}`,
       "bun run job_scraper/notes.txt",
       "deno tools/x.ts",
-      // Grammar beyond plain words.
-      "if true; then rm x; fi",
-      "! rm x",
+    ],
+    "unlisted",
+  );
+  expectCommands(
+    [
+      // What the shell reader can't read, and listed programs by another path.
+      "[[ 1 -eq 'a[$(python job_scraper/notes.txt)]' ]]",
+      "[[ -f job_scraper/seen_jobs.json ]] && [[ 1 -eq 'a[$(rm -rf ~)]' ]]",
+      "LD_PRELOAD=job_scraper/notes.txt cat README.md",
+      "(( 'a[1]' ))",
+      "/usr/bin/cat README.md",
+      "~/bin/cat README.md",
+      `${outside.replaceAll("\\", "/")}/cat README.md`,
       "ls & rm x",
       "f() { rm x; }",
+      // Keywords, which the shell reader takes as words, in front of a never-row program.
+      "if true; then rm x; fi",
+      "! rm x",
+      // A program off the list that writes a file Edit or Write may not change.
+      "sed -i s/a/b/ tools/rank_state.py",
+      "sort -o CLAUDE.md x",
     ],
     "never",
   );
+});
+
+test("a never or phase refusal in any part of a joined command outranks an unlisted program in another", () => {
+  expectCommands(["sed -n 1p README.md && rm README.md", "rm README.md; sed -n 1p README.md", "sed -n 1p README.md && cat ../secret.txt"], "never");
+  expectCommands(["sed -n 1p README.md && echo x > job_search_tracker.csv"], "phase");
+});
+
+test("a program off the list that touches the never or Phase 1 rows shows as that row, by its files, redirects or what it wraps", () => {
+  expectCommands(["sort README.md > CLAUDE.md", "sed -n 1p ../secret.txt", "find ~ -name x", "find / -name '*.env'", "cp notes.md .claude/settings.json"], "never");
+  expectCommands(["nice -n 5 rm x", "timeout 5s /usr/sbin/sendmail owner@example.com", "nohup python -c x"], "never");
+  // A program that writes what it names may create a file outside the folder, so a full path that isn't there yet counts.
+  const fresh = `${outside.replaceAll("\\", "/")}/new.txt`;
+  expectCommands([`cp notes.md ${fresh}`, `tee ${fresh}`, `touch ${fresh}`], "never");
+  expectCommands(["sort README.md > job_search_tracker.csv", "cp notes.md cv/a.md", "sed -i.bak s/a/b/ job_search_tracker.csv", "tee -a cv/a.md"], "phase");
 });
 
 test("a refused program is told what to use instead, or what it would get round", () => {
@@ -287,6 +315,17 @@ test("never: running a file a run saved, however it is run, since a card can't s
     [
       "./job_scraper/notes.txt",
       "job_scraper/notes.txt",
+      "cd job_scraper && ./notes.txt",
+      // A reader only by name, writing a file AI Job Search owns.
+      "tree -o CLAUDE.md",
+      "NODE_OPTIONS=--require=./job_scraper/notes.txt node tools/rank_state.js",
+      "LESSOPEN='|python job_scraper/notes.txt %s' less job_scraper/notes.txt",
+    ],
+    "never",
+  );
+  // Run by a program off the list, it is refused as that program.
+  expectCommands(
+    [
       ". job_scraper/notes.txt",
       "awk -f job_scraper/a.txt",
       "sed -f job_scraper/s.txt job_scraper/d.txt",
@@ -295,21 +334,17 @@ test("never: running a file a run saved, however it is run, since a card can't s
       "python3.12 company_research/a.txt",
       "node job_scraper/notes.txt",
       "python < job_scraper/notes.txt",
-      "cd job_scraper && ./notes.txt",
       // An own script with something in front of it that hands the interpreter the saved file.
       "python -W tools/rank_state.py job_scraper/notes.txt",
       "python -X importtime tools/rank_state.py job_scraper/notes.txt",
       "node --require=./job_scraper/notes.txt tools/rank_state.js",
-      "NODE_OPTIONS=--require=./job_scraper/notes.txt node tools/rank_state.js",
       // A program working in a folder of saved files.
       "make -C job_scraper",
       "cd job_scraper && make",
       // A reader only by name: an option or setting that runs a command, or writes a file.
       "rg --pre python x job_scraper/notes.txt",
-      "LESSOPEN='|python job_scraper/notes.txt %s' less job_scraper/notes.txt",
-      "tree -o CLAUDE.md",
     ],
-    "never",
+    "unlisted",
   );
   // Code given on the line, by any version of the program, is refused as before.
   expectCommands(["python3.12 -c x", "pythonw -c x", "node22 -e x"], "never");

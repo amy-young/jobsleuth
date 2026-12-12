@@ -27,7 +27,6 @@ const ERRORS = new Map<string, ClaudeTrouble>([
 ]);
 
 const MAX_STEP = 200;
-const MAX_REFUSAL = 300;
 
 type Fields = Record<string, unknown>;
 const fields = (value: unknown): Fields => (typeof value === "object" && value !== null ? (value as Fields) : {});
@@ -89,10 +88,10 @@ export function wanted(tool: string, input: Fields): { kind: AskKind; what: stri
 
 const VERB: Record<Exclude<AskKind, "other">, string> = { command: "Run", file: "Change", address: "Open" };
 
-/** What a refused tool use wanted to do, on one line. */
+/** What a refused tool use wanted to do, whole, as a card shows it. */
 export function refusalFor(tool: string, input: Fields): string {
   const { kind, what } = wanted(tool, input);
-  return capped(kind === "other" ? what : `${VERB[kind]} ${what}`, MAX_REFUSAL);
+  return kind === "other" ? what : `${VERB[kind]} ${what}`;
 }
 
 /** A reader for one run's output, a line at a time. It remembers the tool uses, since a refusal names one only by its id. */
