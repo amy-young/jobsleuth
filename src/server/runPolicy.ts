@@ -131,7 +131,7 @@ const UNREADABLE =
 const QUESTION = "Questions can't be answered from JobSleuth yet. Carry on without an answer, using your best judgement.";
 
 const refuse = (covers: Covers, message = MESSAGES[covers]): Decision => ({ verdict: "deny", reason: covers === "records" ? "phase" : "never", message });
-/** A program off READERS that no never list names: refused all the same, but it is a gap in JobSleuth's list. */
+/** A program off READERS that touches nothing the never or Phase 1 rows cover: refused all the same, as a gap in JobSleuth's list. */
 const UNLISTED: Decision = { verdict: "deny", reason: "unlisted", message: UNKNOWN_PROGRAM };
 const ALLOW: Decision = { verdict: "allow" };
 const ASK: Decision = { verdict: "ask" };
@@ -251,6 +251,8 @@ function ownScript([program, ...args]: Word[], cwd: string, folder: string): Wor
 /** A refusal for one simple command, the folder a `cd` moves to, or null. */
 function judgePart({ words, redirects }: SimpleCommand, cwd: string, folder: string): Decision | string | null {
   const [program, ...args] = words;
+  /** A program off the list: refused whatever follows, which only decides whether it shows as never, phase or unlisted. */
+  let unlisted = false;
   if (program) {
     if (program.glob) return refuse("shell", UNREADABLE);
     const name = programName(program.text);
@@ -272,17 +274,21 @@ function judgePart({ words, redirects }: SimpleCommand, cwd: string, folder: str
       // A program named by a path is never a reader, whatever it is called.
       return locate(program.text, cwd, folder) ? refuse("shell", RUNS_SAVED) : refuse("outside");
     } else if (!READERS.has(name)) {
-      const listed = REFUSED_PROGRAMS.find(({ programs }) => programs.some((one) => isProgram(name, one)));
-      if (listed) return refuse(listed.covers);
-      const option = REFUSED_OPTIONS.find(({ program, options, anywhere }) => isProgram(name, program) && (anywhere ? args : args.slice(0, 1)).some((word) => options.includes(word.text)));
-      return option ? refuse(option.covers) : UNLISTED;
+      // What a wrapper in front would run is the first word after it that isn't an option or a number.
+      const wrapped = args.findIndex((word) => !word.text.startsWith("-") && !/^[\d.]+[smhd]?$/.test(word.text));
+      const covers = neverListed(words) ?? (wrapped === -1 ? undefined : neverListed(args.slice(wrapped)));
+      if (covers) return refuse(covers);
+      unlisted = true;
     }
   }
-  // Every program that gets this far only reads its arguments, which must be inside the folder, including any part of a
-  // short-option word after its first letter (`-f<path>`, `-uf<path>`).
+  // A reader only reads its arguments, which must be inside the folder, including any part of a short-option word after
+  // its first letter (`-f<path>`, `-uf<path>`). A program off the list may change them too, so it is judged as Edit is.
   for (const word of args) {
     for (const path of pathsIn(word.text)) {
-      if (!locate(word.glob ? globBase(path) : path, cwd, folder)) return refuse("outside");
+      const at = locate(word.glob ? globBase(path) : path, cwd, folder);
+      if (!at) return refuse("outside");
+      const kind = unlisted ? protection(at.rel) : null;
+      if (kind && kind !== "results") return refuse(kind);
     }
   }
   for (const { write, target } of redirects) {
@@ -295,7 +301,15 @@ function judgePart({ words, redirects }: SimpleCommand, cwd: string, folder: str
       if (kind) return refuse(kind);
     }
   }
-  return null;
+  return unlisted ? UNLISTED : null;
+}
+
+/** What the never lists say a command would get round, by its program or one of the options REFUSED_OPTIONS names. */
+function neverListed([program, ...args]: Word[]): Covers | undefined {
+  const name = programName(program?.text ?? "");
+  const listed = REFUSED_PROGRAMS.find(({ programs }) => programs.some((one) => isProgram(name, one)));
+  const option = REFUSED_OPTIONS.find(({ program, options, anywhere }) => isProgram(name, program) && (anywhere ? args : args.slice(0, 1)).some((word) => options.includes(word.text)));
+  return (listed ?? option)?.covers;
 }
 
 /**

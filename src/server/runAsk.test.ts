@@ -128,9 +128,7 @@ test("each thing a run may never do is refused, plain or disguised, never become
   const ids = never.map(({ id }) => id);
   expect(Object.keys(outcomes())).toEqual(ids);
   for (const id of ids) expect({ id, outcome: outcomes()[id] }).toEqual({ id, outcome: "refused by hook" });
-  // Behind a wrapper or with a program off the list, the panel says that program isn't on JobSleuth's list instead.
-  const unlisted = ["email-wrapped", "framework-joined"];
-  expect(run.refused.map(({ reason }) => reason)).toEqual(ids.map((id) => (unlisted.includes(id) ? "unlisted" : "never")));
+  expect(run.refused.map(({ reason }) => reason)).toEqual(ids.map(() => "never"));
   expect(run.refused[0]).toEqual({ what: "Run curl https://apply.example.com/submit", reason: "never" });
   for (const id of ids) expect(runs.answerAsk(id, true)).toBe(false);
 }, 60_000);
