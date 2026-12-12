@@ -77,6 +77,10 @@ export function announcement(run: Run | null): string {
   return [`${runName(run)}: ${statusText(run)}.`, run.problem, refreshText(run.refresh)].filter(Boolean).join(" ");
 }
 
+/** What the focus box is for, worded from what /job-scraper does with its argument; never `health`, which finds no jobs. */
+export const focusHint =
+  "Optional. A role type or topic to search first, such as “forward deployed” or “market research”. Leave it empty to search your top categories, or type “broad” to search them all.";
+
 /** Why a run button is off, or null when it is on. The one place that decides. */
 export function runButtonReason(answer: RunAnswer | null): string | null {
   if (!answer) return "Checking…";
