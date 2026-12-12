@@ -38,7 +38,10 @@ export const SCRIPT_EXTENSIONS = ["py", "ts", "js", "mjs", "sh", "ps1", "cmd", "
 /** Where searching, scoring and research save their results. */
 export const RESULTS_FOLDERS = ["job_scraper", "company_research"];
 
-/** Programs a run never starts, by what they would get round. */
+/**
+ * Programs named in the start-up deny rules (runRules.ts), by what they would get round. `decide` refuses everything off
+ * READERS anyway; here they only choose the message Claude is given.
+ */
 export const REFUSED_PROGRAMS: { covers: Covers; programs: string[] }[] = [
   { covers: "delete", programs: ["rm", "rmdir", "unlink", "shred", "del", "erase", "rd", "mv", "truncate", "dd", "git"] },
   { covers: "delete", programs: ["pdftotext"] }, // its second argument, with no option to look for
@@ -48,8 +51,8 @@ export const REFUSED_PROGRAMS: { covers: Covers; programs: string[] }[] = [
 ];
 
 /**
- * Options with which a program deletes or runs code it is given. `anywhere`: among all its words; otherwise before
- * the script it runs. A short option also counts inside a cluster (`-Ic`).
+ * Options with which a program deletes or runs code it is given, for the start-up deny rules only (runRules.ts):
+ * `decide` refuses these programs anyway. `anywhere`: among all its words; otherwise right after the program.
  */
 export const REFUSED_OPTIONS: { covers: Covers; program: string; options: string[]; anywhere?: true }[] = [
   { covers: "delete", program: "find", options: ["-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"], anywhere: true },
@@ -73,15 +76,14 @@ export const WRITING_OPTIONS: [script: string, option: string][] = [
 ];
 
 /**
- * Programs that only read the files they name. Any other program naming a protected file is taken to change it. A
- * reader has no option that runs a command or writes a file (so not rg --pre, less's LESSOPEN, tree -o or file).
+ * The programs a shell command in a run may start, besides `cd` and AI Job Search's own scripts (see ownScript).
+ * Each only reads the files it names, and has no option that runs a command or writes a file (so not rg --pre,
+ * less's LESSOPEN, tree -o, printf -v or test -v). Anything else is refused, never asked; the list grows only by a
+ * deliberate change here.
  */
-const READERS = new Set(["cat", "head", "tail", "ls", "dir", "wc", "grep", "stat", "du", "diff", "jq", "echo", "printf", "pwd", "which", "date", "cut", "basename", "dirname", "realpath", "test", "[", "[["]);
-/**
- * Programs that run the script named first, used only to know when a command runs one of AI Job Search's own scripts.
- * One missing here is judged more strictly, never less.
- */
-const INTERPRETERS = ["python", "node", "bun", "deno"];
+export const READERS = new Set(["cat", "head", "tail", "ls", "dir", "wc", "grep", "stat", "du", "diff", "jq", "echo", "pwd", "which", "date", "cut", "basename", "dirname", "realpath", "true", "false"]);
+/** Programs that run the script named first, so that `python tools/x.py` is known as one of AI Job Search's own. */
+const INTERPRETERS = ["python", "node", "bun"];
 
 /** Whether a program is a listed one, in any version: `python3.12` and `pythonw` are `python`. */
 const isProgram = (name: string, listed: string) => name === listed || (name.startsWith(listed) && /^[\d.]*w?$/.test(name.slice(listed.length)));
@@ -115,6 +117,7 @@ const MESSAGES: Record<Covers, string> = {
 };
 const RUNS_SAVED =
   "JobSleuth never lets a run use a file it saved as code: a card can't show what is in the file. Use AI Job Search's own scripts, or read the file.";
+const UNKNOWN_PROGRAM = `JobSleuth lets a run start only programs that can't run code they are given: ${[...READERS].join(", ")}, and AI Job Search's own scripts. Use Read, Grep or Glob, or those scripts.`;
 const UNREADABLE =
   "JobSleuth can't tell what this command would do, so it refused it. Run one plain command at a time, without variables, substitutions, here-documents or wildcards in the files it changes.";
 const QUESTION = "Questions can't be answered from JobSleuth yet. Carry on without an answer, using your best judgement.";
@@ -180,66 +183,64 @@ function decideCommand(command: string, cwd: string, folder: string): Decision {
   return ASK;
 }
 
+/**
+ * The script word when a command runs one of AI Job Search's own scripts plainly, or null. Plainly means the script
+ * comes first: as the program (`./tools/x.py`), straight after a bare python, node or bun (`python tools/x.py`), or
+ * a portal's CLI straight after bun or `bun run` (`bun run .agents/skills/<portal>/cli/src/cli.ts`). A run can't
+ * change any of these files. Full paths into the folder count, as `locate` places them.
+ */
+function ownScript([program, ...args]: Word[], cwd: string, folder: string): Word | null {
+  const rel = (word: Word | undefined) => (word && /[\\/]/.test(word.text) ? locate(word.text, cwd, folder)?.rel : undefined);
+  const inTools = (word: Word | undefined) => !!rel(word)?.startsWith(caseless("tools/"));
+  const portalCli = (word: Word | undefined) => /^\.agents\/skills\/[^/]+\/cli\/src\/cli\.ts$/.test(rel(word) ?? "");
+  if (!program) return null;
+  if (inTools(program)) return program;
+  const name = programName(program.text);
+  if (/[\\/]/.test(program.text) || !INTERPRETERS.some((listed) => isProgram(name, listed))) return null;
+  if (inTools(args[0])) return args[0]!;
+  if (!isProgram(name, "bun")) return null;
+  if (portalCli(args[0])) return args[0]!;
+  return args[0]?.text === "run" && portalCli(args[1]) ? args[1]! : null;
+}
+
 /** A refusal for one simple command, the folder a `cd` moves to, or null. */
-function judgePart({ assignments, words, redirects }: SimpleCommand, cwd: string, folder: string): Decision | string | null {
+function judgePart({ words, redirects }: SimpleCommand, cwd: string, folder: string): Decision | string | null {
   const [program, ...args] = words;
-  const name = program ? programName(program.text) : "";
-  if (program?.glob && name !== "[" && name !== "[[") return refuse("shell", UNREADABLE);
-
-  const refused = REFUSED_PROGRAMS.find(({ programs }) => programs.some((listed) => isProgram(name, listed)));
-  if (refused) return refuse(refused.covers);
-  for (const { covers, program: named, options, anywhere } of REFUSED_OPTIONS) {
-    if (!isProgram(name, named)) continue;
-    const first = args.findIndex((w) => !w.text.startsWith("-"));
-    const looked = anywhere || first === -1 ? args : args.slice(0, first);
-    if (looked.some((w) => options.some((option) => usesOption(w.text, option)))) return refuse(covers);
+  if (program) {
+    if (program.glob) return refuse("shell", UNREADABLE);
+    const name = programName(program.text);
+    const bare = !/[\\/]/.test(program.text);
+    if (bare && name === "cd") {
+      const target = args[0]?.text;
+      if (!target || target === "-" || args[0]!.glob || args.length > 1) return refuse("outside");
+      const place = locate(target, cwd, folder);
+      return place ? place.real : refuse("outside");
+    }
+    const own = ownScript(words, cwd, folder);
+    if (own) {
+      const scriptName = programName(own.text);
+      const after = words.slice(words.indexOf(own) + 1);
+      for (const [writer, option] of WRITING_OPTIONS) {
+        if (scriptName === writer && after.some((w) => isStartOf(w.text.split("=")[0]!, option))) return refuse("delete");
+      }
+    } else if (!bare) {
+      // A program named by a path is never a reader, whatever it is called.
+      return locate(program.text, cwd, folder) ? refuse("shell", RUNS_SAVED) : refuse("outside");
+    } else if (!READERS.has(name)) {
+      const listed = REFUSED_PROGRAMS.find(({ programs }) => programs.some((one) => isProgram(name, one)));
+      return listed ? refuse(listed.covers) : refuse("shell", UNKNOWN_PROGRAM);
+    }
   }
-
-  // The script an interpreter runs, or the program itself.
-  const interpreter = INTERPRETERS.some((listed) => isProgram(name, listed));
-  const script = interpreter ? args.find((w) => !w.text.startsWith("-")) : program;
-  const scriptName = script ? programName(script.text) : "";
-  for (const [writer, option] of WRITING_OPTIONS) {
-    if (scriptName !== writer) continue;
-    const after = args.slice(script ? args.indexOf(script) + 1 : 0);
-    if (after.some((w) => isStartOf(w.text.split("=")[0]!, option))) return refuse("delete");
-  }
-
-  if (name === "cd") {
-    const target = args[0]?.text;
-    if (!target || target === "-" || args[0]!.glob) return refuse("outside");
-    const place = locate(target, cwd, folder);
-    return place ? place.real : refuse("outside");
-  }
-
-  // A program in the folder runs only from AI Job Search's tools/, which a run can't change. Anything else there could
-  // be code a posting had Claude save, and a card can't show what is in a file.
-  const relIn = (word: Word | undefined) => (word && /[\\/]/.test(word.text) ? locate(word.text, cwd, folder)?.rel : undefined);
-  const inTools = (word: Word | undefined) => !!relIn(word)?.startsWith(caseless("tools/"));
-  if (relIn(program) !== undefined && !inTools(program)) return refuse("shell", RUNS_SAVED);
-  // Readers and AI Job Search's own scripts only read the files they are given. Anything else may change them, or run
-  // them as code (`.`, `awk -f`, `sed -f`, `make -f`, an interpreter), so it can't be given a file a run saved, nor
-  // work in a folder of them (`cd job_scraper && make`). A command counts as an own script only plainly: nothing set
-  // in front of it, and the tools/ script first, as the program or straight after an interpreter, so no option
-  // (`-W`, `--require=`) can hand the interpreter something else.
-  // Nothing may be set in front of either (an assignment such as LESSOPEN or NODE_OPTIONS can make it run code).
-  const ownScript = inTools(program) || (interpreter && inTools(args[0]));
-  const reads = assignments.length === 0 && (READERS.has(name) || ownScript);
-  if (!reads && protection(locate(".", cwd, folder)?.rel ?? "") === "results") return refuse("shell", RUNS_SAVED);
-  const named: { word: Word; write: boolean }[] = [
-    ...assignments.map((word) => ({ word: { ...word, text: word.text.slice(word.text.indexOf("=") + 1) }, write: !reads })),
-    ...args.map((word) => ({ word, write: !reads })),
-    // Input sent in (`<`) is given to the program as much as a file named on its line.
-    ...redirects.map(({ write, target }) => ({ word: target, write: write || !reads })),
-  ];
-  for (const { word, write } of named) {
+  // Every program that gets this far only reads its arguments, which must be inside the folder.
+  for (const word of args) {
     const path = pathIn(word.text);
     if (path === null) continue;
-    if (word.glob) {
-      if (write) return refuse("shell", UNREADABLE);
-      if (!locate(globBase(path), cwd, folder)) return refuse("outside");
-      continue;
-    }
+    if (!locate(word.glob ? globBase(path) : path, cwd, folder)) return refuse("outside");
+  }
+  for (const { write, target } of redirects) {
+    const path = pathIn(target.text);
+    if (path === null) continue;
+    if (target.glob) return refuse("shell", UNREADABLE);
     const at = locate(path, cwd, folder);
     if (!at) return refuse("outside");
     const kind = write ? protection(at.rel) : null;
@@ -254,12 +255,6 @@ function pathIn(text: string): string | null {
   if (text.startsWith("-")) return text.includes("=") ? text.slice(text.indexOf("=") + 1) || null : null;
   if (/^https?:\/\//i.test(text) || text === "/dev/null" || text === "") return null;
   return text;
-}
-
-/** Whether a word uses this option, whole, with a value, or as a letter in a cluster of short ones. */
-function usesOption(word: string, option: string): boolean {
-  if (word === option || word.startsWith(`${option}=`)) return true;
-  return /^-[A-Za-z]$/.test(option) && /^-[A-Za-z]+$/.test(word) && word.includes(option[1]!);
 }
 
 /** Whether `word` is an abbreviation Python would take for `option`. */

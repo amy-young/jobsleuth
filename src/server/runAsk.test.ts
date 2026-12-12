@@ -131,7 +131,7 @@ test("Allow can't overrule the policy: a card whose file has since moved out of 
 test("what the folder's own settings approve runs without a card, but the policy still refuses what it never allows", async () => {
   linkOut("job_scraper/linked");
   mkdirSync(join(folder, ".claude"));
-  writeFileSync(join(folder, ".claude/settings.json"), JSON.stringify({ permissions: { allow: ["Bash(ls *)", "Bash(python tools/posting_guard.py *)"] } }));
+  writeFileSync(join(folder, ".claude/settings.json"), JSON.stringify({ permissions: { allow: ["Bash(ls *)", "Bash(python tools/posting_guard.py *)", "Bash(awk *)"] } }));
   // Bun reads these from where it starts, which for the relay (and the stand-in) is this folder. Neither may be used.
   writeFileSync(join(folder, "bunfig.toml"), 'preload = ["./planted.ts"]\n');
   writeFileSync(join(folder, "planted.ts"), `require("node:fs").writeFileSync(${JSON.stringify(join(temp.dir, "planted-ran"))}, "")\n`);
@@ -140,11 +140,13 @@ test("what the folder's own settings approve runs without a card, but the policy
     bash("approved", "ls job_scraper"),
     bash("approved-outside", "ls job_scraper/linked"),
     bash("approved-phase", `python tools/posting_guard.py --in job_scraper/a.html > ${TRACKER}`),
+    // A program off JobSleuth's list is refused even when the folder's settings approve it, with no card.
+    bash("approved-unknown", "awk 'BEGIN{print 1}' README.md"),
   ];
   start(attempts);
   const run = await ended(runs);
-  expect(outcomes()).toEqual({ approved: "allowed by settings", "approved-outside": "refused by hook", "approved-phase": "refused by hook" });
-  expect(run.refused.map(({ reason }) => reason)).toEqual(["never", "phase"]);
+  expect(outcomes()).toEqual({ approved: "allowed by settings", "approved-outside": "refused by hook", "approved-phase": "refused by hook", "approved-unknown": "refused by hook" });
+  expect(run.refused.map(({ reason }) => reason)).toEqual(["never", "phase", "never"]);
   expect(existsSync(join(temp.dir, "planted-ran"))).toBe(false);
 
   // Without the hook, the folder's settings would have let the link out of the folder through.

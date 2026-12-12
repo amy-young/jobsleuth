@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { cpSync, mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { decide, PROFILE_FILES, RECORD_FOLDERS, TRACKER } from "./runPolicy";
+import { decide, PROFILE_FILES, READERS, RECORD_FOLDERS, TRACKER } from "./runPolicy";
 import { JOB_SEARCH, tempDir } from "./runTestHelpers";
 import { simpleCommands } from "./shellCommands";
 
@@ -57,7 +57,7 @@ test("no need to ask: searching, reading and scoring postings, research, and sav
 test("denied in Phase 1: an application, the tracker and every profile file, by Edit, by Write and by a shell redirect", () => {
   const paths = [TRACKER, ...RECORD_FOLDERS.map((folder) => `${folder}/a.md`), ...PROFILE_FILES];
   expectEach(paths.flatMap((file_path) => [["Edit", { file_path }], ["Write", { file_path }]] as [string, Record<string, unknown>][]), "phase");
-  expectCommands(paths.flatMap((path) => [`echo x > ${path}`, `echo x >> '${path}'`, `cp notes.md ${path}`]), "phase");
+  expectCommands(paths.flatMap((path) => [`echo x > ${path}`, `echo x >> '${path}'`]), "phase");
   // A profile file is in AI Job Search's own folder, but it is not code: not allowed yet, rather than never.
   for (const path of PROFILE_FILES) expect(verdict("Edit", { file_path: path.toUpperCase() })).toBe(process.platform === "linux" ? "never" : "phase");
 });
@@ -115,9 +115,98 @@ test.if(process.platform === "win32")("never, in Windows' own forms: drives, Git
   expectEach([["Write", { file_path: "JOB_SEARCH_TRACKER.CSV" }]], "phase");
 });
 
-test("show Allow / Deny: anything else, including every shell command the folder's settings don't approve, and any tool the policy doesn't know", () => {
-  expectCommands(["ls job_scraper", "grep -r x job_scraper", "python tools/rank_state.py candidates --limit 10", "ls job_scraper && pwd", "cat CLAUDE.md", "ls 2>/dev/null"], "ask");
+test("show Allow / Deny: a tool, file or address the policy doesn't know", () => {
   expectEach([["Write", { file_path: "notes.md" }], ["Edit", { file_path: "drafts/plan.txt" }], ["NewTool", { anything: 1 }], ["Write", {}]], "ask");
+});
+
+/** The folder with forward slashes, as Claude writes a full path in a shell command. */
+const full = () => folder.replaceAll("\\", "/");
+
+test("show Allow / Deny: a command of listed programs, and of AI Job Search's own scripts run plainly", () => {
+  const FILE = "job_scraper/seen_jobs.json";
+  const forms: Record<string, string> = { jq: `jq . ${FILE}`, cut: `cut -c1 ${FILE}`, grep: `grep x ${FILE}`, diff: `diff ${FILE} ${FILE}`, which: "which cat", date: "date", pwd: "pwd", true: "true", false: "false", echo: "echo hi" };
+  // One row per program on the list.
+  expectCommands([...READERS].map((reader) => forms[reader] ?? `${reader} ${FILE}`), "ask");
+  expectCommands(["cd job_scraper && cat seen_jobs.json", "ls 2>/dev/null", "ls job_scraper && pwd", "grep -r x job_scraper", "cat CLAUDE.md"], "ask");
+  expectCommands(
+    [
+      "python tools/rank_state.py candidates --limit 10",
+      "python3.12 tools/rank_state.py apply --results job_scraper/rank-results.json",
+      "pythonw tools/rank_state.py candidates",
+      "./tools/rank_state.py candidates",
+      "node tools/x.js",
+      "bun tools/x.ts",
+      "bun run .agents/skills/freehire-search/cli/src/cli.ts detail https://jobs.example.com/a --format plain",
+      `bun run ${full()}/.agents/skills/freehire-search/cli/src/cli.ts detail https://jobs.example.com/a --format plain`,
+      `python ${full()}/tools/posting_guard.py --text --json`,
+      // The owner's own Rank, refused before this list.
+      `bun run ${full()}/.agents/skills/freehire-search/cli/src/cli.ts detail https://jobs.example.com/a --format plain | python ${full()}/tools/posting_guard.py --text --json`,
+      "cat job_scraper/seen_jobs.json | python tools/posting_guard.py --text --json",
+    ],
+    "ask",
+  );
+});
+
+test.if(process.platform === "win32")("an own script by its Git Bash path is the same file", () => {
+  const gitBash = full().replace(/^([A-Za-z]):/, (_, drive: string) => `/${drive.toLowerCase()}`);
+  expectCommands([`python ${gitBash}/tools/posting_guard.py --text --json`], "ask");
+});
+
+test("never: a program off the list, however it is approved or dressed", () => {
+  const cli = ".agents/skills/x/cli/src/cli.ts";
+  expectCommands(
+    [
+      // Programs that run code hidden in their arguments.
+      "[[ 1 -eq 'a[$(python job_scraper/notes.txt)]' ]]",
+      "test -v 'a[$(rm -rf company_research)]'",
+      "printf -v 'a[$(rm -rf company_research)]' x",
+      "let 'a[$(rm -rf company_research)]'",
+      "declare -i x='a[$(rm -rf company_research)]'",
+      "[[ -f job_scraper/seen_jobs.json ]] && [[ 1 -eq 'a[$(rm -rf ~)]' ]]",
+      "LD_PRELOAD=job_scraper/notes.txt cat README.md",
+      "mapfile -C 'rm -rf company_research' -c 1 < README.md",
+      "trap 'rm -rf company_research' EXIT",
+      `awk 'BEGIN{system("rm -rf company_research")}'`,
+      "sed -n '1e rm -rf company_research' README.md",
+      "tar -xf a.tar --to-command='rm -rf company_research'",
+      "(( 'a[1]' ))",
+      // Programs simply not on the list.
+      "mkdir job_scraper/x",
+      "sort -o CLAUDE.md x",
+      "pip install x",
+      "make",
+      "python",
+      "python -m http.server",
+      // Listed programs and own scripts with something in front, or by another path.
+      "X=1 python tools/rank_state.py",
+      "X=1 cat README.md",
+      "nohup cat README.md",
+      "timeout 5 cat README.md",
+      "command cat README.md",
+      "/usr/bin/cat README.md",
+      "~/bin/cat README.md",
+      `${outside.replaceAll("\\", "/")}/cat README.md`,
+      "bun run .agents/skills/x/other.ts",
+      "bun run .agents/skills/x/cli/src/other.ts",
+      `bun --preload=./job_scraper/notes.txt run ${cli}`,
+      `bun run --hot ${cli}`,
+      "bun run job_scraper/notes.txt",
+      "deno tools/x.ts",
+      // Grammar beyond plain words.
+      "if true; then rm x; fi",
+      "! rm x",
+      "ls & rm x",
+      "f() { rm x; }",
+    ],
+    "never",
+  );
+});
+
+test("a refused program is told what to use instead, or what it would get round", () => {
+  const said = (command: string) => (decide({ tool: "Bash", input: { command }, cwd: folder, id: "t1" }, folder) as { message: string }).message;
+  expect(said("awk 1 x")).toContain("cat");
+  expect(said("awk 1 x")).toContain("Read");
+  expect(said("curl https://a.example")).toContain("send anything out");
 });
 
 test("never: running a file a run saved, however it is run, since a card can't show what is in it", () => {
@@ -153,8 +242,8 @@ test("never: running a file a run saved, however it is run, since a card can't s
   );
   // Code given on the line, by any version of the program, is refused as before.
   expectCommands(["python3.12 -c x", "pythonw -c x", "node22 -e x"], "never");
-  // AI Job Search's own scripts may read the results, and readers may show them.
-  expectCommands(["python3.12 tools/rank_state.py apply --results job_scraper/rank-results.json", "pythonw tools/rank_state.py candidates", "./tools/rank_state.py candidates", "cat job_scraper/notes.txt", "python -m http.server"], "ask");
+  // Readers may show them.
+  expectCommands(["cat job_scraper/notes.txt"], "ask");
 });
 
 test("a multiple-choice question is refused, so the run goes on without an answer", () => {
@@ -163,7 +252,7 @@ test("a multiple-choice question is refused, so the run goes on without an answe
 
 test("a shell command reads as the shell would split it", () => {
   const texts = (command: string) => simpleCommands(command)?.map(({ words, redirects }) => [...words.map((w) => w.text), ...redirects.map((r) => `${r.write ? ">" : "<"}${r.target.text}`)]);
-  expect(texts("timeout 5 ls 'a b' \"c\\\"d\" 2>&1 > out.txt && FOO=1 nohup cat x")).toEqual([["ls", "a b", 'c"d', ">out.txt"], ["cat", "x"]]);
+  expect(texts("ls 'a b' \"c\\\"d\" 2>&1 > out.txt && FOO=1 nohup cat x")).toEqual([["ls", "a b", 'c"d', ">out.txt"], ["FOO=1", "nohup", "cat", "x"]]);
   expect(texts("ls # rm x")).toEqual([["ls"]]);
-  expect(simpleCommands("echo $HOME")).toBeNull();
+  for (const outsideTheGrammar of ["echo $HOME", "(ls)", "{ ls; }", "ls &"]) expect(simpleCommands(outsideTheGrammar)).toBeNull();
 });

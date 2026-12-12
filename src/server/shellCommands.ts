@@ -1,8 +1,11 @@
-// Reading a shell command the way the shell would, to see every program it runs and every file it names. Pure: it
-// knows the shell's syntax and nothing about what is allowed (runPolicy.ts decides that).
+// Reading a shell command in a plain grammar: words (quoted and escaped as the shell would), joined by `&&`, `||`, `;`,
+// `|` and newlines, with redirects. Pure: it knows only syntax; what the words mean, and which programs may start, is
+// decided in runPolicy.ts.
 //
-// Anything whose program or files can't be read from the text alone (variables, substitutions, here-documents, brace
-// expansion, unbalanced quotes) is not read at all: the answer is null, and the caller refuses it.
+// Anything outside that grammar is not read at all, and the caller refuses it: variables, substitutions,
+// here-documents, process substitution, subshells and `(( ))`, groups and brace expansion, background jobs and
+// unbalanced quotes. Keywords, wrappers and assignments (`if`, `nohup`, `X=1`) are just words here; as programs they
+// are not on runPolicy.ts's list.
 
 export interface Word {
   text: string;
@@ -11,22 +14,13 @@ export interface Word {
 }
 
 export interface SimpleCommand {
-  /** NAME=value words in front of the program. */
-  assignments: Word[];
-  /** The program and its arguments, after wrappers such as `timeout` and `nohup`. Empty when there is no program. */
+  /** The program, exactly as written, then its arguments. Empty when there is no program. */
   words: Word[];
   /** Files the command's input or output is sent to or taken from. */
   redirects: { write: boolean; target: Word }[];
 }
 
-/** Words that start or end a piece of shell grammar, never a program. */
-const RESERVED = new Set(["if", "then", "else", "elif", "fi", "do", "done", "while", "until", "!", "esac"]);
-/** Programs that run the program after them. */
-const WRAPPERS = new Set(["nohup", "command", "exec", "builtin", "time"]);
-const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
-const ENDS_WORD = /[\s;&|()<>]/;
-
-/** Every simple command in the text, in order, across `&&`, `||`, `;`, `|`, `&`, newlines and subshells; or null. */
+/** Every simple command in the text, in order, across `&&`, `||`, `;`, `|` and newlines; or null. */
 export function simpleCommands(source: string): SimpleCommand[] | null {
   const commands: SimpleCommand[] = [];
   let parts: { words: Word[]; redirects: SimpleCommand["redirects"] } = { words: [], redirects: [] };
@@ -50,7 +44,7 @@ export function simpleCommands(source: string): SimpleCommand[] | null {
   const endCommand = (): boolean => {
     endWord();
     if (redirect) return false; // a redirect with nothing to go to
-    if (parts.words.length || parts.redirects.length) commands.push(shaped(parts.words, parts.redirects));
+    if (parts.words.length || parts.redirects.length) commands.push(parts);
     parts = { words: [], redirects: [] };
     return true;
   };
@@ -88,7 +82,9 @@ export function simpleCommands(source: string): SimpleCommand[] | null {
       i++;
     } else if (c === "#" && !word) {
       while (i < source.length && source[i] !== "\n") i++;
-    } else if (c === "\n" || c === ";" || c === "(" || c === ")") {
+    } else if (c === "(" || c === ")" || c === "{" || c === "}") {
+      return null; // subshells, (( )), functions, groups and brace expansion
+    } else if (c === "\n" || c === ";") {
       if (!endCommand()) return null;
       i++;
     } else if (c === "|") {
@@ -100,8 +96,9 @@ export function simpleCommands(source: string): SimpleCommand[] | null {
       redirect = { write: true, dup: false };
       i += source[i + 2] === ">" ? 3 : 2;
     } else if (c === "&") {
+      if (next !== "&") return null; // a background job
       if (!endCommand()) return null;
-      i += next === "&" ? 2 : 1;
+      i += 2;
     } else if (c === ">" || c === "<") {
       if (next === "(" || (c === "<" && next === "<")) return null; // process substitution, here-documents
       // A number just before is the stream it redirects, not a word.
@@ -118,47 +115,12 @@ export function simpleCommands(source: string): SimpleCommand[] | null {
       const dup = source[i] === "&";
       if (dup) i++;
       redirect = { write, dup };
-    } else if (c === "{" || c === "}") {
-      // A group on its own; inside a word it is brace expansion, which makes names the text doesn't show.
-      if (word || (next !== undefined && !ENDS_WORD.test(next))) return null;
-      if (!endCommand()) return null;
-      i++;
     } else {
       add(c, c === "*" || c === "?" || c === "[");
       i++;
     }
   }
   return endCommand() ? commands : null;
-}
-
-/** Splits off the assignments, and the grammar and wrappers in front of the program. */
-function shaped(all: Word[], redirects: SimpleCommand["redirects"]): SimpleCommand {
-  let words = all;
-  const assignments: Word[] = [];
-  for (;;) {
-    const first = words[0];
-    if (!first) break;
-    const name = programName(first.text);
-    if (ASSIGNMENT.test(first.text)) {
-      assignments.push(first);
-      words = words.slice(1);
-    } else if (RESERVED.has(name)) {
-      words = words.slice(1);
-    } else if (WRAPPERS.has(name)) {
-      words = skipOptions(words.slice(1), []);
-    } else if (name === "timeout") {
-      words = skipOptions(words.slice(1), ["-s", "-k", "--signal", "--kill-after"]).slice(1); // and its duration
-    } else if (name === "nice") {
-      words = skipOptions(words.slice(1), ["-n", "--adjustment"]);
-    } else break;
-  }
-  return { assignments, words, redirects };
-}
-
-function skipOptions(words: Word[], takingValues: string[]): Word[] {
-  let i = 0;
-  while (words[i]?.text.startsWith("-")) i += takingValues.includes(words[i]!.text) ? 2 : 1;
-  return words.slice(i);
 }
 
 /** A program word as a name to compare: its last path part, lower case, without `.exe`. */
