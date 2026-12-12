@@ -87,6 +87,14 @@ test("at 390 px the overview's tiles sit two to a row and each bar's label sits 
   expect(css).toContain(".metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))");
 });
 
+test("under 800 px the nav wraps so every screen shows, each item on one line", () => {
+  // bun test has no layout engine, so this reads the rules that make it true; the PR records a browser check.
+  const medium = css.match(/@media\(max-width:800px\)\{([\s\S]*?)\n\}/)?.[1];
+  expect(medium).toMatch(/\nnav\{[^}]*flex-wrap:wrap/);
+  expect(medium).not.toMatch(/\nnav\{[^}]*overflow/);
+  expect(medium).toContain("nav button{white-space:nowrap");
+});
+
 test("at 390 px the cards stack in one column, nothing in them can widen the page, and the rank never breaks", () => {
   // bun test has no layout engine, so this reads the rules that make it true; the PR records a browser check.
   const narrow = css.match(/@media\(max-width:620px\)\{([\s\S]*?)\n\}/)?.[1];
