@@ -30,6 +30,14 @@ export function createApp(db: Database, runs = createRuns()): Hono {
     const problem = runs.start(body.type);
     return problem === null ? c.json(runs.answer(), 202) : c.json({ problem }, 409);
   });
+  // The owner's Allow or Deny for a waiting request. ownPageOnly keeps other websites out, as for every change.
+  app.post("/api/run/answer", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { id?: unknown; allow?: unknown } | null;
+    if (typeof body?.id !== "string" || typeof body.allow !== "boolean") return c.json({ problem: "That isn't an answer." }, 400);
+    return runs.answerAsk(body.id, body.allow)
+      ? c.json(runs.answer())
+      : c.json({ problem: "That request isn't waiting for an answer any more." }, 409);
+  });
   app.post("/api/run/stop", (c) =>
     runs.stop() ? c.json(runs.answer(), 202) : c.json({ problem: "Nothing is running." }, 409),
   );

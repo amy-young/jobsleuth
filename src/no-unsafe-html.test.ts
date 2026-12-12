@@ -3,9 +3,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 // Snapshot text is untrusted and is rendered as React text only. This fails if any source file
-// in src/ uses one of the ways to turn a string into markup or code. "eval *" is let through: it is the shell command
-// in a rule that keeps Claude from using it (src/server/runRules.ts), and could not be a call.
-const UNSAFE = /dangerouslySetInnerHTML|innerHTML|outerHTML|\beval\b(?! \*)/;
+// in src/ uses one of the ways to turn a string into markup or code. The shell's eval is let through where it names a
+// program or option the run policy refuses (src/server/runPolicy.ts): in quotes, as `--eval` or in a rule such as
+// `Bash(eval *)`, it could not be a call.
+const UNSAFE = /dangerouslySetInnerHTML|innerHTML|outerHTML|(?<!["'-])\beval\b(?!["'=]| \*)/;
 const SELF = join(import.meta.dir, "no-unsafe-html.test.ts");
 
 function sourceFiles(dir: string): string[] {

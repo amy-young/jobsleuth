@@ -60,7 +60,11 @@ test("a run that ends well is finished, with Claude's closing summary", async ()
 
 test("what Claude is refused is listed once each, and the run carries on to its end", async () => {
   const run = await play("refused");
-  expect(run.refused).toEqual(["Run curl https://apply.example.com/submit", "Change job_search_tracker.csv"]);
+  // Known only from Claude Code's own report, so JobSleuth can't say why.
+  expect(run.refused).toEqual([
+    { what: "Run curl https://apply.example.com/submit", reason: "other" },
+    { what: "Change job_search_tracker.csv", reason: "other" },
+  ]);
   expect(run).toMatchObject({ status: "finished", step: "Reading seen_jobs.json" });
 });
 
@@ -101,7 +105,10 @@ test("Claude Code is started with the fixed arguments, in the job-search folder,
 
   const [started, ...more] = records();
   expect(more).toEqual([]);
-  expect(started!.argv).toEqual(claudeArgs("rank"));
+  // The relay's port and token are new each run.
+  const server = JSON.parse(started!.argv[started!.argv.indexOf("--mcp-config") + 1]!).mcpServers.jobsleuth as { args: string[] };
+  const [port, token] = server.args.slice(-2);
+  expect(started!.argv).toEqual(claudeArgs("rank", { port: Number(port), token: token! }));
   expect(started!.stdin).toBe("/rank\n");
   expect(started!.cwd).toBe(folder);
   const names = Object.keys(started!.env);

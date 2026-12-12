@@ -1,4 +1,4 @@
-import { isGoing, type Run, type RunAnswer, RUN_TYPES } from "../shared/run";
+import { type Ask, type AskKind, isGoing, type RefusalReason, type Run, type RunAnswer, RUN_TYPES } from "../shared/run";
 
 // The words about a run.
 
@@ -25,10 +25,41 @@ export function elapsedText(run: Run, now: Date): string {
 
 export const stepText = (run: Run) => run.step ?? "Starting Claude Code…";
 
-/** What a screen reader is told as a run goes on. Never the time, which would be read out every second. */
+const ASK_TEXT: Record<AskKind, string> = {
+  command: "run a command",
+  file: "change a file",
+  address: "open an address",
+  other: "use a tool",
+};
+
+/** A card's heading: "Claude wants to run a command". */
+export const askHeading = (ask: Ask) => `Claude wants to ${ASK_TEXT[ask.kind]}`;
+
+/** What the Allow and Deny buttons of a card are called, so each says what it answers. */
+export const answerLabel = (ask: Ask, allow: boolean) => `${allow ? "Allow" : "Deny"}: ${ASK_TEXT[ask.kind]}`;
+
+const REASON_TEXT: Record<RefusalReason, string> = {
+  never: "Never allowed",
+  phase: "Not allowed yet",
+  denied: "You denied this",
+  question: "Question not answered",
+  other: "Refused",
+};
+
+/** Why something was refused, on its pill. */
+export const reasonText = (reason: RefusalReason) => REASON_TEXT[reason];
+
+/**
+ * What a screen reader is told as a run goes on: a request waiting for an answer, ahead of the step. Never the time,
+ * which would be read out every second.
+ */
 export function announcement(run: Run | null): string {
   if (!run) return "";
-  if (run.status === "running") return `${runName(run)}: ${stepText(run)}`;
+  if (run.status === "running") {
+    const [first] = run.asks;
+    const waiting = first ? `${askHeading(first)} and is waiting for your answer. ` : "";
+    return `${runName(run)}: ${waiting}${stepText(run)}`;
+  }
   return [`${runName(run)}: ${statusText(run)}`, run.problem].filter(Boolean).join(". ");
 }
 

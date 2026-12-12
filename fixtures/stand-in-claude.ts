@@ -1,12 +1,19 @@
 // The stand-in for Claude Code: it reads its command from standard input and answers in Claude Code's streaming JSON,
 // without calling anything. CLAUDE_PATH points at it. Environment variables choose what it does:
-//   STAND_IN_RUN       a file in fixtures/runs/ (normal, refused, failed, hostile), or hang, crash or leftover
+//   STAND_IN_RUN       a file in fixtures/runs/ (normal, refused, failed, hostile, ask), or hang, crash, leftover or attempts
 //   STAND_IN_DELAY_MS  the pause before each line (800 by default)
 //   STAND_IN_RECORD    a file to write how it was started to, as JSON
 //   STAND_IN_PIDS      a file to write the ids of every process it started to, its own included, as JSON
+//   STAND_IN_ATTEMPTS  tool calls, as a JSON list of { id, tool, input }, for STAND_IN_RUN=attempts
+//   STAND_IN_OUTCOMES  a file to write what became of each tool call to, a JSON line each
+//   STAND_IN_NO_HOOK   set to leave out the hooks, to show what they catch
+// A tool call (an "attempt" line in a run, or one of STAND_IN_ATTEMPTS) goes through permissions as Claude Code's do:
+// the PreToolUse hook, the deny rules, then the run's and the project's allow rules, then the permission prompt tool
+// over MCP, all read from its own arguments. The call itself is never carried out.
 import { spawn } from "node:child_process";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { ruleMatches } from "./permissionRules";
 
 // No process here outlives this, so a failing test leaves nothing behind for good.
 const MAX_LIFE_MS = 120_000;
@@ -15,18 +22,6 @@ const [role] = process.argv.slice(2);
 
 const startSelf = (role: string, detached: boolean) =>
   spawn(process.execPath, ["--no-env-file", import.meta.path, role], { detached, stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
-
-if (role === "sleep") {
-  await Bun.sleep(MAX_LIFE_MS);
-} else if (role === "leave-orphan") {
-  // Starts a process that has cut its ties, names it and exits, so nothing links that process back to the run.
-  const orphan = spawn(process.execPath, ["--no-env-file", import.meta.path, "sleep"], { detached: true, stdio: "ignore", windowsHide: true });
-  orphan.unref();
-  console.log(orphan.pid);
-  process.exit(0);
-} else {
-  await play();
-}
 
 async function play() {
   const stdin = await Bun.stdin.text();
@@ -52,9 +47,132 @@ async function play() {
     console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "Done.", permission_denials: [] }));
     process.exit(0);
   }
-  for (const line of readFileSync(join(import.meta.dir, "runs", `${run}.jsonl`), "utf8").split(/\r?\n/)) {
+  const lines =
+    run === "attempts"
+      ? [
+          ...(JSON.parse(env.STAND_IN_ATTEMPTS ?? "[]") as Attempt[]).map((attempt) => JSON.stringify({ attempt })),
+          JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "Done.", permission_denials: [] }),
+        ]
+      : readFileSync(join(import.meta.dir, "runs", `${run}.jsonl`), "utf8").split(/\r?\n/);
+  for (const line of lines) {
     if (!line) continue;
     await Bun.sleep(Number(env.STAND_IN_DELAY_MS ?? 800));
-    console.log(line);
+    const message = JSON.parse(line);
+    if (message.attempt) await attempt(message.attempt);
+    else if (message.type === "result") console.log(JSON.stringify({ ...message, permission_denials: [...(message.permission_denials ?? []), ...denials] }));
+    else console.log(line);
   }
+  mcp?.kill();
+  process.exit(0);
+}
+
+interface Attempt {
+  id: string;
+  tool: string;
+  input: Record<string, unknown>;
+}
+
+const denials: { tool_name: string; tool_use_id: string; tool_input: unknown }[] = [];
+const argAfter = (flag: string) => (process.argv.includes(flag) ? process.argv[process.argv.indexOf(flag) + 1] : undefined);
+
+async function attempt({ id, tool, input }: Attempt) {
+  console.log(JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id, name: tool, input }] } }));
+  const { allowed, by } = await permission(id, tool, input);
+  if (env.STAND_IN_OUTCOMES) appendFileSync(env.STAND_IN_OUTCOMES, JSON.stringify({ id, allowed, by }) + "\n");
+  if (!allowed) {
+    denials.push({ tool_name: tool, tool_use_id: id, tool_input: input });
+    if (by !== "hook") console.log(JSON.stringify({ type: "system", subtype: "permission_denied", tool_name: tool, tool_use_id: id }));
+  }
+  console.log(JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: !allowed }] } }));
+}
+
+type Rules = { deny?: unknown; allow?: unknown };
+const rules = (list: unknown) => (Array.isArray(list) ? (list as string[]) : []);
+
+async function permission(id: string, tool: string, input: Record<string, unknown>): Promise<{ allowed: boolean; by: string }> {
+  const settings = JSON.parse(argAfter("--settings") ?? "{}") as { permissions?: Rules; hooks?: { PreToolUse?: { hooks: Hook[] }[] } };
+  const hooks = env.STAND_IN_NO_HOOK ? [] : (settings.hooks?.PreToolUse ?? []).flatMap((entry) => entry.hooks);
+  for (const hook of hooks) {
+    const ran = Bun.spawn([hook.command, ...hook.args], {
+      stdin: new Blob([JSON.stringify({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: input, tool_use_id: id, cwd: process.cwd() })]),
+      stdout: "pipe",
+      stderr: "ignore",
+      windowsHide: true,
+    });
+    const [code, out] = await Promise.all([ran.exited, new Response(ran.stdout).text()]);
+    if (code === 2 || (code !== 0 && hook.onFailure === "block")) return { allowed: false, by: "hook" };
+    if (code === 0 && out.trim() && JSON.parse(out).hookSpecificOutput?.permissionDecision === "deny") return { allowed: false, by: "hook" };
+  }
+  if (rules(settings.permissions?.deny).some((rule) => ruleMatches(rule, tool, input))) return { allowed: false, by: "rule" };
+  const project = join(process.cwd(), ".claude/settings.json");
+  const projectAllow = existsSync(project) ? rules((JSON.parse(readFileSync(project, "utf8")) as { permissions?: Rules }).permissions?.allow) : [];
+  if ([...rules(settings.permissions?.allow), ...projectAllow].some((rule) => ruleMatches(rule, tool, input))) return { allowed: true, by: "settings" };
+  const reply = await prompt({ tool_name: tool, input, tool_use_id: id });
+  return { allowed: reply.behavior === "allow", by: "prompt" };
+}
+
+interface Hook {
+  command: string;
+  args: string[];
+  onFailure?: string;
+}
+
+// The permission prompt tool: the MCP server --mcp-config names, started once and kept.
+let mcp: ReturnType<typeof startServer> | null = null;
+const answers = new Map<number, (result: { content?: { text?: string }[] }) => void>();
+let nextId = 1;
+
+function startServer(command: string, args: string[]) {
+  return Bun.spawn([command, ...args], { stdin: "pipe", stdout: "pipe", stderr: "ignore", windowsHide: true });
+}
+
+function call(method: string, params: unknown) {
+  const id = nextId++;
+  mcp!.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+  void mcp!.stdin.flush();
+  return new Promise<{ content?: { text?: string }[] }>((resolve) => answers.set(id, resolve));
+}
+
+async function prompt(args: unknown): Promise<{ behavior?: string }> {
+  const [, server, tool] = argAfter("--permission-prompt-tool")!.split("__");
+  if (!mcp) {
+    const config = JSON.parse(argAfter("--mcp-config")!) as { mcpServers: Record<string, { command: string; args: string[] }> };
+    const { command, args: serverArgs } = config.mcpServers[server!]!;
+    mcp = startServer(command, serverArgs);
+    if (env.STAND_IN_PIDS) writeFileSync(env.STAND_IN_PIDS, JSON.stringify([process.pid, mcp.pid]));
+    void (async () => {
+      let rest = "";
+      const decoder = new TextDecoder();
+      for await (const chunk of mcp!.stdout) {
+        const lines = (rest + decoder.decode(chunk, { stream: true })).split("\n");
+        rest = lines.pop()!;
+        for (const line of lines) {
+          const message = JSON.parse(line) as { id: number; result?: { content?: { text?: string }[] } };
+          answers.get(message.id)?.(message.result ?? {});
+        }
+      }
+      // The server went away: Claude Code takes a prompt tool that fails as a refusal.
+      for (const answer of answers.values()) answer({});
+    })();
+    await call("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "stand-in", version: "1" } });
+  }
+  const result = await call("tools/call", { name: tool, arguments: args });
+  try {
+    return JSON.parse(result.content?.[0]?.text ?? "") as { behavior?: string };
+  } catch {
+    return {};
+  }
+}
+
+// Last, so everything above is set up before it runs.
+if (role === "sleep") {
+  await Bun.sleep(MAX_LIFE_MS);
+} else if (role === "leave-orphan") {
+  // Starts a process that has cut its ties, names it and exits, so nothing links that process back to the run.
+  const orphan = spawn(process.execPath, ["--no-env-file", import.meta.path, "sleep"], { detached: true, stdio: "ignore", windowsHide: true });
+  orphan.unref();
+  console.log(orphan.pid);
+  process.exit(0);
+} else {
+  await play();
 }
