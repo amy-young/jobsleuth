@@ -125,7 +125,7 @@ test("a waiting card is on every screen", () => {
   }
 });
 
-test("each refusal says why: never allowed, not allowed yet, denied by the owner, or a question not answered", () => {
+test("each refusal says why: never allowed, not on JobSleuth's list, not allowed yet, denied by the owner, a question not answered, or stopped before an answer", () => {
   const html = panel({
     status: "finished",
     refused: [
@@ -133,9 +133,11 @@ test("each refusal says why: never allowed, not allowed yet, denied by the owner
       { what: "Change job_search_tracker.csv", reason: "phase" },
       { what: "Run ls && pwd", reason: "denied" },
       { what: "Ask “Remote first?”", reason: "question" },
+      { what: "Run sed -n 1p README.md", reason: "unlisted" },
+      { what: "Run ls job_scraper", reason: "stopped" },
     ],
   });
-  for (const part of ["Never allowed</span> Run curl x", "Not allowed yet</span> Change job_search_tracker.csv", "You denied this</span> Run ls &amp;&amp; pwd", "Question not answered</span> Ask “Remote first?”"]) {
+  for (const part of ["Never allowed</span> Run curl x", "Not on JobSleuth&#x27;s list</span> Run sed -n 1p README.md", "Stopped before an answer</span> Run ls job_scraper", "Not allowed yet</span> Change job_search_tracker.csv", "You denied this</span> Run ls &amp;&amp; pwd", "Question not answered</span> Ask “Remote first?”"]) {
     expect(html).toContain(part);
   }
 });

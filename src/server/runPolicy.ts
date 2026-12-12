@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, parse, relative, resolve } from "node:path";
+import type { RefusalReason as SharedRefusalReason } from "../shared/run";
 import { programName, type SimpleCommand, simpleCommands, type Word } from "./shellCommands";
 
 // JobSleuth's policy for what a run may do: the one owner of which programs, files and tools are refused, allowed or
@@ -40,7 +41,8 @@ export const RESULTS_FOLDERS = ["job_scraper", "company_research"];
 
 /**
  * Programs named in the start-up deny rules (runRules.ts), by what they would get round. `decide` refuses everything off
- * READERS anyway; here they only choose the message Claude is given.
+ * READERS anyway; here they choose the message Claude is given, and that the panel shows the refusal as never allowed
+ * rather than as a program not on JobSleuth's list.
  */
 export const REFUSED_PROGRAMS: { covers: Covers; programs: string[] }[] = [
   { covers: "delete", programs: ["rm", "rmdir", "unlink", "shred", "del", "erase", "rd", "mv", "truncate", "dd", "git"] },
@@ -51,8 +53,9 @@ export const REFUSED_PROGRAMS: { covers: Covers; programs: string[] }[] = [
 ];
 
 /**
- * Options with which a program deletes or runs code it is given, for the start-up deny rules only (runRules.ts):
- * `decide` refuses these programs anyway. `anywhere`: among all its words; otherwise right after the program.
+ * Options with which a program deletes or runs code it is given, for the start-up deny rules (runRules.ts). `decide`
+ * refuses these programs anyway; with one of these options it says why as REFUSED_PROGRAMS does. `anywhere`: among all
+ * its words; otherwise right after the program.
  */
 export const REFUSED_OPTIONS: { covers: Covers; program: string; options: string[]; anywhere?: true }[] = [
   { covers: "delete", program: "find", options: ["-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"], anywhere: true },
@@ -102,7 +105,8 @@ export interface ToolRequest {
   id: string;
 }
 
-export type RefusalReason = "never" | "phase" | "question";
+/** The reasons a policy refusal can have; the panel names each (src/web/runText.ts). */
+export type RefusalReason = Extract<SharedRefusalReason, "never" | "unlisted" | "phase" | "question">;
 export type Decision =
   | { verdict: "allow" }
   | { verdict: "ask" }
@@ -127,6 +131,8 @@ const UNREADABLE =
 const QUESTION = "Questions can't be answered from JobSleuth yet. Carry on without an answer, using your best judgement.";
 
 const refuse = (covers: Covers, message = MESSAGES[covers]): Decision => ({ verdict: "deny", reason: covers === "records" ? "phase" : "never", message });
+/** A program off READERS that no never list names: refused all the same, but it is a gap in JobSleuth's list. */
+const UNLISTED: Decision = { verdict: "deny", reason: "unlisted", message: UNKNOWN_PROGRAM };
 const ALLOW: Decision = { verdict: "allow" };
 const ASK: Decision = { verdict: "ask" };
 
@@ -172,19 +178,22 @@ export function decide(request: ToolRequest, folder: string): Decision {
 }
 
 /**
- * Every part of a shell command is judged first, and any refusal stands. Then one shape is allowed, the one readsPosting
- * names; everything else is asked. The plain commands that need no question are approved by the folder's own settings
- * before they reach the prompt.
+ * Every part of a shell command is judged first, and any refusal stands; a never or phase refusal in any part is given
+ * over an unlisted program in another. Then one shape is allowed, the one readsPosting names; everything else is asked.
+ * The plain commands that need no question are approved by the folder's own settings before they reach the prompt.
  */
 function decideCommand(command: string, cwd: string, folder: string): Decision {
   const parts = simpleCommands(command);
   if (!parts) return refuse("shell", UNREADABLE);
   let at = cwd;
+  let unlisted = false;
   for (const part of parts) {
     const verdict = judgePart(part, at, folder);
     if (typeof verdict === "string") at = verdict;
+    else if (verdict === UNLISTED) unlisted = true;
     else if (verdict) return verdict;
   }
+  if (unlisted) return UNLISTED;
   return readsPosting(parts, cwd, folder) ? ALLOW : ASK;
 }
 
@@ -264,7 +273,9 @@ function judgePart({ words, redirects }: SimpleCommand, cwd: string, folder: str
       return locate(program.text, cwd, folder) ? refuse("shell", RUNS_SAVED) : refuse("outside");
     } else if (!READERS.has(name)) {
       const listed = REFUSED_PROGRAMS.find(({ programs }) => programs.some((one) => isProgram(name, one)));
-      return listed ? refuse(listed.covers) : refuse("shell", UNKNOWN_PROGRAM);
+      if (listed) return refuse(listed.covers);
+      const option = REFUSED_OPTIONS.find(({ program, options, anywhere }) => isProgram(name, program) && (anywhere ? args : args.slice(0, 1)).some((word) => options.includes(word.text)));
+      return option ? refuse(option.covers) : UNLISTED;
     }
   }
   // Every program that gets this far only reads its arguments, which must be inside the folder, including any part of a
