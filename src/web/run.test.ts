@@ -110,6 +110,37 @@ test("the panel shows each state a run can be in", () => {
   expect(failed).toContain("Claude Code wasn&#x27;t found (claude).");
 });
 
+test("a finished run's summary is formatted from its Markdown, while the step it shows as it goes stays as Claude wrote it", () => {
+  const html = panel({
+    status: "finished",
+    summary: [
+      "## Job Ranking",
+      "**Ranked 2** *new* jobs with `rank_state.py`.",
+      "",
+      "1. Bluefin",
+      "   - Remote",
+      "",
+      "| Deadline | Title |",
+      "|---|---|",
+      "| 2026-12-18 | Lead |",
+      "",
+      "[Posting](https://jobs.example.com/x)",
+    ].join("\n"),
+  });
+  const summary = html.match(/<div class="summary" role="region" aria-label="Claude&#x27;s summary" tabindex="0">(.*)<\/div>/)![1]!;
+  for (const part of [
+    "<h3>Job Ranking</h3>",
+    "<p><strong>Ranked 2</strong> <em>new</em> jobs with <code>rank_state.py</code>.</p>",
+    "<ol><li>Bluefin<ul><li>Remote</li></ul></li></ol>",
+    '<div class="tablewrap" tabindex="0" role="region" aria-label="Table in Claude&#x27;s summary"><table><thead><tr><th scope="col">Deadline</th>',
+    '<a href="https://jobs.example.com/x" target="_blank" rel="noopener noreferrer">Posting</a>',
+  ]) {
+    expect(summary).toContain(part);
+  }
+  expect(summary).not.toMatch(/##|\*\*|\||`/);
+  expect(panel({ step: "**Reading** `x`" })).toContain('<p class="step">**Reading** `x`</p>');
+});
+
 const ASKS: Run["asks"] = [
   { id: "a1", kind: "command", what: "python tools/rank_state.py candidates && ls job_scraper" },
   { id: "a2", kind: "file", what: "notes/plan.md" },
@@ -190,7 +221,7 @@ test("what became of the snapshot is worded from the run's refresh alone, with t
   expect(going).not.toContain("refreshed");
   const done = panel({ type: "scrape", status: "finished", endedAt: at(20).toISOString(), summary: "Found 3. Would you like me to rank them now?", refresh: { status: "done", waiting: 3 } });
   // Claude's summary stays, with the outcome after it.
-  expect(done).toContain("Found 3. Would you like me to rank them now?</div><p class=\"refreshed\">The screens show the new results. 3 jobs are waiting to be ranked.</p>");
+  expect(done).toContain("<p>Found 3. Would you like me to rank them now?</p></div><p class=\"refreshed\">The screens show the new results. 3 jobs are waiting to be ranked.</p>");
 });
 
 test("the page fetches the snapshot again once for each run that has ended with the snapshot refreshed", () => {
@@ -327,6 +358,25 @@ test("markup in what Claude writes shows as text, and never becomes a link", asy
   }
 }, 30_000);
 
+test("a Markdown summary from Claude is formatted, and its HTML, images and unsafe links show as text", async () => {
+  restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_RUN: "markdown", STAND_IN_DELAY_MS: "0" });
+  const db = openDb(":memory:");
+  const runs = createRuns(db);
+  try {
+    runs.start("rank");
+    const html = panel(await ended(runs));
+    for (const part of ["<h3>Job Ranking</h3>", "<strong>Ranked 2 new jobs.</strong>", "<code>rank_state.py</code>", "<ol><li>", "<table>", "<hr/>"]) expect(html).toContain(part);
+    expect(html.match(/<a\b[^>]*>/g)).toEqual(['<a href="https://jobs.example.com/bluefin/ai-operations-program-manager" target="_blank" rel="noopener noreferrer">']);
+    for (const part of ["[bad](javascript:alert(1))", "![logo](https://jobs.example.com/logo.png)", "&lt;script&gt;alert(1)&lt;/script&gt;", "&lt;img src=x onerror=alert(1)&gt;"]) {
+      expect(html).toContain(part);
+    }
+    expect(html).not.toMatch(/<(img|script)\b/);
+  } finally {
+    await runs.close();
+    db.close();
+  }
+}, 30_000);
+
 test("a failed run says why in the panel and to a screen reader, as text and capped; the buttons come back on and the snapshot isn't fetched again", async () => {
   restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_RUN: "hostile-failed", STAND_IN_DELAY_MS: "0" });
   const db = openDb(":memory:");
@@ -341,7 +391,7 @@ test("a failed run says why in the panel and to a screen reader, as text and cap
     expect(quoted).toEndWith("…");
     const html = panel(failed) + renderToStaticMarkup(createElement("div", null, announcement(failed)));
     expect(html).toContain("&lt;img src=x onerror=alert(1)&gt; &lt;script&gt;alert(1)&lt;/script&gt;");
-    expect(html).not.toMatch(/<(img|script|a)/);
+    expect(html).not.toMatch(/<(img|script|a)\b/);
     expect(announcement(failed)).toBe(`Rank: Failed. ${failed.problem}`);
     expect(runButtonReason(runs.answer())).toBeNull();
     expect(refreshedRun(null, failed)).toBe(false);

@@ -1,0 +1,15 @@
+{"type": "system", "subtype": "init", "session_id": "stand-in-session"}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "I'll rank the new postings against your profile."}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": "job_scraper/seen_jobs.json"}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "is_error": false}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t2", "name": "Bash", "input": {"command": "python tools/rank_state.py list", "description": "List the postings still to rank"}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t2", "is_error": false}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t3", "name": "WebFetch", "input": {"url": "https://jobs.example.com/bluefin/ai-operations-program-manager", "prompt": "Read the posting"}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t3", "is_error": false}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t4", "name": "Agent", "input": {"description": "Score Bluefin Robotics", "prompt": "Score this posting"}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t4", "is_error": false}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t5", "name": "WebSearch", "input": {"query": "Larkspur Health AI benefits"}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t5", "is_error": false}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t6", "name": "Write", "input": {"file_path": "job_scraper/rank-results.json", "content": "{}"}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t6", "is_error": false}]}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "## Job Ranking\n\n**Ranked 2 new jobs.** Scores are saved by `rank_state.py` in `job_scraper/seen_jobs.json`, and *nothing* was skipped.\n\n1. AI Operations Program Manager, Bluefin Robotics: 74, Good Fit\n   - Remote first, pay above your floor\n   - Posting: [Posting](https://jobs.example.com/bluefin/ai-operations-program-manager)\n2. Consumer Insights Manager, Tidewater Systems: 61, Good Fit\n\n### Closing soon\n\n| Deadline | Title | Company | Location | Pay | Why it fits |\n|----------|-------|---------|----------|-----|-------------|\n| 2026-12-18 | Senior Research Operations Lead, Customer Analytics and Insights Platform | Larkspur Health | Remote, United States | $140,000 to $165,000 | Leads a research operations team and owns the insights roadmap |\n| 2026-12-20 | AI Operations Program Manager | Bluefin Robotics | Hybrid, Portland | $128,000 to $150,000 | Program management of AI tooling rollouts across operations |\n\n---\n\nNot shown as links: [bad](javascript:alert(1)) and ![logo](https://jobs.example.com/logo.png)\n\n<script>alert(1)</script> <img src=x onerror=alert(1)>", "permission_denials": []}
