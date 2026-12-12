@@ -120,3 +120,33 @@ test("only the page can answer a card: a malformed answer is refused, a foreign 
   expect(((await answered.json()) as { run: { asks: unknown[] } }).run.asks).toEqual([]);
   expect((await post("/api/run/answer", { id: ask.id, allow: true })).status).toBe(409);
 }, 30_000);
+
+test("Find jobs takes a focus as one line of plain text, at most 80 characters; Rank takes none; and one run goes at a time", async () => {
+  // Line breaks, tabs, direction-changing and zero-width characters, and outer spaces, all become plain spaces.
+  const started = await post("/api/run", { type: "scrape", focus: "  product\n\nmanager\t‮remote​\r\nfirst " });
+  expect(started.status).toBe(202);
+  expect(runs.answer().run).toMatchObject({ type: "scrape", focus: "product manager remote first" });
+  await until("the stand-in starts", () => existsSync(recordFile()));
+  const stdin = (await until("its record", () => Bun.file(recordFile()).text().then((text) => text.trim() || null))).split("\n").map((line) => JSON.parse(line).stdin);
+  expect(stdin).toEqual(["/job-scraper product manager remote first\n"]);
+
+  const second = await post("/api/run", { type: "rank" });
+  expect(second.status).toBe(409);
+  expect(await second.json()).toEqual({ problem: "Find jobs is running." });
+  await runs.close();
+
+  const refused = async (body: unknown) => {
+    const res = await post("/api/run", body);
+    return { status: res.status, problem: ((await res.json()) as { problem: string }).problem };
+  };
+  expect(await refused({ type: "scrape", focus: "x".repeat(81) })).toEqual({ status: 400, problem: "The focus can be at most 80 characters." });
+  expect(await refused({ type: "scrape", focus: 7 })).toEqual({ status: 400, problem: "That isn't a focus." });
+  expect(await refused({ type: "rank", focus: "product manager" })).toEqual({ status: 400, problem: "Rank doesn't take a focus." });
+  expect(runs.answer().run!.status).toBe("stopped");
+
+  // An empty focus is none, and 80 characters is allowed.
+  expect((await post("/api/run", { type: "rank", focus: " \n " })).status).toBe(202);
+  expect(runs.answer().run).toMatchObject({ type: "rank", focus: null });
+  await runs.close();
+  expect((await post("/api/run", { type: "scrape", focus: "x".repeat(80) })).status).toBe(202);
+}, 30_000);

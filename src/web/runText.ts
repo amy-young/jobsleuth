@@ -1,4 +1,4 @@
-import { type Ask, type AskKind, isGoing, type RefusalReason, type Run, type RunAnswer, RUN_TYPES } from "../shared/run";
+import { type Ask, type AskKind, isGoing, type RefusalReason, type Refresh, type Run, type RunAnswer, RUN_TYPES } from "../shared/run";
 
 // The words about a run.
 
@@ -23,7 +23,20 @@ export function elapsedText(run: Run, now: Date): string {
   return `${Math.floor(seconds / 3600)}h ${two(Math.floor(seconds / 60) % 60)}m`;
 }
 
-export const stepText = (run: Run) => run.step ?? "Starting Claude Code…";
+/** The latest step: Claude's, or the snapshot refreshing once Claude has finished. */
+export const stepText = (run: Run) => (run.refresh?.status === "refreshing" ? "Refreshing the snapshot…" : (run.step ?? "Starting Claude Code…"));
+
+/**
+ * What became of refreshing the snapshot, once it is over: the new results are on screen, with how many found jobs
+ * wait to be ranked (the exported snapshot's own count); or why not, and what to do. Null before then.
+ */
+export function refreshText(refresh: Refresh | null): string | null {
+  if (!refresh || refresh.status === "refreshing") return null;
+  if (refresh.status !== "done") return refresh.message;
+  const { waiting } = refresh;
+  const count = waiting === 0 ? "No jobs are" : waiting === 1 ? "1 job is" : `${waiting} jobs are`;
+  return `The screens show the new results. ${count} waiting to be ranked.`;
+}
 
 const ASK_TEXT: Record<AskKind, string> = {
   command: "run a command",
@@ -50,8 +63,8 @@ const REASON_TEXT: Record<RefusalReason, string> = {
 export const reasonText = (reason: RefusalReason) => REASON_TEXT[reason];
 
 /**
- * What a screen reader is told as a run goes on: a request waiting for an answer, ahead of the step. Never the time,
- * which would be read out every second.
+ * What a screen reader is told as a run goes on: a request waiting for an answer, ahead of the step; then how it
+ * ended and what became of the snapshot. Never the time, which would be read out every second.
  */
 export function announcement(run: Run | null): string {
   if (!run) return "";
@@ -60,7 +73,7 @@ export function announcement(run: Run | null): string {
     const waiting = first ? `${askHeading(first)} and is waiting for your answer. ` : "";
     return `${runName(run)}: ${waiting}${stepText(run)}`;
   }
-  return [`${runName(run)}: ${statusText(run)}`, run.problem].filter(Boolean).join(". ");
+  return [`${runName(run)}: ${statusText(run)}.`, run.problem, refreshText(run.refresh)].filter(Boolean).join(" ");
 }
 
 /** Why a run button is off, or null when it is on. The one place that decides. */

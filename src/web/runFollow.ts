@@ -38,6 +38,15 @@ export function keepAsking({ answer, misses }: Followed): boolean {
   return misses > 0 || (answer?.run ? isGoing(answer.run) : false);
 }
 
+/**
+ * Whether the page should fetch the snapshot again: this run has ended with the snapshot refreshed, and the page has
+ * not fetched for it yet (`fetchedFor` is the last run it fetched for). However the page first hears of such a run,
+ * while it went on or only once it had ended, it fetches once.
+ */
+export function refreshedRun(fetchedFor: string | null, run: Run | null): boolean {
+  return !!run && run.id !== fetchedFor && !isGoing(run) && run.refresh?.status === "done";
+}
+
 /** What the page shows: the last answer, until JobSleuth has closed. Null before there is either. */
 export function onPage({ answer, heardAt, misses }: Followed): RunAnswer | null {
   if (misses < MISSES_MEAN_CLOSED) return answer;

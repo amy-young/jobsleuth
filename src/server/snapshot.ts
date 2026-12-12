@@ -1,9 +1,27 @@
 import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Snapshot, SnapshotAnswer, StaleAfter } from "../shared/snapshot";
+import type { Snapshot, SnapshotAnswer, SnapshotSource, StaleAfter } from "../shared/snapshot";
 import { shown, snapshotIssues } from "./snapshotSchema";
 
 const DEMO_PATH = fileURLToPath(new URL("../../fixtures/demo-snapshot.json", import.meta.url));
+
+/** Where AI Job Search's exporter (`tools/export_snapshot.py`) writes the snapshot, inside the job-search folder. */
+export const EXPORTED_SNAPSHOT = "reports/jobsleuth-snapshot.json";
+
+/**
+ * The snapshot file the screens read: the one SNAPSHOT_PATH names; else, when JOB_SEARCH_DIR is set, the one the
+ * exporter writes there (`exported`); else the bundled demo. Read on every call.
+ */
+export function snapshotPath(): { path: string; source: SnapshotSource; exported: boolean } {
+  if (process.env.SNAPSHOT_PATH) return { path: process.env.SNAPSHOT_PATH, source: "own", exported: false };
+  if (process.env.JOB_SEARCH_DIR) return { path: join(resolve(process.env.JOB_SEARCH_DIR), EXPORTED_SNAPSHOT), source: "own", exported: true };
+  return { path: DEMO_PATH, source: "demo", exported: false };
+}
+
+/** How to get a usable exported snapshot, said after why the one there can't be read. */
+export const EXPORT_HINT =
+  "Find jobs or Rank exports a new one when it finishes, or run `python tools/export_snapshot.py` in your job-search folder, then reload.";
 
 /** How many schema problems the message names, so a file of a thousand bad entries still gives a readable one. */
 const MAX_ISSUES = 5;
@@ -24,17 +42,24 @@ export function parseStaleAfterDays(raw: string | undefined): StaleAfter {
 }
 
 /**
- * Reads the snapshot file, read-only: the file SNAPSHOT_PATH names (source `own`), or the bundled
- * demo fixture when it is unset (source `demo`). Read on every call, so a re-export shows on the next reload.
- * A snapshot that cannot be used (missing, unreadable, not JSON, a schemaVersion major other than 1, or not
- * matching its schema's shape anywhere in the file) is answered as a problem naming why and the path, never thrown.
+ * Reads the snapshot file the screens read (`snapshotPath`), so a re-export shows on the next request. When that is the
+ * exported file, which is missing until the first export, a problem also says how to get one.
+ */
+export function loadSnapshot(): SnapshotAnswer {
+  const { path, source, exported } = snapshotPath();
+  const answer = readSnapshot(path, source);
+  return "problem" in answer && exported ? { ...answer, problem: `${answer.problem} ${EXPORT_HINT}` } : answer;
+}
+
+/**
+ * Reads a snapshot file, read-only. A snapshot that cannot be used (missing, unreadable, not JSON, a schemaVersion
+ * major other than 1, or not matching its schema's shape anywhere in the file) is answered as a problem naming why and
+ * the path, never thrown.
  * The shape check covers types, required fields, allowed values, minimums and calendar dates, and names where each
  * problem is (such as `jobs[0]`); it does not check URL or id formats, and it allows unknown extra fields.
  * A usable snapshot comes with the out-of-date threshold from STALE_AFTER_DAYS, also read on every call.
  */
-export function loadSnapshot(): SnapshotAnswer {
-  const path = process.env.SNAPSHOT_PATH || DEMO_PATH;
-  const source = process.env.SNAPSHOT_PATH ? "own" : "demo";
+export function readSnapshot(path: string, source: SnapshotSource): SnapshotAnswer {
   const problem = (problem: string) => ({ problem, path });
 
   let text: string;

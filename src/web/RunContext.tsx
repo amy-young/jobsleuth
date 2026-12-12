@@ -1,7 +1,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { isGoing, type Run, type RunAnswer, type RunType } from "../shared/run";
 import { answerAsk, fetchRun, startRun, stopRun } from "./runClient";
-import { heard, keepAsking, missed, NOTHING_HEARD, onPage } from "./runFollow";
+import { heard, keepAsking, missed, NOTHING_HEARD, onPage, refreshedRun } from "./runFollow";
 import { announcement } from "./runText";
 import { useSessionState } from "./sessionState";
 
@@ -11,13 +11,15 @@ export interface RunState {
   answer: RunAnswer | null;
   /** The run the panel shows: the server's, until the owner closes it. */
   shown: Run | null;
-  /** Starts a run; resolves to why it was refused, or null. */
-  start: (type: RunType) => Promise<string | null>;
+  /** Starts a run, with a focus or none; resolves to why it was refused, or null. */
+  start: (type: RunType, focus?: string | null) => Promise<string | null>;
   stop: () => void;
   /** Allows or denies a waiting request; resolves to why the answer wasn't taken, or null. */
   reply: (id: string, allow: boolean) => Promise<string | null>;
   /** Closes the panel of a run that has ended. */
   dismiss: () => void;
+  /** How many times a run this page watched has refreshed the snapshot; each change means fetch it again. */
+  snapshotRefreshes: number;
 }
 
 export const RunContext = createContext<RunState>({
@@ -27,15 +29,16 @@ export const RunContext = createContext<RunState>({
   stop: () => {},
   reply: async () => null,
   dismiss: () => {},
+  snapshotRefreshes: 0,
 });
 
 export const useRun = () => useContext(RunContext);
 
 const POLL_MS = 1_000;
 
-// Holds what the server says about the run, for the panel and the run buttons. It wraps the whole app, so it stays
-// mounted whatever the screen, and asks again every second while there is something to wait for, and whenever the page is
-// looked at.
+// Holds what the server says about the run, for the panel, the run controls and the snapshot. It wraps the whole app,
+// so it stays mounted whatever the screen, and asks again every second while there is something to wait for, and
+// whenever the page is looked at.
 export function RunProvider({ children }: { children: ReactNode }) {
   const [followed, setFollowed] = useState(NOTHING_HEARD);
   const [dismissed, setDismissed] = useSessionState<string | null>("jobsleuth.run.dismissed", (value) =>
@@ -67,9 +70,9 @@ export function RunProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(timer);
   }, [asking, refresh]);
 
-  const start = async (type: RunType) => {
+  const start = async (type: RunType, focus: string | null = null) => {
     try {
-      await hear(startRun(type));
+      await hear(startRun(type, focus));
       return null;
     } catch (err) {
       void refresh();
@@ -89,11 +92,20 @@ export function RunProvider({ children }: { children: ReactNode }) {
   const stop = () => void hear(stopRun()).catch(refresh);
   const answer = onPage(followed);
   const run = answer?.run ?? null;
+
+  // The run is followed here already, so this is where the page learns that new data has arrived.
+  const fetchedFor = useRef<string | null>(null);
+  const [snapshotRefreshes, setSnapshotRefreshes] = useState(0);
+  useEffect(() => {
+    if (!refreshedRun(fetchedFor.current, run)) return;
+    fetchedFor.current = run!.id;
+    setSnapshotRefreshes((n) => n + 1);
+  }, [run]);
   // A run closed while JobSleuth seemed to have gone shows again if it turns out to be going after all.
   const shown = run && run.id === dismissed && !isGoing(run) ? null : run;
 
   return (
-    <RunContext.Provider value={{ answer, shown, start, stop, reply, dismiss: () => setDismissed(run?.id ?? null) }}>
+    <RunContext.Provider value={{ answer, shown, start, stop, reply, dismiss: () => setDismissed(run?.id ?? null), snapshotRefreshes }}>
       {children}
       <div className="sr-only" role="status">
         {announcement(shown)}

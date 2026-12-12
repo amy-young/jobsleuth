@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { claudeArgs } from "./claudeCommand";
+import type { RunType } from "../shared/run";
 import { createRuns, type Runs } from "./runs";
-import { allEnd, ended, isAlive, JOB_SEARCH, pidsIn, setEnv, STAND_IN, tempDir } from "./runTestHelpers";
+import { allEnd, ended, isAlive, JOB_SEARCH, pidsIn, REPO, setEnv, STAND_IN, tempDir } from "./runTestHelpers";
+import { EXPORTED_SNAPSHOT } from "./snapshot";
 
 let temp: ReturnType<typeof tempDir>;
 let runs: Runs;
@@ -11,9 +13,14 @@ let restoreEnv: (() => void)[];
 const set = (values: Record<string, string | undefined>) => restoreEnv.push(setEnv(values));
 const pidFile = () => join(temp.dir, "pids.json");
 const recordFile = () => join(temp.dir, "record.jsonl");
-/** How the stand-in was started, once per start. */
-const records = () =>
-  readFileSync(recordFile(), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { argv: string[]; cwd: string; stdin: string; env: Record<string, string> });
+const exportRecordFile = () => join(temp.dir, "export-record.jsonl");
+/** How a stand-in was started, once per start. */
+const readRecords = (file: string) =>
+  existsSync(file)
+    ? readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { argv: string[]; cwd: string; stdin: string; env: Record<string, string> })
+    : [];
+const records = () => readRecords(recordFile());
+const exports = () => readRecords(exportRecordFile());
 
 beforeEach(() => {
   temp = tempDir();
@@ -26,6 +33,9 @@ beforeEach(() => {
     STAND_IN_RUN: undefined,
     STAND_IN_PIDS: pidFile(),
     STAND_IN_RECORD: recordFile(),
+    STAND_IN_EXPORT: undefined,
+    STAND_IN_EXPORT_RECORD: exportRecordFile(),
+    SNAPSHOT_PATH: undefined,
   });
 });
 afterEach(async () => {
@@ -35,11 +45,19 @@ afterEach(async () => {
 });
 
 /** Starts a run of the stand-in's and waits for it to end. */
-async function play(name: string) {
+async function play(name: string, type: RunType = "rank", focus: string | null = null) {
   set({ STAND_IN_RUN: name });
-  expect(runs.start("rank")).toBeNull();
-  expect(runs.answer().run).toMatchObject({ type: "rank", status: "running", endedAt: null });
+  expect(runs.start(type, focus)).toBeNull();
+  expect(runs.answer().run).toMatchObject({ type, focus, status: "running", endedAt: null, refresh: null });
   return ended(runs);
+}
+
+/** A copy of the pretend job-search folder, which a run may export into, as the job-search folder. */
+function ownFolder(): string {
+  const folder = join(temp.dir, "job-search");
+  cpSync(JOB_SEARCH, folder, { recursive: true });
+  set({ JOB_SEARCH_DIR: folder });
+  return folder;
 }
 
 test("with JOB_SEARCH_DIR unset, a run can't start and the reason is given", () => {
@@ -93,7 +111,7 @@ test("a run that can't start is a failed run that says why", async () => {
   // Not a program, so the system itself refuses to start it.
   const notAProgram = join(temp.dir, "claude.exe");
   writeFileSync(notAProgram, "");
-  expect(await problem({ CLAUDE_PATH: notAProgram })).toContain("Claude Code couldn't be started.");
+  expect(await problem({ CLAUDE_PATH: notAProgram })).toContain(`The program couldn't be started (${notAProgram}).`);
   expect(await problem({ JOB_SEARCH_DIR: missing })).toBe(`The job-search folder wasn't found (${missing}).`);
 });
 
@@ -134,4 +152,88 @@ test("a run that finishes leaves nothing running", async () => {
   expect((await play("leftover")).status).toBe("finished");
   expect(existsSync(pidFile())).toBe(true);
   await allEnd(await pidsIn(pidFile()));
+}, 40_000);
+
+test("Find jobs sends /job-scraper, with the focus after it when there is one, and offering more work still counts as finished", async () => {
+  ownFolder();
+  const plain = await play("scrape", "scrape");
+  expect(plain).toMatchObject({ type: "scrape", focus: null, status: "finished", problem: null });
+  expect(plain.summary).toEndWith("Would you like me to rank them now?");
+  const focused = await play("scrape", "scrape", "product manager");
+  expect(focused).toMatchObject({ focus: "product manager", status: "finished" });
+  expect(records().map(({ stdin }) => stdin)).toEqual(["/job-scraper\n", "/job-scraper product manager\n"]);
+});
+
+test("a run that finishes refreshes the snapshot: the exporter runs in the folder without SNAPSHOT_PATH, and the number waiting comes from the new snapshot", async () => {
+  const folder = ownFolder();
+  const waiting = (JSON.parse(readFileSync(join(REPO, "fixtures/demo-snapshot.json"), "utf8")) as { ranking: { new: number } }).ranking.new;
+  const run = await play("normal");
+  expect(run).toMatchObject({ status: "finished", problem: null, refresh: { status: "done", waiting } });
+  const [exporter, ...more] = exports();
+  expect(more).toEqual([]);
+  expect(exporter!.argv).toEqual(["tools/export_snapshot.py"]);
+  expect(exporter!.cwd).toBe(folder);
+  expect(Object.keys(exporter!.env)).not.toContain("SNAPSHOT_PATH");
+  expect(existsSync(join(folder, EXPORTED_SNAPSHOT))).toBe(true);
+});
+
+test("an exporter that fails, writes a snapshot that can't be used, or can't be found leaves the run finished, with what to do", async () => {
+  const folder = ownFolder();
+  const refreshed = async (env: Record<string, string>) => {
+    set(env);
+    const run = await play("normal");
+    expect(run).toMatchObject({ status: "finished", problem: null, refresh: { status: "failed" } });
+    return (run.refresh as { message: string }).message;
+  };
+  const failed = await refreshed({ STAND_IN_EXPORT: "fail" });
+  expect(failed).toStartWith("Refreshing the snapshot failed. The screens still show the earlier data.");
+  expect(failed).toContain("python tools/export_snapshot.py");
+  expect(failed).toEndWith("The stand-in exporter failed on purpose.");
+  const bad = await refreshed({ STAND_IN_EXPORT: "bad" });
+  expect(bad).toContain(`The new snapshot (${join(folder, EXPORTED_SNAPSHOT)}) can't be used.`);
+  expect(bad).toContain("not valid JSON");
+  const missing = join(temp.dir, "python");
+  expect(await refreshed({ PYTHON_PATH: missing })).toStartWith(`Python wasn't found (${missing}). The screens still show the earlier data. Set PYTHON_PATH`);
+});
+
+test("when SNAPSHOT_PATH names another file, a refreshed run says the screens won't show the new results", async () => {
+  const folder = ownFolder();
+  const other = join(REPO, "fixtures/demo-snapshot.json");
+  set({ SNAPSHOT_PATH: other });
+  const run = await play("normal");
+  expect(run.status).toBe("finished");
+  expect(run.refresh).toEqual({
+    status: "elsewhere",
+    message: `The snapshot was exported to ${join(folder, EXPORTED_SNAPSHOT)}, but JobSleuth reads SNAPSHOT_PATH (${other}), so the screens won't show the new results. Unset SNAPSHOT_PATH to read the exported file.`,
+  });
+  // The exporter still never sees it.
+  expect(Object.keys(exports()[0]!.env)).not.toContain("SNAPSHOT_PATH");
+});
+
+test("a run that fails or is stopped refreshes nothing", async () => {
+  ownFolder();
+  expect(await play("failed")).toMatchObject({ status: "failed", refresh: null });
+  set({ STAND_IN_RUN: "hang" });
+  runs.start("rank");
+  await pidsIn(pidFile());
+  runs.stop();
+  expect(await ended(runs)).toMatchObject({ status: "stopped", refresh: null });
+  expect(exports()).toEqual([]);
+}, 40_000);
+
+test("Stop while the snapshot refreshes ends the exporter, and the run is stopped with the earlier data kept", async () => {
+  ownFolder();
+  const exportPids = join(temp.dir, "export-pids.json");
+  set({ STAND_IN_RUN: "normal", STAND_IN_EXPORT: "hang", STAND_IN_EXPORT_PIDS: exportPids });
+  runs.start("scrape");
+  const pids = await pidsIn(exportPids);
+  expect(runs.answer().run).toMatchObject({ status: "running", refresh: { status: "refreshing" } });
+  expect(runs.start("rank")).toBe("Find jobs is running.");
+  expect(runs.stop()).toBe(true);
+  await allEnd(pids);
+  expect(await ended(runs)).toMatchObject({
+    status: "stopped",
+    problem: null,
+    refresh: { status: "failed", message: "Stopped before the snapshot was refreshed, so the screens show the earlier data." },
+  });
 }, 40_000);

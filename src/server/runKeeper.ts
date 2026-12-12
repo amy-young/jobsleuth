@@ -1,10 +1,11 @@
 import { claudeEnv } from "./claudeCommand";
 import { adoptTree, endTree } from "./processTree";
 
-// A run's keeper: `bun runKeeper.ts <folder> <program> <args...>`, one process per run, started by runs.ts. It starts
-// Claude Code in the folder and ends with everything Claude started when its standard input closes. The server holds
-// the other end, and the system closes it however the server goes (Stop, Ctrl+C, a crash, a kill, a reload), so
-// closing JobSleuth and pressing Stop are the same event. The first line of that input is the command for Claude.
+// A keeper: `bun runKeeper.ts <folder> <program> <args...>`, one process for each program a run starts (Claude Code,
+// then the exporter), started by runs.ts. It starts the program in the folder and ends with everything the program
+// started when its standard input closes. The server holds the other end, and the system closes it however the server
+// goes (Stop, Ctrl+C, a crash, a kill, a reload), so closing JobSleuth and pressing Stop are the same event. The first
+// line of that input is the program's own input: the command for Claude, or nothing for the exporter.
 
 const [folder, ...command] = process.argv.slice(2);
 
@@ -38,16 +39,16 @@ try {
     const newline = received.indexOf("\n");
     if (newline === -1) continue;
     prompt = received.slice(0, newline);
-    startClaude(prompt);
+    start(prompt);
   }
 } catch {
   // A broken pipe is the same news as a closed one: the server has gone.
 }
 void end(0);
 
-function startClaude(prompt: string) {
+function start(prompt: string) {
   try {
-    const claude = Bun.spawn(command, {
+    const program = Bun.spawn(command, {
       cwd: folder,
       env: claudeEnv(process.env),
       stdin: new Blob([`${prompt}\n`]),
@@ -55,8 +56,8 @@ function startClaude(prompt: string) {
       stderr: "inherit",
       windowsHide: true,
     });
-    void claude.exited.then(end);
+    void program.exited.then(end);
   } catch {
-    refuse("Claude Code couldn't be started.");
+    refuse(`The program couldn't be started (${command[0]}).`);
   }
 }

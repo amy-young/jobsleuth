@@ -22,13 +22,16 @@ afterEach(async () => {
   temp.remove();
 });
 
-/** Starts JobSleuth with this command and a run in it that never ends; gives the ids of the run's processes. */
-async function startWithRun(command: string[], cwd = REPO): Promise<number[]> {
+/**
+ * Starts JobSleuth with this command and a run in it that never ends; gives the ids of the run's processes. `env` can
+ * have the run hang elsewhere, such as in the exporter, which writes its `count` ids to `pids`.
+ */
+async function startWithRun(command: string[], cwd = REPO, env: Record<string, string> = {}, pids = pidFile(), count = 3): Promise<number[]> {
   const port = await freePort();
   address = `http://127.0.0.1:${port}`;
   top = Bun.spawn(command, {
     cwd,
-    env: { ...process.env, PORT: String(port), DATA_DIR: join(temp.dir, "data"), JOB_SEARCH_DIR: JOB_SEARCH, CLAUDE_PATH: STAND_IN, STAND_IN_RUN: "hang", STAND_IN_PIDS: pidFile() },
+    env: { ...process.env, PORT: String(port), DATA_DIR: join(temp.dir, "data"), JOB_SEARCH_DIR: JOB_SEARCH, CLAUDE_PATH: STAND_IN, STAND_IN_RUN: "hang", STAND_IN_PIDS: pidFile(), ...env },
     stdin: "ignore",
     stdout: "ignore",
     stderr: "ignore",
@@ -36,13 +39,21 @@ async function startWithRun(command: string[], cwd = REPO): Promise<number[]> {
   await until("JobSleuth answers", () => fetch(`${address}/health`).then((res) => res.ok, () => false), 20_000);
   const started = await fetch(`${address}/api/run`, { method: "POST", headers: { Origin: address }, body: JSON.stringify({ type: "rank" }) });
   expect(started.status).toBe(202);
-  const pids = await pidsIn(pidFile());
-  expect(pids.map(isAlive)).toEqual([true, true, true]);
-  return pids;
+  const running = await pidsIn(pids);
+  expect(running.map(isAlive)).toEqual(Array(count).fill(true));
+  return running;
 }
 
 test("ending the server ends its run", async () => {
   const pids = await startWithRun([process.execPath, "src/server/main.ts"]);
+  top.kill("SIGKILL");
+  await allEnd(pids);
+}, 60_000);
+
+test("ending the server while the snapshot refreshes ends the exporter", async () => {
+  const exportPids = join(temp.dir, "export-pids.json");
+  const env = { STAND_IN_RUN: "normal", STAND_IN_DELAY_MS: "0", STAND_IN_EXPORT: "hang", STAND_IN_EXPORT_PIDS: exportPids };
+  const pids = await startWithRun([process.execPath, "src/server/main.ts"], REPO, env, exportPids, 1);
   top.kill("SIGKILL");
   await allEnd(pids);
 }, 60_000);
