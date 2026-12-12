@@ -18,14 +18,20 @@ export interface SimpleCommand {
   words: Word[];
   /** Files the command's input or output is sent to or taken from. */
   redirects: { write: boolean; target: Word }[];
+  /** Whether it points one of its streams at another (`2>&1`, `>&2`, `>&-`), which `redirects` leaves out. */
+  streamsMoved: boolean;
+  /** Whether its input is the output of the command before it, by one plain `|` (not `|&` or `||`) and nothing else. */
+  piped: boolean;
 }
 
 /** Every simple command in the text, in order, across `&&`, `||`, `;`, `|` and newlines; or null. */
 export function simpleCommands(source: string): SimpleCommand[] | null {
   const commands: SimpleCommand[] = [];
-  let parts: { words: Word[]; redirects: SimpleCommand["redirects"] } = { words: [], redirects: [] };
+  let parts: Omit<SimpleCommand, "piped"> = { words: [], redirects: [], streamsMoved: false };
   let word: Word | null = null;
   let redirect: { write: boolean; dup: boolean } | null = null;
+  // How the next command is joined to the last one so far: by nothing yet, by one `|` (with newlines after it), or otherwise.
+  let join: "nothing" | "pipe" | "other" = "other";
 
   const add = (text: string, glob = false) => {
     word ??= { text: "", glob: false };
@@ -36,16 +42,23 @@ export function simpleCommands(source: string): SimpleCommand[] | null {
     if (!word) return;
     if (redirect) {
       // `2>&1` and `>&-` only point one stream at another.
-      if (!(redirect.dup && /^(\d+|-)$/.test(word.text))) parts.redirects.push({ write: redirect.write, target: word });
+      if (redirect.dup && /^(\d+|-)$/.test(word.text)) parts.streamsMoved = true;
+      else parts.redirects.push({ write: redirect.write, target: word });
       redirect = null;
     } else parts.words.push(word);
     word = null;
   };
-  const endCommand = (): boolean => {
+  /** Ends the command before an operator (none at the end of the text), and notes how it joins the next one. */
+  const endCommand = (operator?: string): boolean => {
     endWord();
     if (redirect) return false; // a redirect with nothing to go to
-    if (parts.words.length || parts.redirects.length) commands.push(parts);
-    parts = { words: [], redirects: [] };
+    if (parts.words.length || parts.redirects.length) {
+      commands.push({ ...parts, piped: commands.length > 0 && join === "pipe" });
+      join = "nothing";
+    }
+    parts = { words: [], redirects: [], streamsMoved: false };
+    if (operator === "|" && join === "nothing") join = "pipe";
+    else if (!(operator === "\n" && join === "pipe")) join = "other";
     return true;
   };
 
@@ -85,11 +98,12 @@ export function simpleCommands(source: string): SimpleCommand[] | null {
     } else if (c === "(" || c === ")" || c === "{" || c === "}") {
       return null; // subshells, (( )), functions, groups and brace expansion
     } else if (c === "\n" || c === ";") {
-      if (!endCommand()) return null;
+      if (!endCommand(c)) return null;
       i++;
     } else if (c === "|") {
-      if (!endCommand()) return null;
-      i += next === "|" || next === "&" ? 2 : 1;
+      const operator = next === "|" || next === "&" ? c + next : c;
+      if (!endCommand(operator)) return null;
+      i += operator.length;
     } else if (c === "&" && next === ">") {
       endWord();
       if (redirect) return null;
@@ -97,7 +111,7 @@ export function simpleCommands(source: string): SimpleCommand[] | null {
       i += source[i + 2] === ">" ? 3 : 2;
     } else if (c === "&") {
       if (next !== "&") return null; // a background job
-      if (!endCommand()) return null;
+      if (!endCommand("&&")) return null;
       i += 2;
     } else if (c === ">" || c === "<") {
       if (next === "(" || (c === "<" && next === "<")) return null; // process substitution, here-documents

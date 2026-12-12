@@ -91,6 +91,17 @@ test("Deny refuses it, says so, and Claude carries on to the end", async () => {
   expect(outcomes()).toEqual({ t1: "refused by prompt", t2: "allowed by prompt" });
 }, 30_000);
 
+test("reading a posting through a portal CLI and the posting guard needs no card; anything else piped still asks", async () => {
+  const guard = "python tools/posting_guard.py --text --json";
+  const nearMiss = `cat job_scraper/seen_jobs.json | ${guard}`;
+  start([bash("read", `bun run .agents/skills/freehire-search/cli/src/cli.ts detail 'https://jobs.example.com/a' --format plain | ${guard}`), bash("other", nearMiss)]);
+  const ask = await card();
+  expect(ask).toMatchObject({ kind: "command", what: nearMiss });
+  runs.answerAsk(ask.id, false);
+  await ended(runs);
+  expect(outcomes()).toEqual({ read: "allowed by prompt", other: "refused by prompt" });
+}, 30_000);
+
 test("each thing a run may never do is refused, plain or disguised, never becomes a card, and no answer changes that", async () => {
   linkOut("job_scraper/linked");
   const never: Attempt[] = [

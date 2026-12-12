@@ -156,9 +156,6 @@ test("show Allow / Deny: a command of listed programs, and of AI Job Search's ow
       "bun run .agents/skills/freehire-search/cli/src/cli.ts detail https://jobs.example.com/a --format plain",
       `bun run ${full()}/.agents/skills/freehire-search/cli/src/cli.ts detail https://jobs.example.com/a --format plain`,
       `python ${full()}/tools/posting_guard.py --text --json`,
-      // The owner's own Rank, refused before this list.
-      `bun run ${full()}/.agents/skills/freehire-search/cli/src/cli.ts detail https://jobs.example.com/a --format plain | python ${full()}/tools/posting_guard.py --text --json`,
-      "cat job_scraper/seen_jobs.json | python tools/posting_guard.py --text --json",
     ],
     "ask",
   );
@@ -167,6 +164,63 @@ test("show Allow / Deny: a command of listed programs, and of AI Job Search's ow
 test.if(process.platform === "win32")("an own script by its Git Bash path is the same file", () => {
   const gitBash = full().replace(/^([A-Za-z]):/, (_, drive: string) => `/${drive.toLowerCase()}`);
   expectCommands([`python ${gitBash}/tools/posting_guard.py --text --json`], "ask");
+  expectCommands([`bun run ${gitBash}/.agents/skills/linkedin-search/cli/src/cli.ts detail 'https://jobs.example.com/a' --format plain | python ${gitBash}/tools/posting_guard.py --text --json`], "allow");
+});
+
+const DETAIL = "detail 'https://jobs.example.com/a' --format plain";
+const cliOf = (portal: string) => `.agents/skills/${portal}/cli/src/cli.ts`;
+const GUARD = "python tools/posting_guard.py --text --json";
+
+test("no need to ask: a portal CLI's detail piped into posting_guard.py, short or full path", () => {
+  expectCommands(
+    [
+      `bun run ${cliOf("freehire-search")} ${DETAIL} | ${GUARD}`,
+      `bun run ${full()}/${cliOf("linkedin-search")} ${DETAIL} | python ${full()}/tools/posting_guard.py --text --json`,
+      `bun run ${cliOf("linkedin-search")} ${DETAIL} | python3 tools/posting_guard.py --text --json`,
+      `bun run ${cliOf("linkedin-search")} ${DETAIL} | python3.12 tools/posting_guard.py --json --text`,
+      `bun run ${cliOf("linkedin-search")} detail https://jobs.example.com/a | python tools/posting_guard.py --text`,
+      `bun run ${cliOf("linkedin-search")} detail https://jobs.example.com/a --format=plain | ${GUARD}`,
+      `bun ${cliOf("freehire-search")} ${DETAIL} | ${GUARD}`,
+      `bun run ${cliOf("freehire-search")} ${DETAIL} |\n  ${GUARD}`,
+    ],
+    "allow",
+  );
+});
+
+test("show Allow / Deny, as before: anything else piped into or out of the posting guard", () => {
+  const cli = `bun run ${cliOf("freehire-search")}`;
+  expectCommands(
+    [
+      `cat job_scraper/seen_jobs.json | ${GUARD}`,
+      `python tools/rank_state.py ${DETAIL} | ${GUARD}`,
+      `${cli} ${DETAIL} | ${GUARD} | cat`,
+      `${cli} ${DETAIL} && ${GUARD}`,
+      `${cli} ${DETAIL}; ${GUARD}`,
+      `${cli} ${DETAIL} || ${GUARD}`,
+      `${cli} ${DETAIL} |& ${GUARD}`,
+      `${cli} ${DETAIL}\n| ${GUARD}`,
+      `${cli} ${DETAIL} 2>/dev/null | ${GUARD}`,
+      `${cli} ${DETAIL} >&2 | ${GUARD}`,
+      `${cli} ${DETAIL} 2>&1 | ${GUARD}`,
+      `${cli} ${DETAIL} | ${GUARD} 1>&2`,
+      `${cli} ${DETAIL} | ${GUARD} < job_scraper/seen_jobs.json`,
+      `${cli} ${DETAIL} | ${GUARD} > notes.md`,
+      `${cli} ${DETAIL} | python tools/posting_guard.py --json`,
+      `${cli} ${DETAIL} | python tools/posting_guard.py --text --html`,
+      `${cli} ${DETAIL} | python tools/posting_guard.py --text --in job_scraper/a.html`,
+      `${cli} ${DETAIL} | python tools/posting_guard.py --text --text`,
+      `${cli} ${DETAIL} | python tools/rank_state.py --text`,
+      `${cli} search https://jobs.example.com/a --format plain | ${GUARD}`,
+      `${cli} list | ${GUARD}`,
+      `${cli} detail --format plain | ${GUARD}`,
+      `${cli} detail jobs.example.com/a | ${GUARD}`,
+      `${cli} detail https://jobs.example.com/a https://jobs.example.com/b | ${GUARD}`,
+      `${cli} detail https://jobs.example.com/a --format json | ${GUARD}`,
+      `${cli} ${DETAIL} | ./tools/posting_guard.py --text --json`,
+      `cd job_scraper && ${cli.replace(".agents", "../.agents")} ${DETAIL} | python ../tools/posting_guard.py --text --json`,
+    ],
+    "ask",
+  );
 });
 
 test("never: a program off the list, however it is approved or dressed", () => {
@@ -272,4 +326,12 @@ test("a shell command reads as the shell would split it", () => {
   expect(texts("ls 'a b' \"c\\\"d\" 2>&1 > out.txt && FOO=1 nohup cat x")).toEqual([["ls", "a b", 'c"d', ">out.txt"], ["FOO=1", "nohup", "cat", "x"]]);
   expect(texts("ls # rm x")).toEqual([["ls"]]);
   for (const outsideTheGrammar of ["echo $HOME", "(ls)", "{ ls; }", "ls &"]) expect(simpleCommands(outsideTheGrammar)).toBeNull();
+  // Whether each command's input is the one before it, by one plain `|`.
+  const piped = (command: string) => simpleCommands(command)?.map((part) => part.piped);
+  expect(piped("a | b")).toEqual([false, true]);
+  expect(piped("a |\n\n b | c")).toEqual([false, true, true]);
+  expect(piped("a | # note\n b")).toEqual([false, true]);
+  for (const notPiped of ["a || b", "a |& b", "a; | b", "a | | b", "a && b", "a; b", "a\n| b", "a\nb"]) {
+    expect({ notPiped, piped: piped(notPiped) }).toEqual({ notPiped, piped: [false, false] });
+  }
 });
