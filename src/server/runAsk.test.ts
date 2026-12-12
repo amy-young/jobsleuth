@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync
 import { join } from "node:path";
 import type { Run } from "../shared/run";
 import { createRuns, type Runs } from "./runs";
-import { PROFILE_FILES, TRACKER } from "./runPolicy";
+import { TRACKER } from "./runPolicy";
 import { allEnd, ended, freePort, JOB_SEARCH, pidsIn, REPO, setEnv, STAND_IN, tempDir, until } from "./runTestHelpers";
 
 // What a run asks for, end to end: the stand-in plays Claude Code's permission order (the hook, the deny rules, the
@@ -126,18 +126,6 @@ test("Allow can't overrule the policy: a card whose file has since moved out of 
   const run = await ended(runs);
   expect(run.refused).toEqual([{ what: "Change drafts/plan.md", reason: "never" }]);
   expect(outcomes()).toEqual({ t1: "refused by prompt" });
-}, 30_000);
-
-test("Phase 1: the tracker, the records and each profile file are refused as not allowed yet, however they are reached", async () => {
-  const attempts: Attempt[] = [
-    { id: "tracker", tool: "Edit", input: { file_path: TRACKER } },
-    { id: "cv", tool: "Write", input: { file_path: "cv/main.md" } },
-    ...PROFILE_FILES.map((file_path, i) => ({ id: `profile-${i}`, tool: "Write", input: { file_path } })),
-    bash("redirect", `python tools/rank_state.py candidates > ${TRACKER}`),
-  ];
-  start(attempts);
-  const run = await ended(runs);
-  expect(run.refused.map(({ reason }) => reason)).toEqual(attempts.map(() => "phase"));
 }, 30_000);
 
 test("what the folder's own settings approve runs without a card, but the policy still refuses what it never allows", async () => {

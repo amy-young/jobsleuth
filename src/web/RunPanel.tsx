@@ -5,6 +5,20 @@ import { answerLabel, askHeading, elapsedText, reasonText, runName, statusText, 
 
 type Reply = (id: string, allow: boolean) => Promise<string | null>;
 
+/** A card's Allow and Deny, each sending its own answer for this card. */
+export function AskButtons({ ask, sending, onAnswer }: { ask: Ask; sending: boolean; onAnswer: (id: string, allow: boolean) => void }) {
+  return (
+    <div className="askbuttons">
+      <button type="button" className="primary" disabled={sending} aria-label={answerLabel(ask, true)} onClick={() => onAnswer(ask.id, true)}>
+        Allow
+      </button>
+      <button type="button" className="deny" disabled={sending} aria-label={answerLabel(ask, false)} onClick={() => onAnswer(ask.id, false)}>
+        Deny
+      </button>
+    </div>
+  );
+}
+
 /**
  * A request waiting for the owner: what it is, the exact text, and Allow and Deny. It never takes focus when it
  * appears; once answered, `onAnswered` moves focus on.
@@ -13,13 +27,13 @@ function AskCard({ ask, onReply, onAnswered }: { ask: Ask; onReply: Reply; onAns
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const headingId = useId();
-  const answer = async (allow: boolean) => {
+  const answer = async (id: string, allow: boolean) => {
     setSending(true);
     setProblem(null);
-    const refused = await onReply(ask.id, allow);
+    const refused = await onReply(id, allow);
     setSending(false);
     if (refused) setProblem(refused);
-    else onAnswered(ask.id);
+    else onAnswered(id);
   };
   return (
     <div className="askcard" role="group" aria-labelledby={headingId} data-ask={ask.id}>
@@ -27,14 +41,7 @@ function AskCard({ ask, onReply, onAnswered }: { ask: Ask; onReply: Reply; onAns
       <pre tabIndex={0} aria-label={askHeading(ask)}>
         {ask.what}
       </pre>
-      <div className="askbuttons">
-        <button type="button" className="primary" disabled={sending} aria-label={answerLabel(ask, true)} onClick={() => void answer(true)}>
-          Allow
-        </button>
-        <button type="button" className="deny" disabled={sending} aria-label={answerLabel(ask, false)} onClick={() => void answer(false)}>
-          Deny
-        </button>
-      </div>
+      <AskButtons ask={ask} sending={sending} onAnswer={(id, allow) => void answer(id, allow)} />
       {problem && <p role="alert">{problem}</p>}
     </div>
   );

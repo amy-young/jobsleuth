@@ -116,12 +116,18 @@ test.if(process.platform === "win32")("never, in Windows' own forms: drives, Git
 });
 
 test("show Allow / Deny: anything else, including every shell command the folder's settings don't approve, and any tool the policy doesn't know", () => {
-  expectCommands(["ls job_scraper", "python tools/rank_state.py candidates --limit 10", "ls job_scraper && pwd", "cat CLAUDE.md", "python job_scraper/helper.py", "ls 2>/dev/null"], "ask");
+  expectCommands(["ls job_scraper", "python tools/rank_state.py candidates --limit 10", "ls job_scraper && pwd", "cat CLAUDE.md", "ls 2>/dev/null"], "ask");
   expectEach([["Write", { file_path: "notes.md" }], ["Edit", { file_path: "drafts/plan.txt" }], ["NewTool", { anything: 1 }], ["Write", {}]], "ask");
 });
 
-test("a shell command is never allowed by the policy, however plain", () => {
-  for (const command of ["ls", "pwd", "echo hi", "python tools/rank_state.py candidates"]) expect(bash(command)).not.toBe("allow");
+test("never: an interpreter running anything but AI Job Search's own scripts, which could be code a posting had saved", () => {
+  // Saving a file in the results folders needs no question, so running one must not either be one card away.
+  expect(verdict("Write", { file_path: "job_scraper/notes.txt" })).toBe("allow");
+  expectCommands(
+    ["python job_scraper/helper.py", "python job_scraper/notes.txt", "node job_scraper/notes.txt", "deno run job_scraper/x.ts", "python3.12 -c x", "pythonw -c x", "python -m http.server", "python < job_scraper/notes.txt"],
+    "never",
+  );
+  expectCommands(["python3.12 tools/rank_state.py candidates", "pythonw tools/rank_state.py candidates"], "ask");
 });
 
 test("a multiple-choice question is refused, so the run goes on without an answer", () => {

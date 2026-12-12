@@ -1,19 +1,21 @@
 import { afterEach, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Database } from "bun:sqlite";
 import type { Run, RunAnswer } from "../shared/run";
 import { createApp } from "../server/app";
 import { createRuns } from "../server/runs";
-import { ended, JOB_SEARCH, setEnv, STAND_IN, until } from "../server/runTestHelpers";
+import { ended, JOB_SEARCH, setEnv, STAND_IN, tempDir, until } from "../server/runTestHelpers";
 import { App, SnapshotScreen } from "./App";
 import { NO_FILTERS } from "./filterAndSortJobs";
 import { Frame } from "./Frame";
 import { JobMatches } from "./JobMatches";
-import { fetchRun, startRun, stopRun } from "./runClient";
+import { answerAsk, fetchRun, startRun, stopRun } from "./runClient";
 import { heard, keepAsking, missed, NOTHING_HEARD, onPage } from "./runFollow";
 import { RunContext, type RunState } from "./RunContext";
-import { RunPanelView } from "./RunPanel";
+import { AskButtons, RunPanelView } from "./RunPanel";
 import { announcement, answerLabel, askHeading, elapsedText, runButtonReason } from "./runText";
 import { SCREENS } from "./screens";
 import { fixture, staleAfter } from "./testHelpers";
@@ -199,6 +201,46 @@ test("the page starts a run, hears about it and stops it through the server's ow
   }
   expect(fetchRun(async () => new Response("<html>", { status: 502 }))).rejects.toThrow("JobSleuth isn't answering.");
 }, 30_000);
+
+test("a card's Allow and Deny each send their own answer for that card", () => {
+  const sent: [string, boolean][] = [];
+  // The buttons, from AskButtons called as a plain function (it has no hooks).
+  const [allow, deny] = AskButtons({ ask: ASKS[0]!, sending: false, onAnswer: (id, yes) => sent.push([id, yes]) }).props.children;
+  allow.props.onClick();
+  deny.props.onClick();
+  expect(sent).toEqual([["a1", true], ["a1", false]]);
+});
+
+test("the page's Allow lets the request happen and its Deny refuses it, through the server's own route", async () => {
+  const temp = tempDir();
+  const outcomes = join(temp.dir, "outcomes.jsonl");
+  const db = new Database(":memory:");
+  const runs = createRuns();
+  const app = createApp(db, runs);
+  const page = async (url: string, init?: RequestInit) => app.request(url, { ...init, headers: { ...(init?.headers as Record<string, string>), Origin: "http://localhost" } });
+  restoreEnv = setEnv({
+    CLAUDE_PATH: STAND_IN,
+    JOB_SEARCH_DIR: JOB_SEARCH,
+    STAND_IN_RUN: "attempts",
+    STAND_IN_DELAY_MS: "0",
+    STAND_IN_OUTCOMES: outcomes,
+    STAND_IN_ATTEMPTS: JSON.stringify([{ id: "t1", tool: "Bash", input: { command: "ls job_scraper && pwd" } }]),
+  });
+  try {
+    for (const allow of [true, false]) {
+      await startRun("rank", page);
+      const ask = await until("a card", async () => (await fetchRun(page)).run?.asks[0], 20_000);
+      expect((await answerAsk(ask.id, allow, page)).run!.asks).toEqual([]);
+      const run = await ended(runs);
+      expect(JSON.parse(readFileSync(outcomes, "utf8").trim().split("\n").pop()!)).toMatchObject({ id: "t1", allowed: allow, by: "prompt" });
+      expect(run.refused).toEqual(allow ? [] : [{ what: "Run ls job_scraper && pwd", reason: "denied" }]);
+    }
+  } finally {
+    await runs.close();
+    db.close();
+    temp.remove();
+  }
+}, 40_000);
 
 test("markup in what Claude writes shows as text, and never becomes a link", async () => {
   restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_RUN: "hostile", STAND_IN_DELAY_MS: "0" });

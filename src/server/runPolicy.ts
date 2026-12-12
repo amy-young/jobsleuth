@@ -33,7 +33,7 @@ export const RECORD_FOLDERS = ["documents", "cv", "cover_letters"];
 export const FRAMEWORK_FOLDERS = [".claude", ".agents", ".github", ".git", "tools", "templates", "tests", "node_modules"];
 /** Matched by name anywhere in the folder. */
 export const FRAMEWORK_FILES = ["CLAUDE.md", "AGENTS.md", ".mcp.json", ".env", ".env.*", ".npmrc", "bunfig.toml", "package.json"];
-/** No new scripts either: a posting could otherwise have Claude write one and then run it. */
+/** No new scripts either. Interpreters run only AI Job Search's own (see judgePart); this keeps the folder free of others. */
 export const SCRIPT_EXTENSIONS = ["py", "ts", "js", "mjs", "sh", "ps1", "cmd", "bat"];
 /** Where searching, scoring and research save their results. */
 export const RESULTS_FOLDERS = ["job_scraper", "company_research"];
@@ -74,7 +74,8 @@ export const WRITING_OPTIONS: [script: string, option: string][] = [
 
 /** Programs that only read the files they name. Any other program naming a protected file is taken to change it. */
 const READERS = new Set(["cat", "head", "tail", "less", "more", "ls", "dir", "wc", "grep", "rg", "file", "stat", "du", "diff", "jq", "echo", "printf", "pwd", "which", "date", "tree", "cut", "basename", "dirname", "realpath", "test", "[", "[["]);
-const PYTHONS = new Set(["python", "python3"]);
+/** Programs that run the code in a file: `python`, `python3.12`, `pythonw`, `node`, `bun`, `deno`. */
+const INTERPRETER = /^(python[\d.]*w?|node|bun|deno)$/;
 
 /** One tool call Claude wants to make. */
 export interface ToolRequest {
@@ -183,8 +184,9 @@ function judgePart({ assignments, words, redirects }: SimpleCommand, cwd: string
     if (looked.some((w) => options.some((option) => usesOption(w.text, option)))) return refuse(covers);
   }
 
-  // The script a Python program runs, or the program itself.
-  const script = PYTHONS.has(name) ? args.find((w) => !w.text.startsWith("-")) : program;
+  // The script an interpreter runs, or the program itself.
+  const interpreter = INTERPRETER.test(name);
+  const script = interpreter ? args.find((w) => !w.text.startsWith("-")) : program;
   const scriptName = script ? programName(script.text) : "";
   for (const [writer, option] of WRITING_OPTIONS) {
     if (scriptName !== writer) continue;
@@ -199,10 +201,14 @@ function judgePart({ assignments, words, redirects }: SimpleCommand, cwd: string
     return place ? place.real : refuse("outside");
   }
 
-  const place = script && PYTHONS.has(name) ? locate(script.text, cwd, folder) : null;
-  if (script && PYTHONS.has(name) && !place) return refuse("outside");
-  const ownScript = place?.rel.startsWith(caseless("tools/")) && place.rel.endsWith(".py");
-  const reads = READERS.has(name) || ownScript;
+  // An interpreter runs only AI Job Search's own scripts, which a run can't change: code saved anywhere else, whatever
+  // its name, could have come from a posting, and a card can't show what is in it. Nor is inline code (`-c`) or a module (`-m`).
+  if (interpreter) {
+    const place = script ? locate(script.text, cwd, folder) : null;
+    if (script && !place) return refuse("outside");
+    if (!place?.rel.startsWith(caseless("tools/"))) return refuse("shell");
+  }
+  const reads = READERS.has(name) || interpreter;
   const named: { word: Word; write: boolean }[] = [
     ...assignments.map((word) => ({ word: { ...word, text: word.text.slice(word.text.indexOf("=") + 1) }, write: !reads })),
     ...args.filter((word) => word !== script).map((word) => ({ word, write: !reads })),
