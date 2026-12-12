@@ -82,6 +82,10 @@ test("never: submitting, sending email, Gmail and other services, deleting, AI J
   for (const command of [`date -f${climb}`, `grep -f${climb} ../seen_jobs.json`]) {
     expect({ command, verdict: verdict("Bash", { command }, equalsFolder) }).toEqual({ command, verdict: "never" });
   }
+  // Behind a run of short options, the path starts wherever the program decides.
+  const inJobScraper = (command: string) => verdict("Bash", { command }, join(folder, "job_scraper"));
+  expect(inJobScraper("grep -if../../elsewhere/secret.txt seen_jobs.json")).toBe("never");
+  expectCommands([`date -uf${away}`, `du -sX${away} .`], "never");
 });
 
 test("never, in disguise: joined commands, quoting, paths, wrappers, cut-short options, substitutions and links out of the folder", () => {

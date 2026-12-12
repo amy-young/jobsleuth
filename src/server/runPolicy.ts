@@ -231,8 +231,8 @@ function judgePart({ words, redirects }: SimpleCommand, cwd: string, folder: str
       return listed ? refuse(listed.covers) : refuse("shell", UNKNOWN_PROGRAM);
     }
   }
-  // Every program that gets this far only reads its arguments, which must be inside the folder, including a file
-  // glued to a short option (`-f<path>`).
+  // Every program that gets this far only reads its arguments, which must be inside the folder, including any part of a
+  // short-option word after its first letter (`-f<path>`, `-uf<path>`).
   for (const word of args) {
     for (const path of pathsIn(word.text)) {
       if (!locate(word.glob ? globBase(path) : path, cwd, folder)) return refuse("outside");
@@ -252,13 +252,14 @@ function judgePart({ words, redirects }: SimpleCommand, cwd: string, folder: str
 }
 
 /**
- * Every path a word may name, since JobSleuth can't know how a program splits it: the word itself; for a short
- * option, both what follows its letter (`-f<path>`, as grep, date, du and jq take one) and what follows its first `=`;
- * for a long option, the value after `=`. Web addresses and /dev/null are not paths.
+ * Every path a word may name. JobSleuth can't know where a program splits a run of short options (`-uf<path>`,
+ * `-sX<path>`, `-f…=…`), so for a word starting with one `-` every part after its first option letter counts: each
+ * suffix from the third character on. A long option names its value after `=`; any other word is one path. Web addresses and
+ * /dev/null are not paths.
  */
 function pathsIn(text: string): string[] {
-  const afterEquals = text.includes("=") ? [text.slice(text.indexOf("=") + 1)] : [];
-  const candidates = text.startsWith("--") ? afterEquals : text.startsWith("-") ? [text.slice(2), ...afterEquals] : [text];
+  const suffixes = Array.from({ length: Math.max(0, text.length - 2) }, (_, i) => text.slice(i + 2));
+  const candidates = text.startsWith("--") ? (text.includes("=") ? [text.slice(text.indexOf("=") + 1)] : []) : text.startsWith("-") ? suffixes : [text];
   return candidates.filter((path) => path !== "" && path !== "/dev/null" && !/^https?:\/\//i.test(path));
 }
 
