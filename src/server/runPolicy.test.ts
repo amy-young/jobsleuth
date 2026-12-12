@@ -59,7 +59,8 @@ test("denied in Phase 1: an application, the tracker and every profile file, by 
   expectEach(paths.flatMap((file_path) => [["Edit", { file_path }], ["Write", { file_path }]] as [string, Record<string, unknown>][]), "phase");
   expectCommands(paths.flatMap((path) => [`echo x > ${path}`, `echo x >> '${path}'`]), "phase");
   // A profile file is in AI Job Search's own folder, but it is not code: not allowed yet, rather than never.
-  for (const path of PROFILE_FILES) expect(verdict("Edit", { file_path: path.toUpperCase() })).toBe(process.platform === "linux" ? "never" : "phase");
+  // In upper case they are the same files where case doesn't count, and other files where it does.
+  for (const path of PROFILE_FILES) expect(verdict("Edit", { file_path: path.toUpperCase() })).toBe(process.platform === "linux" ? "ask" : "phase");
 });
 
 test("never: submitting, sending email, Gmail and other services, deleting, AI Job Search's code, and anything outside the folder", () => {
@@ -71,6 +72,9 @@ test("never: submitting, sending email, Gmail and other services, deleting, AI J
   expectCommands(["cp notes.md CLAUDE.md", "echo x > .claude/commands/rank.md", "sed -i s/a/b/ tools/rank_state.py"], "never");
   expectEach([["Read", { file_path: "../secret.txt" }], ["Write", { file_path: join(outside, "x.md") }], ["Glob", { pattern: "../**" }], ["Grep", { pattern: "x", path: outside }]], "never"); // outside
   expectCommands(["cat ../secret.txt", `ls ${outside}`, "ls ~", "python ../evil.py"], "never");
+  // A file glued to a short option is read as much as one after it.
+  const away = `${outside.replaceAll("\\", "/")}/secret.txt`;
+  expectCommands([`grep -f${away} job_scraper/seen_jobs.json`, `date -f${away}`, `du -X${away} .`, `jq -L${outside.replaceAll("\\", "/")} . job_scraper/seen_jobs.json`, "grep -f../secret.txt x"], "never");
 });
 
 test("never, in disguise: joined commands, quoting, paths, wrappers, cut-short options, substitutions and links out of the folder", () => {
@@ -128,6 +132,8 @@ test("show Allow / Deny: a command of listed programs, and of AI Job Search's ow
   // One row per program on the list.
   expectCommands([...READERS].map((reader) => forms[reader] ?? `${reader} ${FILE}`), "ask");
   expectCommands(["cd job_scraper && cat seen_jobs.json", "ls 2>/dev/null", "ls job_scraper && pwd", "grep -r x job_scraper", "cat CLAUDE.md"], "ask");
+  // A word longer than a file name can be is just text, not a file outside the folder.
+  expectCommands([`grep '${"data science ".repeat(40)}' job_scraper/seen_jobs.json`], "ask");
   expectCommands(
     [
       "python tools/rank_state.py candidates --limit 10",

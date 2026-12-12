@@ -231,7 +231,8 @@ function judgePart({ words, redirects }: SimpleCommand, cwd: string, folder: str
       return listed ? refuse(listed.covers) : refuse("shell", UNKNOWN_PROGRAM);
     }
   }
-  // Every program that gets this far only reads its arguments, which must be inside the folder.
+  // Every program that gets this far only reads its arguments, which must be inside the folder, including a file
+  // glued to a short option (`-f<path>`).
   for (const word of args) {
     const path = pathIn(word.text);
     if (path === null) continue;
@@ -250,9 +251,14 @@ function judgePart({ words, redirects }: SimpleCommand, cwd: string, folder: str
   return null;
 }
 
-/** The path a word may name: the value of an `--option=value`, nothing for a plain option, a web address or /dev/null. */
+/**
+ * The path a word may name: the value of an `--option=value`, or what follows a short option letter (`-f<path>`, as
+ * grep, date, du and jq take one); nothing for a long option alone, a web address or /dev/null.
+ */
 function pathIn(text: string): string | null {
-  if (text.startsWith("-")) return text.includes("=") ? text.slice(text.indexOf("=") + 1) || null : null;
+  if (text.includes("=") && text.startsWith("-")) return pathIn(text.slice(text.indexOf("=") + 1));
+  if (text.startsWith("--")) return null;
+  if (text.startsWith("-")) return pathIn(text.slice(2));
   if (/^https?:\/\//i.test(text) || text === "/dev/null" || text === "") return null;
   return text;
 }
@@ -313,7 +319,9 @@ export function locate(path: string, cwd: string, folder: string): { real: strin
 function realPath(path: string): string | null {
   try {
     return realpathSync.native(path);
-  } catch {
+  } catch (err) {
+    // A name too long for the system can't be a file: it reads as one that doesn't exist, as on Windows.
+    if ((err as NodeJS.ErrnoException).code === "ENAMETOOLONG") return path;
     try {
       if (!existsSync(path) && lstatSync(path, { throwIfNoEntry: false })) return null; // a broken link
     } catch {

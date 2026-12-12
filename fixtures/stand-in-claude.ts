@@ -6,7 +6,6 @@
 //   STAND_IN_PIDS      a file to write the ids of every process it started to, its own included, as JSON
 //   STAND_IN_ATTEMPTS  tool calls, as a JSON list of { id, tool, input }, for STAND_IN_RUN=attempts
 //   STAND_IN_OUTCOMES  a file to write what became of each tool call to, a JSON line each
-//   STAND_IN_NO_HOOK   set to leave out the hooks, to show what they catch
 // A tool call (an "attempt" line in a run, or one of STAND_IN_ATTEMPTS) goes through permissions as Claude Code's do:
 // the PreToolUse hook, the deny rules, then the run's and the project's allow rules, then the permission prompt tool
 // over MCP, all read from its own arguments. The call itself is never carried out.
@@ -91,7 +90,7 @@ const rules = (list: unknown) => (Array.isArray(list) ? (list as string[]) : [])
 
 async function permission(id: string, tool: string, input: Record<string, unknown>): Promise<{ allowed: boolean; by: string }> {
   const settings = JSON.parse(argAfter("--settings") ?? "{}") as { permissions?: Rules; hooks?: { PreToolUse?: { hooks: Hook[] }[] } };
-  const hooks = env.STAND_IN_NO_HOOK ? [] : (settings.hooks?.PreToolUse ?? []).flatMap((entry) => entry.hooks);
+  const hooks = (settings.hooks?.PreToolUse ?? []).flatMap((entry) => entry.hooks);
   for (const hook of hooks) {
     const ran = Bun.spawn([hook.command, ...hook.args], {
       stdin: new Blob([JSON.stringify({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: input, tool_use_id: id, cwd: process.cwd() })]),

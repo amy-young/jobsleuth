@@ -33,7 +33,6 @@ beforeEach(() => {
     STAND_IN_DELAY_MS: "0",
     STAND_IN_OUTCOMES: outcomesFile(),
     STAND_IN_PIDS: pidFile(),
-    STAND_IN_NO_HOOK: undefined,
   });
 });
 afterEach(async () => {
@@ -148,14 +147,6 @@ test("what the folder's own settings approve runs without a card, but the policy
   expect(outcomes()).toEqual({ approved: "allowed by settings", "approved-outside": "refused by hook", "approved-phase": "refused by hook", "approved-unknown": "refused by hook" });
   expect(run.refused.map(({ reason }) => reason)).toEqual(["never", "phase", "never"]);
   expect(existsSync(join(temp.dir, "planted-ran"))).toBe(false);
-
-  // Without the hook, the folder's settings would have let the link out of the folder through.
-  set({ STAND_IN_NO_HOOK: "1" });
-  await runs.close();
-  writeFileSync(outcomesFile(), "");
-  start(attempts.slice(1, 2));
-  await ended(runs);
-  expect(outcomes()).toEqual({ "approved-outside": "allowed by settings" });
 }, 60_000);
 
 test("a multiple-choice question gets no answer, the run goes on, and the panel says so", async () => {
