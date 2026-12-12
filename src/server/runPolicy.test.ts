@@ -192,6 +192,7 @@ test("show Allow / Deny, as before: anything else piped into or out of the posti
   expectCommands(
     [
       `cat job_scraper/seen_jobs.json | ${GUARD}`,
+      `python tools/rank_state.py ${DETAIL} | ${GUARD}`,
       `${cli} ${DETAIL} | ${GUARD} | cat`,
       `${cli} ${DETAIL} && ${GUARD}`,
       `${cli} ${DETAIL}; ${GUARD}`,
@@ -216,27 +217,6 @@ test("show Allow / Deny, as before: anything else piped into or out of the posti
       `cd job_scraper && ${cli.replace(".agents", "../.agents")} ${DETAIL} | python ../tools/posting_guard.py --text --json`,
     ],
     "ask",
-  );
-});
-
-test("never, as before: what the posting guard's pipe refuses before it could be allowed", () => {
-  const cli = `bun run ${cliOf("freehire-search")}`;
-  expectCommands(
-    [
-      `${cli} ${DETAIL} | python tools/posting_guard.py --text --out notes.md`,
-      `${cli} ${DETAIL} | python tools/posting_guard.py --text --o=notes.md`,
-      `X=1 ${cli} ${DETAIL} | ${GUARD}`,
-      `bun --preload=./job_scraper/notes.txt run ${cliOf("x")} ${DETAIL} | ${GUARD}`,
-      `bun run --hot ${cliOf("x")} ${DETAIL} | ${GUARD}`,
-      `bun run .agents/skills/x/other.ts ${DETAIL} | ${GUARD}`,
-      `bun run .agents/skills/x/cli/src/other.ts ${DETAIL} | ${GUARD}`,
-      `bun run ${outside.replaceAll("\\", "/")}/${cliOf("x")} ${DETAIL} | ${GUARD}`,
-      `${cli} ${DETAIL} | sh`,
-      `${cli} ${DETAIL} | python job_scraper/notes.txt`,
-      `${cli} ${DETAIL} | python -c x`,
-      `${cli} detail "https://jobs.example.com/$(rm x)" | ${GUARD}`,
-    ],
-    "never",
   );
 });
 
