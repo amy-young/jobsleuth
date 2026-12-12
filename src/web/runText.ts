@@ -96,6 +96,6 @@ export const historyEmptyText = "No runs yet. Runs you start with Find jobs or R
 export function pastRunTimeText(run: PastRun): string {
   // Built per call, so a test that sets the zone sees it.
   const started = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(run.startedAt));
-  const took = run.endedAt === null ? "cut off when JobSleuth closed unexpectedly" : `took ${elapsedText(run, new Date())}`;
+  const took = run.endedAt === null ? "cut off when JobSleuth closed" : `took ${elapsedText(run, new Date())}`;
   return `Started ${started} · ${took}`;
 }
