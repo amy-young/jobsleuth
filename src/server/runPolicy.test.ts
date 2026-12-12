@@ -116,7 +116,7 @@ test.if(process.platform === "win32")("never, in Windows' own forms: drives, Git
 });
 
 test("show Allow / Deny: anything else, including every shell command the folder's settings don't approve, and any tool the policy doesn't know", () => {
-  expectCommands(["ls job_scraper", "python tools/rank_state.py candidates --limit 10", "ls job_scraper && pwd", "cat CLAUDE.md", "ls 2>/dev/null"], "ask");
+  expectCommands(["ls job_scraper", "grep -r x job_scraper", "python tools/rank_state.py candidates --limit 10", "ls job_scraper && pwd", "cat CLAUDE.md", "ls 2>/dev/null"], "ask");
   expectEach([["Write", { file_path: "notes.md" }], ["Edit", { file_path: "drafts/plan.txt" }], ["NewTool", { anything: 1 }], ["Write", {}]], "ask");
 });
 
@@ -144,6 +144,10 @@ test("never: running a file a run saved, however it is run, since a card can't s
       // A program working in a folder of saved files.
       "make -C job_scraper",
       "cd job_scraper && make",
+      // A reader only by name: an option or setting that runs a command, or writes a file.
+      "rg --pre python x job_scraper/notes.txt",
+      "LESSOPEN='|python job_scraper/notes.txt %s' less job_scraper/notes.txt",
+      "tree -o CLAUDE.md",
     ],
     "never",
   );

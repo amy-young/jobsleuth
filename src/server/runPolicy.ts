@@ -72,8 +72,11 @@ export const WRITING_OPTIONS: [script: string, option: string][] = [
   ["job_key.py", "--migrate"], // rewrites the file --audit names
 ];
 
-/** Programs that only read the files they name. Any other program naming a protected file is taken to change it. */
-const READERS = new Set(["cat", "head", "tail", "less", "more", "ls", "dir", "wc", "grep", "rg", "file", "stat", "du", "diff", "jq", "echo", "printf", "pwd", "which", "date", "tree", "cut", "basename", "dirname", "realpath", "test", "[", "[["]);
+/**
+ * Programs that only read the files they name. Any other program naming a protected file is taken to change it. A
+ * reader has no option that runs a command or writes a file (so not rg --pre, less's LESSOPEN, tree -o or file).
+ */
+const READERS = new Set(["cat", "head", "tail", "ls", "dir", "wc", "grep", "stat", "du", "diff", "jq", "echo", "printf", "pwd", "which", "date", "cut", "basename", "dirname", "realpath", "test", "[", "[["]);
 /**
  * Programs that run the script named first, used only to know when a command runs one of AI Job Search's own scripts.
  * One missing here is judged more strictly, never less.
@@ -219,8 +222,9 @@ function judgePart({ assignments, words, redirects }: SimpleCommand, cwd: string
   // work in a folder of them (`cd job_scraper && make`). A command counts as an own script only plainly: nothing set
   // in front of it, and the tools/ script first, as the program or straight after an interpreter, so no option
   // (`-W`, `--require=`) can hand the interpreter something else.
-  const ownScript = assignments.length === 0 && (inTools(program) || (interpreter && inTools(args[0])));
-  const reads = READERS.has(name) || ownScript;
+  // Nothing may be set in front of either (an assignment such as LESSOPEN or NODE_OPTIONS can make it run code).
+  const ownScript = inTools(program) || (interpreter && inTools(args[0]));
+  const reads = assignments.length === 0 && (READERS.has(name) || ownScript);
   if (!reads && protection(locate(".", cwd, folder)?.rel ?? "") === "results") return refuse("shell", RUNS_SAVED);
   const named: { word: Word; write: boolean }[] = [
     ...assignments.map((word) => ({ word: { ...word, text: word.text.slice(word.text.indexOf("=") + 1) }, write: !reads })),
