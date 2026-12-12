@@ -22,7 +22,10 @@ export function cleanFocus(text: string): string {
   return text.replace(/[\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").trim();
 }
 
-/** Interrupted is only ever a saved run's: one JobSleuth closed on without ending, found the next time it starts. */
+/**
+ * Interrupted is only ever a saved run's: one cut off without ending (a crash or a kill, never a close), found the next
+ * time JobSleuth starts.
+ */
 export type RunStatus = "running" | "stopping" | "finished" | "stopped" | "failed" | "interrupted";
 
 export interface Run {

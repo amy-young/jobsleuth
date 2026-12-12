@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { appendFileSync, cpSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
+import { openDb, recentRuns } from "./db";
 import { allEnd, freePort, isAlive, JOB_SEARCH, pidsIn, REPO, STAND_IN, tempDir, until } from "./runTestHelpers";
 
 // Closing JobSleuth ends a run and everything it started, however JobSleuth was started and however it is closed.
-// These start the real server as its own process and end only the process named: never a whole tree, which would end
-// the run by itself and prove nothing.
+// Closed on purpose, the run is saved as stopped; cut off by a kill, it is left for the next start to mark as
+// interrupted (runs.test.ts). These start the real server as its own process and end only the process named: never a
+// whole tree, which would end the run by itself and prove nothing.
 
 let temp: ReturnType<typeof tempDir>;
 let top: ReturnType<typeof Bun.spawn>;
@@ -48,6 +50,21 @@ test("ending the server ends its run", async () => {
   const pids = await startWithRun([process.execPath, "src/server/main.ts"]);
   top.kill("SIGKILL");
   await allEnd(pids);
+}, 60_000);
+
+// Windows can't send another process a signal it can catch: Bun's kill there ends it outright. runs.test.ts closes
+// through the same listener in its own process, on every system.
+test.skipIf(process.platform === "win32")("closing the server stops its run, and it is saved as stopped", async () => {
+  const pids = await startWithRun([process.execPath, "src/server/main.ts"]);
+  top.kill("SIGTERM");
+  expect(await top.exited).toBe(0);
+  await allEnd(pids);
+  const db = openDb(join(temp.dir, "data", "app.db"));
+  try {
+    expect(recentRuns(db)).toEqual([expect.objectContaining({ status: "stopped", problem: null, endedAt: expect.any(String) })]);
+  } finally {
+    db.close();
+  }
 }, 60_000);
 
 test("ending the server while the snapshot refreshes ends the exporter", async () => {

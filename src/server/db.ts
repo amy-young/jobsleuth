@@ -84,7 +84,7 @@ export function interruptLeftovers(db: Database): void {
   try {
     db.query("UPDATE runs SET status = 'interrupted' WHERE status IN ('running', 'stopping')").run();
   } catch (err) {
-    console.error("JobSleuth couldn't mark the runs it was closed on as interrupted:", err);
+    console.error("JobSleuth couldn't mark the runs cut off last time as interrupted:", err);
   }
 }
 

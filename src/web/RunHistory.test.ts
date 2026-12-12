@@ -41,7 +41,7 @@ test("each run shows its name, focus, how it ended, when it started and how long
   expect(html).toContain('<span class="pill">Failed</span>');
   expect(html).toContain('<span class="pill interrupted">Interrupted</span>');
   expect(html).toContain("Started Nov 20, 2026, 11:00 PM · took 3m 05s");
-  expect(html).toContain("Started Nov 20, 2026, 11:00 PM · cut off when JobSleuth closed");
+  expect(html).toContain("Started Nov 20, 2026, 11:00 PM · cut off when JobSleuth ended unexpectedly");
   expect(html).toContain("<p>It broke.</p>");
   expect(html).toContain(`<div class="summary" role="region" aria-label="Claude&#x27;s summary: Rank, ${pastRunTimeText(past({ status: "interrupted", endedAt: null }))}" tabindex="0">Ranked 2 jobs.</div>`);
 });

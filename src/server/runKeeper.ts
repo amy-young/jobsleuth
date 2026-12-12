@@ -1,4 +1,5 @@
 import { claudeEnv } from "./claudeCommand";
+import { CLOSING_SIGNALS } from "./closing";
 import { adoptTree, endTree } from "./processTree";
 
 // A keeper: `bun runKeeper.ts <folder> <program> <args...>`, one process for each program a run starts (Claude Code,
@@ -27,7 +28,7 @@ try {
 } catch {
   refuse("JobSleuth can't make sure that Stop would end everything on this computer, so it didn't start.");
 }
-for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => void end(1));
+for (const signal of CLOSING_SIGNALS) process.on(signal, () => void end(1));
 
 let prompt: string | null = null;
 let received = "";
