@@ -66,6 +66,22 @@ export const REFUSED_OPTIONS: { covers: Covers; program: string; options: string
 ];
 
 /**
+ * Programs off READERS that change the files they name: always, or with one of these options (also glued to its value,
+ * `-i.bak`, `--output=x`). `decide` refuses them anyway; named with one of AI Job Search's files or a Phase 1 record,
+ * the refusal is that row's, as it is for Edit. Any other program off the list only reads, as far as the reason goes.
+ */
+const WRITES_NAMED: { program: string; options?: string[] }[] = [
+  { program: "cp" },
+  { program: "tee" },
+  { program: "touch" },
+  { program: "install" },
+  { program: "ln" },
+  { program: "sed", options: ["-i", "--in-place"] },
+  { program: "sort", options: ["-o", "--output"] },
+  { program: "tree", options: ["-o"] },
+];
+
+/**
  * AI Job Search's scripts that write to a file one of their options names. Its settings allow the scripts, so they
  * run unasked. Python takes any start of a long option (`--o` for `--out`), so any start of three or more counts.
  */
@@ -131,7 +147,10 @@ const UNREADABLE =
 const QUESTION = "Questions can't be answered from JobSleuth yet. Carry on without an answer, using your best judgement.";
 
 const refuse = (covers: Covers, message = MESSAGES[covers]): Decision => ({ verdict: "deny", reason: covers === "records" ? "phase" : "never", message });
-/** A program off READERS that touches nothing the never or Phase 1 rows cover: refused all the same, as a gap in JobSleuth's list. */
+/**
+ * A program off READERS that does nothing the never or Phase 1 rows cover, as far as JobSleuth can tell: refused all the
+ * same, as a gap in JobSleuth's list.
+ */
 const UNLISTED: Decision = { verdict: "deny", reason: "unlisted", message: UNKNOWN_PROGRAM };
 const ALLOW: Decision = { verdict: "allow" };
 const ASK: Decision = { verdict: "ask" };
@@ -253,6 +272,8 @@ function judgePart({ words, redirects }: SimpleCommand, cwd: string, folder: str
   const [program, ...args] = words;
   /** A program off the list: refused whatever follows, which only decides whether it shows as never, phase or unlisted. */
   let unlisted = false;
+  /** Whether it changes the files it names (WRITES_NAMED). */
+  let writes = false;
   if (program) {
     if (program.glob) return refuse("shell", UNREADABLE);
     const name = programName(program.text);
@@ -279,15 +300,18 @@ function judgePart({ words, redirects }: SimpleCommand, cwd: string, folder: str
       const covers = neverListed(words) ?? (wrapped === -1 ? undefined : neverListed(args.slice(wrapped)));
       if (covers) return refuse(covers);
       unlisted = true;
+      writes = WRITES_NAMED.some(({ program, options }) => isProgram(name, program) && (!options || args.some(({ text }) => options.some((option) => text === option || text.startsWith(option.startsWith("--") ? `${option}=` : option)))));
     }
   }
   // A reader only reads its arguments, which must be inside the folder, including any part of a short-option word after
-  // its first letter (`-f<path>`, `-uf<path>`). A program off the list may change them too, so it is judged as Edit is.
+  // its first letter (`-f<path>`, `-uf<path>`). A program off the list may be given patterns (`sed '/a/,/b/p'`), so for
+  // it a full path counts as outside only when it is there; one that writes is judged as Edit is.
   for (const word of args) {
     for (const path of pathsIn(word.text)) {
-      const at = locate(word.glob ? globBase(path) : path, cwd, folder);
-      if (!at) return refuse("outside");
-      const kind = unlisted ? protection(at.rel) : null;
+      const named = word.glob ? globBase(path) : path;
+      const at = locate(named, cwd, folder);
+      if (!at && (!unlisted || !isAbsolute(named) || existsSync(named))) return refuse("outside");
+      const kind = at && writes ? protection(at.rel) : null;
       if (kind && kind !== "results") return refuse(kind);
     }
   }

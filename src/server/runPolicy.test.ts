@@ -227,6 +227,8 @@ test("unlisted: a program off the list, however it is approved or dressed, refus
   const cli = ".agents/skills/x/cli/src/cli.ts";
   // Plain reads with a program JobSleuth doesn't list are refused all the same, but as a gap in its list, not the never row.
   expectCommands(["sed -n 1,5p notes.txt", "find . -name '*.md'", "awk 1 README.md", "sort README.md", "mkdir job_scraper/x"], "unlisted");
+  // So are reads of AI Job Search's files and the Phase 1 records, and patterns that only look like full paths.
+  expectCommands(["sed -n 1p CLAUDE.md", "find tools -name x", "find . -name '*.py'", "sort job_search_tracker.csv", "sed -n '/a/,/b/p' cv/x.md", "awk '/x/' notes.txt"], "unlisted");
   expectCommands(
     [
       // Programs that run code hidden in their arguments.
@@ -244,12 +246,18 @@ test("unlisted: a program off the list, however it is approved or dressed, refus
       "make",
       "python",
       "python -m http.server",
-      // Listed programs with something in front.
+      // Listed programs and own scripts with something in front, or run by another program.
       "X=1 cat README.md",
       "nohup cat README.md",
       "timeout 5 cat README.md",
       "command cat README.md",
+      "X=1 python tools/rank_state.py",
+      "bun run .agents/skills/x/other.ts",
+      "bun run .agents/skills/x/cli/src/other.ts",
+      `bun --preload=./job_scraper/notes.txt run ${cli}`,
+      `bun run --hot ${cli}`,
       "bun run job_scraper/notes.txt",
+      "deno tools/x.ts",
     ],
     "unlisted",
   );
@@ -268,15 +276,9 @@ test("unlisted: a program off the list, however it is approved or dressed, refus
       // Keywords, which the shell reader takes as words, in front of a never-row program.
       "if true; then rm x; fi",
       "! rm x",
-      // A program off the list that names a file Edit or Write may not change, or runs one of AI Job Search's own files.
+      // A program off the list that writes a file Edit or Write may not change.
       "sed -i s/a/b/ tools/rank_state.py",
       "sort -o CLAUDE.md x",
-      "X=1 python tools/rank_state.py",
-      "bun run .agents/skills/x/other.ts",
-      "bun run .agents/skills/x/cli/src/other.ts",
-      `bun --preload=./job_scraper/notes.txt run ${cli}`,
-      `bun run --hot ${cli}`,
-      "deno tools/x.ts",
     ],
     "never",
   );
@@ -290,7 +292,7 @@ test("a never or phase refusal in any part of a joined command outranks an unlis
 test("a program off the list that touches the never or Phase 1 rows shows as that row, by its files, redirects or what it wraps", () => {
   expectCommands(["sort README.md > CLAUDE.md", "sed -n 1p ../secret.txt", "find ~ -name x", "find / -name '*.env'", "cp notes.md .claude/settings.json"], "never");
   expectCommands(["nice -n 5 rm x", "timeout 5s /usr/sbin/sendmail owner@example.com", "nohup python -c x"], "never");
-  expectCommands(["sort README.md > job_search_tracker.csv", "cp notes.md cv/a.md"], "phase");
+  expectCommands(["sort README.md > job_search_tracker.csv", "cp notes.md cv/a.md", "sed -i.bak s/a/b/ job_search_tracker.csv", "tee -a cv/a.md"], "phase");
 });
 
 test("a refused program is told what to use instead, or what it would get round", () => {
@@ -308,10 +310,6 @@ test("never: running a file a run saved, however it is run, since a card can't s
       "./job_scraper/notes.txt",
       "job_scraper/notes.txt",
       "cd job_scraper && ./notes.txt",
-      // An own script with something in front of it that hands the interpreter the saved file.
-      "python -W tools/rank_state.py job_scraper/notes.txt",
-      "python -X importtime tools/rank_state.py job_scraper/notes.txt",
-      "node --require=./job_scraper/notes.txt tools/rank_state.js",
       // A reader only by name, writing a file AI Job Search owns.
       "tree -o CLAUDE.md",
       "NODE_OPTIONS=--require=./job_scraper/notes.txt node tools/rank_state.js",
@@ -330,6 +328,10 @@ test("never: running a file a run saved, however it is run, since a card can't s
       "python3.12 company_research/a.txt",
       "node job_scraper/notes.txt",
       "python < job_scraper/notes.txt",
+      // An own script with something in front of it that hands the interpreter the saved file.
+      "python -W tools/rank_state.py job_scraper/notes.txt",
+      "python -X importtime tools/rank_state.py job_scraper/notes.txt",
+      "node --require=./job_scraper/notes.txt tools/rank_state.js",
       // A program working in a folder of saved files.
       "make -C job_scraper",
       "cd job_scraper && make",
