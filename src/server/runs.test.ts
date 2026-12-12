@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { claudeArgs } from "./claudeCommand";
+import { BUTTONS, claudeArgs } from "./claudeCommand";
 import { closeOnSignals } from "./closing";
 import type { PastRun, Run, RunType } from "../shared/run";
 import type { Database } from "bun:sqlite";
@@ -200,6 +200,17 @@ test("Find jobs sends /job-scraper, with the focus after it when there is one, a
   const focused = await play("scrape", "scrape", "product manager");
   expect(focused).toMatchObject({ focus: "product manager", status: "finished" });
   expect(records().map(({ stdin }) => stdin)).toEqual(["/job-scraper\n", "/job-scraper product manager\n"]);
+});
+
+test("Rank and Find jobs both start Claude Code told to name JobSleuth's buttons rather than slash commands", async () => {
+  ownFolder();
+  await play("normal");
+  await play("scrape", "scrape");
+  const told = records().map(({ argv, stdin }) => [stdin, argv[argv.indexOf("--append-system-prompt") + 1]]);
+  expect(told).toEqual([
+    ["/rank\n", expect.stringContaining(BUTTONS)],
+    ["/job-scraper\n", expect.stringContaining(BUTTONS)],
+  ]);
 });
 
 test("a run that finishes refreshes the snapshot: the exporter runs in the folder without SNAPSHOT_PATH, and the number waiting comes from the new snapshot", async () => {

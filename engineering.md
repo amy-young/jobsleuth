@@ -2,7 +2,7 @@
 
 - **One command checks everything:** `bun run check` runs type checks and every test. Every change keeps it green.
 - **Tests:** every behavior change comes with a test that fails without it. Tests live beside the code as `*.test.ts`. Server and data tests use `bun test` against in-memory SQLite and fixture files; UI logic (sorting, filtering, formatting, link checks) lives in plain functions with their own tests.
-- **Untrusted text:** snapshot, posting and Claude strings are rendered as React text only. Never use `dangerouslySetInnerHTML`, `innerHTML`, `outerHTML` or `eval`; a test greps `src/` and fails if one appears. Every screen gets a test that renders the hostile fixture and asserts the markup shows as text.
+- **Untrusted text:** snapshot, posting and Claude strings are rendered as React text only; Claude's closing summary is Markdown built into React elements by `src/web/summaryMarkdown.ts`, never parsed as HTML. Never use `dangerouslySetInnerHTML`, `innerHTML`, `outerHTML` or `eval`; a test greps `src/` and fails if one appears. Every screen gets a test that renders the hostile fixture and asserts the markup shows as text.
 - **Links:** a single helper decides whether a URL may be a link (http and https only). Every link goes through it.
 - **No hard-coded data:** no company names, counts, dates or currency amounts in components. Pay verdicts and wording come from the snapshot's targets and each job's pay.
 - **Fixtures are fictional:** never add real job-search data to the repository, in fixtures, tests, screenshots or pull request text.

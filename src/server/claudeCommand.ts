@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import type { RunType } from "../shared/run";
+import { RUN_TYPES, type RunType } from "../shared/run";
 import { BUN_IN_FOLDER, promptArgs, type Relay } from "./permissionPrompt";
 import { RANK_RESULTS, runSettings, runTools } from "./runRules";
 
@@ -46,19 +46,27 @@ export function claudeEnv(env: Record<string, string | undefined>): Record<strin
   return { ...Object.fromEntries(kept), ENABLE_CLAUDEAI_MCP_SERVERS: "false", CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT: "0" };
 }
 
+/** The owner starts runs from JobSleuth's buttons, so advice names those buttons, not the slash commands they stand for. */
+export const BUTTONS =
+  "The reader uses JobSleuth, where some AI Job Search commands are buttons. In anything you tell them, including your summary, " +
+  `say the ${RUN_TYPES.scrape.name} button for /scrape or /job-scraper and the ${RUN_TYPES.rank.name} button for /rank, rather than naming those commands. ` +
+  "A command with no button, such as /apply, can still be named as an AI Job Search command.";
+
 /** Help for Claude to work within the rules. It protects nothing: the rules in runRules.ts do that. */
 const ADVICE: Record<RunType, string> = {
   rank:
     "Run one shell command at a time; do not join commands together, and do not use variables, substitutions or here-documents in them. " +
     `Keep temporary files inside this folder, and write scoring results to ${RANK_RESULTS}. ` +
     "If something is refused, carry on without it. " +
-    "Questions can't be answered during this run: make your best judgement and carry on.",
+    "Questions can't be answered during this run: make your best judgement and carry on. " +
+    BUTTONS,
   scrape:
     "Run one shell command at a time; do not join commands together, and do not use variables, substitutions or here-documents in them. " +
     "Save what you find where the job-scraper skill says, inside job_scraper/. " +
     "If something is refused, carry on without it. " +
     "Questions can't be answered during this run: make your best judgement and carry on. " +
-    "Finish with a short summary of what you found.",
+    "Finish with a short summary of what you found. " +
+    BUTTONS,
 };
 
 /**

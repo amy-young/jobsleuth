@@ -164,16 +164,19 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .ask{margin-top:28px}
 /* A run. The panel (.runpanel, a .box in .runslot, which lines it up with #view) sits between the header and the screen.
    .primary is the reference's, without its top margin and with a colour pair for when it is off: the muted text on
-   grey of the No pay listed chip. Each refusal's amber pill says why. The summary keeps Claude's line breaks and scrolls inside itself. .sr-only hides
-   what only a screen reader is told. */
+   grey of the No pay listed chip. Each refusal's amber pill says why. The summary, built from Claude's Markdown, uses the
+   reference's type scale and scrolls inside itself; its code is the ask card's, on --bg, and a table scrolls sideways
+   in its own .tablewrap, never the page. .sr-only hides what only a screen reader is told. */
 .runslot{padding:20px clamp(20px,3vw,54px) 0;max-width:1630px;margin:auto;overflow-wrap:anywhere}
 .runhead,.runbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 .runhead .primary{margin-left:auto}
 .runbar{margin:0 0 18px;color:var(--muted);font-size:14px}
 /* The run controls' focus box: the lists' .controls field, in its visible label, growing to fill the row (full width at
-   620 px). Each focus shown in the run panel's heading is muted and lighter than the run's name. */
+   620 px); the hint under them is the row's muted text, on a line of its own. Each focus shown in the run panel's
+   heading is muted and lighter than the run's name. */
 .runbar .focus{flex:1 1 260px;display:flex;align-items:center;gap:8px;color:var(--ink);font-weight:600}
 .runbar .focus input{flex:1;min-width:0;padding:10px 12px;border-radius:8px;background:var(--panel);border:1px solid var(--muted);font-weight:400}
+.runbar .hint{flex-basis:100%;margin:0}
 .runhead h2 .focus{color:var(--muted);font-weight:400}
 .refreshed{margin-top:12px}
 .elapsed{color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
@@ -182,6 +185,16 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .pill.refused,.pill.interrupted{background:var(--warn);color:var(--amber)}
 .refusals{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px}
 .summary{margin-top:12px;max-height:40vh;overflow:auto;white-space:pre-wrap}
+.summary>:first-child{margin-top:0}
+.summary h3{margin:14px 0 6px;font-size:16px}
+.summary h4{margin:12px 0 4px;font-size:15px}
+.summary p,.summary ul,.summary ol{margin:6px 0}
+.summary ul,.summary ol{padding-left:20px}
+.summary code{font-size:13px;background:var(--bg);border-radius:4px;padding:1px 4px}
+.summary pre{margin:6px 0;padding:10px;background:var(--bg);border-radius:8px;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.summary pre code{padding:0;background:none}
+.summary .tablewrap{margin:6px 0}
+.summary hr{border:0;border-top:1px solid var(--line);margin:12px 0}
 /* A request waiting for the owner (.askcard): a bordered card in the panel with the accent on its left edge, its
    heading, the exact text in a pre that keeps line breaks, wraps and scrolls inside itself (focusable, so a keyboard can
    scroll it), then Allow (.primary) and Deny (.deny, the tint pair of the reference's .pill). */
@@ -216,11 +229,12 @@ main{margin-left:185px}
 .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .metric{padding:12px}
 }
+/* Departs from the reference: under 800 px the nav wraps onto more rows instead of scrolling sideways, so every screen shows at 390 px. */
 @media(max-width:800px){aside{position:static;width:auto;padding:12px 16px 0}
 .brand{margin:0;font-size:22px}
 .brand .mark{width:29px;height:29px}
 .sidefoot{position:absolute;right:15px;top:8px}
-nav{display:flex;overflow:auto;gap:3px;margin:8px 0}
+nav{display:flex;flex-wrap:wrap;gap:3px;margin:8px 0}
 nav button{white-space:nowrap;width:auto}
 main{margin:0}
 header{min-height:44px}

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Snapshot, SnapshotAnswer, SnapshotSource, StaleAfter } from "../shared/snapshot";
+import { EXPORTER } from "./claudeCommand";
 import { shown, snapshotIssues } from "./snapshotSchema";
 
 const DEMO_PATH = fileURLToPath(new URL("../../fixtures/demo-snapshot.json", import.meta.url));
@@ -20,8 +21,7 @@ export function snapshotPath(): { path: string; source: SnapshotSource; exported
 }
 
 /** How to get a usable exported snapshot, said after why the one there can't be read. */
-export const EXPORT_HINT =
-  "Find jobs or Rank exports a new one when it finishes, or run `python tools/export_snapshot.py` in your job-search folder, then reload.";
+export const EXPORT_HINT = `Find jobs or Rank exports a new one when it finishes, or run python ${EXPORTER} in your job-search folder, then reload.`;
 
 /** How many schema problems the message names, so a file of a thousand bad entries still gives a readable one. */
 const MAX_ISSUES = 5;
