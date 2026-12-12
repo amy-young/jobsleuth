@@ -18,7 +18,7 @@ const THEMES = { light: tokens(":root"), dark: tokens("html\\.dark") };
 
 // Every text colour on every background the app uses: [text, background, where].
 const PAIRS: [string, string, string][] = [
-  ["ink", "bg", "match list, problem screen, search, toggle and sort labels"],
+  ["ink", "bg", "match list, problem screen, search, toggle and sort labels, run summary inline code and code blocks"],
   ["muted", "bg", "no-matches notice under the controls, research gaps notice"],
   ["ink", "panel", "brand name, header screen name, match card title and company, details dialog text, search and sort field text, application company and role, research cards and benefits table, overview tile numbers, bar labels and scores, ask panel text, run panel and run history text"],
   ["muted", "panel", "header date, theme toggle, nav items, location line, application tracker fit and dates, follow-up details, research age, benefit basis, overview tile labels and captions, run time, run history times, search and sort field borders (3:1 needed)"],
@@ -28,7 +28,7 @@ const PAIRS: [string, string, string][] = [
   ["blue", "check", "location flag chip, overview blue tile"],
   ["muted", "tint", "Not scored and Location not checked chips"],
   ["muted", "plain", "No pay listed chip; a run button that is off"],
-  ["accent", "panel", "posting link in the details dialog, research source and benefit links, overview Open Reports link"],
+  ["accent", "panel", "posting link in the details dialog, research source and benefit links, overview Open Reports link, run summary links"],
   ["accent", "bg", "Clear search button in the applications no-match notice, overview View all link"],
   ["muted", "bg", "overview subtitle, why a run button is off"],
   ["panel", "accent", "run buttons, Stop and Close; the chip of the report shown"],
