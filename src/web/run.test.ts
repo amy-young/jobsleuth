@@ -177,17 +177,18 @@ test("what became of the snapshot is worded from the run's refresh alone, with t
   expect(done).toContain("Found 3. Would you like me to rank them now?</div><p class=\"refreshed\">The screens show the new results. 3 jobs are waiting to be ranked.</p>");
 });
 
-test("the page fetches the snapshot again only when a run it watched has just ended with the snapshot refreshed", () => {
-  const going = run({ type: "scrape", refresh: { status: "refreshing" } });
+test("the page fetches the snapshot again once for each run that has ended with the snapshot refreshed", () => {
   const done = run({ type: "scrape", status: "finished", refresh: { status: "done", waiting: 2 } });
-  expect(refreshedRun(going, done)).toBe(true);
-  expect(refreshedRun(null, done)).toBe(false); // first heard of once over: the page loaded after it
-  expect(refreshedRun(done, done)).toBe(false);
-  expect(refreshedRun(going, { ...done, id: "r2" })).toBe(false);
-  for (const refresh of [{ status: "failed", message: "x" }, { status: "elsewhere", message: "x" }, null] as const) {
-    expect(refreshedRun(going, { ...done, refresh })).toBe(false);
+  expect(refreshedRun(null, done)).toBe(true);
+  // Heard of only once it had ended, as by a tab that was idle while it ran, after an earlier run.
+  expect(refreshedRun("r0", done)).toBe(true);
+  expect(refreshedRun("r1", done)).toBe(false); // fetched for already
+  expect(refreshedRun(null, null)).toBe(false);
+  // Not while it goes on, even with the export done, and not when the screens can't show the new data.
+  expect(refreshedRun(null, { ...done, status: "running" })).toBe(false);
+  for (const refresh of [{ status: "failed", message: "x" }, { status: "elsewhere", message: "x" }, { status: "refreshing" }, null] as const) {
+    expect(refreshedRun(null, { ...done, refresh })).toBe(false);
   }
-  expect(refreshedRun(going, run({ status: "stopped" }))).toBe(false);
 });
 
 test("once JobSleuth has closed, the run shows as stopped until it answers again", () => {
@@ -240,6 +241,8 @@ test("the page starts a run, hears about it and stops it through the server's ow
     expect((await fetchRun(page)).run).toMatchObject({ id: started!.id, status: "running" });
     expect(startRun("rank", null, page)).rejects.toThrow("Rank is running.");
     expect((await stopRun(page)).run).toMatchObject({ id: started!.id, status: "stopping" });
+    await ended(runs);
+    expect((await startRun("scrape", "product manager", page)).run).toMatchObject({ type: "scrape", focus: "product manager" });
   } finally {
     await runs.close();
     db.close();
@@ -337,3 +340,11 @@ test("markup in a focus, in what the exporter says and in a snapshot problem sho
     temp.remove();
   }
 }, 30_000);
+
+test("when the snapshot can't be used, the run controls are still there, so a run can export a new one", () => {
+  const problem = createElement(SnapshotScreen, { problem: "Snapshot file not found.", path: "/nowhere/reports/jobsleuth-snapshot.json" });
+  const html = inPage({ unavailable: null, run: null }, problem);
+  expect(runControls(html)).toEndWith('<button type="submit" class="primary">Find jobs</button><button type="button" class="primary">Rank</button>');
+  expect(html).toContain("Snapshot file not found.");
+  expect(runControls(inPage({ unavailable: null, run: run() }, problem))).toContain(">Rank is running.</span>");
+});

@@ -10,6 +10,7 @@ import { Overview } from "./Overview";
 import { Reports } from "./Reports";
 import { reportsBoxFrom } from "./reportText";
 import { Research } from "./Research";
+import { RunControls } from "./RunControls";
 import { RunProvider, useRun } from "./RunContext";
 import { type ScreenKey, useHashScreen } from "./screens";
 import { FILTER_KEYS, useSessionState } from "./sessionState";
@@ -39,7 +40,8 @@ export function afterFetch(state: State, fetched: Fetched): State {
 
 /**
  * The screen for what GET /api/snapshot answered: the given screen of a loaded snapshot, or why the snapshot cannot be
- * used. It holds each screen's search and sort (the match list's search, toggle and sort, the applications' search
+ * used, with the run controls, since a run's export is how a missing or broken exported snapshot gets fixed.
+ * It holds each screen's search and sort (the match list's search, toggle and sort, the applications' search
  * and sort, and the reports' question box; the overview and research have none), so they survive a visit to another screen: App renders
  * it in the same place whatever the screen, so it stays mounted while the screen changes, by the nav or the browser's back and forward
  * buttons. Each screen's filters are also kept in sessionStorage, so they survive a reload of this tab; a stored value
@@ -58,6 +60,7 @@ export function SnapshotScreen({
   if ("problem" in answer) {
     return (
       <Frame>
+        <RunControls />
         <SnapshotProblem {...answer} />
       </Frame>
     );

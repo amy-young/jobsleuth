@@ -11,13 +11,17 @@ export const EXPORTED_SNAPSHOT = "reports/jobsleuth-snapshot.json";
 
 /**
  * The snapshot file the screens read: the one SNAPSHOT_PATH names; else, when JOB_SEARCH_DIR is set, the one the
- * exporter writes there; else the bundled demo. Read on every call.
+ * exporter writes there (`exported`); else the bundled demo. Read on every call.
  */
-export function snapshotPath(): { path: string; source: SnapshotSource } {
-  if (process.env.SNAPSHOT_PATH) return { path: process.env.SNAPSHOT_PATH, source: "own" };
-  if (process.env.JOB_SEARCH_DIR) return { path: join(resolve(process.env.JOB_SEARCH_DIR), EXPORTED_SNAPSHOT), source: "own" };
-  return { path: DEMO_PATH, source: "demo" };
+export function snapshotPath(): { path: string; source: SnapshotSource; exported: boolean } {
+  if (process.env.SNAPSHOT_PATH) return { path: process.env.SNAPSHOT_PATH, source: "own", exported: false };
+  if (process.env.JOB_SEARCH_DIR) return { path: join(resolve(process.env.JOB_SEARCH_DIR), EXPORTED_SNAPSHOT), source: "own", exported: true };
+  return { path: DEMO_PATH, source: "demo", exported: false };
 }
+
+/** How to get a usable exported snapshot, said after why the one there can't be read. */
+export const EXPORT_HINT =
+  "Find jobs or Rank exports a new one when it finishes, or run `python tools/export_snapshot.py` in your job-search folder, then reload.";
 
 /** How many schema problems the message names, so a file of a thousand bad entries still gives a readable one. */
 const MAX_ISSUES = 5;
@@ -37,10 +41,14 @@ export function parseStaleAfterDays(raw: string | undefined): StaleAfter {
   return { days: DEFAULT_STALE_AFTER_DAYS, invalid: raw };
 }
 
-/** Reads the snapshot file the screens read (`snapshotPath`), so a re-export shows on the next request. */
+/**
+ * Reads the snapshot file the screens read (`snapshotPath`), so a re-export shows on the next request. When that is the
+ * exported file, which is missing until the first export, a problem also says how to get one.
+ */
 export function loadSnapshot(): SnapshotAnswer {
-  const { path, source } = snapshotPath();
-  return readSnapshot(path, source);
+  const { path, source, exported } = snapshotPath();
+  const answer = readSnapshot(path, source);
+  return "problem" in answer && exported ? { ...answer, problem: `${answer.problem} ${EXPORT_HINT}` } : answer;
 }
 
 /**

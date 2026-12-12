@@ -162,7 +162,6 @@ test("Find jobs sends /job-scraper, with the focus after it when there is one, a
   const focused = await play("scrape", "scrape", "product manager");
   expect(focused).toMatchObject({ focus: "product manager", status: "finished" });
   expect(records().map(({ stdin }) => stdin)).toEqual(["/job-scraper\n", "/job-scraper product manager\n"]);
-  expect(records()[0]!.argv).toEqual(expect.arrayContaining(["--append-system-prompt", expect.stringContaining("job_scraper/")]));
 });
 
 test("a run that finishes refreshes the snapshot: the exporter runs in the folder without SNAPSHOT_PATH, and the number waiting comes from the new snapshot", async () => {

@@ -94,11 +94,12 @@ export function RunProvider({ children }: { children: ReactNode }) {
   const run = answer?.run ?? null;
 
   // The run is followed here already, so this is where the page learns that new data has arrived.
-  const before = useRef<Run | null>(null);
+  const fetchedFor = useRef<string | null>(null);
   const [snapshotRefreshes, setSnapshotRefreshes] = useState(0);
   useEffect(() => {
-    if (refreshedRun(before.current, run)) setSnapshotRefreshes((n) => n + 1);
-    before.current = run;
+    if (!refreshedRun(fetchedFor.current, run)) return;
+    fetchedFor.current = run!.id;
+    setSnapshotRefreshes((n) => n + 1);
   }, [run]);
   // A run closed while JobSleuth seemed to have gone shows again if it turns out to be going after all.
   const shown = run && run.id === dismissed && !isGoing(run) ? null : run;
