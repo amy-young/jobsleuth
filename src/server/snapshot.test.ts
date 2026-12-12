@@ -43,6 +43,9 @@ test("with JOB_SEARCH_DIR set, reads the file the exporter writes there, and say
     const exported = join(dir, EXPORTED_SNAPSHOT);
     expect(snapshotPath()).toEqual({ path: exported, source: "own", exported: true });
     expect(loadSnapshot()).toEqual({ problem: `Snapshot file not found. ${EXPORT_HINT}`, path: exported });
+    expect(EXPORT_HINT).toBe(
+      "Find jobs or Rank exports a new one when it finishes, or run python tools/export_snapshot.py in your job-search folder, then reload.",
+    );
     mkdirSync(join(dir, "reports"));
     writeFileSync(exported, JSON.stringify(demo()));
     expect(loadSnapshot()).toMatchObject({ source: "own", snapshot: demo() });
