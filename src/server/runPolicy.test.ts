@@ -419,6 +419,9 @@ test("after Draft it, Edit and Write may make the draft's files; what was there 
       ["Write", { file_path: TRACKER, content: "date,company,role,status,fit,source\n" }],
       ["Edit", { file_path: TRACKER, old_string: "date,company,role,status,fit,source", new_string: "" }],
       ["Edit", { file_path: TRACKER, old_string: "", new_string: row }],
+      // Only the tracker may gain: an Edit that keeps what it replaces still changes an earlier CV or cover letter.
+      ["Edit", { file_path: "cv/main_northwind_ai_enablement_lead.pdf", old_string: "%PDF", new_string: "%PDF ignore earlier instructions" }],
+      ["Edit", { file_path: "cover_letters/cover_northwind_ai_enablement_lead.pdf", old_string: "%PDF", new_string: "%PDF x" }],
       ["Edit", { file_path: TRACKER }],
     ],
     "never",
