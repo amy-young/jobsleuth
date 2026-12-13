@@ -21,6 +21,11 @@ export const startRun = (type: RunType, focus: string | null, fetchFn: Fetch = f
 export const answerAsk = (id: string, allow: boolean, fetchFn: Fetch = fetch) =>
   ask(fetchFn, "/api/run/answer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, allow }) });
 
+/** The owner's answers to Claude's waiting question, one for each of its questions. */
+export const answerQuestion = (id: string, answers: string[], fetchFn: Fetch = fetch) =>
+  ask(fetchFn, "/api/run/answer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, answers }) });
+
+/** Stops the run, or ends one waiting at a question. */
 export const stopRun = (fetchFn: Fetch = fetch) => ask(fetchFn, "/api/run/stop", { method: "POST" });
 
 /** The runs that have ended, newest first. */

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { claudeReader, wanted } from "./claudeStream";
+import type { QuestionItem } from "../shared/run";
+import { claudeReader, questionFrom, sessionId, wanted } from "./claudeStream";
 
 const toolUse = (name: string, input: unknown, id = "t1") =>
   JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id, name, input }] } });
@@ -87,4 +88,39 @@ test("a failed result's errors are its closing words", () => {
   const read = (message: unknown) => claudeReader()(JSON.stringify({ type: "result", is_error: true, ...(message as object) })).result;
   expect(read({ subtype: "error_during_execution", errors: ["First.", 7, "Second."] })).toEqual({ failed: true, text: "First. Second." });
   expect(read({ result: "Said.", errors: ["Ignored."] })).toEqual({ failed: true, text: "Said." });
+});
+
+test("a question is read whole: each question, its label, its choices and their descriptions, and whether several may be chosen", () => {
+  const input = {
+    questions: [
+      { question: "Rank remote roles first?", header: "Remote", options: [{ label: "Yes", description: "Remote at the top" }, { label: "No" }], multiSelect: false },
+      { question: "Which sectors?", options: [{ label: "Health" }, { label: "" }, 7], multiSelect: true },
+    ],
+  };
+  expect(questionFrom("AskUserQuestion", input)).toEqual([
+    { question: "Rank remote roles first?", header: "Remote", options: [{ label: "Yes", description: "Remote at the top" }, { label: "No", description: null }], multiSelect: false },
+    { question: "Which sectors?", header: null, options: [{ label: "Health", description: null }], multiSelect: true },
+  ]);
+  // Claude Code's limits: four questions, four choices each.
+  const many = Array.from({ length: 6 }, (_, i) => ({ question: `Q${i}?`, options: Array.from({ length: 6 }, (_, j) => ({ label: `O${j}` })) }));
+  const read = questionFrom("AskUserQuestion", { questions: many }) as QuestionItem[];
+  expect(read.map(({ question, options }) => [question, options.length])).toEqual([["Q0?", 4], ["Q1?", 4], ["Q2?", 4], ["Q3?", 4]]);
+  // Hidden characters show as escapes in every string.
+  const hidden = questionFrom("AskUserQuestion", { questions: [{ question: "a‮b", header: "​h", options: [{ label: "\u001bl", description: "d⁦" }] }] });
+  expect(hidden).toEqual([{ question: "a\\u{202e}b", header: "\\u{200b}h", options: [{ label: "\\u{001b}l", description: "d\\u{2066}" }], multiSelect: false }]);
+});
+
+test("a question with nothing to show is unreadable, and any other tool asks nothing", () => {
+  for (const input of [{}, { questions: "x" }, { questions: [{ question: "  " }, { header: "h" }] }]) expect(questionFrom("AskUserQuestion", input)).toBe("unreadable");
+  expect(questionFrom("Bash", { questions: [{ question: "Remote first?" }] })).toBeNull();
+});
+
+test("the conversation's id is read from any message, the latest one kept, and only when it can only be an id", () => {
+  const read = claudeReader();
+  expect(read(JSON.stringify({ type: "system", subtype: "init", session_id: "3f2a-B9" })).session).toBe("3f2a-B9");
+  expect(read(JSON.stringify({ type: "result", is_error: false, result: "x", session_id: "later-1" })).session).toBe("later-1");
+  for (const session_id of ["--dangerously-skip-permissions", "a b", "a/b", "", "x".repeat(101), 7]) {
+    expect({ session_id, read: read(JSON.stringify({ type: "new", session_id })).session }).toEqual({ session_id, read: undefined });
+  }
+  expect(sessionId("--x")).toBeNull();
 });

@@ -1,4 +1,4 @@
-import type { AskKind } from "../shared/run";
+import type { AskKind, QuestionItem } from "../shared/run";
 
 // Claude Code's streaming JSON output. This is the only file that knows the format: the rest of JobSleuth sees the
 // steps, refusals and result it finds. Everything in the stream is untrusted, so nothing here assumes a field is there.
@@ -13,6 +13,8 @@ export interface Progress {
   result?: { failed: boolean; text: string };
   /** A cause Claude Code reported for failing. */
   trouble?: ClaudeTrouble;
+  /** The id of Claude's conversation, which a later run can resume. */
+  session?: string;
 }
 
 /**
@@ -61,6 +63,8 @@ function stepFor(tool: string, input: Fields): string {
     case "Glob":
     case "Grep":
       return "Looking through the folder";
+    case "AskUserQuestion":
+      return "Asking you a question";
     default:
       return `Using ${tool}`;
   }
@@ -84,6 +88,38 @@ export function wanted(tool: string, input: Fields): { kind: AskKind; what: stri
   if (tool === "AskUserQuestion" && questions.length) return { kind: "other", what: visible(`Ask “${questions.join("”, “")}”`) };
   const given = Object.keys(input).length ? ` ${JSON.stringify(input)}` : "";
   return { kind: "other", what: visible(`Use ${tool || "a tool"}${given}`) };
+}
+
+/** Claude Code's own limits on a question: at most 4 at once, each with at most 4 choices. */
+const MAX_QUESTIONS = 4;
+const MAX_OPTIONS = 4;
+
+/**
+ * The questions a tool use asks the owner, each string with hidden characters shown as escapes; `unreadable` when it
+ * is a question with no text to show; null when the tool asks nothing.
+ */
+export function questionFrom(tool: string, input: Fields): QuestionItem[] | "unreadable" | null {
+  if (tool !== "AskUserQuestion") return null;
+  const items = list(input.questions)
+    .map(fields)
+    .filter((item) => text(item.question).trim())
+    .slice(0, MAX_QUESTIONS)
+    .map((item) => ({
+      question: visible(text(item.question)),
+      header: text(item.header) ? visible(text(item.header)) : null,
+      options: list(item.options)
+        .map(fields)
+        .filter((option) => text(option.label).trim())
+        .slice(0, MAX_OPTIONS)
+        .map((option) => ({ label: visible(text(option.label)), description: text(option.description) ? visible(text(option.description)) : null })),
+      multiSelect: item.multiSelect === true,
+    }));
+  return items.length ? items : "unreadable";
+}
+
+/** A conversation's id, when it looks like one: letters, digits and dashes, never first, so on a command line it can only be an id. */
+export function sessionId(value: unknown): string | null {
+  return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9-]{0,99}$/.test(value) ? value : null;
 }
 
 const VERB: Record<Exclude<AskKind, "other">, string> = { command: "Run", file: "Change", address: "Open" };
@@ -115,6 +151,11 @@ export function claudeReader(): (line: string) => Progress {
     } catch {
       return {}; // not a message
     }
+    const session = sessionId(message.session_id);
+    return { ...read(message), ...(session ? { session } : {}) };
+  };
+
+  function read(message: Fields): Progress {
     if (message.type === "assistant") {
       const trouble = ERRORS.get(text(message.error));
       let step: string | undefined;
@@ -138,5 +179,5 @@ export function claudeReader(): (line: string) => Progress {
       };
     }
     return {};
-  };
+  }
 }

@@ -1,0 +1,6 @@
+{"type": "system", "subtype": "init", "session_id": "stand-in-session"}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "Checking which postings are new"}]}}
+{"attempt": {"id": "q1", "tool": "AskUserQuestion", "input": {"questions": [{"question": "Rank remote roles first?", "header": "Remote", "options": [{"label": "Yes", "description": "Put remote roles at the top"}, {"label": "No", "description": "Rank every role the same way"}], "multiSelect": false}]}}}
+{"resume": true}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "Ranking with your answer"}]}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Carried on with: {{input}}", "permission_denials": []}

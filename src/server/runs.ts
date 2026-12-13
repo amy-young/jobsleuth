@@ -1,10 +1,10 @@
 import type { Database } from "bun:sqlite";
 import { statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { isGoing, type RefusalReason, type Refresh, type Run, type RunAnswer, type RunType, RUN_TYPES } from "../shared/run";
-import { interruptLeftovers, saveRun } from "./db";
-import { claudeArgs, claudeProgram, EXPORTER, pythonProgram } from "./claudeCommand";
-import { type ClaudeTrouble, claudeReader, refusalFor, wanted } from "./claudeStream";
+import { isGoing, type Question, type QuestionItem, type RefusalReason, type Refresh, type Run, type RunAnswer, type RunType, RUN_TYPES } from "../shared/run";
+import { interruptLeftovers, saveRun, waitingRun } from "./db";
+import { answerPrompt, claudeArgs, claudeProgram, EXPORTER, pythonProgram } from "./claudeCommand";
+import { type ClaudeTrouble, claudeReader, questionFrom, refusalFor, sessionId, wanted } from "./claudeStream";
 import { type Judge, openPermissions, type Reply } from "./permissionPrompt";
 import { decide, type ToolRequest } from "./runPolicy";
 import { claudeProblem, EXPORT_STOPPED, exportedElsewhere, exportFailed, exportUnusable, pythonProblem, troubleMessage } from "./runTrouble";
@@ -15,6 +15,11 @@ import { EXPORTED_SNAPSHOT, jobSearchDir, readSnapshot, snapshotPath } from "./s
 // run's last step is AI Job Search's own exporter, under a keeper too, which refreshes the snapshot the screens read.
 // Each run is saved in the database as it starts and as it ends. Closing JobSleuth stops the run as Stop does
 // (closing.ts), so it is saved as stopped; one cut off by a crash or a kill shows as interrupted.
+//
+// When Claude asks the owner a question, the run waits: JobSleuth holds the question at the hook, saves the run as
+// waiting with the question and Claude's conversation, and ends Claude Code. Nothing runs while it waits, so closing
+// JobSleuth leaves it waiting, and the next start finds it saved. The owner's answer starts Claude Code again on that
+// conversation (`--resume`), with the same arguments and protections as at the start; End run is Stop.
 
 /** The command each run type gives Claude Code; a focus follows it after a space. */
 const COMMANDS: Record<RunType, string> = { rank: "/rank", scrape: "/job-scraper" };
@@ -40,20 +45,41 @@ export interface Runs {
   start(type: RunType, focus?: string | null): string | null;
   /** The owner's answer to a waiting request; false when no such request is waiting. */
   answerAsk(id: string, allow: boolean): boolean;
-  /** Asks the run to stop; false when none is going. */
+  /**
+   * The owner's answers to the waiting question, one per item, already cleaned, which carry the run on; or why they
+   * can't be taken.
+   */
+  answerQuestion(id: string, answers: string[]): string | null;
+  /** Asks the run to stop, or ends a waiting one; false when none is going. */
   stop(): boolean;
-  /** Stops any run and waits for it to end. */
+  /** Stops a running run and waits for it to end. A waiting run stays waiting. */
   close(): Promise<void>;
 }
 
 const DENIED = "The owner denied this. Carry on without it.";
 const GONE: Reply = { allow: false, message: "The run is ending." };
+const NOT_ASKED = "JobSleuth couldn't pass this question on to the owner. Make your best judgement and carry on.";
+const NOT_WAITING = "That question isn't waiting for an answer any more.";
 
-/** The run, for this server process. Any run saved as going belongs to an earlier one that was cut off: interrupted. */
+/** Why a run ended at a question was stopped, for the history. */
+const endedAtQuestion = (question: Question) => `Ended while Claude waited for an answer to “${question.items[0]!.question}”.`;
+
+/**
+ * The run, for this server process. Any run saved as running or stopping belongs to an earlier one that was cut off:
+ * interrupted. A run saved as waiting is the run again, still waiting.
+ */
 export function createRuns(db: Database): Runs {
   interruptLeftovers(db);
-  let run: Run | null = null;
+  const saved = waitingRun(db);
+  let run: Run | null = saved?.run ?? null;
+  /**
+   * The conversation Claude Code is having for the run, from its output or a hook call, whichever comes first: the hook
+   * can arrive before the output says; a waiting run resumes it.
+   */
+  let session: string | null = saved?.session ?? null;
   let keeper: Keeper | null = null;
+  /** The Claude Code that was ended for a question, so its end leaves the run waiting. */
+  let parked: Keeper | null = null;
   let ended: Promise<void> = Promise.resolve();
   /** The run's folder, as it was when it started. */
   let folder = "";
@@ -65,7 +91,7 @@ export function createRuns(db: Database): Runs {
   const unavailable = () => (jobSearchDir() ? null : "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.");
 
   function start(type: RunType, focus: string | null = null): string | null {
-    if (run && isGoing(run)) return `${RUN_TYPES[run.type].name} is running.`;
+    if (run && isGoing(run)) return `${RUN_TYPES[run.type].name} ${run.status === "waiting" ? "is waiting for your answer" : "is running"}.`;
     const reason = unavailable();
     if (reason !== null) return reason;
     // From here on there is a run, so whatever goes wrong shows in the one place a run shows.
@@ -79,26 +105,38 @@ export function createRuns(db: Database): Runs {
       step: null,
       asks: [],
       refused: [],
+      question: null,
       summary: null,
       problem: null,
       refresh: null,
     };
     run = started;
+    session = null;
     saveRun(db, started);
     refusals.clear();
+    ended = launch(started, focus ? `${COMMANDS[type]} ${focus}` : COMMANDS[type]);
+    return null;
+  }
+
+  /**
+   * Starts Claude Code for the run, with this first line of input, carrying on the `resume` conversation when given.
+   * Gives what settles once the run has ended, or is left waiting at a question.
+   */
+  function launch(going: Run, input: string, resume?: string): Promise<void> {
     let permissions: ReturnType<typeof openPermissions> | null = null;
     try {
       folder = jobSearchFolder();
       permissions = openPermissions(judge);
       const program = claudeProgram(process.env.CLAUDE_PATH);
       if (!Array.isArray(program)) throw new Error(claudeProblem(program));
-      const command = focus ? `${COMMANDS[type]} ${focus}` : COMMANDS[type];
-      keeper = startKeeper(folder, [...program, ...claudeArgs(type, permissions.relay)], command, process.env);
+      const claude = (keeper = startKeeper(folder, [...program, ...claudeArgs(going.type, permissions.relay, resume)], input, process.env));
       const closing = permissions;
-      ended = follow(started, keeper, refuse)
+      return follow(going, claude, refuse, (id) => (session = id))
         .then(async (outcome) => {
-          const { status, problem } = outcome.status === "finished" ? await refresh(started) : outcome;
-          finish(started, status, problem);
+          // Ended for a question: the run was saved as waiting, unless ending Claude Code may have left something running.
+          const { status, problem } = claude === parked ? stopped(claude) : outcome.status === "finished" ? await refresh(going) : outcome;
+          if (claude === parked && status === "stopped") return;
+          finish(going, status, problem);
         })
         .finally(() => {
           settleAll();
@@ -106,15 +144,16 @@ export function createRuns(db: Database): Runs {
         });
     } catch (err) {
       permissions?.close();
-      finish(started, "failed", (err as Error).message);
+      finish(going, "failed", (err as Error).message);
+      return Promise.resolve();
     }
-    return null;
   }
 
   /** Every run ends here, whichever way it ends, and is saved as it ended. */
   function finish(ending: Run, status: Outcome["status"], problem: string | null = null): void {
     ending.status = status;
     ending.problem = problem;
+    ending.question = null;
     ending.endedAt = new Date().toISOString();
     saveRun(db, ending);
   }
@@ -139,8 +178,16 @@ export function createRuns(db: Database): Runs {
       refuse(request.id, refusalFor(request.tool, request.input), decision.reason);
       return { allow: false, message: decision.message };
     }
-    if (via === "hook" || decision.verdict === "allow") return { allow: true };
+    session = sessionId(request.session) ?? session;
     const going = run;
+    const question = questionFrom(request.tool, request.input);
+    if (question !== null) {
+      if (going?.status !== "running") return GONE;
+      if (question !== "unreadable" && session !== null) return park(going, question);
+      refuse(request.id, refusalFor(request.tool, request.input), "other");
+      return { allow: false, message: NOT_ASKED };
+    }
+    if (via === "hook" || decision.verdict === "allow") return { allow: true };
     if (!going || going.status !== "running") return GONE;
     return new Promise<Reply>((resolve) => {
       const id = crypto.randomUUID();
@@ -171,6 +218,40 @@ export function createRuns(db: Database): Runs {
       settle({ allow: false, message: DENIED });
     }
     return true;
+  }
+
+  /**
+   * Holds Claude's question and leaves the run waiting for the owner: saved first, so a crash from here on leaves it
+   * waiting, then Claude Code is ended. The reply comes once Claude Code has gone, so it never reaches Claude.
+   */
+  function park(going: Run, items: QuestionItem[]): Promise<Reply> {
+    const claude = (parked = keeper!);
+    going.status = "waiting";
+    going.question = { id: crypto.randomUUID(), items };
+    settleAll("stopped");
+    saveRun(db, going, session);
+    end(claude);
+    return claude.exited.then(() => GONE);
+  }
+
+  function answerQuestion(id: string, answers: string[]): string | null {
+    const going = run;
+    if (going?.status !== "waiting" || going.question?.id !== id) return NOT_WAITING;
+    if (answers.length !== going.question.items.length) return "Answer each of Claude's questions once.";
+    const reason = unavailable();
+    if (reason !== null) return reason;
+    const prompt = answerPrompt(going.question.items, answers);
+    const resume = session!;
+    going.status = "running";
+    going.question = null;
+    going.step = "Carrying on with your answer";
+    saveRun(db, going);
+    // After the Claude Code that asked has gone; pressing Stop meanwhile ends the run instead.
+    ended = ended.then(() => {
+      if (going.status === "running") return launch(going, prompt, resume);
+      if (going.status === "stopping") finish(going, "stopped");
+    });
+    return null;
   }
 
   /** Ends every waiting card. Given a reason, each is first listed as refused for it. */
@@ -224,22 +305,27 @@ export function createRuns(db: Database): Runs {
   }
 
   function stop(): boolean {
-    if (!run || !isGoing(run)) return false;
-    run.status = "stopping";
+    const going = run;
+    if (!going || !isGoing(going)) return false;
+    if (going.status === "waiting") {
+      // Nothing is running, once the Claude Code that asked has gone.
+      const problem = endedAtQuestion(going.question!);
+      going.status = "stopping";
+      ended = ended.then(() => finish(going, "stopped", problem));
+      return true;
+    }
+    going.status = "stopping";
     settleAll("stopped");
-    const stopping = keeper!;
-    closeInput(stopping);
-    const overdue = setTimeout(() => stopping.kill("SIGKILL"), STOP_GRACE_MS);
-    void stopping.exited.then(() => clearTimeout(overdue));
+    end(keeper!);
     return true;
   }
 
   async function close(): Promise<void> {
-    stop();
+    if (run?.status === "running") stop();
     await ended;
   }
 
-  return { answer: () => ({ unavailable: unavailable(), run }), start, answerAsk, stop, close };
+  return { answer: () => ({ unavailable: unavailable(), run }), start, answerAsk, answerQuestion, stop, close };
 }
 
 type Keeper = ReturnType<typeof startKeeper>;
@@ -276,12 +362,20 @@ function startKeeper(folder: string, program: string[], input: string, env: Reco
   return keeper;
 }
 
-function closeInput(keeper: Keeper): void {
+/** Has the keeper end its program and everything under it, and ends the keeper itself if it takes too long. */
+function end(keeper: Keeper): void {
   void Promise.resolve(keeper.stdin.end()).catch(() => {}); // it had already gone
+  const overdue = setTimeout(() => keeper.kill("SIGKILL"), STOP_GRACE_MS);
+  void keeper.exited.then(() => clearTimeout(overdue));
 }
 
 /** Keeps the run up to date from its keeper's output until the keeper has ended, and says how Claude's part ended. */
-async function follow(run: Run, keeper: Keeper, refuse: (id: string, what: string, reason: RefusalReason) => void): Promise<Outcome> {
+async function follow(
+  run: Run,
+  keeper: Keeper,
+  refuse: (id: string, what: string, reason: RefusalReason) => void,
+  onSession: (id: string) => void,
+): Promise<Outcome> {
   const read = claudeReader();
   let result: { failed: boolean; text: string } | undefined;
   let trouble: ClaudeTrouble | undefined;
@@ -293,6 +387,7 @@ async function follow(run: Run, keeper: Keeper, refuse: (id: string, what: strin
     for (const { id, what } of progress.refused ?? []) refuse(id, what, "other");
     if (progress.result) result = progress.result;
     if (progress.trouble) trouble = progress.trouble;
+    if (progress.session) onSession(progress.session);
   });
   const errors = eachLine(keeper.stderr, (line) => {
     if (line.trim()) lastError = line;

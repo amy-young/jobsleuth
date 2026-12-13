@@ -2,7 +2,8 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { localDate } from "../shared/localDate";
-import { HISTORY_LENGTH, type PastRun, type Run } from "../shared/run";
+import { HISTORY_LENGTH, type PastRun, type Question, type Run, UNENDED } from "../shared/run";
+import { sessionId } from "./claudeStream";
 
 // Every event the app records, named once. The server writes them and `bun run stats` reads them,
 // so both import this list instead of typing the strings. Add your product's events here.
@@ -31,6 +32,11 @@ export function openDb(path: string): Database {
     summary TEXT,
     problem TEXT
   );`);
+  // Added later, for a run waiting at Claude's question: the conversation to resume, and the question as JSON.
+  const columns = new Set((db.query("PRAGMA table_info(runs)").all() as { name: string }[]).map((column) => column.name));
+  for (const column of ["session", "question"]) {
+    if (!columns.has(column)) db.exec(`ALTER TABLE runs ADD COLUMN ${column} TEXT;`);
+  }
   return db;
 }
 
@@ -65,21 +71,81 @@ export function summarizeEvents(
 }
 
 /**
- * Saves the run as it is now, over what was saved of it before. A run that can't be saved is logged and goes on: the
- * history is a record of runs, never something a run or the page depends on.
+ * Saves the run as it is now, over what was saved of it before, with the conversation a waiting run resumes. A run
+ * that can't be saved is logged and goes on: the history is a record of runs, never something a run or the page
+ * depends on. A waiting run that can't be saved is lost when JobSleuth closes, as a running one is.
  */
-export function saveRun(db: Database, run: Run): void {
+export function saveRun(db: Database, run: Run, session: string | null = null): void {
   try {
     db.query(
-      `INSERT INTO runs (id, type, focus, status, started_at, ended_at, summary, problem) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET status = excluded.status, ended_at = excluded.ended_at, summary = excluded.summary, problem = excluded.problem`,
-    ).run(run.id, run.type, run.focus, run.status, run.startedAt, run.endedAt, run.summary, run.problem);
+      `INSERT INTO runs (id, type, focus, status, started_at, ended_at, summary, problem, session, question) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET status = excluded.status, ended_at = excluded.ended_at, summary = excluded.summary, problem = excluded.problem,
+         session = excluded.session, question = excluded.question`,
+    ).run(run.id, run.type, run.focus, run.status, run.startedAt, run.endedAt, run.summary, run.problem, session, run.question && JSON.stringify(run.question));
   } catch (err) {
     console.error("JobSleuth couldn't save the run:", err);
   }
 }
 
-/** Marks every run saved as going as interrupted: called once as JobSleuth starts, when none of them can be. */
+type RunRow = { id: string; type: Run["type"]; focus: string | null; status: Run["status"]; started_at: string; ended_at: string | null; summary: string | null; problem: string | null };
+
+/**
+ * The run left waiting at a question when JobSleuth last closed, with its conversation; null when there is none. One
+ * whose question or conversation can't be read can never be answered, so it is marked interrupted instead. A failed read
+ * is logged, and JobSleuth starts with no run.
+ */
+export function waitingRun(db: Database): { run: Run; session: string } | null {
+  try {
+    return readWaitingRun(db);
+  } catch (err) {
+    console.error("JobSleuth couldn't read the run left waiting for an answer:", err);
+    return null;
+  }
+}
+
+function readWaitingRun(db: Database): { run: Run; session: string } | null {
+  const row = db.query("SELECT * FROM runs WHERE status = 'waiting' ORDER BY started_at DESC, rowid DESC LIMIT 1").get() as
+    | (RunRow & { session: string | null; question: string | null })
+    | null;
+  if (!row) return null;
+  const session = sessionId(row.session);
+  const question = readQuestion(row.question);
+  if (!session || !question) {
+    db.query("UPDATE runs SET status = 'interrupted', session = NULL, question = NULL WHERE id = ?").run(row.id);
+    return null;
+  }
+  const run: Run = {
+    id: row.id,
+    type: row.type,
+    focus: row.focus,
+    status: "waiting",
+    startedAt: row.started_at,
+    endedAt: null,
+    step: null,
+    asks: [],
+    refused: [],
+    question,
+    summary: row.summary,
+    problem: row.problem,
+    refresh: null,
+  };
+  return { run, session };
+}
+
+/** A saved question, when it has the shape saveRun gave it. */
+function readQuestion(saved: string | null): Question | null {
+  try {
+    const question = JSON.parse(saved ?? "null") as Question | null;
+    return typeof question?.id === "string" && Array.isArray(question.items) && question.items.length > 0 ? question : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Marks every run saved as running or stopping as interrupted: called once as JobSleuth starts, when none of them can
+ * be. A waiting run has no program to have lost, so it stays waiting.
+ */
 export function interruptLeftovers(db: Database): void {
   try {
     db.query("UPDATE runs SET status = 'interrupted' WHERE status IN ('running', 'stopping')").run();
@@ -88,16 +154,19 @@ export function interruptLeftovers(db: Database): void {
   }
 }
 
-/** The latest runs to have ended, newest first. The one going on now is the run panel's, not the history's. */
+/**
+ * The latest runs to have ended, newest first. The one yet to end, going on or waiting, is the run panel's, not the
+ * history's.
+ */
 export function recentRuns(db: Database, limit = HISTORY_LENGTH): PastRun[] {
   const rows = db
-    .query("SELECT * FROM runs WHERE status NOT IN ('running', 'stopping') ORDER BY started_at DESC, rowid DESC LIMIT ?")
-    .all(limit) as { id: string; type: PastRun["type"]; focus: string | null; status: PastRun["status"]; started_at: string; ended_at: string | null; summary: string | null; problem: string | null }[];
+    .query(`SELECT * FROM runs WHERE status NOT IN (${UNENDED.map(() => "?").join(", ")}) ORDER BY started_at DESC, rowid DESC LIMIT ?`)
+    .all(...UNENDED, limit) as RunRow[];
   return rows.map((row) => ({
     id: row.id,
     type: row.type,
     focus: row.focus,
-    status: row.status,
+    status: row.status as PastRun["status"],
     startedAt: row.started_at,
     endedAt: row.ended_at,
     summary: row.summary,

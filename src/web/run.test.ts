@@ -13,25 +13,25 @@ import { App, SnapshotScreen } from "./App";
 import { NO_FILTERS } from "./filterAndSortJobs";
 import { Frame } from "./Frame";
 import { JobMatches } from "./JobMatches";
-import { answerAsk, fetchRun, startRun, stopRun } from "./runClient";
+import { answerAsk, answerQuestion, fetchRun, startRun, stopRun } from "./runClient";
 import { heard, keepAsking, missed, NOTHING_HEARD, onPage, refreshedRun } from "./runFollow";
 import { RunContext, type RunState } from "./RunContext";
 import { AskButtons, RunPanelView } from "./RunPanel";
-import { announcement, answerLabel, askHeading, elapsedText, focusHint, refreshText, runButtonReason } from "./runText";
+import { announcement, answerLabel, answerText, askHeading, elapsedText, focusHint, pick, refreshText, runButtonReason } from "./runText";
 import { SCREENS } from "./screens";
 import { fixture, staleAfter } from "./testHelpers";
 
 const START = "2026-11-20T10:00:00.000Z";
 const at = (seconds: number) => new Date(Date.parse(START) + seconds * 1000);
 const run = (change: Partial<Run> = {}): Run => ({
-  id: "r1", type: "rank", status: "running", startedAt: START, endedAt: null, step: "Reading seen_jobs.json", focus: null, asks: [], refused: [], summary: null, problem: null, refresh: null, ...change,
+  id: "r1", type: "rank", status: "running", startedAt: START, endedAt: null, step: "Reading seen_jobs.json", focus: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, ...change,
 });
 const panel = (change: Partial<Run> = {}) =>
-  renderToStaticMarkup(createElement(RunPanelView, { run: run(change), now: at(65), onStop: () => {}, onReply: async () => null, onDismiss: () => {} }));
+  renderToStaticMarkup(createElement(RunPanelView, { run: run(change), now: at(65), onStop: () => {}, onReply: async () => null, onAnswerQuestion: async () => null, onDismiss: () => {} }));
 
 /** What these children look like in a page that has heard this from the server. */
 function inPage(answer: RunAnswer | null, children: ReactNode): string {
-  const value: RunState = { answer, shown: answer?.run ?? null, start: async () => null, stop: () => {}, reply: async () => null, dismiss: () => {}, snapshotRefreshes: 0 };
+  const value: RunState = { answer, shown: answer?.run ?? null, start: async () => null, stop: () => {}, reply: async () => null, answerQuestion: async () => null, dismiss: () => {}, snapshotRefreshes: 0 };
   return renderToStaticMarkup(createElement(RunContext.Provider, { value }, children));
 }
 const demo = fixture("demo-snapshot.json");
@@ -171,19 +171,18 @@ test("a waiting card is on every screen", () => {
   }
 });
 
-test("each refusal says why: never allowed, not on JobSleuth's list, not allowed yet, denied by the owner, a question not answered, or stopped before an answer", () => {
+test("each refusal says why: never allowed, not on JobSleuth's list, not allowed yet, denied by the owner, or stopped before an answer", () => {
   const html = panel({
     status: "finished",
     refused: [
       { what: "Run curl x", reason: "never" },
       { what: "Change job_search_tracker.csv", reason: "phase" },
       { what: "Run ls && pwd", reason: "denied" },
-      { what: "Ask “Remote first?”", reason: "question" },
       { what: "Run sed -n 1p README.md", reason: "unlisted" },
       { what: "Run ls job_scraper", reason: "stopped" },
     ],
   });
-  for (const part of ["Never allowed</span> Run curl x", "Not on JobSleuth&#x27;s list</span> Run sed -n 1p README.md", "Stopped before an answer</span> Run ls job_scraper", "Not allowed yet</span> Change job_search_tracker.csv", "You denied this</span> Run ls &amp;&amp; pwd", "Question not answered</span> Ask “Remote first?”"]) {
+  for (const part of ["Never allowed</span> Run curl x", "Not on JobSleuth&#x27;s list</span> Run sed -n 1p README.md", "Stopped before an answer</span> Run ls job_scraper", "Not allowed yet</span> Change job_search_tracker.csv", "You denied this</span> Run ls &amp;&amp; pwd"]) {
     expect(html).toContain(part);
   }
 });
@@ -424,3 +423,104 @@ test("when the snapshot can't be used, the run controls are still there, so a ru
   expect(html).toContain("Snapshot file not found.");
   expect(runControls(inPage({ unavailable: null, run: run() }, problem))).toContain(">Rank is running.</span>");
 });
+
+const QUESTION: NonNullable<Run["question"]> = {
+  id: "q1",
+  items: [
+    { question: "Which pay floor should I use?", header: "Pay", options: [{ label: "Your target", description: "The target in your profile" }, { label: "Your minimum", description: null }], multiSelect: false },
+    { question: "Which sectors should come first?", header: null, options: [{ label: "Health", description: null }, { label: "Robotics", description: null }], multiSelect: true },
+  ],
+};
+const asking = (change: Partial<Run> = {}) => run({ status: "waiting", question: QUESTION, step: "Asking you a question", ...change });
+
+test("a waiting question shows each of its questions with its label, its choices as buttons, a box for an answer of the owner's own, and End run", () => {
+  const html = panel(asking());
+  expect(html.match(/<div class="askcard questioncard" role="group" aria-labelledby="[^"]+">/g)).toHaveLength(1);
+  expect(html).toContain(">Claude asks</h3>");
+  for (const part of ['<span class="pill">Pay</span>', ">Which pay floor should I use?</p>", ">Which sectors should come first?</p>", ">Waiting for your answer</span>", ">End run</button>", ">Send answers</button>"]) {
+    expect(html).toContain(part);
+  }
+  // Every choice is a button that says whether it is chosen; a description describes its button.
+  expect(html.match(/<button type="button" class="chip" aria-pressed="false"/g)).toHaveLength(4);
+  const described = html.match(/aria-pressed="false" aria-describedby="([^"]+)">Your target<\/button><span id="([^"]+)">The target in your profile<\/span>/)!;
+  expect(described[1]).toBe(described[2]!);
+  expect(html.match(/<label class="ownanswer"><span>Or type your own answer<\/span><input type="text" maxLength="500"/g)).toHaveLength(2);
+  // Nothing is chosen yet, so nothing can be sent; nothing takes focus, and the step gives way to the question.
+  expect(html).toContain('disabled="">Send answers</button>');
+  expect(html).not.toContain("autofocus");
+  expect(html).not.toContain('class="step"');
+  expect(panel(asking({ question: { id: "q2", items: [QUESTION.items[0]!] } }))).toContain(">Send answer</button>");
+  // Once it is being ended, it can't be answered.
+  const ending = panel(asking({ status: "stopping" }));
+  expect(ending).not.toContain("questioncard");
+  expect(ending).toContain('disabled="">Stopping…</button>');
+});
+
+test("choosing picks one choice, or toggles one of several; typing is the answer when there is any, otherwise the choices, in order", () => {
+  const [one, several] = QUESTION.items as [NonNullable<Run["question"]>["items"][number], NonNullable<Run["question"]>["items"][number]];
+  expect(pick(one, ["Your target"], "Your minimum")).toEqual(["Your minimum"]);
+  expect(pick(several, ["Health"], "Robotics")).toEqual(["Health", "Robotics"]);
+  expect(pick(several, ["Health", "Robotics"], "Health")).toEqual(["Robotics"]);
+  expect(answerText(["Health", "Robotics"], "")).toBe("Health, Robotics");
+  expect(answerText(["Health"], "  Only remote  ")).toBe("Only remote");
+  expect(answerText([], " ")).toBe("");
+});
+
+test("while a question waits, no run can start and the buttons say why; a screen reader hears the question, then the run carrying on", () => {
+  expect(runButtonReason({ unavailable: null, run: asking() })).toBe("Rank is waiting for your answer.");
+  expect(runControls(inPage({ unavailable: null, run: asking() }, matches))).toContain(">Rank is waiting for your answer.</span>");
+  expect(announcement(asking())).toBe("Rank: Claude asks “Which pay floor should I use?” and 1 more question. It is waiting for your answer.");
+  const three = { id: "q3", items: [QUESTION.items[0]!, QUESTION.items[1]!, QUESTION.items[1]!] };
+  expect(announcement(asking({ question: three }))).toBe("Rank: Claude asks “Which pay floor should I use?” and 2 more questions. It is waiting for your answer.");
+  expect(announcement(asking({ question: { id: "q4", items: [QUESTION.items[0]!] } }))).toBe("Rank: Claude asks “Which pay floor should I use?”. It is waiting for your answer.");
+  expect(announcement(run({ step: "Carrying on with your answer" }))).toBe("Rank: Carrying on with your answer");
+});
+
+test("once JobSleuth has closed, a waiting question still shows as waiting, since closing doesn't end it", () => {
+  const before = heard(NOTHING_HEARD, { unavailable: null, run: asking() }, at(20));
+  const closed = onPage(missed(missed(missed(before))))!;
+  expect(closed.run).toEqual(asking());
+  expect(closed.unavailable).toBe("JobSleuth has closed. Start it again to use this.");
+  expect(keepAsking(before)).toBe(true);
+});
+
+test("the page answers Claude's question through the server's own route, and the run carries on with that answer", async () => {
+  restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_RUN: "question", STAND_IN_DELAY_MS: "0" });
+  const db = openDb(":memory:");
+  const runs = createRuns(db);
+  const app = createApp(db, runs);
+  const page = async (url: string, init?: RequestInit) => app.request(url, { ...init, headers: { ...(init?.headers as Record<string, string>), Origin: "http://localhost" } });
+  try {
+    await startRun("rank", null, page);
+    const question = await until("the question", async () => (await fetchRun(page)).run?.question, 20_000);
+    expect((await answerQuestion(question.id, ["No"], page)).run).toMatchObject({ status: "running", question: null, step: "Carrying on with your answer" });
+    expect(answerQuestion(question.id, ["No"], page)).rejects.toThrow("That question isn't waiting for an answer any more.");
+    expect((await ended(runs)).summary).toStartWith("Carried on with: The owner answered your question. “Rank remote roles first?”: No.");
+  } finally {
+    await runs.close();
+    db.close();
+  }
+}, 30_000);
+
+test("markup in Claude's question, its label, its choices and their descriptions shows as text, and never becomes a link", async () => {
+  restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_RUN: "hostile-question", STAND_IN_DELAY_MS: "0" });
+  const db = openDb(":memory:");
+  const runs = createRuns(db);
+  try {
+    runs.start("rank");
+    const waiting = structuredClone(await until("the question", () => runs.answer().run?.status === "waiting" && runs.answer().run));
+    const [item] = waiting.question!.items;
+    expect([item!.question, item!.header, ...item!.options.flatMap(({ label, description }) => [label, description])].every((text) => /<(img|script|a|b)\b/.test(text ?? ""))).toBe(true);
+    const html = panel(waiting) + renderToStaticMarkup(createElement("div", null, announcement(waiting)));
+    for (const part of ["&lt;img src=x onerror=alert(1)&gt;", "&lt;script&gt;alert(1)&lt;/script&gt;", "&lt;b&gt;Pick&lt;/b&gt;", "&lt;a href=&quot;javascript:alert(1)&quot;&gt;No&lt;/a&gt;"]) expect(html).toContain(part);
+    expect(html).not.toMatch(/<(img|script|a|b)\b/);
+    // What the owner types back reaches the summary, and shows as text there too.
+    runs.answerQuestion(waiting.question!.id, ["<img src=x onerror=alert(1)>"]);
+    const done = await ended(runs);
+    expect(done.summary).toContain("<img src=x onerror=alert(1)>");
+    expect(panel(done)).not.toMatch(/<(img|script|a)\b/);
+  } finally {
+    await runs.close();
+    db.close();
+  }
+}, 30_000);

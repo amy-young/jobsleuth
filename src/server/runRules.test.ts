@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { ruleMatches } from "../../fixtures/permissionRules";
-import { BUTTONS, claudeArgs, claudeEnv } from "./claudeCommand";
+import { answerPrompt, BUTTONS, claudeArgs, claudeEnv } from "./claudeCommand";
 import { PROMPT_TOOL } from "./permissionPrompt";
 import { PROFILE_FILES, TRACKER } from "./runPolicy";
 import { type Covers, DENY_RULES } from "./runRules";
@@ -107,18 +107,19 @@ test("every tool call goes first to JobSleuth's hook, started without a shell, a
   expect(hook!.args).toEqual(["--no-env-file", `--config=${join(import.meta.dir, "../../bunfig.toml")}`, join(import.meta.dir, "permissionRelay.ts"), "hook", "4321", "a-token"]);
 });
 
-test("Claude is asked to use one plain command at a time, told questions get no answer, and given time to wait for the owner", () => {
+test("Claude is asked to use one plain command at a time, told how to ask the owner, and given time to wait for the owner", () => {
   const advice = after("--append-system-prompt")!;
   expect(advice).toContain("Run one shell command at a time; do not join commands together");
   expect(advice).toContain("variables, substitutions or here-documents");
-  expect(advice).toContain("Questions can't be answered");
+  expect(advice).toContain("ask with AskUserQuestion. The run pauses until they answer");
+  expect(advice).not.toContain("can't be answered");
   expect(claudeEnv({}).CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT).toBe("0");
 });
 
 test("nothing is allowed unasked but reading the web and saving the scores; no shell command is, and none is denied outright", () => {
   expect(permissions.allow).toEqual(["WebFetch", "WebSearch", "Edit(job_scraper/rank-results.json)"]);
   expect(permissions.deny).not.toContain("Bash"); // ranking needs its own scripts
-  expect(after("--tools")).toBe("Agent,Bash,Edit,Glob,Grep,Read,Skill,WebFetch,WebSearch,Write");
+  expect(after("--tools")).toBe("Agent,AskUserQuestion,Bash,Edit,Glob,Grep,Read,Skill,WebFetch,WebSearch,Write");
 });
 
 test("the environment loses API keys whatever their case, and keeps the owner's own sign-in", () => {
@@ -138,7 +139,20 @@ test("Find jobs has Rank's tools and deny rules, reads the web unasked, and save
   const advice = of("--append-system-prompt")!;
   expect(advice).toContain("Run one shell command at a time; do not join commands together");
   expect(advice).toContain("inside job_scraper/");
-  expect(advice).toContain("Questions can't be answered");
+  expect(advice).toContain("ask with AskUserQuestion");
+});
+
+test("carrying on a conversation adds only --resume: every protection of the start comes with it", () => {
+  for (const type of ["rank", "scrape"] as const) expect(claudeArgs(type, relay, "s-1")).toEqual([...claudeArgs(type, relay), "--resume", "s-1"]);
+});
+
+test("Claude is told the owner's answers on one line that starts with JobSleuth's words, whatever the owner typed", () => {
+  const items = [
+    { question: "Remote\nfirst?", header: null, options: [], multiSelect: false },
+    { question: "Which sectors?", header: null, options: [], multiSelect: true },
+  ];
+  const prompt = answerPrompt(items, ["/apply now\n--resume x", "Health, Robotics"]);
+  expect(prompt).toBe("The owner answered your question. “Remote first?”: /apply now --resume x. “Which sectors?”: Health, Robotics. Carry on from where you stopped.");
 });
 
 test("Claude is told to name the Find jobs and Rank buttons for their commands, and may still name commands with no button", () => {

@@ -1,10 +1,25 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { type Ask, isGoing, type Run } from "../shared/run";
+import { type Ask, isGoing, MAX_ANSWER, type Question, type Run } from "../shared/run";
 import { useRun } from "./RunContext";
-import { answerLabel, askHeading, elapsedText, reasonText, refreshText, runName, statusText, stepText } from "./runText";
+import {
+  answerLabel,
+  answerText,
+  askHeading,
+  elapsedText,
+  ownAnswerLabel,
+  pick,
+  questionHeading,
+  reasonText,
+  refreshText,
+  runName,
+  sendAnswerText,
+  statusText,
+  stepText,
+} from "./runText";
 import { SummaryText } from "./SummaryText";
 
 type Reply = (id: string, allow: boolean) => Promise<string | null>;
+type SendAnswers = (id: string, answers: string[]) => Promise<string | null>;
 
 /** A card's Allow and Deny, each sending its own answer for this card. */
 export function AskButtons({ ask, sending, onAnswer }: { ask: Ask; sending: boolean; onAnswer: (id: string, allow: boolean) => void }) {
@@ -48,31 +63,114 @@ function AskCard({ ask, onReply, onAnswered }: { ask: Ask; onReply: Reply; onAns
   );
 }
 
+/** The list with one entry changed. */
+const changed = <T,>(list: T[], at: number, value: T) => list.map((old, i) => (i === at ? value : old));
+
+/**
+ * Claude's question, which the run waits for: each of its questions as text, with its short label, its choices as
+ * buttons (each described by its own words) and a box for an answer of the owner's own; then one button that sends an
+ * answer to each. Typing replaces the choices for that question, and choosing clears what was typed. Like a card, it
+ * never takes focus when it appears; once answered, `onAnswered` moves focus on.
+ */
+function QuestionCard({ question, onSend, onAnswered }: { question: Question; onSend: SendAnswers; onAnswered: () => void }) {
+  const [picked, setPicked] = useState<string[][]>(() => question.items.map(() => []));
+  const [typed, setTyped] = useState<string[]>(() => question.items.map(() => ""));
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const id = useId();
+  const answers = question.items.map((_, i) => answerText(picked[i]!, typed[i]!));
+  const send = async () => {
+    setSending(true);
+    setProblem(null);
+    const refused = await onSend(question.id, answers);
+    setSending(false);
+    if (refused) setProblem(refused);
+    else onAnswered();
+  };
+  return (
+    <div className="askcard questioncard" role="group" aria-labelledby={`${id}h`}>
+      <h3 id={`${id}h`}>{questionHeading}</h3>
+      {question.items.map((item, i) => (
+        <div className="questionitem" key={i}>
+          {item.header !== null && <span className="pill">{item.header}</span>}
+          <p id={`${id}q${i}`}>{item.question}</p>
+          {item.options.length > 0 && (
+            <ul className="choices" aria-labelledby={`${id}q${i}`}>
+              {item.options.map((option, j) => (
+                <li key={j}>
+                  <button
+                    type="button"
+                    className="chip"
+                    aria-pressed={picked[i]!.includes(option.label)}
+                    aria-describedby={option.description === null ? undefined : `${id}d${i}-${j}`}
+                    disabled={sending}
+                    onClick={() => {
+                      setPicked(changed(picked, i, pick(item, picked[i]!, option.label)));
+                      setTyped(changed(typed, i, ""));
+                    }}
+                  >
+                    {option.label}
+                  </button>
+                  {option.description !== null && <span id={`${id}d${i}-${j}`}>{option.description}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+          <label className="ownanswer">
+            <span>{ownAnswerLabel}</span>
+            <input
+              type="text"
+              value={typed[i]}
+              maxLength={MAX_ANSWER}
+              autoComplete="off"
+              aria-describedby={`${id}q${i}`}
+              disabled={sending}
+              onChange={(e) => {
+                setTyped(changed(typed, i, e.target.value));
+                setPicked(changed(picked, i, []));
+              }}
+            />
+          </label>
+        </div>
+      ))}
+      <div className="askbuttons">
+        <button type="button" className="primary" disabled={sending || !answers.every(Boolean)} onClick={() => void send()}>
+          {sendAnswerText(question.items)}
+        </button>
+      </div>
+      {problem && <p role="alert">{problem}</p>}
+    </div>
+  );
+}
+
 // The run panel: what is running (with its focus), for how long, what is waiting for the owner, its latest step and
-// Stop; then how it ended, with what was refused and why, Claude's closing summary, what became of the snapshot and
-// Close. Everything Claude wrote, and the focus, is React text; the summary's Markdown is built into elements
+// Stop; or Claude's question and End run, while the run waits for an answer; then how it ended, with what was refused and why, Claude's closing summary, what became of the snapshot and
+// Close. Everything Claude wrote, the focus and what the owner types are React text; the summary's Markdown is built into elements
 // (SummaryText), never parsed as HTML.
 export function RunPanelView({
   run,
   now,
   onStop,
   onReply,
+  onAnswerQuestion,
   onDismiss,
 }: {
   run: Run;
   now: Date;
   onStop: () => void;
   onReply: Reply;
+  onAnswerQuestion: SendAnswers;
   onDismiss: () => void;
 }) {
   const panelRef = useRef<HTMLElement>(null);
   const stopFocused = useRef(false);
-  // Once Stop is pressed, or the run ends, the button can't hold focus any more, so the panel takes it.
+  const stoppable = run.status === "running" || run.status === "waiting";
+  // Once Stop or End run is pressed, or the run ends, the button can't hold focus any more, so the panel takes it.
   useEffect(() => {
-    if (run.status === "running" || !stopFocused.current) return;
+    if (stoppable || !stopFocused.current) return;
     stopFocused.current = false;
     panelRef.current?.focus();
-  }, [run.status]);
+  }, [stoppable]);
 
   // After an answer, focus goes to the next card waiting, or to the panel when none is left.
   const answered = (id: string) => {
@@ -103,7 +201,7 @@ export function RunPanelView({
               stopFocused.current = false;
             }}
           >
-            {run.status === "stopping" ? "Stopping…" : "Stop"}
+            {run.status === "stopping" ? "Stopping…" : run.status === "waiting" ? "End run" : "Stop"}
           </button>
         ) : (
           <button type="button" className="primary" onClick={onDismiss}>
@@ -112,7 +210,10 @@ export function RunPanelView({
         )}
       </div>
       {run.status === "running" && run.asks.map((ask) => <AskCard key={ask.id} ask={ask} onReply={onReply} onAnswered={answered} />)}
-      {going && <p className="step">{stepText(run)}</p>}
+      {run.status === "waiting" && run.question && (
+        <QuestionCard key={run.question.id} question={run.question} onSend={onAnswerQuestion} onAnswered={() => panelRef.current?.focus()} />
+      )}
+      {going && run.status !== "waiting" && <p className="step">{stepText(run)}</p>}
       {run.problem && <p>{run.problem}</p>}
       {run.refused.length > 0 && (
         <ul className="refusals" aria-label="Refused" tabIndex={0}>
@@ -135,7 +236,7 @@ export function RunPanelView({
 
 /** The panel for the run there is, if any. The time counts here, between the server's answers. */
 export function RunPanel() {
-  const { shown, stop, reply, dismiss } = useRun();
+  const { shown, stop, reply, answerQuestion, dismiss } = useRun();
   const [now, setNow] = useState(() => new Date());
   const going = shown !== null && isGoing(shown);
   useEffect(() => {
@@ -148,7 +249,7 @@ export function RunPanel() {
   if (!shown) return null;
   return (
     <div className="runslot">
-      <RunPanelView run={shown} now={now} onStop={stop} onReply={reply} onDismiss={dismiss} />
+      <RunPanelView run={shown} now={now} onStop={stop} onReply={reply} onAnswerQuestion={answerQuestion} onDismiss={dismiss} />
     </div>
   );
 }

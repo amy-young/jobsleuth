@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { isGoing, type Run, type RunAnswer, type RunType } from "../shared/run";
-import { answerAsk, fetchRun, startRun, stopRun } from "./runClient";
+import { answerAsk, answerQuestion, fetchRun, startRun, stopRun } from "./runClient";
 import { heard, keepAsking, missed, NOTHING_HEARD, onPage, refreshedRun } from "./runFollow";
 import { announcement } from "./runText";
 import { useSessionState } from "./sessionState";
@@ -16,6 +16,8 @@ export interface RunState {
   stop: () => void;
   /** Allows or denies a waiting request; resolves to why the answer wasn't taken, or null. */
   reply: (id: string, allow: boolean) => Promise<string | null>;
+  /** Answers Claude's waiting question, one answer for each of its questions; resolves to why it wasn't taken, or null. */
+  answerQuestion: (id: string, answers: string[]) => Promise<string | null>;
   /** Closes the panel of a run that has ended. */
   dismiss: () => void;
   /** How many times a run this page watched has refreshed the snapshot; each change means fetch it again. */
@@ -28,6 +30,7 @@ export const RunContext = createContext<RunState>({
   start: async () => null,
   stop: () => {},
   reply: async () => null,
+  answerQuestion: async () => null,
   dismiss: () => {},
   snapshotRefreshes: 0,
 });
@@ -79,15 +82,18 @@ export function RunProvider({ children }: { children: ReactNode }) {
       return (err as Error).message;
     }
   };
-  const reply = async (id: string, allow: boolean) => {
+  /** Sends something the owner decided; resolves to why the server didn't take it, or null. */
+  const send = async (request: Promise<RunAnswer>) => {
     try {
-      await hear(answerAsk(id, allow));
+      await hear(request);
       return null;
     } catch (err) {
       void refresh();
       return (err as Error).message;
     }
   };
+  const reply = (id: string, allow: boolean) => send(answerAsk(id, allow));
+  const answerQuestionOf = (id: string, answers: string[]) => send(answerQuestion(id, answers));
   // A refusal means the run has ended already, which refresh will show.
   const stop = () => void hear(stopRun()).catch(refresh);
   const answer = onPage(followed);
@@ -105,7 +111,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
   const shown = run && run.id === dismissed && !isGoing(run) ? null : run;
 
   return (
-    <RunContext.Provider value={{ answer, shown, start, stop, reply, dismiss: () => setDismissed(run?.id ?? null), snapshotRefreshes }}>
+    <RunContext.Provider value={{ answer, shown, start, stop, reply, answerQuestion: answerQuestionOf, dismiss: () => setDismissed(run?.id ?? null), snapshotRefreshes }}>
       {children}
       <div className="sr-only" role="status">
         {announcement(shown)}

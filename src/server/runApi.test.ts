@@ -162,3 +162,30 @@ test("Find jobs takes a focus as one line of plain text, at most 80 characters; 
   await runs.close();
   expect((await post("/api/run", { type: "scrape", focus: "x".repeat(80) })).status).toBe(202);
 }, 30_000);
+
+test("only the page can answer Claude's question or end the run, with one line for each question, and only while it waits", async () => {
+  restoreEnv();
+  restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_RUN: "question", STAND_IN_DELAY_MS: "0" });
+  expect((await post("/api/run/answer", { id: "q", answers: ["Yes"] })).status).toBe(409); // nothing waits
+  await startRank();
+  const { id } = await until("the question", () => runs.answer().run?.question, 20_000);
+
+  const foreign: Record<string, string>[] = [{ Origin: "https://evil.example" }, {}, { Origin: "null" }];
+  for (const headers of foreign) {
+    expect((await post("/api/run/answer", { id, answers: ["Yes"] }, headers)).status).toBe(403);
+    expect((await post("/api/run/stop", undefined, headers)).status).toBe(403);
+  }
+  const refused = async (body: unknown) => {
+    const res = await post("/api/run/answer", body);
+    return { status: res.status, problem: ((await res.json()) as { problem: string }).problem };
+  };
+  expect(await refused({ id, answers: ["x".repeat(501)] })).toEqual({ status: 400, problem: "An answer can be at most 500 characters." });
+  for (const answers of [[" \n "], [7], [""]]) expect(await refused({ id, answers })).toEqual({ status: 400, problem: "Every question needs an answer." });
+  expect(await refused({ id, answers: ["Yes", "No"] })).toEqual({ status: 409, problem: "Answer each of Claude's questions once." });
+  expect(await refused({ id: "another", answers: ["Yes"] })).toEqual({ status: 409, problem: "That question isn't waiting for an answer any more." });
+  expect(runs.answer().run!.status).toBe("waiting");
+
+  expect((await post("/api/run/stop")).status).toBe(202);
+  expect(await ended(runs)).toMatchObject({ status: "stopped" });
+  expect(await refused({ id, answers: ["Yes"] })).toEqual({ status: 409, problem: "That question isn't waiting for an answer any more." });
+}, 30_000);

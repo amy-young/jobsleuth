@@ -119,10 +119,12 @@ export interface ToolRequest {
   cwd: string;
   /** Claude's id for the call. Not trusted for anything but matching up reports of the same call. */
   id: string;
+  /** Claude's conversation, as the hook is told it; the prompt tool isn't. */
+  session?: string;
 }
 
 /** The reasons a policy refusal can have; the panel names each (src/web/runText.ts). */
-export type RefusalReason = Extract<SharedRefusalReason, "never" | "unlisted" | "phase" | "question">;
+export type RefusalReason = Extract<SharedRefusalReason, "never" | "unlisted" | "phase">;
 export type Decision =
   | { verdict: "allow" }
   | { verdict: "ask" }
@@ -144,7 +146,6 @@ const RUNS_SAVED =
 const UNKNOWN_PROGRAM = `JobSleuth lets a run start only programs that can't run code they are given: ${[...READERS].join(", ")}, and AI Job Search's own scripts. Use Read, Grep or Glob, or those scripts.`;
 const UNREADABLE =
   "JobSleuth can't tell what this command would do, so it refused it. Run one plain command at a time, without variables, substitutions, here-documents or wildcards in the files it changes.";
-const QUESTION = "Questions can't be answered from JobSleuth yet. Carry on without an answer, using your best judgement.";
 
 const refuse = (covers: Covers, message = MESSAGES[covers]): Decision => ({ verdict: "deny", reason: covers === "records" ? "phase" : "never", message });
 /**
@@ -185,9 +186,9 @@ export function decide(request: ToolRequest, folder: string): Decision {
     case "WebSearch":
     case "Skill":
     case "Agent":
-      return ALLOW;
+    // Asking does nothing by itself: the run waits for the owner, whose answer reaches Claude only as a message.
     case "AskUserQuestion":
-      return { verdict: "deny", reason: "question", message: QUESTION };
+      return ALLOW;
     case "Bash":
       return decideCommand(text(input.command) ?? "", cwd, folder);
   }
