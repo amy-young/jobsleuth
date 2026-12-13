@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { documentHref } from "../shared/documents";
 import type { Snapshot } from "../shared/snapshot";
 import { Applications } from "./Applications";
 import {
@@ -295,7 +296,8 @@ test("markup in the applications, closing-soon, drafts and follow-ups text shows
   expect(html).not.toContain("<b ");
   const linked = closingWithinWindow(hostile).filter(({ item }) => safeLink(item.url) !== null);
   expect(linked.length).toBe(1);
-  expect(html.split("<a ").length - 1).toBe(linked.length);
+  // Besides the document links (each to JobSleuth's own address, tested below).
+  expect(html.split("<a ").length - 1 - docLinks(html).length).toBe(linked.length);
   expect(html).toContain("Posting link (not a web address):  JavaScript:alert(document.cookie)");
   expect(html).toContain("Posting link (not a web address): &lt;a href=&quot;javascript:alert(1)&quot;&gt;click&lt;/a&gt;");
 });
@@ -310,4 +312,33 @@ test("markup in the search box and in a no-match notice shows as text", () => {
     expect(html).not.toContain("<iframe");
   }
   expect(render(hostile, { query: "<script>alert(1)</script> nothing" })).toContain("No applications for “&lt;script&gt;");
+});
+
+// The document links in one card's markup: href and text.
+const docLinks = (html: string) =>
+  [...html.matchAll(/<a class="link" href="([^"]*)" target="_blank" rel="noopener noreferrer">([^<]*)<\/a>/g)].map(([, href, text]) => ({ href, text }));
+
+test("each application links to the CV and cover letter it lists, and nothing when it lists neither", () => {
+  const html = render(demo);
+  filterAndSortApplications(demo.applications, NO_APP_FILTERS).forEach((app, i) => {
+    const links = [
+      ...(app.cv ? [{ href: documentHref(app.id, "cv"), text: "Open CV" }] : []),
+      ...(app.coverLetter ? [{ href: documentHref(app.id, "coverLetter"), text: "Open cover letter" }] : []),
+    ];
+    expect(docLinks(entry(html, i))).toEqual(links);
+    expect(entry(html, i).includes('class="docs"')).toBe(links.length > 0);
+  });
+  expect(demo.applications.some((app) => !app.cv && !app.coverLetter)).toBe(true);
+});
+
+test("a document link names its application by its encoded id, in JobSleuth's own words, never the snapshot's path", () => {
+  const hostile = fixture("hostile-snapshot.json");
+  const app = { ...hostile.applications[0]!, id: '<b>"x"/../?#' };
+  const html = entry(render({ ...hostile, applications: [app] }), 0);
+  expect(docLinks(html)).toEqual([
+    { href: "/api/applications/%3Cb%3E%22x%22%2F..%2F%3F%23/cv", text: "Open CV" },
+    { href: "/api/applications/%3Cb%3E%22x%22%2F..%2F%3F%23/coverLetter", text: "Open cover letter" },
+  ]);
+  expect(html).not.toContain(app.cv!.path);
+  expect(html).not.toContain("<b>");
 });

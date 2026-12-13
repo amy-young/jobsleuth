@@ -10,13 +10,19 @@ const DEMO_PATH = fileURLToPath(new URL("../../fixtures/demo-snapshot.json", imp
 /** Where AI Job Search's exporter (`tools/export_snapshot.py`) writes the snapshot, inside the job-search folder. */
 export const EXPORTED_SNAPSHOT = "reports/jobsleuth-snapshot.json";
 
+/** The job-search folder, JOB_SEARCH_DIR made absolute, or null when it is unset (demo data, and no runs). Read on every call. */
+export function jobSearchDir(): string | null {
+  return process.env.JOB_SEARCH_DIR ? resolve(process.env.JOB_SEARCH_DIR) : null;
+}
+
 /**
  * The snapshot file the screens read: the one SNAPSHOT_PATH names; else, when JOB_SEARCH_DIR is set, the one the
  * exporter writes there (`exported`); else the bundled demo. Read on every call.
  */
 export function snapshotPath(): { path: string; source: SnapshotSource; exported: boolean } {
   if (process.env.SNAPSHOT_PATH) return { path: process.env.SNAPSHOT_PATH, source: "own", exported: false };
-  if (process.env.JOB_SEARCH_DIR) return { path: join(resolve(process.env.JOB_SEARCH_DIR), EXPORTED_SNAPSHOT), source: "own", exported: true };
+  const folder = jobSearchDir();
+  if (folder) return { path: join(folder, EXPORTED_SNAPSHOT), source: "own", exported: true };
   return { path: DEMO_PATH, source: "demo", exported: false };
 }
 

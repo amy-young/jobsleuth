@@ -361,7 +361,7 @@ function globBase(pattern: string): string {
 
 /** Names that differ only in case are the same file on Windows and macOS. */
 const CASELESS = process.platform === "win32" || process.platform === "darwin";
-const caseless = (path: string) => (CASELESS ? path.toLowerCase() : path);
+export const caseless = (path: string) => (CASELESS ? path.toLowerCase() : path);
 
 /**
  * Where a path really is, following `..`, links and junctions as the system would: its real path, and the part inside
