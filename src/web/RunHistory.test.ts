@@ -43,7 +43,14 @@ test("each run shows its name, focus, how it ended, when it started and how long
   expect(html).toContain("Started Nov 20, 2026, 11:00 PM · took 3m 05s");
   expect(html).toContain("Started Nov 20, 2026, 11:00 PM · cut off when JobSleuth ended unexpectedly");
   expect(html).toContain("<p>It broke.</p>");
-  expect(html).toContain(`<div class="summary" role="region" aria-label="Claude&#x27;s summary: Rank, ${pastRunTimeText(past({ status: "interrupted", endedAt: null }))}" tabindex="0">Ranked 2 jobs.</div>`);
+  expect(html).toContain(`<div class="summary" role="region" aria-label="Claude&#x27;s summary: Rank, ${pastRunTimeText(past({ status: "interrupted", endedAt: null }))}" tabindex="0"><p>Ranked 2 jobs.</p></div>`);
+});
+
+test("a past run's summary shows formatted from its Markdown, as in the run panel", () => {
+  const html = view([past({ summary: "## Job Ranking\n\n**Top pick:** Acme Robotics\n\n| Role | Score |\n| --- | --- |\n| PM | 90 |" })]);
+  const summary = html.slice(html.indexOf('<div class="summary"'), html.lastIndexOf("</li>"));
+  for (const part of ["<h3>Job Ranking</h3>", "<strong>Top pick:</strong>", "<table>", '<th scope="col">Role</th>', "<td>90</td>"]) expect(summary).toContain(part);
+  for (const raw of ["##", "**", "|"]) expect(html).not.toContain(raw);
 });
 
 test("a history that can't be read says so, and the page carries on", async () => {
