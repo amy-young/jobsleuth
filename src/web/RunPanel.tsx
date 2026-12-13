@@ -17,6 +17,7 @@ import {
   statusText,
   stepText,
 } from "./runText";
+import { DraftResult } from "./DraftResult";
 import { SummaryText } from "./SummaryText";
 
 type Reply = (id: string, allow: boolean) => Promise<string | null>;
@@ -184,7 +185,8 @@ function DecisionCard({ question, decision, onSend, onAnswered }: { question: Qu
 }
 
 // The run panel: what is running (with its focus), for how long, what is waiting for the owner, its latest step and
-// Stop; or Claude's question (or one of JobSleuth's decisions) and End run, while the run waits for an answer; then how it ended, with what was refused and why, Claude's closing summary, what became of the snapshot and
+// Stop; or Claude's question (or one of JobSleuth's decisions) and End run, while the run waits for an answer; then how it ended: what
+// a finished Apply run drafted (DraftResult), with what was refused and why, Claude's closing summary, what became of the snapshot and
 // Close. Everything Claude wrote, the focus and what the owner types are React text; the summary's Markdown is built into elements
 // (SummaryText), never parsed as HTML.
 export function RunPanelView({
@@ -252,6 +254,7 @@ export function RunPanelView({
         )}
       </div>
       {going && stopProblem && <p role="alert">{stopProblem}</p>}
+      {!going && <DraftResult run={run} />}
       {run.status === "running" && run.asks.map((ask) => <AskCard key={ask.id} ask={ask} onReply={onReply} onAnswered={answered} />)}
       {run.status === "waiting" && run.question?.decision && (
         <DecisionCard key={run.question.id} question={run.question} decision={run.question.decision} onSend={onAnswerQuestion} onAnswered={() => panelRef.current?.focus()} />

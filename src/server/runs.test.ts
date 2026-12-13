@@ -286,7 +286,7 @@ test("Stop while the snapshot refreshes ends the exporter, and the run is stoppe
 }, 40_000);
 
 /** What is saved of a run as it is now. */
-const saved = ({ id, type, focus, status, startedAt, endedAt, summary, problem }: Run) => ({ id, type, focus, status, startedAt, endedAt, summary, problem }) as PastRun;
+const saved = ({ id, type, focus, status, startedAt, endedAt, summary, problem, documents }: Run) => ({ id, type, focus, status, startedAt, endedAt, summary, problem, documents }) as PastRun;
 
 test("every run is saved as it ended, finished, failed or stopped, with its type, focus, times, summary and problem", async () => {
   const finished = await play("scrape", "scrape", "product manager");
@@ -336,7 +336,7 @@ test("closing JobSleuth stops its run, and it is saved as stopped with an end ti
 
 test("a run cut off by a crash shows as interrupted when JobSleuth starts again, and a new run can start", async () => {
   const startedAt = new Date().toISOString();
-  saveRun(db, { id: "cut-off", type: "rank", focus: null, drafting: null, status: "running", startedAt, endedAt: null, step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null });
+  saveRun(db, { id: "cut-off", type: "rank", focus: null, drafting: null, status: "running", startedAt, endedAt: null, step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null });
   await runs.close();
   runs = createRuns(db); // JobSleuth starting again; afterEach closes this one
   expect(recentRuns(db).find(({ id }) => id === "cut-off")).toMatchObject({ status: "interrupted", endedAt: null });

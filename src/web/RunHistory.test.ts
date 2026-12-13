@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { runDocumentHref } from "../shared/documents";
 import type { PastRun } from "../shared/run";
 import { createApp } from "../server/app";
 import { openDb } from "../server/db";
@@ -8,7 +9,8 @@ import { createRuns } from "../server/runs";
 import { ended, JOB_SEARCH, setEnv, STAND_IN, until } from "../server/runTestHelpers";
 import { fetchHistory } from "./runClient";
 import { RunHistoryView } from "./RunHistory";
-import { historyEmptyText, pastRunTimeText } from "./runText";
+import { DraftResult } from "./DraftResult";
+import { historyEmptyText, missingDocumentText, NOT_SUBMITTED, pastRunTimeText } from "./runText";
 
 // Times are local: run in a zone far from UTC, so a start shown in UTC would be wrong.
 const savedTz = process.env.TZ;
@@ -21,7 +23,7 @@ afterAll(() => {
 });
 
 const past = (change: Partial<PastRun> = {}): PastRun => ({
-  id: "r1", type: "rank", focus: null, status: "finished", startedAt: "2026-11-20T10:00:00.000Z", endedAt: "2026-11-20T10:03:05.000Z", summary: null, problem: null, ...change,
+  id: "r1", type: "rank", focus: null, status: "finished", startedAt: "2026-11-20T10:00:00.000Z", endedAt: "2026-11-20T10:03:05.000Z", summary: null, problem: null, documents: null, ...change,
 });
 const view = (runs: PastRun[] | null, problem: string | null = null) => renderToStaticMarkup(createElement(RunHistoryView, { runs, problem }));
 
@@ -51,6 +53,18 @@ test("a past run's summary shows formatted from its Markdown, as in the run pane
   const summary = html.slice(html.indexOf('<div class="summary"'), html.lastIndexOf("</li>"));
   for (const part of ["<h3>Job Ranking</h3>", "<strong>Top pick:</strong>", "<table>", '<th scope="col">Role</th>', "<td>90</td>"]) expect(summary).toContain(part);
   for (const raw of ["##", "**", "|"]) expect(html).not.toContain(raw);
+});
+
+test("a saved Apply run that drafted shows, under its head, the not-submitted notice, its documents and the posting; an older run shows none", () => {
+  const documents = { cv: "cv/a.pdf", coverLetter: null };
+  const html = view([past({ id: "d", type: "apply", focus: "https://jobs.example.com/a", documents }), past({ id: "old", type: "apply", focus: "https://jobs.example.com/b" })]);
+  const [drafted, old] = html.split("</li>");
+  expect(drafted).toContain(`</div>${renderToStaticMarkup(createElement(DraftResult, { run: { id: "d", focus: "https://jobs.example.com/a", documents } }))}`);
+  expect(drafted).toContain(`<strong>${NOT_SUBMITTED.title}</strong>`);
+  expect(drafted).toContain(`href="${runDocumentHref("d", "cv")}" target="_blank" rel="noopener noreferrer">Open CV</a>`);
+  expect(drafted).toContain('<a href="https://jobs.example.com/a" target="_blank" rel="noopener noreferrer">View posting</a>');
+  expect(drafted).toContain(missingDocumentText("coverLetter"));
+  expect(old).not.toContain("draftresult");
 });
 
 test("a history that can't be read says so, and the page carries on", async () => {

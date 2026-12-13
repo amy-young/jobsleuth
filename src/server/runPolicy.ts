@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, parse, relative, resolve } from "node:path";
+import { DOCUMENT_KINDS } from "../shared/documents";
 import { DECISIONS, type RefusalReason as SharedRefusalReason, type Run } from "../shared/run";
 import { programName, type SimpleCommand, simpleCommands, type Word } from "./shellCommands";
 
@@ -42,8 +43,8 @@ export const RESULTS_FOLDERS = ["job_scraper", "company_research"];
 // What an Apply run may write once the owner chooses Draft it (`drafting`), and only then: that draft's CV and cover
 // letter, its saved posting and its row in the tracker. Nothing else among the records, the profile files included,
 // and none of these that were there before Draft it (draftFilesIn), but for the tracker gaining lines.
-/** Where the CV and cover letter go: straight inside these folders, nowhere below them. */
-export const DRAFT_FOLDERS = ["cv", "cover_letters"];
+/** Where the CV and cover letter go: straight inside these folders, nowhere below them. The CV's comes first. */
+export const DRAFT_FOLDERS: string[] = Object.values(DOCUMENT_KINDS).map(({ folder }) => folder);
 export const DRAFT_EXTENSIONS = ["tex", "pdf"];
 /** What building a PDF leaves beside it, which the draft may remove (the one `rm` a run is let start). */
 export const BUILD_EXTENSIONS = ["aux", "log", "out", "fls", "fdb_latexmk", "synctex.gz", "xdv", "toc"];

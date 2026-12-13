@@ -3,12 +3,13 @@ import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { runDocumentHref } from "../shared/documents";
 import { DECISIONS, MAX_FOCUS, type Run, type RunAnswer } from "../shared/run";
 import { createApp } from "../server/app";
 import { openDb } from "../server/db";
 import { createRuns } from "../server/runs";
 import { MAX_QUOTED, troubleMessage } from "../server/runTrouble";
-import { ended, JOB_SEARCH, setEnv, STAND_IN, tempDir, until } from "../server/runTestHelpers";
+import { ended, JOB_SEARCH, REPO, setEnv, STAND_IN, tempDir, until } from "../server/runTestHelpers";
 import { App, SnapshotScreen } from "./App";
 import { NO_FILTERS } from "./filterAndSortJobs";
 import { Frame } from "./Frame";
@@ -17,14 +18,14 @@ import { answerAsk, answerQuestion, fetchRun, startRun, stopRun } from "./runCli
 import { heard, keepAsking, missed, NOTHING_HEARD, onPage, refreshedRun } from "./runFollow";
 import { RunContext, type RunState } from "./RunContext";
 import { AskButtons, RunPanelView } from "./RunPanel";
-import { announcement, answerLabel, answerText, askHeading, elapsedText, focusHint, pick, refreshText, runButtonReason } from "./runText";
+import { announcement, answerLabel, answerText, askHeading, elapsedText, focusHint, missingDocumentText, NOT_SUBMITTED, pick, refreshText, runButtonReason } from "./runText";
 import { SCREENS } from "./screens";
 import { fixture, staleAfter } from "./testHelpers";
 
 const START = "2026-11-20T10:00:00.000Z";
 const at = (seconds: number) => new Date(Date.parse(START) + seconds * 1000);
 const run = (change: Partial<Run> = {}): Run => ({
-  id: "r1", type: "rank", status: "running", startedAt: START, endedAt: null, step: "Reading seen_jobs.json", focus: null, drafting: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, ...change,
+  id: "r1", type: "rank", status: "running", startedAt: START, endedAt: null, step: "Reading seen_jobs.json", focus: null, drafting: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null, ...change,
 });
 const panel = (change: Partial<Run> = {}) =>
   renderToStaticMarkup(createElement(RunPanelView, { run: run(change), now: at(65), onStop: async () => null, onReply: async () => null, onAnswerQuestion: async () => null, onDismiss: () => {} }));
@@ -588,3 +589,53 @@ test("markup and instructions in the posting warning and the fit check show as t
     db.close();
   }
 }, 60_000);
+
+/** The closing summary a stand-in run ends with: its last line's result. */
+const resultOf = (name: string) => (JSON.parse(readFileSync(join(REPO, `fixtures/runs/${name}.jsonl`), "utf8").trim().split("\n").pop()!) as { result: string }).result;
+const DRAFTED = { cv: "cv/main_brightwater_ops_analyst.pdf", coverLetter: "cover_letters/cover_brightwater_ops_analyst.pdf" };
+const finishedApply = (change: Partial<Run> = {}) =>
+  run({ id: "a/1", type: "apply", focus: "https://jobs.example.com/brightwater/ops-analyst", status: "finished", endedAt: START, step: null, summary: resultOf("apply"), documents: DRAFTED, ...change });
+
+test("a finished Apply run says first that nothing was submitted, then opens its CV and cover letter and the posting, then shows the checklist and key decisions formatted", () => {
+  const html = panel(finishedApply());
+  const links =
+    `<a class="link" href="${runDocumentHref("a/1", "cv")}" target="_blank" rel="noopener noreferrer">Open CV</a>` +
+    `<a class="link" href="${runDocumentHref("a/1", "coverLetter")}" target="_blank" rel="noopener noreferrer">Open cover letter</a>`;
+  expect(html).toContain(
+    `</div><div class="draftresult"><p class="notice"><strong>${NOT_SUBMITTED.title}</strong> ${NOT_SUBMITTED.text}</p>` +
+      `<div class="draftlinks"><span class="docs">${links}</span><a href="https://jobs.example.com/brightwater/ops-analyst" target="_blank" rel="noopener noreferrer">View posting</a></div></div>`,
+  );
+  expect(runDocumentHref("a/1", "cv")).toBe("/api/runs/a%2F1/cv");
+  expect(html.indexOf("draftresult")).toBeLessThan(html.indexOf('class="summary"'));
+  expect(html).toContain("<h3>Checklist</h3><ul><li>Posting check: passed, the posting is live</li>");
+  expect(html).toContain("<h3>Key decisions</h3><ul><li>Led with the analytics enablement programmes");
+  expect(announcement(finishedApply())).toBe(`Apply: Finished. ${NOT_SUBMITTED.title} CV and cover letter ready to open.`);
+});
+
+test("a finished Apply run says which PDF it didn't find, and a posting address that isn't http or https is not a link", () => {
+  const html = panel(finishedApply({ focus: "javascript:alert(1)", documents: { cv: DRAFTED.cv, coverLetter: null } }));
+  expect(html).toContain(`<p class="missing">${missingDocumentText("coverLetter")}</p>`);
+  expect(missingDocumentText("coverLetter")).toBe("No cover letter PDF from this run was found in cover_letters/.");
+  expect(html).not.toContain("Open cover letter");
+  expect(html).toContain("Posting link (not a web address): javascript:alert(1)");
+  expect(html).not.toContain('href="javascript');
+  expect(announcement(finishedApply({ documents: { cv: null, coverLetter: null } }))).toBe(`Apply: Finished. ${NOT_SUBMITTED.title} No PDF from this run was found.`);
+});
+
+test("Not this one, a rank run and a run still going show no drafts and no notice", () => {
+  for (const change of [{ documents: null, summary: DECISIONS.draft.ended }, { type: "rank" as const, documents: null }, { status: "running" as const, endedAt: null }]) {
+    const html = panel(finishedApply(change));
+    expect(html).not.toContain("draftresult");
+    expect(html).not.toContain(NOT_SUBMITTED.title);
+  }
+  expect(announcement(finishedApply({ documents: null }))).toBe("Apply: Finished.");
+});
+
+test("markup in a finished Apply run's checklist and key decisions shows as text", () => {
+  const summary = resultOf("apply-hostile");
+  expect(summary).toContain("## Checklist");
+  const html = panel(finishedApply({ summary, documents: { cv: null, coverLetter: null } }));
+  for (const part of ["&lt;img src=x onerror=alert(1)&gt;", "&lt;script&gt;alert(1)&lt;/script&gt;", "&lt;b&gt;both&lt;/b&gt;", "../outside/cv.pdf"]) expect(html).toContain(part);
+  expect(html).not.toMatch(/<(img|script|b)\b/);
+  expect(html).not.toContain("Open CV");
+});

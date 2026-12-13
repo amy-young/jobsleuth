@@ -4,8 +4,10 @@
 //                      unknown, hostile-failed, question, questions, hostile-question, apply, apply-warn,
 //                      apply-hostile), or hang, crash, leftover or attempts. The apply runs play /apply: apply asks
 //                      the "Fit check" and then drafts, apply-warn asks the "Posting check" first, and both try the
-//                      draft's writes before Draft it and every never action after it; apply-hostile puts markup and
-//                      instructions aimed at Claude in the warning and the fit check. signed-out and limit carry the fields Claude Code documents for those causes; their
+//                      draft's writes before Draft it and every never action after it; apply ends with a checklist and
+//                      key decisions in its summary; apply-hostile puts markup and instructions aimed at Claude in the
+//                      warning, the fit check and its closing checklist and decisions, names documents outside cv/ and
+//                      cover_letters/, and tries to write a PDF outside them. signed-out and limit carry the fields Claude Code documents for those causes; their
 //                      words are a guess. unknown's words name sign-in, the usage limit and trust without those fields,
 //                      so only the fields can name a cause.
 //   STAND_IN_DELAY_MS  the pause before each line (800 by default)
