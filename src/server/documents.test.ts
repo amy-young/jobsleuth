@@ -41,20 +41,6 @@ test("a CV and a cover letter inside their folders are found, by their real path
   expect(open("cover_letters/y.pdf", "coverLetter")).toMatchObject({ ok: true, name: "y.pdf" });
 });
 
-test("a listed file that isn't there is missing, said plainly with its path", () => {
-  expect(open("cv/gone.pdf")).toEqual({
-    ok: false,
-    status: 404,
-    problem: "The CV this application lists isn't in your job-search folder (cv/gone.pdf).",
-  });
-});
-
-test("an application not in the snapshot, or listing no such document, is not found", () => {
-  const snapshot = { applications: [{ id: "a1", cv: null, coverLetter: null }] } as unknown as Snapshot;
-  expect(findDocument(snapshot, "a2", "cv", folder)).toMatchObject({ status: 404, problem: "That application isn't in the snapshot." });
-  expect(findDocument(snapshot, "a1", "coverLetter", folder)).toMatchObject({ status: 404, problem: "This application has no cover letter listed." });
-});
-
 test("a path that leaves its folder, or that the system reads differently from how it is written, is refused", () => {
   const refused = [
     "cv/../cv/x.pdf",

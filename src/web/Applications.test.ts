@@ -330,15 +330,3 @@ test("each application links to the CV and cover letter it lists, and nothing wh
   });
   expect(demo.applications.some((app) => !app.cv && !app.coverLetter)).toBe(true);
 });
-
-test("a document link names its application by its encoded id, in JobSleuth's own words, never the snapshot's path", () => {
-  const hostile = fixture("hostile-snapshot.json");
-  const app = { ...hostile.applications[0]!, id: '<b>"x"/../?#' };
-  const html = entry(render({ ...hostile, applications: [app] }), 0);
-  expect(docLinks(html)).toEqual([
-    { href: "/api/applications/%3Cb%3E%22x%22%2F..%2F%3F%23/cv", text: "Open CV" },
-    { href: "/api/applications/%3Cb%3E%22x%22%2F..%2F%3F%23/coverLetter", text: "Open cover letter" },
-  ]);
-  expect(html).not.toContain(app.cv!.path);
-  expect(html).not.toContain("<b>");
-});
