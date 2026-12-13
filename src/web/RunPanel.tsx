@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { type Ask, DECISIONS, type DecisionKind, isGoing, MAX_ANSWER, type Question, type Run } from "../shared/run";
+import { type Ask, DECISIONS, type DecisionKind, isGoing, MAX_ANSWER, type ProfileChange, type Question, type Run, visible } from "../shared/run";
 import { useRun } from "./RunContext";
 import {
   answerLabel,
@@ -9,6 +9,7 @@ import {
   elapsedText,
   ownAnswerLabel,
   pick,
+  PROPOSAL_TEXT,
   questionHeading,
   reasonText,
   refreshText,
@@ -146,10 +147,33 @@ function QuestionCard({ question, onSend, onAnswered }: { question: Question; on
 }
 
 /**
+ * A proposed profile change: the file, then the text it replaces and that text with the addition, each whole and as
+ * text, with hidden characters written out, in a region a keyboard can scroll.
+ */
+function ProposalText({ proposal }: { proposal: ProfileChange }) {
+  const id = useId();
+  return (
+    <>
+      <p className="proposalfile">
+        {PROPOSAL_TEXT.file}: <code>{proposal.file}</code>
+      </p>
+      {(["old", "new"] as const).map((part) => (
+        <div key={part}>
+          <h4 id={`${id}${part}`}>{PROPOSAL_TEXT[part]}</h4>
+          <div className="summary decisiontext" role="region" aria-labelledby={`${id}${part}`} tabIndex={0}>
+            <p className="plain">{visible(proposal[part])}</p>
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
+/**
  * One of JobSleuth's decisions in an Apply run: what Claude found, whole, in a region a keyboard can scroll (the fit
- * check's Markdown built into elements by SummaryText, the posting warning as plain text), then JobSleuth's two
- * choices, going on first. No answer of the owner's own: JobSleuth acts on the choice itself. Like a card, it never
- * takes focus when it appears; once answered, `onAnswered` moves focus on.
+ * check's Markdown built into elements by SummaryText, the posting warning as plain text, a profile change by
+ * ProposalText), then JobSleuth's two choices, going on first. No answer of the owner's own: JobSleuth acts on the
+ * choice itself. Like a card, it never takes focus when it appears; once answered, `onAnswered` moves focus on.
  */
 function DecisionCard({ question, decision, onSend, onAnswered }: { question: Question; decision: DecisionKind; onSend: SendAnswers; onAnswered: () => void }) {
   const [sending, setSending] = useState(false);
@@ -168,9 +192,13 @@ function DecisionCard({ question, decision, onSend, onAnswered }: { question: Qu
   return (
     <div className="askcard decisioncard" role="group" aria-labelledby={id}>
       <h3 id={id}>{DECISION_HEADINGS[decision]}</h3>
-      <div className="summary decisiontext" role="region" aria-labelledby={id} tabIndex={0}>
-        {decision === "draft" ? <SummaryText text={text} /> : <p className="plain">{text}</p>}
-      </div>
+      {question.proposal ? (
+        <ProposalText proposal={question.proposal} />
+      ) : (
+        <div className="summary decisiontext" role="region" aria-labelledby={id} tabIndex={0}>
+          {decision === "draft" ? <SummaryText text={text} /> : <p className="plain">{text}</p>}
+        </div>
+      )}
       <div className="askbuttons">
         <button type="button" className="primary" disabled={sending} onClick={() => void choose(go)}>
           {go}

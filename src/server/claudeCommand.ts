@@ -83,7 +83,8 @@ const ADVICE: Record<RunType, string> = {
     `When the fit check is ready, ask with AskUserQuestion, header "${draft.header}", with the fit check in full as the question and the choices "${draft.go}" and "${draft.decline}". ` +
     `Write nothing before the owner chooses ${draft.go}. ` +
     `Build the PDFs only with ${BUILD}, if it exists; never run lualatex, xelatex or any other TeX program yourself. If it doesn't exist, leave the .tex files and say in your summary that the PDFs aren't built. ` +
-    "If a change to the profile is refused, leave the profile as it is and carry on with the application. " +
+    "To add a fact to the profile, Edit that profile file with old_string text already in it and new_string keeping that text with your addition, one change at a time; " +
+    "JobSleuth shows it to the owner to approve or decline. If it is declined or refused, leave the profile as it is and carry on with the application. " +
     "If something else is refused, carry on without it. " +
     QUESTIONS +
     'Finish with a short summary of what you drafted, then a section headed "## Checklist" giving the result of each check you ran, then a section headed "## Key decisions" with the decisions you made and why. ' +
@@ -94,10 +95,10 @@ const ADVICE: Record<RunType, string> = {
 /**
  * The arguments after the program. The command itself is not among them: it goes in through standard input. `relay`
  * is where this run's hook and permission prompt tool reach JobSleuth. `resume` is the conversation to carry on, when
- * the owner has answered its question; `drafting`, whether the owner has chosen Draft it (runRules.ts). Everything else
- * is the same as at the start.
+ * the owner has answered its question; `drafting`, whether the owner has chosen Draft it; `approving`, whether an
+ * approved profile change waits to be made (runRules.ts). Everything else is the same as at the start.
  */
-export function claudeArgs(type: RunType, relay: Relay, resume?: string, drafting = false): string[] {
+export function claudeArgs(type: RunType, relay: Relay, resume?: string, drafting = false, approving = false): string[] {
   return [
     "-p",
     ...["--output-format", "stream-json"],
@@ -107,7 +108,7 @@ export function claudeArgs(type: RunType, relay: Relay, resume?: string, draftin
     "--strict-mcp-config",
     ...promptArgs(relay),
     ...["--tools", runTools(type)],
-    ...["--settings", JSON.stringify(runSettings(type, relay, drafting))],
+    ...["--settings", JSON.stringify(runSettings(type, relay, drafting, approving))],
     ...["--append-system-prompt", ADVICE[type]],
     ...(resume ? ["--resume", resume] : []),
   ];
@@ -123,10 +124,16 @@ export function answerPrompt(items: QuestionItem[], answers: string[]): string {
 }
 
 /**
- * What Claude is told when the owner chooses to go on at one of JobSleuth's decisions: one fixed line, starting with
- * JobSleuth's own words. For the fit check it names what the run may now write.
+ * What Claude is told when the owner chooses to go on at one of JobSleuth's decisions, or declines the one that carries
+ * the run on (a profile change): one fixed line, starting with JobSleuth's own words. For the fit check it names what
+ * the run may now write.
  */
-export function decisionPrompt(decision: DecisionKind): string {
+export function decisionPrompt(decision: DecisionKind, chose: "go" | "decline" = "go"): string {
+  if (decision === "profile") {
+    return chose === "go"
+      ? "The owner approved the change you proposed to the profile. Make it now with Edit, with exactly the same file, old_string and new_string; any other change to the profile is refused. Carry on with the application from where you stopped."
+      : "The owner declined the change you proposed to the profile. Leave the profile as it is and carry on with the application from where you stopped.";
+  }
   if (decision === "posting") return `The owner chose ${posting.go} after the posting check. Carry on with the application from where you stopped.`;
   return (
     `The owner chose ${draft.go}. You may now write this application's CV and cover letter as .tex and .pdf files straight inside ${folders}, ` +

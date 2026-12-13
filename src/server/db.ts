@@ -5,6 +5,7 @@ import { localDate } from "../shared/localDate";
 import { DOCUMENT_KINDS, type DocumentKind } from "../shared/documents";
 import { DECISIONS, HISTORY_LENGTH, isDrafted, type PastRun, type Question, type Run, type RunDocuments, UNENDED } from "../shared/run";
 import { sessionId } from "./claudeStream";
+import { PROFILE_FILES } from "./runPolicy";
 
 // Every event the app records, named once. The server writes them and `bun run stats` reads them,
 // so both import this list instead of typing the strings. Add your product's events here.
@@ -184,13 +185,16 @@ function readDocuments(saved: string | null): RunDocuments | null {
   }
 }
 
-/** A saved question, when it has the shape saveRun gave it. */
+/** A saved question, when it has the shape saveRun gave it: a profile decision with a change to one of the profile files. */
 function readQuestion(saved: string | null): Question | null {
   try {
     const question = JSON.parse(saved ?? "null") as Question | null;
     const decision = question?.decision;
     const known = decision === undefined || (typeof decision === "string" && Object.hasOwn(DECISIONS, decision));
-    return typeof question?.id === "string" && Array.isArray(question.items) && question.items.length > 0 && known ? question : null;
+    const proposal = question?.proposal;
+    const proposed = proposal === undefined || (PROFILE_FILES.includes(proposal?.file) && typeof proposal.old === "string" && typeof proposal.new === "string");
+    const shaped = known && proposed && (decision === "profile") === (proposal !== undefined);
+    return typeof question?.id === "string" && Array.isArray(question.items) && question.items.length > 0 && shaped ? question : null;
   } catch {
     return null;
   }

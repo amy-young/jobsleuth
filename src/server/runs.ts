@@ -1,13 +1,13 @@
 import type { Database } from "bun:sqlite";
 import { statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { DECISIONS, type DecisionKind, isGoing, type Question, type QuestionItem, type RefusalReason, type Refresh, type Run, type RunAnswer, type RunType, RUN_TYPES } from "../shared/run";
+import { DECISIONS, type DecisionKind, isGoing, type ProfileChange, type Question, type QuestionItem, type RefusalReason, type Refresh, type Run, type RunAnswer, type RunType, RUN_TYPES } from "../shared/run";
 import { interruptLeftovers, saveRun, waitingRun } from "./db";
 import { answerPrompt, claudeArgs, claudeProgram, decisionPrompt, EXPORTER, pythonProgram } from "./claudeCommand";
 import { type ClaudeTrouble, claudeReader, questionFrom, refusalFor, sessionId, wanted } from "./claudeStream";
 import { type Judge, openPermissions, type Reply } from "./permissionPrompt";
 import { draftedDocuments } from "./documents";
-import { decide, draftFilesIn, type ToolRequest } from "./runPolicy";
+import { type Approval, decide, draftFilesIn, type ToolRequest } from "./runPolicy";
 import { claudeProblem, EXPORT_STOPPED, exportedElsewhere, exportFailed, exportUnusable, pythonProblem, troubleMessage } from "./runTrouble";
 import { EXPORTED_SNAPSHOT, jobSearchDir, readSnapshot, snapshotPath } from "./snapshot";
 
@@ -24,7 +24,10 @@ import { EXPORTED_SNAPSHOT, jobSearchDir, readSnapshot, snapshotPath } from "./s
 //
 // Two of an Apply run's questions are JobSleuth's own decisions (DECISIONS): the same wait, with JobSleuth's two
 // choices. Declining ends the run here, with nothing more started; going on carries it on with JobSleuth's own words,
-// and going on at the fit check is the owner's approval for the run to write its draft (`drafting`).
+// and going on at the fit check is the owner's approval for the run to write its draft (`drafting`). The third
+// decision comes from Claude's Edit of a profile file, which the policy holds as a proposal: the same wait, with the
+// exact change. Approve carries the run on with the approval of that one change (`approved`); Decline carries it on
+// without.
 
 /** The command each run type gives Claude Code; a focus, or Apply's posting address, follows it after a space. */
 const COMMANDS: Record<RunType, string> = { rank: "/rank", scrape: "/job-scraper", apply: "/apply" };
@@ -82,6 +85,11 @@ export function createRuns(db: Database): Runs {
    * can arrive before the output says; a waiting run resumes it.
    */
   let session: string | null = saved?.session ?? null;
+  /**
+   * The owner's approval of a profile change, for the Claude Code started with it, which may make that change once.
+   * Never saved: a run that is closed while running is stopped, so nothing resumes it.
+   */
+  let approved: Approval | null = null;
   let keeper: Keeper | null = null;
   /** The Claude Code that was ended for a question, so its end leaves the run waiting. */
   let parked: Keeper | null = null;
@@ -119,6 +127,7 @@ export function createRuns(db: Database): Runs {
     };
     run = started;
     session = null;
+    approved = null;
     saveRun(db, started);
     refusals.clear();
     ended = launch(started, focus ? `${COMMANDS[type]} ${focus}` : COMMANDS[type]);
@@ -136,7 +145,7 @@ export function createRuns(db: Database): Runs {
       permissions = openPermissions(judge);
       const program = claudeProgram(process.env.CLAUDE_PATH);
       if (!Array.isArray(program)) throw new Error(claudeProblem(program));
-      const claude = (keeper = startKeeper(folder, [...program, ...claudeArgs(going.type, permissions.relay, resume, going.drafting !== null)], input, process.env));
+      const claude = (keeper = startKeeper(folder, [...program, ...claudeArgs(going.type, permissions.relay, resume, going.drafting !== null, approved !== null)], input, process.env));
       const closing = permissions;
       return follow(going, claude, refuse, (id) => (session = id))
         .then(async (outcome) => {
@@ -165,6 +174,7 @@ export function createRuns(db: Database): Runs {
     ending.status = status;
     ending.problem = problem;
     ending.question = null;
+    approved = null;
     ending.endedAt = new Date().toISOString();
     saveRun(db, ending);
   }
@@ -186,12 +196,19 @@ export function createRuns(db: Database): Runs {
   const judge: Judge = async (request, via, cancelled) => {
     const going = run;
     if (!going) return GONE;
-    const decision = decide(request, folder, going);
+    const decision = decide(request, folder, { ...going, approved });
     if (decision.verdict === "deny") {
       refuse(request.id, refusalFor(request.tool, request.input), decision.reason);
       return { allow: false, message: decision.message };
     }
     session = sessionId(request.session) ?? session;
+    if (decision.verdict === "propose") {
+      if (going.status !== "running") return GONE;
+      if (session !== null) return park(going, [proposalItem(decision.change)], "profile", decision.change);
+      refuse(request.id, refusalFor(request.tool, request.input), "other");
+      return { allow: false, message: NOT_ASKED };
+    }
+    if (decision.verdict === "allow" && decision.spends && approved?.use === null) approved.use = request.id;
     const question = questionFrom(request.tool, request.input);
     if (question !== null) {
       if (going.status !== "running") return GONE;
@@ -219,11 +236,11 @@ export function createRuns(db: Database): Runs {
     if (!card) return false;
     const { request, settle } = card;
     // The policy has the last word: what it refuses now, Allow can't change.
-    const decision = allow && run ? decide(request, folder, run) : null;
+    const decision = allow && run ? decide(request, folder, { ...run, approved }) : null;
     if (decision?.verdict === "deny") {
       refuse(request.id, refusalFor(request.tool, request.input), decision.reason);
       settle({ allow: false, message: decision.message });
-    } else if (decision) {
+    } else if (decision?.verdict === "allow" || decision?.verdict === "ask") {
       settle({ allow: true });
     } else {
       refuse(request.id, refusalFor(request.tool, request.input), "denied");
@@ -235,14 +252,21 @@ export function createRuns(db: Database): Runs {
   /**
    * Holds Claude's question and leaves the run waiting for the owner: saved first, so a crash from here on leaves it
    * waiting, then Claude Code is ended. The reply comes once Claude Code has gone, so it never reaches Claude. One of
-   * JobSleuth's decisions offers JobSleuth's two choices in place of Claude's.
+   * JobSleuth's decisions offers JobSleuth's two choices in place of Claude's, and a profile decision carries the change.
+   * Any approval the ended Claude Code had goes with it.
    */
-  function park(going: Run, items: QuestionItem[], decision: DecisionKind | null): Promise<Reply> {
+  function park(going: Run, items: QuestionItem[], decision: DecisionKind | null, proposal?: ProfileChange): Promise<Reply> {
     const claude = (parked = keeper!);
     going.status = "waiting";
     going.question = decision
-      ? { id: crypto.randomUUID(), items: [{ ...items[0]!, options: [DECISIONS[decision].go, DECISIONS[decision].decline].map((label) => ({ label, description: null })), multiSelect: false }], decision }
+      ? {
+          id: crypto.randomUUID(),
+          items: [{ ...items[0]!, options: [DECISIONS[decision].go, DECISIONS[decision].decline].map((label) => ({ label, description: null })), multiSelect: false }],
+          decision,
+          ...(proposal && { proposal }),
+        }
       : { id: crypto.randomUUID(), items };
+    approved = null;
     settleAll("stopped");
     saveRun(db, going, session);
     end(claude);
@@ -252,24 +276,28 @@ export function createRuns(db: Database): Runs {
   function answerQuestion(id: string, answers: string[]): string | null {
     const going = run;
     if (going?.status !== "waiting" || going.question?.id !== id) return NOT_WAITING;
-    const { items, decision } = going.question;
+    const { items, decision, proposal } = going.question;
     const choice = decision ? DECISIONS[decision] : null;
     if (choice && (answers.length !== 1 || (answers[0] !== choice.go && answers[0] !== choice.decline))) return `Choose ${choice.go} or ${choice.decline}.`;
     if (answers.length !== items.length) return "Answer each of Claude's questions once.";
-    if (choice && answers[0] === choice.decline) {
+    const declined = choice !== null && answers[0] === choice.decline;
+    const summary = declined ? choice.ended : null;
+    if (summary !== null) {
       // Ended here, once the Claude Code that asked has gone, with nothing more started and the folder as it was.
       going.status = "stopping";
       ended = ended.then(() => {
-        going.summary = choice.ended;
+        going.summary = summary;
         finish(going, "finished");
       });
       return null;
     }
     const reason = unavailable();
     if (reason !== null) return reason;
-    const prompt = decision ? decisionPrompt(decision) : answerPrompt(items, answers);
+    const prompt = decision ? decisionPrompt(decision, declined ? "decline" : "go") : answerPrompt(items, answers);
     // The approval to write the draft, with what it doesn't hand over, saved with the run before Claude Code carries on.
     if (decision === "draft") going.drafting = draftFilesIn(jobSearchDir()!);
+    // The approval of this one profile change, for the Claude Code carrying on.
+    if (decision === "profile" && !declined) approved = { change: proposal!, use: null };
     const resume = session!;
     going.status = "running";
     going.question = null;
@@ -367,6 +395,9 @@ function decisionIn(run: Run, items: QuestionItem[]): DecisionKind | null {
   if (header === DECISIONS.posting.header) return "posting";
   return header === DECISIONS.draft.header && !run.drafting ? "draft" : null;
 }
+
+/** The one question of a profile decision: which file, in JobSleuth's own words. The change itself is the proposal. */
+const proposalItem = (change: ProfileChange): QuestionItem => ({ question: `Add this to ${change.file}?`, header: null, options: [], multiSelect: false });
 
 type Keeper = ReturnType<typeof startKeeper>;
 

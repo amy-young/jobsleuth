@@ -229,9 +229,12 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .ownanswer input{flex:1 1 240px;min-width:0;padding:9px 12px;border-radius:8px;background:var(--panel);color:var(--ink);border:1px solid var(--muted);font-weight:400}
 /* One of JobSleuth's decisions in an Apply run (.decisioncard, an .askcard): what Claude found in the summary's
    formatted, scrolling region (the posting warning as plain text keeping its line breaks), then the two choices as the
-   card's .primary and .deny. */
+   card's .primary and .deny. A profile change names its file (.proposalfile) and puts the text it replaces and that
+   text with the addition each in its own region under an h4; long words and paths wrap, so it holds at 390 px. */
 .decisioncard .decisiontext{margin-top:0}
-.decisiontext .plain{white-space:pre-wrap}
+.decisiontext .plain{white-space:pre-wrap;overflow-wrap:anywhere}
+.proposalfile{margin:0 0 6px;overflow-wrap:anywhere}
+.decisioncard h4{margin:10px 0 4px;font-size:14px}
 /* The run history (#runs): one .box per past run in an ordered list, its top row the run panel's .runhead with the run's
    name as an h3, its status pill (an interrupted run's in the amber warn pair) and when it ran, then the run panel's
    problem line and its formatted .summary. The history's h3 and p rules are scoped to its own top row and problem line,

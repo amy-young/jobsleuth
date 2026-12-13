@@ -26,17 +26,24 @@ const deny = (covers: Covers, rules: string[]) => rules.map((rule) => ({ covers,
 /** Rules against changing files. A bare path matches at any depth, and an Edit rule also covers Write. */
 const changing = (...paths: string[]) => paths.map((path) => `Edit(${path})`);
 
+/** The framework folders that hold a profile file. */
+const PROFILE_FOLDERS = FRAMEWORK_FOLDERS.filter((folder) => PROFILE_FILES.some((file) => file.startsWith(`${folder}/`)));
+
 /**
  * The deny rules a run starts with. Once the owner has chosen Draft it (`drafting`), the rules against changing the
  * tracker and the record folders, and against `rm`, are left out: Claude Code would refuse the draft's files and the
  * cleanup of its build files by them before asking the hook. The hook, runPolicy.ts, is then the wall for what they
- * covered, and allows only what the drafting approval names there. The profile and framework rules stay.
+ * covered, and allows only what the drafting approval names there. While the owner's approval of a profile change
+ * waits to be made (`approving`), the rules against the profile files are left out, and a framework folder holding
+ * one is denied only straight inside it (its own settings), not below: the hook is then the wall there, and allows
+ * only the approved change. Every other framework rule stays.
  */
-export function denyRules(drafting: boolean): { covers: Covers; rule: string }[] {
+export function denyRules(drafting: boolean, approving = false): { covers: Covers; rule: string }[] {
+  const frameworkFolder = (folder: string) => (approving && PROFILE_FOLDERS.includes(folder) ? `${folder}/*` : `${folder}/**`);
   return [
-    ...deny("framework", changing(...FRAMEWORK_FOLDERS.map((folder) => `${folder}/**`), ...FRAMEWORK_FILES)),
+    ...deny("framework", changing(...FRAMEWORK_FOLDERS.map(frameworkFolder), ...FRAMEWORK_FILES)),
     ...deny("framework", changing(...SCRIPT_EXTENSIONS.map((ext) => `*.${ext}`))),
-    ...deny("records", changing(...(drafting ? [] : [TRACKER, ...RECORD_FOLDERS.map((folder) => `${folder}/**`)]), ...PROFILE_FILES)),
+    ...deny("records", changing(...(drafting ? [] : [TRACKER, ...RECORD_FOLDERS.map((folder) => `${folder}/**`)]), ...(approving ? [] : PROFILE_FILES))),
     // A program by name, as a .exe, and by a path.
     ...REFUSED_PROGRAMS.flatMap(({ covers, programs }) =>
       deny(covers, programs.filter((name) => !drafting || name !== CLEANUP_PROGRAM).flatMap((name) => [`Bash(${name} *)`, `Bash(${name}.exe *)`, `Bash(*/${name} *)`])),
@@ -74,15 +81,15 @@ export function runTools(type: RunType): string {
 }
 
 /**
- * Claude Code's settings for a run of this type, with the hook that reaches this run's policy through `relay`, and
- * whether the owner has chosen Draft it.
+ * Claude Code's settings for a run of this type, with the hook that reaches this run's policy through `relay`,
+ * whether the owner has chosen Draft it, and whether an approved profile change waits to be made.
  */
-export function runSettings(type: RunType, relay: Relay, drafting: boolean) {
+export function runSettings(type: RunType, relay: Relay, drafting: boolean, approving = false) {
   return {
     permissions: {
       blockReadsOutsideWorkingDirectories: true,
       blockWritesOutsideWorkingDirectories: true,
-      deny: denyRules(drafting).map(({ rule }) => rule),
+      deny: denyRules(drafting, approving).map(({ rule }) => rule),
       allow: ALLOW[type],
     },
     hooks: hookSettings(relay),
