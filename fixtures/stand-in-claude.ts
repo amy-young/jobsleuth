@@ -1,17 +1,22 @@
 // The stand-in for Claude Code: it reads its command from standard input and answers in Claude Code's streaming JSON,
 // without calling anything. CLAUDE_PATH points at it. Environment variables choose what it does:
 //   STAND_IN_RUN       a file in fixtures/runs/ (normal, scrape, refused, ask, hostile, failed, signed-out, limit,
-//                      unknown, hostile-failed), or hang, crash, leftover or attempts. signed-out and limit carry the
-//                      fields Claude Code documents for those causes; their words are a guess. unknown's words name
-//                      sign-in, the usage limit and trust without those fields, so only the fields can name a cause.
+//                      unknown, hostile-failed, question, questions, hostile-question), or hang, crash, leftover or
+//                      attempts. signed-out and limit carry the fields Claude Code documents for those causes; their
+//                      words are a guess. unknown's words name sign-in, the usage limit and trust without those fields,
+//                      so only the fields can name a cause.
 //   STAND_IN_DELAY_MS  the pause before each line (800 by default)
-//   STAND_IN_RECORD    a file to write how it was started to, as JSON
+//   STAND_IN_RECORD    a file to write how it was started to, with its process id, as JSON
 //   STAND_IN_PIDS      a file to write the ids of every process it started to, its own included, as JSON
 //   STAND_IN_ATTEMPTS  tool calls, as a JSON list of { id, tool, input }, for STAND_IN_RUN=attempts
 //   STAND_IN_OUTCOMES  a file to write what became of each tool call to, a JSON line each
 // A tool call (an "attempt" line in a run, or one of STAND_IN_ATTEMPTS) goes through permissions as Claude Code's do:
 // the PreToolUse hook, the deny rules, then the run's and the project's allow rules, then the permission prompt tool
 // over MCP, all read from its own arguments. The call itself is never carried out.
+// A run file may come in parts, split by a line {"resume": true}: a conversation Claude carries on. A start plays the
+// first part, announcing the conversation as stand-in-<run>-0; started again with --resume stand-in-<run>-<n>, it plays
+// part n+1 as stand-in-<run>-<n+1>, with {{input}} in its result replaced by what it was given. Claude Code would find
+// no other conversation. The id changes with each part, so resuming a stale one replays the wrong part.
 import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -29,7 +34,7 @@ async function play() {
   const stdin = await Bun.stdin.text();
   if (env.STAND_IN_RECORD) {
     // One line per start, so a test can also count them.
-    appendFileSync(env.STAND_IN_RECORD, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), stdin, env }) + "\n");
+    appendFileSync(env.STAND_IN_RECORD, JSON.stringify({ pid: process.pid, argv: process.argv.slice(2), cwd: process.cwd(), stdin, env }) + "\n");
   }
 
   const run = env.STAND_IN_RUN || "normal";
@@ -49,20 +54,35 @@ async function play() {
     console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "Done.", permission_denials: [] }));
     process.exit(0);
   }
-  const lines =
+  const parts =
     run === "attempts"
       ? [
-          ...(JSON.parse(env.STAND_IN_ATTEMPTS ?? "[]") as Attempt[]).map((attempt) => JSON.stringify({ attempt })),
-          JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "Done.", permission_denials: [] }),
+          [
+            ...(JSON.parse(env.STAND_IN_ATTEMPTS ?? "[]") as Attempt[]).map((attempt) => JSON.stringify({ attempt })),
+            JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "Done.", permission_denials: [] }),
+          ],
         ]
-      : readFileSync(join(import.meta.dir, "runs", `${run}.jsonl`), "utf8").split(/\r?\n/);
+      : readFileSync(join(import.meta.dir, "runs", `${run}.jsonl`), "utf8")
+          .split(/\r?\n/)
+          .filter(Boolean)
+          .reduce<string[][]>((split, line) => (JSON.parse(line).resume ? split.push([]) : split.at(-1)!.push(line), split), [[]]);
+  const resumed = argAfter("--resume");
+  const part = resumed === undefined ? 0 : Number(resumed.match(new RegExp(`^stand-in-${run}-(\\d+)$`))?.[1] ?? NaN) + 1;
+  if (!parts[part]) {
+    console.error(`No conversation found with session ID: ${resumed}`);
+    process.exit(1);
+  }
+  // The file's own init line gives way to one naming this part's conversation.
+  session = `stand-in-${run}-${part}`;
+  const lines = [JSON.stringify({ type: "system", subtype: "init", session_id: session }), ...parts[part]];
   for (const line of lines) {
-    if (!line) continue;
     await Bun.sleep(Number(env.STAND_IN_DELAY_MS ?? 800));
     const message = JSON.parse(line);
     if (message.attempt) await attempt(message.attempt);
-    else if (message.type === "result") console.log(JSON.stringify({ ...message, permission_denials: [...(message.permission_denials ?? []), ...denials] }));
-    else console.log(line);
+    else if (message.type === "result") {
+      const result = typeof message.result === "string" ? message.result.replace("{{input}}", stdin.trim()) : message.result;
+      console.log(JSON.stringify({ ...message, result, permission_denials: [...(message.permission_denials ?? []), ...denials] }));
+    } else if (message.type !== "system" || message.subtype !== "init") console.log(line);
   }
   mcp?.kill();
   process.exit(0);
@@ -74,6 +94,8 @@ interface Attempt {
   input: Record<string, unknown>;
 }
 
+/** The conversation this start plays, which its hook calls are told as Claude Code's are. */
+let session = "";
 const denials: { tool_name: string; tool_use_id: string; tool_input: unknown }[] = [];
 const argAfter = (flag: string) => (process.argv.includes(flag) ? process.argv[process.argv.indexOf(flag) + 1] : undefined);
 
@@ -96,7 +118,7 @@ async function permission(id: string, tool: string, input: Record<string, unknow
   const hooks = (settings.hooks?.PreToolUse ?? []).flatMap((entry) => entry.hooks);
   for (const hook of hooks) {
     const ran = Bun.spawn([hook.command, ...hook.args], {
-      stdin: new Blob([JSON.stringify({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: input, tool_use_id: id, cwd: process.cwd() })]),
+      stdin: new Blob([JSON.stringify({ hook_event_name: "PreToolUse", session_id: session, tool_name: tool, tool_input: input, tool_use_id: id, cwd: process.cwd() })]),
       stdout: "pipe",
       stderr: "ignore",
       windowsHide: true,

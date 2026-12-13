@@ -165,12 +165,6 @@ test("what the folder's own settings approve runs without a card, but the policy
   expect(existsSync(join(temp.dir, "planted-ran"))).toBe(false);
 }, 60_000);
 
-test("a multiple-choice question gets no answer, the run goes on, and the panel says so", async () => {
-  start([{ id: "q1", tool: "AskUserQuestion", input: { questions: [{ question: "Rank remote roles first?", options: [{ label: "Yes" }, { label: "No" }] }] } }]);
-  const run = await ended(runs);
-  expect(run).toMatchObject({ status: "finished", refused: [{ what: "Ask “Rank remote roles first?”", reason: "question" }] });
-}, 30_000);
-
 test("Stop works while a card waits, and ends everything, the relay included", async () => {
   start([bash("t1", "ls job_scraper && pwd")]);
   const ask = await card();

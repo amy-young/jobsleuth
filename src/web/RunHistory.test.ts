@@ -55,8 +55,8 @@ test("a past run's summary shows formatted from its Markdown, as in the run pane
 
 test("a history that can't be read says so, and the page carries on", async () => {
   const problem = await fetchHistory(async () => new Response("<html>", { status: 500 })).then(() => null, (err: Error) => err.message);
-  expect(problem).toBe("JobSleuth isn't answering.");
-  expect(view(null, problem)).toContain('<p class="notice" role="alert">The run history couldn&#x27;t be read. JobSleuth isn&#x27;t answering.</p>');
+  expect(problem).toBe("JobSleuth isn't answering. If it has closed, start it again.");
+  expect(view(null, problem)).toContain('<p class="notice" role="alert">The run history couldn&#x27;t be read. JobSleuth isn&#x27;t answering. If it has closed, start it again.</p>');
 });
 
 test("markup in a saved run's focus, summary and problem shows as text, and never becomes a link", async () => {

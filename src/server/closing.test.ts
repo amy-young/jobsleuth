@@ -101,3 +101,27 @@ test("a source change, which restarts the development server, ends its run", asy
   await until("the restart", () => fetch(`${address}/api/run`).then(async (res) => (await res.json()).run === null, () => false));
   await allEnd(pids);
 }, 60_000);
+
+test("a question left waiting when JobSleuth is closed is still there when it starts again, and the answer finishes the run", async () => {
+  const env = { ...process.env, DATA_DIR: join(temp.dir, "data"), JOB_SEARCH_DIR: JOB_SEARCH, CLAUDE_PATH: STAND_IN, STAND_IN_RUN: "question", STAND_IN_DELAY_MS: "0" };
+  const serve = async () => {
+    const port = await freePort();
+    address = `http://127.0.0.1:${port}`;
+    top = Bun.spawn([process.execPath, "src/server/main.ts"], { cwd: REPO, env: { ...env, PORT: String(port) }, stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+    await until("JobSleuth answers", () => fetch(`${address}/health`).then((res) => res.ok, () => false), 20_000);
+  };
+  const run = async () => ((await (await fetch(`${address}/api/run`)).json()) as { run: { status: string; question: { id: string; items: { question: string }[] } | null; summary: string | null } }).run;
+  await serve();
+  expect((await fetch(`${address}/api/run`, { method: "POST", headers: { Origin: address }, body: JSON.stringify({ type: "rank" }) })).status).toBe(202);
+  const asked = await until("the question", async () => ((await run()).status === "waiting" ? run() : null), 20_000);
+
+  top.kill(); // a signal where there are signals; on Windows, ended outright
+  await top.exited;
+  await serve();
+  const again = await run();
+  expect(again).toMatchObject({ status: "waiting", question: asked.question });
+  const answered = await fetch(`${address}/api/run/answer`, { method: "POST", headers: { Origin: address }, body: JSON.stringify({ id: asked.question!.id, answers: ["Yes"] }) });
+  expect(answered.status).toBe(200);
+  const done = await until("the run finishes", async () => ((await run()).status === "finished" ? run() : null), 20_000);
+  expect(done.summary).toStartWith("Carried on with: The owner answered your question. “Rank remote roles first?”: Yes.");
+}, 90_000);

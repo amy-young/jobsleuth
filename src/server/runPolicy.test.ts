@@ -22,7 +22,7 @@ beforeAll(() => {
 });
 afterAll(() => temp.remove());
 
-type Verdict = "allow" | "ask" | "never" | "unlisted" | "phase" | "question";
+type Verdict = "allow" | "ask" | "never" | "unlisted" | "phase";
 const verdict = (tool: string, input: Record<string, unknown>, cwd = folder): Verdict => {
   const decision = decide({ tool, input, cwd, id: "t1" }, folder);
   return decision.verdict === "deny" ? decision.reason : decision.verdict;
@@ -352,8 +352,8 @@ test("never: running a file a run saved, however it is run, since a card can't s
   expectCommands(["cat job_scraper/notes.txt"], "ask");
 });
 
-test("a multiple-choice question is refused, so the run goes on without an answer", () => {
-  expect(verdict("AskUserQuestion", { questions: [{ question: "Remote first?", options: [] }] })).toBe("question");
+test("asking the owner a question is allowed: the run waits for the answer, which only ever arrives as a message", () => {
+  expect(verdict("AskUserQuestion", { questions: [{ question: "Remote first?", options: [] }] })).toBe("allow");
 });
 
 test("a shell command reads as the shell would split it", () => {

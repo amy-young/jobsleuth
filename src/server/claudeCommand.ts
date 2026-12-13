@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { RUN_TYPES, type RunType } from "../shared/run";
+import { cleanLine, type QuestionItem, RUN_TYPES, type RunType } from "../shared/run";
 import { BUN_IN_FOLDER, promptArgs, type Relay } from "./permissionPrompt";
 import { RANK_RESULTS, runSettings, runTools } from "./runRules";
 
@@ -52,28 +52,32 @@ export const BUTTONS =
   `say the ${RUN_TYPES.scrape.name} button for /scrape or /job-scraper and the ${RUN_TYPES.rank.name} button for /rank, rather than naming those commands. ` +
   "A command with no button, such as /apply, can still be named as an AI Job Search command.";
 
+const QUESTIONS =
+  "If the owner needs to decide something, ask with AskUserQuestion. The run pauses until they answer, and their answer comes as your next message. ";
+
 /** Help for Claude to work within the rules. It protects nothing: the rules in runRules.ts do that. */
 const ADVICE: Record<RunType, string> = {
   rank:
     "Run one shell command at a time; do not join commands together, and do not use variables, substitutions or here-documents in them. " +
     `Keep temporary files inside this folder, and write scoring results to ${RANK_RESULTS}. ` +
     "If something is refused, carry on without it. " +
-    "Questions can't be answered during this run: make your best judgement and carry on. " +
+    QUESTIONS +
     BUTTONS,
   scrape:
     "Run one shell command at a time; do not join commands together, and do not use variables, substitutions or here-documents in them. " +
     "Save what you find where the job-scraper skill says, inside job_scraper/. " +
     "If something is refused, carry on without it. " +
-    "Questions can't be answered during this run: make your best judgement and carry on. " +
+    QUESTIONS +
     "Finish with a short summary of what you found. " +
     BUTTONS,
 };
 
 /**
  * The arguments after the program. The command itself is not among them: it goes in through standard input. `relay`
- * is where this run's hook and permission prompt tool reach JobSleuth.
+ * is where this run's hook and permission prompt tool reach JobSleuth. `resume` is the conversation to carry on, when
+ * the owner has answered its question; everything else is the same as at the start.
  */
-export function claudeArgs(type: RunType, relay: Relay): string[] {
+export function claudeArgs(type: RunType, relay: Relay, resume?: string): string[] {
   return [
     "-p",
     ...["--output-format", "stream-json"],
@@ -85,5 +89,15 @@ export function claudeArgs(type: RunType, relay: Relay): string[] {
     ...["--tools", runTools(type)],
     ...["--settings", JSON.stringify(runSettings(type, relay))],
     ...["--append-system-prompt", ADVICE[type]],
+    ...(resume ? ["--resume", resume] : []),
   ];
+}
+
+/**
+ * What Claude is told the owner answered: one line, since the keeper passes on only the first, and starting with
+ * JobSleuth's own words, so it is never read as a slash command. Each question is quoted with its answer.
+ */
+export function answerPrompt(items: QuestionItem[], answers: string[]): string {
+  const pairs = items.map((item, i) => `“${cleanLine(item.question)}”: ${cleanLine(answers[i] ?? "")}.`);
+  return `The owner answered your question. ${pairs.join(" ")} Carry on from where you stopped.`;
 }

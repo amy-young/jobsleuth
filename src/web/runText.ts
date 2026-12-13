@@ -1,10 +1,11 @@
-import { type Ask, type AskKind, HISTORY_LENGTH, isGoing, type PastRun, type RefusalReason, type Refresh, type Run, type RunAnswer, RUN_TYPES } from "../shared/run";
+import { type Ask, type AskKind, HISTORY_LENGTH, isGoing, type PastRun, type QuestionItem, type RefusalReason, type Refresh, type Run, type RunAnswer, RUN_TYPES } from "../shared/run";
 
 // The words about a run.
 
 const STATUS_TEXT: Record<Run["status"], string> = {
   running: "Running",
   stopping: "Stopping…",
+  waiting: "Waiting for your answer",
   finished: "Finished",
   stopped: "Stopped",
   failed: "Failed",
@@ -57,7 +58,6 @@ const REASON_TEXT: Record<RefusalReason, string> = {
   unlisted: "Not on JobSleuth's list",
   phase: "Not allowed yet",
   denied: "You denied this",
-  question: "Question not answered",
   stopped: "Stopped before an answer",
   other: "Refused",
 };
@@ -65,12 +65,39 @@ const REASON_TEXT: Record<RefusalReason, string> = {
 /** Why something was refused, on its pill. */
 export const reasonText = (reason: RefusalReason) => REASON_TEXT[reason];
 
+/** What heads the card of Claude's question. */
+export const questionHeading = "Claude asks";
+
+/** The label of the box under each of Claude's questions, for an answer of the owner's own. */
+export const ownAnswerLabel = "Or type your own answer";
+
+/** What sends the answers: one for each of Claude's questions. */
+export const sendAnswerText = (items: QuestionItem[]) => (items.length === 1 ? "Send answer" : "Send answers");
+
 /**
- * What a screen reader is told as a run goes on: a request waiting for an answer, ahead of the step; then how it
- * ended and what became of the snapshot. Never the time, which would be read out every second.
+ * The choices picked for one question once this one is pressed: it alone, for a question taking one; added or taken
+ * away, for one taking several.
+ */
+export function pick(item: QuestionItem, picked: string[], label: string): string[] {
+  if (!item.multiSelect) return [label];
+  return picked.includes(label) ? picked.filter((chosen) => chosen !== label) : [...picked, label];
+}
+
+/** The answer to one question: what the owner typed, when anything, otherwise the choices picked, in order. */
+export const answerText = (picked: string[], typed: string) => typed.trim() || picked.join(", ");
+
+/**
+ * What a screen reader is told as a run goes on: a request waiting for an answer, ahead of the step; Claude's question
+ * while the run waits for it; then how it ended and what became of the snapshot. Never the time, which would be read
+ * out every second.
  */
 export function announcement(run: Run | null): string {
   if (!run) return "";
+  if (run.status === "waiting" && run.question) {
+    const [first, ...more] = run.question.items;
+    const others = more.length === 0 ? "" : more.length === 1 ? " and 1 more question" : ` and ${more.length} more questions`;
+    return `${runName(run)}: ${questionHeading} “${first!.question}”${others}. It is waiting for your answer.`;
+  }
   if (run.status === "running") {
     const [first] = run.asks;
     const waiting = first ? `${askHeading(first)} and is waiting for your answer. ` : "";
@@ -86,8 +113,11 @@ export const focusHint =
 /** Why a run button is off, or null when it is on. The one place that decides. */
 export function runButtonReason(answer: RunAnswer | null): string | null {
   if (!answer) return "Checking…";
+  // JobSleuth having closed comes first: a run waiting at a question still shows, but nothing can be done until it's back.
+  if (answer.unavailable !== null) return answer.unavailable;
+  if (answer.run?.status === "waiting") return `${runName(answer.run)} is waiting for your answer.`;
   if (answer.run && isGoing(answer.run)) return `${runName(answer.run)} is running.`;
-  return answer.unavailable;
+  return null;
 }
 
 /** The run history's heading. */

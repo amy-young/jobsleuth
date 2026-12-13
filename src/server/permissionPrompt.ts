@@ -95,7 +95,13 @@ export function openPermissions(judge: Judge): { relay: Relay; close: () => void
     } catch {
       // Refused below: no tool is named.
     }
-    const request = { tool: text(message.tool_name), input: fields(message.tool_input), cwd: text(message.cwd), id: text(message.tool_use_id) };
+    const request = {
+      tool: text(message.tool_name),
+      input: fields(message.tool_input),
+      cwd: text(message.cwd),
+      id: text(message.tool_use_id),
+      session: text(message.session_id),
+    };
     if (request.id && request.cwd) cwdOf.set(request.id, request.cwd);
     const reply: Reply = request.tool ? await judge(request, "hook", new AbortController().signal) : { allow: false, message: "JobSleuth couldn't read this request." };
     const stdout = reply.allow

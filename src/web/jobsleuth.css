@@ -207,6 +207,19 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .askbuttons{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .deny{padding:9px 15px;background:var(--tint);color:var(--accent);border-radius:8px;font-weight:650;font-size:14px}
 .deny:disabled{background:var(--plain);color:var(--muted);cursor:default;filter:none}
+/* Claude's question (.questioncard, an .askcard): each question (.questionitem) with its short label as a .pill, its
+   text, its choices as the reports screen's .chip buttons in a row that wraps (pressed in the accent pair, each with its
+   description in muted text beside it), and the box for an answer of the owner's own, full width under them. */
+.questionitem{margin-top:10px}
+.questionitem>p{margin:6px 0}
+.choices{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 14px}
+.choices li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.choices .chip{margin:0}
+.choices .chip[aria-pressed=true]{background:var(--accent);color:var(--panel)}
+.choices .chip:disabled{cursor:default}
+.choices span{color:var(--muted);font-size:14px}
+.ownanswer{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:8px;font-weight:600;font-size:14px}
+.ownanswer input{flex:1 1 240px;min-width:0;padding:9px 12px;border-radius:8px;background:var(--panel);color:var(--ink);border:1px solid var(--muted);font-weight:400}
 /* The run history (#runs): one .box per past run in an ordered list, its top row the run panel's .runhead with the run's
    name as an h3, its status pill (an interrupted run's in the amber warn pair) and when it ran, then the run panel's
    problem line and its formatted .summary. The history's h3 and p rules are scoped to its own top row and problem line,

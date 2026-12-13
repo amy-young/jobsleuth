@@ -3,7 +3,7 @@ import { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { countFinished, interruptLeftovers, openDb, recentRuns, recordEvent, saveRun, summarizeEvents } from "./db";
+import { countFinished, interruptLeftovers, openDb, recentRuns, recordEvent, saveRun, summarizeEvents, waitingRun } from "./db";
 import { localDate } from "../shared/localDate";
 import type { Run } from "../shared/run";
 
@@ -62,7 +62,7 @@ test("opens across several days count each day once", () => {
 
 /** A run as runs.ts keeps it; only what is saved matters here. */
 const run = (id: string, change: Partial<Run> = {}): Run => ({
-  id, type: "rank", focus: null, status: "finished", startedAt: at(15, 9).toISOString(), endedAt: at(15, 10).toISOString(), step: null, asks: [], refused: [], summary: null, problem: null, refresh: null, ...change,
+  id, type: "rank", focus: null, status: "finished", startedAt: at(15, 9).toISOString(), endedAt: at(15, 10).toISOString(), step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, ...change,
 });
 
 test("a database from before run history keeps its opens and gains an empty runs table", () => {
@@ -82,6 +82,47 @@ test("a database from before run history keeps its opens and gains an empty runs
   }
 });
 
+test("a runs table from before questions gains their columns and keeps its runs, which can then wait", () => {
+  const dir = mkdtempSync(join(tmpdir(), "db-test-"));
+  const path = join(dir, "app.db");
+  const old = new Database(path);
+  old.exec("CREATE TABLE runs (id TEXT PRIMARY KEY, type TEXT NOT NULL, focus TEXT, status TEXT NOT NULL, started_at TEXT NOT NULL, ended_at TEXT, summary TEXT, problem TEXT);");
+  old.query("INSERT INTO runs VALUES ('old', 'rank', NULL, 'finished', ?, ?, 'Ranked.', NULL)").run(at(10, 9).toISOString(), at(10, 10).toISOString());
+  old.close();
+  const reopened = openDb(path);
+  try {
+    expect(recentRuns(reopened).map(({ id, summary }) => [id, summary])).toEqual([["old", "Ranked."]]);
+    saveRun(reopened, run("r1", WAITING), "s-1");
+    expect(waitingRun(reopened)?.session).toBe("s-1");
+  } finally {
+    reopened.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const QUESTION = { id: "q1", items: [{ question: "Remote first?", header: null, options: [{ label: "Yes", description: null }], multiSelect: false }] };
+const WAITING: Partial<Run> = { status: "waiting", endedAt: null, question: QUESTION, step: "Asking you a question", summary: null };
+
+test("a run waiting at a question is read back with its question and conversation, stays out of the history, and is never interrupted", () => {
+  saveRun(db, run("r1", WAITING), "s-1");
+  interruptLeftovers(db);
+  expect(recentRuns(db)).toEqual([]);
+  expect(waitingRun(db)).toEqual({ run: run("r1", { ...WAITING, step: null }), session: "s-1" });
+  // Once it ends, the question and conversation go with it.
+  saveRun(db, run("r1", { status: "stopped", problem: "Ended." }));
+  expect(waitingRun(db)).toBeNull();
+  expect(db.query("SELECT session, question FROM runs").get()).toEqual({ session: null, question: null });
+});
+
+test("a waiting run whose question or conversation can't be read is interrupted, since it can never be answered", () => {
+  saveRun(db, run("no-session", { ...WAITING, startedAt: at(15, 8).toISOString() }), null);
+  saveRun(db, run("bad-session", { ...WAITING, startedAt: at(15, 7).toISOString() }), "--x");
+  saveRun(db, run("bad-question", { ...WAITING, startedAt: at(15, 6).toISOString() }), "s-1");
+  db.query("UPDATE runs SET question = 'not json' WHERE id = 'bad-question'").run();
+  for (let i = 0; i < 3; i++) expect(waitingRun(db)).toBeNull();
+  expect(recentRuns(db).map(({ id, status }) => [id, status])).toEqual([["no-session", "interrupted"], ["bad-session", "interrupted"], ["bad-question", "interrupted"]]);
+});
+
 test("a run saved again replaces what was saved of it, and keeps its type, focus and start", () => {
   saveRun(db, run("r1", { type: "scrape", focus: "product", status: "running", endedAt: null }));
   saveRun(db, run("r1", { type: "scrape", focus: "product", status: "failed", summary: "Some of it.", problem: "It broke." }));
@@ -92,7 +133,7 @@ test("a run saved again replaces what was saved of it, and keeps its type, focus
 
 test("the history is the latest 20 runs to have ended, newest first, without the one going on", () => {
   for (let i = 1; i <= 21; i++) saveRun(db, run(`r${i}`, { startedAt: at(14, 0, i).toISOString() }));
-  saveRun(db, run("going", { status: "running", startedAt: at(15, 11).toISOString(), endedAt: null }));
+  for (const status of ["running", "stopping", "waiting"] as const) saveRun(db, run(status, { status, startedAt: at(15, 11).toISOString(), endedAt: null }));
   expect(recentRuns(db).map(({ id }) => id)).toEqual(Array.from({ length: 20 }, (_, i) => `r${21 - i}`));
 });
 
@@ -117,13 +158,14 @@ test("runs finished counts only finished runs, by when they ended, over the same
   expect(countFinished(db, now())).toBe(2);
 });
 
-test("a run that can't be saved, or swept, is logged and nothing throws", () => {
+test("a run that can't be saved, swept or read back is logged and nothing throws", () => {
   db.exec("DROP TABLE runs");
   const logged = spyOn(console, "error").mockImplementation(() => {});
   try {
     expect(() => saveRun(db, run("r1"))).not.toThrow();
     expect(() => interruptLeftovers(db)).not.toThrow();
-    expect(logged).toHaveBeenCalledTimes(2);
+    expect(waitingRun(db)).toBeNull();
+    expect(logged).toHaveBeenCalledTimes(3);
   } finally {
     logged.mockRestore();
   }

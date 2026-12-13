@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { Database } from "bun:sqlite";
 import { isDocumentKind } from "../shared/documents";
-import { cleanFocus, isRunType, MAX_FOCUS, RUN_TYPES } from "../shared/run";
+import { cleanLine, isRunType, MAX_ANSWER, MAX_FOCUS, RUN_TYPES } from "../shared/run";
 import { recentRuns, recordEvent } from "./db";
 import { findDocument } from "./documents";
 import { ownPageOnly } from "./ownPage";
@@ -59,15 +59,24 @@ export function createApp(db: Database, runs = createRuns(db)): Hono {
     if (!isRunType(body?.type)) return c.json({ problem: "That isn't a kind of run." }, 400);
     // A focus is one line of plain text, kept short; an empty one is none.
     if (body.focus != null && typeof body.focus !== "string") return c.json({ problem: "That isn't a focus." }, 400);
-    const focus = cleanFocus(body.focus ?? "") || null;
+    const focus = cleanLine(body.focus ?? "") || null;
     if (focus !== null && !RUN_TYPES[body.type].focus) return c.json({ problem: `${RUN_TYPES[body.type].name} doesn't take a focus.` }, 400);
     if (focus !== null && focus.length > MAX_FOCUS) return c.json({ problem: `The focus can be at most ${MAX_FOCUS} characters.` }, 400);
     const problem = runs.start(body.type, focus);
     return problem === null ? c.json(runs.answer(), 202) : c.json({ problem }, 409);
   });
-  // The owner's Allow or Deny for a waiting request. ownPageOnly keeps other websites out, as for every change.
+  // The owner's Allow or Deny for a waiting request, or their answers to Claude's waiting question: one line of plain
+  // text for each of its questions, which reaches Claude only as the answer. ownPageOnly keeps other websites out, as
+  // for every change.
   app.post("/api/run/answer", async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { id?: unknown; allow?: unknown } | null;
+    const body = (await c.req.json().catch(() => null)) as { id?: unknown; allow?: unknown; answers?: unknown } | null;
+    if (typeof body?.id === "string" && Array.isArray(body.answers)) {
+      const answers = body.answers.map((answer) => (typeof answer === "string" ? cleanLine(answer) : ""));
+      if (answers.includes("")) return c.json({ problem: "Every question needs an answer." }, 400);
+      if (answers.some((answer) => answer.length > MAX_ANSWER)) return c.json({ problem: `An answer can be at most ${MAX_ANSWER} characters.` }, 400);
+      const problem = runs.answerQuestion(body.id, answers);
+      return problem === null ? c.json(runs.answer()) : c.json({ problem }, 409);
+    }
     if (typeof body?.id !== "string" || typeof body.allow !== "boolean") return c.json({ problem: "That isn't an answer." }, 400);
     return runs.answerAsk(body.id, body.allow)
       ? c.json(runs.answer())
@@ -75,6 +84,7 @@ export function createApp(db: Database, runs = createRuns(db)): Hono {
   });
   // The runs that have ended, newest first. A failed read goes to Hono's default error handler, which logs it and answers 500.
   app.get("/api/run/history", (c) => c.json({ runs: recentRuns(db) }));
+  // Stop, and End run for a run waiting at a question.
   app.post("/api/run/stop", (c) =>
     runs.stop() ? c.json(runs.answer(), 202) : c.json({ problem: "Nothing is running." }, 409),
   );

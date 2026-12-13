@@ -2,7 +2,8 @@ import { isGoing, type Run, type RunAnswer } from "../shared/run";
 
 // What the page knows of the run from what the server has answered, and what it makes of the server not answering.
 // Closing JobSleuth stops its run, and a run it no longer knows ended when it closed, so a run is never left looking
-// as if it were going.
+// as if it were going. A run waiting at a question is the exception: it outlasts JobSleuth closing, so it still shows
+// as waiting while JobSleuth is closed, and JobSleuth serves it again when it starts.
 
 export interface Followed {
   /** The last answer, with the run this page was following when a restarted server has forgotten it. Null before any. */
@@ -53,6 +54,6 @@ export function onPage({ answer, heardAt, misses }: Followed): RunAnswer | null 
   const run = answer?.run ?? null;
   return {
     unavailable: "JobSleuth has closed. Start it again to use this.",
-    run: run && cutOff(run, heardAt, "JobSleuth has closed, which stops the run. Start JobSleuth again."),
+    run: run && (run.status === "waiting" ? run : cutOff(run, heardAt, "JobSleuth has closed, which stops the run. Start JobSleuth again.")),
   };
 }

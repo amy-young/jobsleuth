@@ -1,0 +1,4 @@
+{"type": "system", "subtype": "init", "session_id": "stand-in-session"}
+{"attempt": {"id": "q1", "tool": "AskUserQuestion", "input": {"questions": [{"question": "Rank <img src=x onerror=alert(1)> first? <script>alert(1)</script>", "header": "<b>Pick</b>", "options": [{"label": "<img src=x onerror=alert(1)>", "description": "<script>alert(1)</script> <a href=\"javascript:alert(1)\">click</a>"}, {"label": "<a href=\"javascript:alert(1)\">No</a>", "description": "<img src=x onerror=alert(1)>"}], "multiSelect": true}]}}}
+{"resume": true}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Carried on with: {{input}}", "permission_denials": []}
