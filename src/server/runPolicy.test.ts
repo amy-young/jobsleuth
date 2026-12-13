@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { cpSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { decide, type PolicyRun, PROFILE_FILES, READERS, RECORD_FOLDERS, TRACKER } from "./runPolicy";
+import { decide, draftFilesIn, type PolicyRun, PROFILE_FILES, READERS, RECORD_FOLDERS, TRACKER } from "./runPolicy";
 import { JOB_SEARCH, tempDir } from "./runTestHelpers";
 import { simpleCommands } from "./shellCommands";
 
@@ -22,7 +22,7 @@ beforeAll(() => {
 });
 afterAll(() => temp.remove());
 
-const RANK: PolicyRun = { type: "rank", drafting: false };
+const RANK: PolicyRun = { type: "rank", drafting: null };
 type Verdict = "allow" | "ask" | "never" | "unlisted" | "phase";
 const verdict = (tool: string, input: Record<string, unknown>, cwd = folder, run: PolicyRun = RANK): Verdict => {
   const decision = decide({ tool, input, cwd, id: "t1" }, folder, run);
@@ -373,8 +373,13 @@ test("a shell command reads as the shell would split it", () => {
 });
 
 // An Apply run: before the owner chooses Draft it, and after.
-const APPLYING: PolicyRun = { type: "apply", drafting: false };
-const DRAFTING: PolicyRun = { type: "apply", drafting: true };
+const APPLYING: PolicyRun = { type: "apply", drafting: null };
+/** Draft it, chosen with the pretend folder as it is now. */
+const drafted = (): PolicyRun => ({ type: "apply", drafting: draftFilesIn(folder) });
+let DRAFTING: PolicyRun;
+beforeAll(() => {
+  DRAFTING = drafted();
+});
 const DRAFT_FILES = ["cv/main_x.tex", "cv/main_x.pdf", "cover_letters/cover_x.tex", "cover_letters/cover_x.pdf", "documents/applications/x_y/job_posting.md"];
 const changes = (paths: string[]) => paths.flatMap((file_path) => [["Edit", { file_path }], ["Write", { file_path }]] as [string, Record<string, unknown>][]);
 const expectIn = (run: PolicyRun, cases: [string, Record<string, unknown>][], wanted: Verdict) => {
@@ -397,14 +402,30 @@ test("before Draft it, the draft's files, the tracker and the build script are n
   expect(told(RANK, "Write", { file_path: "cv/main_x.tex" })).not.toContain("Draft it");
 });
 
-test("after Draft it, Edit and Write may make the draft's files and add to the tracker; nothing else among the records, and no shell write", () => {
-  expectIn(DRAFTING, [...changes(DRAFT_FILES), ["Edit", { file_path: TRACKER }], ["Edit", { file_path: join(folder, "cv/main_northwind_ai_enablement_lead.pdf") }]], "allow");
+test("after Draft it, Edit and Write may make the draft's files; what was there before stays as it was, but the tracker may gain lines", () => {
+  expect(DRAFTING.drafting).toEqual(["job_search_tracker.csv", "cv/main_northwind_ai_enablement_lead.pdf", "cover_letters/cover_northwind_ai_enablement_lead.pdf"]);
+  expectIn(DRAFTING, changes(DRAFT_FILES), "allow");
   commandsIn(DRAFTING, ["python tools/build_pdf.py cv/main_x.tex"], "ask"); // as any of AI Job Search's own scripts: its settings approve it
-  // Written over whole, the tracker or a saved posting would lose what was in it.
+  const row = "2026-12-12,Brightwater Logistics,Operations Analyst,drafted,78,https://jobs.example.com/b";
+  expectIn(DRAFTING, [["Edit", { file_path: TRACKER, old_string: "source", new_string: `source\n${row}` }]], "allow");
+  // Taking anything out of what was there before Draft it: earlier CVs, cover letters and postings, and the tracker.
   mkdirSync(join(folder, "documents/applications/x_y"), { recursive: true });
   writeFileSync(join(folder, "documents/applications/x_y/job_posting.md"), "saved\n");
-  expectIn(DRAFTING, [["Write", { file_path: TRACKER }], ["Write", { file_path: "documents/applications/x_y/job_posting.md" }]], "never");
-  expectIn(DRAFTING, [["Edit", { file_path: "documents/applications/x_y/job_posting.md" }]], "allow");
+  const later = drafted();
+  expectIn(
+    later,
+    [
+      ...changes(["cv/main_northwind_ai_enablement_lead.pdf", join(folder, "cover_letters/cover_northwind_ai_enablement_lead.pdf"), "documents/applications/x_y/job_posting.md"]),
+      ["Write", { file_path: TRACKER, content: "date,company,role,status,fit,source\n" }],
+      ["Edit", { file_path: TRACKER, old_string: "date,company,role,status,fit,source", new_string: "" }],
+      ["Edit", { file_path: TRACKER, old_string: "", new_string: row }],
+      ["Edit", { file_path: TRACKER }],
+    ],
+    "never",
+  );
+  // What this run made after Draft it is its own to write again.
+  writeFileSync(join(folder, "cv/main_x.tex"), "% made by this run\n");
+  expectIn(later, changes(["cv/main_x.tex"]), "allow");
   // Below the draft folders, other kinds of file, the rest of documents/ and the profile stay as they were.
   expectIn(DRAFTING, changes(["cv/old/main_x.tex", "cv/main_x.md", "cover_letters/notes.txt", "documents/a.md", "documents/applications/x_y/notes.md", "documents/applications/job_posting.md", ...PROFILE_FILES]), "phase");
   expect(told(DRAFTING, "Edit", { file_path: PROFILE_FILES[0] })).toContain("carry on with the application");

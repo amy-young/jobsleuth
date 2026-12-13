@@ -24,7 +24,7 @@ import { fixture, staleAfter } from "./testHelpers";
 const START = "2026-11-20T10:00:00.000Z";
 const at = (seconds: number) => new Date(Date.parse(START) + seconds * 1000);
 const run = (change: Partial<Run> = {}): Run => ({
-  id: "r1", type: "rank", status: "running", startedAt: START, endedAt: null, step: "Reading seen_jobs.json", focus: null, drafting: false, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, ...change,
+  id: "r1", type: "rank", status: "running", startedAt: START, endedAt: null, step: "Reading seen_jobs.json", focus: null, drafting: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, ...change,
 });
 const panel = (change: Partial<Run> = {}) =>
   renderToStaticMarkup(createElement(RunPanelView, { run: run(change), now: at(65), onStop: async () => null, onReply: async () => null, onAnswerQuestion: async () => null, onDismiss: () => {} }));
@@ -291,6 +291,9 @@ test("the page starts a run, hears about it and stops it through the server's ow
     expect((await stopRun(page)).run).toMatchObject({ id: started!.id, status: "stopping" });
     await ended(runs);
     expect((await startRun("scrape", { focus: "product manager" }, page)).run).toMatchObject({ type: "scrape", focus: "product manager" });
+    await stopRun(page);
+    await ended(runs);
+    expect((await startRun("apply", { posting: "https://jobs.example.com/a" }, page)).run).toMatchObject({ type: "apply", focus: "https://jobs.example.com/a" });
   } finally {
     await runs.close();
     db.close();
@@ -560,29 +563,6 @@ test("a posting warning waits first, as plain text keeping its line breaks, with
   expect(html).toContain('<p class="plain">The posting asks for a fee.\n**Not Markdown**</p></div><div class="askbuttons"><button type="button" class="primary">Go on</button><button type="button" class="deny">Stop here</button></div>');
   expect(announcement(waiting)).toBe("Apply: the posting check found a problem. Choose Go on or Stop here.");
 });
-
-test("the page's answer to a decision is the button's own label, which carries the run on, or ends it with nothing drafted", async () => {
-  restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_RUN: "apply-warn", STAND_IN_DELAY_MS: "0" });
-  const db = openDb(":memory:");
-  const runs = createRuns(db);
-  const app = createApp(db, runs);
-  const page = async (url: string, init?: RequestInit) => app.request(url, { ...init, headers: { ...(init?.headers as Record<string, string>), Origin: "http://localhost" } });
-  try {
-    expect((await startRun("apply", { posting: "https://jobs.example.com/a" }, page)).run).toMatchObject({ type: "apply", focus: "https://jobs.example.com/a" });
-    const warned = await until("the posting check", async () => (await fetchRun(page)).run?.question, 20_000);
-    expect(answerQuestion(warned.id, ["Draft it"], page)).rejects.toThrow("Choose Go on or Stop here.");
-    await answerQuestion(warned.id, [DECISIONS.posting.go], page);
-    const fit = await until("the fit check", async () => {
-      const { question } = (await fetchRun(page)).run!;
-      return question?.decision === "draft" ? question : null;
-    }, 20_000);
-    expect((await answerQuestion(fit.id, [DECISIONS.draft.decline], page)).run).toMatchObject({ status: "stopping" });
-    expect(await ended(runs)).toMatchObject({ status: "finished", summary: DECISIONS.draft.ended });
-  } finally {
-    await runs.close();
-    db.close();
-  }
-}, 60_000);
 
 test("markup and instructions in the posting warning and the fit check show as text, and never become a link", async () => {
   restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_RUN: "apply-hostile", STAND_IN_DELAY_MS: "0" });

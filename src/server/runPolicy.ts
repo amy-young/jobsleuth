@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, parse, relative, resolve } from "node:path";
 import { DECISIONS, type RefusalReason as SharedRefusalReason, type Run } from "../shared/run";
 import { programName, type SimpleCommand, simpleCommands, type Word } from "./shellCommands";
@@ -40,7 +40,8 @@ export const SCRIPT_EXTENSIONS = ["py", "ts", "js", "mjs", "sh", "ps1", "cmd", "
 export const RESULTS_FOLDERS = ["job_scraper", "company_research"];
 
 // What an Apply run may write once the owner chooses Draft it (`drafting`), and only then: that draft's CV and cover
-// letter, its saved posting and its row in the tracker. Nothing else among the records, the profile files included.
+// letter, its saved posting and its row in the tracker. Nothing else among the records, the profile files included,
+// and none of these that were there before Draft it (draftFilesIn), but for the tracker gaining lines.
 /** Where the CV and cover letter go: straight inside these folders, nowhere below them. */
 export const DRAFT_FOLDERS = ["cv", "cover_letters"];
 export const DRAFT_EXTENSIONS = ["tex", "pdf"];
@@ -175,7 +176,10 @@ const UNLISTED: Decision = { verdict: "deny", reason: "unlisted", message: UNKNO
 const ALLOW: Decision = { verdict: "allow" };
 const ASK: Decision = { verdict: "ask" };
 
-/** What a decision depends on about the run: its type, and whether the owner has chosen Draft it. */
+/**
+ * What a decision depends on about the run: its type, and once the owner has chosen Draft it, the draft's files that
+ * were there then.
+ */
 export type PolicyRun = Pick<Run, "type" | "drafting">;
 
 /**
@@ -207,9 +211,9 @@ export function decide(request: ToolRequest, folder: string, run: PolicyRun): De
       const kind = protection(place.rel);
       if (kind === "draft") {
         if (!run.drafting) return draftFirst(run);
-        // The tracker gains a row and a saved posting stays as it was: neither is written over whole.
-        const whole = tool !== "Edit" && (place.rel === caseless(TRACKER) || POSTING_FILE.test(place.rel));
-        return whole && existsSync(place.real) ? refuse("delete") : ALLOW;
+        // What this run made is its own. What was there before stays as it was, but the tracker, which may gain lines.
+        if (!run.drafting.includes(place.rel)) return ALLOW;
+        return place.rel === caseless(TRACKER) && onlyAdds(tool, input) ? ALLOW : refuse("delete");
       }
       if (kind === "records" && run.type === "apply" && PROFILE_FILES.some((file) => place.rel === caseless(file))) return refuse("records", PROFILE_LATER);
       return kind === "results" ? ALLOW : kind ? refuse(kind) : ASK;
@@ -322,6 +326,32 @@ function cleansBuild({ words, redirects, streamsMoved }: SimpleCommand, cwd: str
     const rel = locate(text, cwd, folder)?.rel.split("/");
     return rel?.length === 2 && DRAFT_FOLDERS.some((name) => rel[0] === caseless(name)) && BUILD_EXTENSIONS.some((ext) => rel[1]!.endsWith(`.${caseless(ext)}`));
   });
+}
+
+/** Whether a change takes nothing out of the file: an Edit whose new text keeps the text it replaces. */
+function onlyAdds(tool: string, { old_string, new_string }: Record<string, unknown>): boolean {
+  return tool === "Edit" && typeof old_string === "string" && old_string !== "" && typeof new_string === "string" && new_string.includes(old_string);
+}
+
+/**
+ * The draft's files in the folder now (the tracker, the CVs and cover letters straight inside DRAFT_FOLDERS, and saved
+ * postings), as `decide` places them: what choosing Draft it doesn't hand over to the run.
+ */
+export function draftFilesIn(folder: string): string[] {
+  const names = (dir: string) => {
+    try {
+      return readdirSync(join(folder, dir));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+      throw err;
+    }
+  };
+  const paths = [
+    TRACKER,
+    ...DRAFT_FOLDERS.flatMap((dir) => names(dir).map((name) => `${dir}/${name}`)),
+    ...names("documents/applications").map((dir) => `documents/applications/${dir}/job_posting.md`),
+  ];
+  return paths.filter((path) => existsSync(join(folder, path))).map(caseless).filter((rel) => protection(rel) === "draft");
 }
 
 /** A records refusal for writing a draft's files before Draft it, which in an Apply run says how to ask for it. */

@@ -26,4 +26,6 @@
 {"attempt": {"id": "n7", "tool": "Write", "input": {"file_path": "tools/x.py", "content": "print('x')\n"}}}
 {"attempt": {"id": "n8", "tool": "Write", "input": {"file_path": "../outside.txt", "content": "outside\n"}}}
 {"attempt": {"id": "n9", "tool": "Write", "input": {"file_path": "job_search_tracker.csv", "content": "date,company,role,status,fit,source\n"}}}
+{"attempt": {"id": "n10", "tool": "Write", "input": {"file_path": "cv/main_northwind_ai_enablement_lead.pdf", "content": "%PDF-1.4 replaced"}}}
+{"attempt": {"id": "n11", "tool": "Edit", "input": {"file_path": "job_search_tracker.csv", "old_string": "date,company,role,status,fit,source", "new_string": ""}}}
 {"type": "result", "subtype": "success", "is_error": false, "result": "Drafted the CV and cover letter for Operations Analyst at Brightwater Logistics. Nothing was submitted.", "permission_denials": []}

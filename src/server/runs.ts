@@ -6,7 +6,7 @@ import { interruptLeftovers, saveRun, waitingRun } from "./db";
 import { answerPrompt, claudeArgs, claudeProgram, decisionPrompt, EXPORTER, pythonProgram } from "./claudeCommand";
 import { type ClaudeTrouble, claudeReader, questionFrom, refusalFor, sessionId, wanted } from "./claudeStream";
 import { type Judge, openPermissions, type Reply } from "./permissionPrompt";
-import { decide, type ToolRequest } from "./runPolicy";
+import { decide, draftFilesIn, type ToolRequest } from "./runPolicy";
 import { claudeProblem, EXPORT_STOPPED, exportedElsewhere, exportFailed, exportUnusable, pythonProblem, troubleMessage } from "./runTrouble";
 import { EXPORTED_SNAPSHOT, jobSearchDir, readSnapshot, snapshotPath } from "./snapshot";
 
@@ -103,7 +103,7 @@ export function createRuns(db: Database): Runs {
       id: crypto.randomUUID(),
       type,
       focus,
-      drafting: false,
+      drafting: null,
       status: "running",
       startedAt: new Date().toISOString(),
       endedAt: null,
@@ -134,7 +134,7 @@ export function createRuns(db: Database): Runs {
       permissions = openPermissions(judge);
       const program = claudeProgram(process.env.CLAUDE_PATH);
       if (!Array.isArray(program)) throw new Error(claudeProblem(program));
-      const claude = (keeper = startKeeper(folder, [...program, ...claudeArgs(going.type, permissions.relay, resume, going.drafting)], input, process.env));
+      const claude = (keeper = startKeeper(folder, [...program, ...claudeArgs(going.type, permissions.relay, resume, going.drafting !== null)], input, process.env));
       const closing = permissions;
       return follow(going, claude, refuse, (id) => (session = id))
         .then(async (outcome) => {
@@ -262,8 +262,8 @@ export function createRuns(db: Database): Runs {
     const reason = unavailable();
     if (reason !== null) return reason;
     const prompt = decision ? decisionPrompt(decision) : answerPrompt(items, answers);
-    // The approval to write the draft, saved with the run before Claude Code carries on with it.
-    if (decision === "draft") going.drafting = true;
+    // The approval to write the draft, with what it doesn't hand over, saved with the run before Claude Code carries on.
+    if (decision === "draft") going.drafting = draftFilesIn(jobSearchDir()!);
     const resume = session!;
     going.status = "running";
     going.question = null;

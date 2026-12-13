@@ -62,7 +62,7 @@ test("opens across several days count each day once", () => {
 
 /** A run as runs.ts keeps it; only what is saved matters here. */
 const run = (id: string, change: Partial<Run> = {}): Run => ({
-  id, type: "rank", focus: null, drafting: false, status: "finished", startedAt: at(15, 9).toISOString(), endedAt: at(15, 10).toISOString(), step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, ...change,
+  id, type: "rank", focus: null, drafting: null, status: "finished", startedAt: at(15, 9).toISOString(), endedAt: at(15, 10).toISOString(), step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, ...change,
 });
 
 test("a database from before run history keeps its opens and gains an empty runs table", () => {
@@ -115,11 +115,14 @@ test("a run waiting at a question is read back with its question and conversatio
 });
 
 test("an Apply run waiting at one of JobSleuth's decisions is read back with the decision and its Draft it approval", () => {
-  const decided = { ...WAITING, type: "apply" as const, focus: "https://jobs.example.com/a", drafting: true, question: { ...QUESTION, decision: "posting" as const } };
+  const decided = { ...WAITING, type: "apply" as const, focus: "https://jobs.example.com/a", drafting: ["job_search_tracker.csv"], question: { ...QUESTION, decision: "posting" as const } };
   saveRun(db, run("r1", decided), "s-1");
   expect(waitingRun(db)).toEqual({ run: run("r1", { ...decided, step: null }), session: "s-1" });
-  saveRun(db, run("r1", { ...decided, drafting: false }), "s-1");
-  expect(waitingRun(db)?.run.drafting).toBe(false);
+  saveRun(db, run("r1", { ...decided, drafting: null }), "s-1");
+  expect(waitingRun(db)?.run.drafting).toBeNull();
+  // An approval that can't be read is none, so nothing more may be written.
+  db.query(`UPDATE runs SET drafting = '{"all":true}'`).run();
+  expect(waitingRun(db)?.run.drafting).toBeNull();
   // A decision JobSleuth doesn't know can't be answered.
   db.query(`UPDATE runs SET question = '{"id":"q1","items":[{}],"decision":"submit"}'`).run();
   expect(waitingRun(db)).toBeNull();

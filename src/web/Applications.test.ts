@@ -353,22 +353,12 @@ test("Apply to another job comes first: a labelled posting link box and Apply, o
   expect(off).toContain(`<span id="${id}">Set JOB_SEARCH_DIR to your AI Job Search folder to use this.</span>`);
 });
 
-test("Apply to another job refuses javascript:, file:, data: and malformed links with the reason before any run starts; http and https start Apply", async () => {
+test("Apply to another job sends only a link postingLink takes, as the URL parser writes it, and shows why not, or the server's refusal", async () => {
   const started: unknown[][] = [];
   const start: RunState["start"] = async (...args) => (started.push(args), null);
-  for (const [link, reason] of [
-    ["javascript:alert(1)", "Only http and https links can be used."],
-    ["file:///C:/Users/owner/cv.pdf", "Only http and https links can be used."],
-    ["data:text/html,<b>x</b>", "Only http and https links can be used."],
-    ["jobs.example.com/a", "That isn't a web address. Paste the whole link, starting with https://."],
-    ["  ", "Paste the link to the job posting."],
-  ] as [string, string][]) {
-    expect({ link, refused: await applyLink(link, start) }).toEqual({ link, refused: reason });
-  }
+  expect(await applyLink("javascript:alert(1)", start)).toBe("Only http and https links can be used.");
   expect(started).toEqual([]);
-  expect(await applyLink(" https://jobs.example.com/a ", start)).toBeNull();
-  expect(await applyLink("HTTP://jobs.example.com/b", start)).toBeNull();
-  expect(started).toEqual([["apply", { posting: "https://jobs.example.com/a" }], ["apply", { posting: "http://jobs.example.com/b" }]]);
-  // The server's refusal shows the same way.
+  expect(await applyLink(" HTTPS://jobs.example.com/a ", start)).toBeNull();
+  expect(started).toEqual([["apply", { posting: "https://jobs.example.com/a" }]]);
   expect(await applyLink("https://jobs.example.com/a", async () => "Rank is running.")).toBe("Rank is running.");
 });

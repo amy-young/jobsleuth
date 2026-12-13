@@ -33,9 +33,10 @@ export function openDb(path: string): Database {
     problem TEXT
   );`);
   // Added later, for a run waiting at Claude's question: the conversation to resume, and the question as JSON; and
-  // whether the owner chose Draft it in an Apply run (1), which a waiting run carries on with.
+  // once the owner chose Draft it in an Apply run, the draft's files already there then, as JSON, which a waiting run
+  // carries on with.
   const columns = new Set((db.query("PRAGMA table_info(runs)").all() as { name: string }[]).map((column) => column.name));
-  for (const [column, type] of [["session", "TEXT"], ["question", "TEXT"], ["drafting", "INTEGER"]]) {
+  for (const [column, type] of [["session", "TEXT"], ["question", "TEXT"], ["drafting", "TEXT"]]) {
     if (!columns.has(column!)) db.exec(`ALTER TABLE runs ADD COLUMN ${column} ${type};`);
   }
   return db;
@@ -82,7 +83,7 @@ export function saveRun(db: Database, run: Run, session: string | null = null): 
       `INSERT INTO runs (id, type, focus, status, started_at, ended_at, summary, problem, session, question, drafting) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET status = excluded.status, ended_at = excluded.ended_at, summary = excluded.summary, problem = excluded.problem,
          session = excluded.session, question = excluded.question, drafting = excluded.drafting`,
-    ).run(run.id, run.type, run.focus, run.status, run.startedAt, run.endedAt, run.summary, run.problem, session, run.question && JSON.stringify(run.question), run.drafting ? 1 : 0);
+    ).run(run.id, run.type, run.focus, run.status, run.startedAt, run.endedAt, run.summary, run.problem, session, run.question && JSON.stringify(run.question), run.drafting && JSON.stringify(run.drafting));
   } catch (err) {
     console.error("JobSleuth couldn't save the run:", err);
   }
@@ -106,7 +107,7 @@ export function waitingRun(db: Database): { run: Run; session: string } | null {
 
 function readWaitingRun(db: Database): { run: Run; session: string } | null {
   const row = db.query("SELECT * FROM runs WHERE status = 'waiting' ORDER BY started_at DESC, rowid DESC LIMIT 1").get() as
-    | (RunRow & { session: string | null; question: string | null; drafting: number | null })
+    | (RunRow & { session: string | null; question: string | null; drafting: string | null })
     | null;
   if (!row) return null;
   const session = sessionId(row.session);
@@ -119,7 +120,7 @@ function readWaitingRun(db: Database): { run: Run; session: string } | null {
     id: row.id,
     type: row.type,
     focus: row.focus,
-    drafting: row.drafting === 1,
+    drafting: readDrafting(row.drafting),
     status: "waiting",
     startedAt: row.started_at,
     endedAt: null,
@@ -132,6 +133,16 @@ function readWaitingRun(db: Database): { run: Run; session: string } | null {
     refresh: null,
   };
   return { run, session };
+}
+
+/** A saved drafting approval, when it has the shape saveRun gave it; otherwise none, so nothing more may be written. */
+function readDrafting(saved: string | null): string[] | null {
+  try {
+    const files = JSON.parse(saved ?? "null") as unknown;
+    return Array.isArray(files) && files.every((file) => typeof file === "string") ? files : null;
+  } catch {
+    return null;
+  }
 }
 
 /** A saved question, when it has the shape saveRun gave it. */

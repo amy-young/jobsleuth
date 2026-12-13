@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Job, Snapshot } from "../shared/snapshot";
 import type { RunAnswer } from "../shared/run";
-import { JobDetails } from "./JobDetails";
+import { applyToMatch, JobDetails } from "./JobDetails";
 import { RunContext } from "./RunContext";
 import { fixture, showsRawCode } from "./testHelpers";
 
@@ -131,4 +131,10 @@ test("Apply comes last, after the posting link, and is off with its reason while
     const id = line.match(/<button type="button" class="primary" disabled="" aria-describedby="([^"]+)">Apply<\/button>/)?.[1];
     expect({ reason, line }).toEqual({ reason, line: `<button type="button" class="primary" disabled="" aria-describedby="${id}">Apply</button><span id="${id}">${reason}</span>` });
   }
+});
+
+test("Apply names the match by its id alone, and leaves its posting link for the server to look up", async () => {
+  const started: unknown[][] = [];
+  expect(await applyToMatch(top, async (...args) => (started.push(args), null))).toBeNull();
+  expect(started).toEqual([["apply", { job: top.id }]]);
 });

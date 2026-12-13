@@ -5,7 +5,7 @@ import { PayChip, PlaceLine, PostingLink, ScoreChip } from "./chips";
 import { languageNote } from "./language";
 import { locationReason } from "./location";
 import { payNotes } from "./pay";
-import { useRun } from "./RunContext";
+import { type RunState, useRun } from "./RunContext";
 import { applyReason } from "./runText";
 
 // The content of a job's details dialog, in the order design-reference/README.md ("Details dialog") lays out.
@@ -58,6 +58,9 @@ export function JobDetails({ job, targets }: { job: Job; targets: Snapshot["targ
   );
 }
 
+/** Starts an Apply run for this match, named only by its id: the server looks up its posting link itself. */
+export const applyToMatch = (job: Job, start: RunState["start"]) => start("apply", { job: job.id });
+
 /**
  * Apply: starts an Apply run for this match, named by its id; the server looks up its posting link. Off, with the
  * reason beside it, while a run can't start or when the match has no posting link. Once the run has started, the
@@ -71,7 +74,7 @@ function ApplyToMatch({ job }: { job: Job }) {
   const reason = applyReason(answer, job.url);
   const apply = async () => {
     setRefusal(null);
-    const refused = await start("apply", { job: job.id });
+    const refused = await applyToMatch(job, start);
     if (refused) setRefusal(refused);
     else button.current?.closest("dialog")?.close();
   };

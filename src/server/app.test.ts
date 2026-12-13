@@ -161,7 +161,7 @@ test("stats reads opens recorded by another process", () => {
 test("stats counts the runs another process saved as finished, and only those", () => {
   const time = new Date().toISOString();
   for (const status of ["finished", "stopped", "failed"] as const) {
-    saveRun(db, { id: status, type: "rank", focus: null, drafting: false, status, startedAt: time, endedAt: time, step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null });
+    saveRun(db, { id: status, type: "rank", focus: null, drafting: null, status, startedAt: time, endedAt: time, step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null });
   }
   expect(stats(dir).slice(3)).toEqual(["runs finished (last 14): 1", "applications drafted (last 14): 0"]);
 });

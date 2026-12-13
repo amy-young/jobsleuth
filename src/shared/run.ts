@@ -51,10 +51,11 @@ export interface Run {
    */
   focus: string | null;
   /**
-   * Whether the owner chose Draft it in this Apply run, which lets it write that draft's files (runPolicy.ts). False
-   * until then, and for every other run.
+   * Once the owner chose Draft it in this Apply run, which lets it write that draft's files (runPolicy.ts): the draft's
+   * files already in the folder then, which stay as they were (the tracker may only gain lines). Null until then, and
+   * for every other run.
    */
-  drafting: boolean;
+  drafting: string[] | null;
   status: RunStatus;
   startedAt: string;
   /** Null until it ends. */

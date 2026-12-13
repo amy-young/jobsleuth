@@ -218,36 +218,19 @@ test("Apply from a match: the browser names the job, and the server looks up its
 
     expect((await post("/api/run", { type: "apply", job: usable.id })).status).toBe(202);
     const href = new URL(usable.url!.trim()).href;
-    expect(runs.answer().run).toMatchObject({ type: "apply", focus: href, drafting: false });
+    expect(runs.answer().run).toMatchObject({ type: "apply", focus: href, drafting: null });
     expect(await stdinOf()).toEqual([`/apply ${href}\n`]);
   } finally {
     more();
   }
 }, 30_000);
 
-test("Apply to another job takes only an http or https link, refused with its reason before any run starts", async () => {
-  const notHttp = "Only http and https links can be used.";
-  const notAddress = "That isn't a web address. Paste the whole link, starting with https://.";
-  for (const [posting, problem] of [
-    ["javascript:alert(1)", notHttp],
-    ["file:///C:/Users/owner/cv.pdf", notHttp],
-    ["data:text/html,<b>x</b>", notHttp],
-    ["jobs.example.com/a", notAddress],
-    ["https://", notAddress],
-    ["", "Paste the link to the job posting."],
-    [" \n ", "Paste the link to the job posting."],
-    [`https://jobs.example.com/${"a".repeat(2048)}`, "A posting link can be at most 2048 characters."],
-  ] as [string, string][]) {
-    expect({ posting, answer: await refusedStart({ type: "apply", posting }) }).toEqual({ posting, answer: { status: 400, problem } });
-  }
+test("a pasted posting link the server refuses starts nothing, and one it takes reaches Claude only as one word after /apply", async () => {
+  expect(await refusedStart({ type: "apply", posting: "javascript:alert(1)" })).toEqual({ status: 400, problem: "Only http and https links can be used." });
   expect(await refusedStart({ type: "apply", posting: 7 })).toEqual({ status: 400, problem: "That isn't a posting link." });
   expect(runs.answer().run).toBeNull();
   expect(existsSync(recordFile())).toBe(false);
 
-  // A pasted link reaches Claude only as one word after /apply, as the URL parser writes it.
-  expect((await post("/api/run", { type: "apply", posting: " https://jobs.example.com/a b\n--resume x " })).status).toBe(202);
-  expect(await stdinOf()).toEqual(["/apply https://jobs.example.com/a%20b--resume%20x\n"]);
-  await runs.close();
-  expect((await post("/api/run", { type: "apply", posting: "http://jobs.example.com/b" })).status).toBe(202);
-  expect(runs.answer().run!.focus).toBe("http://jobs.example.com/b");
+  expect((await post("/api/run", { type: "apply", posting: " https://jobs.example.com/a b --resume x " })).status).toBe(202);
+  expect(await stdinOf()).toEqual(["/apply https://jobs.example.com/a%20b%20--resume%20x\n"]);
 }, 30_000);

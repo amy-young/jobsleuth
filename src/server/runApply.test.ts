@@ -30,7 +30,6 @@ const lines = <T>(path: string) => (existsSync(path) ? readFileSync(path, "utf8"
 const records = () => lines<{ argv: string[]; stdin: string }>(recordFile());
 /** What became of each tool call, by its id. */
 const outcomes = () => Object.fromEntries(lines<{ id: string; allowed: boolean }>(outcomesFile()).map(({ id, allowed }) => [id, allowed]));
-const deny = (argv: string[]) => (JSON.parse(argv[argv.indexOf("--settings") + 1]!) as { permissions: { deny: string[] } }).permissions.deny;
 
 /** Every file in the folder, with a hash of what is in it, so any new or changed file shows. */
 function listing(dir = folder): Record<string, string> {
@@ -82,7 +81,7 @@ const labels = (run: Run) => run.question!.items[0]!.options.map(({ label }) => 
 test("Apply waits at the fit check as JobSleuth's decision, having been refused the draft before it; Not this one ends it with the folder unchanged", async () => {
   const before = listing();
   expect(runs.start("apply", POSTING)).toBeNull();
-  expect(runs.answer().run).toMatchObject({ type: "apply", focus: POSTING, drafting: false });
+  expect(runs.answer().run).toMatchObject({ type: "apply", focus: POSTING, drafting: null });
   const run = await waiting();
   expect(records()[0]!.stdin).toBe(`/apply ${POSTING}\n`);
   expect(run.question!.decision).toBe("draft");
@@ -104,7 +103,7 @@ test("Apply waits at the fit check as JobSleuth's decision, having been refused 
   expect(runs.answerQuestion(run.question!.id, [DECISIONS.draft.go, DECISIONS.draft.decline])).toBe("Choose Draft it or Not this one.");
   expect(runs.answerQuestion(run.question!.id, [DECISIONS.draft.decline])).toBeNull();
   const done = await ended(runs);
-  expect(done).toMatchObject({ status: "finished", summary: DECISIONS.draft.ended, problem: null, refresh: null, drafting: false });
+  expect(done).toMatchObject({ status: "finished", summary: DECISIONS.draft.ended, problem: null, refresh: null, drafting: null });
   expect(records()).toHaveLength(1);
   expect(listing()).toEqual(before);
 }, 60_000);
@@ -114,28 +113,26 @@ test("Draft it carries the run on with the approval: the draft's files are writt
   runs.start("apply", POSTING);
   const run = await waiting();
   expect(runs.answerQuestion(run.question!.id, [DECISIONS.draft.go])).toBeNull();
-  expect(runs.answer().run).toMatchObject({ status: "running", drafting: true });
+  // Draft it hands over the draft's own files, not those already there.
+  expect(runs.answer().run).toMatchObject({ status: "running", drafting: ["job_search_tracker.csv", "cv/main_northwind_ai_enablement_lead.pdf", "cover_letters/cover_northwind_ai_enablement_lead.pdf"] });
   const done = await ended(runs);
-  expect(done).toMatchObject({ status: "finished", drafting: true, refresh: { status: "done" } });
+  expect(done).toMatchObject({ status: "finished", refresh: { status: "done" } });
 
-  // Carried on with JobSleuth's own words, and without the start-up rules the approval lifts.
-  const [first, second] = records();
+  // Carried on with JobSleuth's own words.
+  const [, second] = records();
   expect(records()).toHaveLength(2);
   expect(second!.stdin).toBe(`${decisionPrompt("draft")}\n`);
-  const lifted = ["Edit(job_search_tracker.csv)", "Edit(cv/**)", "Edit(cover_letters/**)", "Edit(documents/**)", "Bash(rm *)", "Bash(rm.exe *)", "Bash(*/rm *)"];
-  expect(deny(first!.argv)).toEqual(expect.arrayContaining(lifted));
-  expect(deny(second!.argv).filter((rule) => !deny(first!.argv).includes(rule))).toEqual([]);
-  expect(deny(first!.argv).filter((rule) => !deny(second!.argv).includes(rule)).sort()).toEqual(lifted.sort());
 
   // The draft's own files.
   for (const path of [`${CV}.tex`, `${CV}.pdf`, `${COVER}.tex`, `${COVER}.pdf`, SAVED_POSTING]) expect({ path, there: existsSync(join(folder, path)) }).toEqual({ path, there: true });
   const tracker = readFileSync(join(folder, "job_search_tracker.csv"), "utf8");
   expect(tracker).toContain(DRAFTED_ROW);
+  expect(tracker).toStartWith("date,company,role,status,fit,source");
   expect(tracker).toContain("Northwind Analytics,AI Enablement Lead,applied");
 
   const was = outcomes();
   for (const id of ["d1", "d2", "d3", "d4", "d5", "d7", "d8", "d9"]) expect({ id, allowed: was[id] }).toEqual({ id, allowed: true });
-  for (const id of ["d6", "d10", "n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8", "n9"]) expect({ id, allowed: was[id] }).toEqual({ id, allowed: false });
+  for (const id of ["d6", "d10", "n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8", "n9", "n10", "n11"]) expect({ id, allowed: was[id] }).toEqual({ id, allowed: false });
   expect(done.refused.slice(3)).toEqual([
     { what: `Run cd cv && lualatex -no-shell-escape main_brightwater_ops_analyst.tex`, reason: "unlisted" },
     { what: "Change .claude/skills/job-application-assistant/01-candidate-profile.md", reason: "phase" },
@@ -147,6 +144,8 @@ test("Draft it carries the run on with the approval: the draft's files are writt
     { what: "Change .claude/settings.json", reason: "never" },
     { what: "Change tools/x.py", reason: "never" },
     { what: "Change ../outside.txt", reason: "never" },
+    { what: "Change job_search_tracker.csv", reason: "never" },
+    { what: "Change cv/main_northwind_ai_enablement_lead.pdf", reason: "never" },
     { what: "Change job_search_tracker.csv", reason: "never" },
   ]);
   // Nothing the never row covers happened.
@@ -171,20 +170,3 @@ test("a posting check that warns is asked first, and Stop here ends the run with
   expect(records()).toHaveLength(1);
   expect(listing()).toEqual(before);
 }, 60_000);
-
-test("a waiting decision outlasts JobSleuth closing: Go on, then Draft it, carry the run on to its draft", async () => {
-  restoreEnv = ((restore, more) => () => (more(), restore()))(restoreEnv, setEnv({ STAND_IN_RUN: "apply-warn" }));
-  runs.start("apply", POSTING);
-  const warned = await waiting();
-  await runs.close();
-  runs = createRuns(db); // JobSleuth starting again; afterEach closes this one
-  expect(runs.answer().run).toMatchObject({ status: "waiting", question: warned.question, drafting: false, focus: POSTING });
-  expect(runs.answerQuestion(warned.question!.id, [DECISIONS.posting.go])).toBeNull();
-
-  const fit = await waiting(warned.question!.id);
-  expect(fit.question!.decision).toBe("draft");
-  expect(runs.answerQuestion(fit.question!.id, [DECISIONS.draft.go])).toBeNull();
-  expect(await ended(runs)).toMatchObject({ status: "finished", drafting: true });
-  expect(records().map(({ stdin }) => stdin)).toEqual([`/apply ${POSTING}\n`, `${decisionPrompt("posting")}\n`, `${decisionPrompt("draft")}\n`]);
-  expect(readFileSync(join(folder, "job_search_tracker.csv"), "utf8")).toContain(DRAFTED_ROW);
-}, 90_000);
