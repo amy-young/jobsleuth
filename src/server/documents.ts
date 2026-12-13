@@ -1,12 +1,13 @@
-import { closeSync, openSync, readSync, statSync } from "node:fs";
-import { basename } from "node:path";
+import { closeSync, openSync, readdirSync, readSync, statSync } from "node:fs";
+import { basename, join } from "node:path";
 import { DOCUMENT_KINDS, type DocumentKind } from "../shared/documents";
+import type { RunDocuments } from "../shared/run";
 import type { Snapshot } from "../shared/snapshot";
 import { caseless, locate } from "./runPolicy";
 
-// Which file an application's document is, and whether JobSleuth may open it. The browser names only the application
-// and the kind; the path comes from the snapshot, and nothing is opened before it passes the check here. Read-only:
-// nothing in this file writes.
+// Which file a document is, and whether JobSleuth may open it. The browser names only an application, or a run, and the
+// kind; the path comes from the snapshot, or from what JobSleuth found in the folder when the run finished, and nothing
+// is opened before it passes checkDocument here. Read-only: nothing in this file writes.
 
 export type Found = { ok: true; real: string; name: string } | { ok: false; status: 403 | 404 | 500; problem: string };
 
@@ -16,17 +17,23 @@ const PDF_MAGIC = "%PDF-";
 
 /**
  * The real path of one application's document inside `folder`, the job-search folder, or why it can't be opened: the
- * application or document isn't listed (404), the file isn't there (404), or it isn't a PDF really inside that kind's
- * folder (403).
+ * application or document isn't listed (404), or checkDocument's answer for the path the snapshot lists.
  */
 export function findDocument(snapshot: Snapshot, id: string, kind: DocumentKind, folder: string): Found {
   // The first one: a broken snapshot may repeat an id.
   const application = snapshot.applications.find((app) => app.id === id);
   if (!application) return { ok: false, status: 404, problem: "That application isn't in the snapshot." };
-  const { label, folder: kindFolder } = DOCUMENT_KINDS[kind];
   const path = application[kind]?.path;
-  if (path === undefined) return { ok: false, status: 404, problem: `This application has no ${label} listed.` };
+  if (path === undefined) return { ok: false, status: 404, problem: `This application has no ${DOCUMENT_KINDS[kind].label} listed.` };
+  return checkDocument(path, kind, folder);
+}
 
+/**
+ * The guard: the real path of a document of this kind at `path` inside `folder`, the job-search folder, or why it
+ * can't be opened: the file isn't there (404), or it isn't a PDF really inside that kind's folder (403).
+ */
+export function checkDocument(path: string, kind: DocumentKind, folder: string): Found {
+  const { label, folder: kindFolder } = DOCUMENT_KINDS[kind];
   const shown = path.length > MAX_SHOWN ? `${path.slice(0, MAX_SHOWN)}…` : path;
   const refused: Found = {
     ok: false,
@@ -54,6 +61,36 @@ export function findDocument(snapshot: Snapshot, id: string, kind: DocumentKind,
   }
   if (start !== PDF_MAGIC) return { ok: false, status: 403, problem: `The ${label} this application lists isn't a PDF, so JobSleuth won't open it (${shown}).` };
   return { ok: true, real: at.real, name: basename(at.real) };
+}
+
+/**
+ * The CV and cover letter an Apply run drafted, from the folder, never from anything Claude wrote: of each kind, the
+ * newest PDF straight inside its folder that wasn't there at Draft it (`before`, Run.drafting) and that checkDocument
+ * would open. Null for a kind with none, or whose folder can't be read (logged).
+ */
+export function draftedDocuments(folder: string, before: string[]): RunDocuments {
+  const had = new Set(before);
+  const newest = (kind: DocumentKind): string | null => {
+    const kindFolder = DOCUMENT_KINDS[kind].folder;
+    let names: string[];
+    try {
+      names = readdirSync(join(folder, kindFolder));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") console.error(`JobSleuth couldn't read ${kindFolder}/ for the run's ${DOCUMENT_KINDS[kind].label}:`, err);
+      return null;
+    }
+    let found: { path: string; at: number } | null = null;
+    for (const name of names) {
+      const path = `${kindFolder}/${name}`;
+      if (!caseless(name).endsWith(".pdf") || had.has(caseless(path))) continue;
+      const checked = checkDocument(path, kind, folder);
+      if (!checked.ok) continue;
+      const at = statSync(checked.real).mtimeMs;
+      if (!found || at > found.at) found = { path, at };
+    }
+    return found?.path ?? null;
+  };
+  return { cv: newest("cv"), coverLetter: newest("coverLetter") };
 }
 
 /** The first bytes of a file, as Latin-1 text. */

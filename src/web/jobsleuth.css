@@ -187,6 +187,13 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .pill.refused,.pill.interrupted{background:var(--warn);color:var(--amber)}
 .refusals{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px;max-height:40vh;overflow:auto}
 .refusals li{white-space:pre-wrap}
+/* A finished Apply run's drafts (.draftresult), first under the run's head: the not-submitted .notice, its first words
+   in bold ink; then the document links (.docs) and the posting in one row that wraps, like the applications screen's; then a muted
+   line for each PDF not found. */
+.draftresult .notice{padding:10px 0 4px}
+.draftresult .notice strong{color:var(--ink)}
+.draftlinks,.draftresult .docs{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:14px}
+.draftresult .missing{color:var(--muted);font-size:14px}
 .summary{margin-top:12px;max-height:40vh;overflow:auto}
 .summary>:first-child{margin-top:0}
 .summary h3{margin:14px 0 6px;font-size:16px}

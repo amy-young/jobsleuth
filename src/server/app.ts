@@ -1,16 +1,17 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import type { Database } from "bun:sqlite";
-import { isDocumentKind } from "../shared/documents";
+import { DOCUMENT_KINDS, isDocumentKind } from "../shared/documents";
 import { cleanLine, isRunType, MAX_ANSWER, MAX_FOCUS, RUN_TYPES } from "../shared/run";
 import { postingLink } from "../shared/safeLink";
-import { recentRuns, recordEvent } from "./db";
-import { findDocument } from "./documents";
+import { recentRuns, recordEvent, runDocument } from "./db";
+import { checkDocument, findDocument, type Found } from "./documents";
 import { ownPageOnly } from "./ownPage";
 import { createRuns } from "./runs";
 import { jobSearchDir, loadSnapshot } from "./snapshot";
 
 /** Every document answer: a PDF only ever shows as one, and only JobSleuth's own page may embed it. */
 const DOCUMENT_HEADERS = { "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin", "Cache-Control": "no-store" };
+const NOT_A_KIND = "That isn't a kind of document.";
 /** Documents open only from the owner's own folder; demo data and a snapshot named without one have none. */
 const NO_FOLDER =
   "Documents open only from your own job-search folder. JobSleuth is showing demo data or a snapshot without one: set JOB_SEARCH_DIR to your AI Job Search folder, then start JobSleuth again.";
@@ -34,24 +35,24 @@ export function createApp(db: Database, runs = createRuns(db)): Hono {
   // One application's CV or cover letter, opened in a new tab: the PDF for the browser's own viewer, or one plain
   // sentence saying why not. The browser names the application and kind; src/server/documents.ts finds and checks the file.
   app.get("/api/applications/:id/:kind", (c) => {
-    const failed = (status: 403 | 404 | 409 | 500, problem: string) =>
-      c.text(problem, status, { ...DOCUMENT_HEADERS, "Content-Type": "text/plain; charset=utf-8" });
     const kind = c.req.param("kind");
-    if (!isDocumentKind(kind)) return failed(404, "That isn't a kind of document.");
+    if (!isDocumentKind(kind)) return documentProblem(c, 404, NOT_A_KIND);
     const folder = jobSearchDir();
-    if (folder === null) return failed(409, NO_FOLDER);
+    if (folder === null) return documentProblem(c, 409, NO_FOLDER);
     const answer = loadSnapshot();
-    if ("problem" in answer) return failed(500, `${answer.problem} (${answer.path})`);
-    const found = findDocument(answer.snapshot, c.req.param("id"), kind, folder);
-    if (!found.ok) return failed(found.status, found.problem);
-    return new Response(Bun.file(found.real), {
-      headers: {
-        ...DOCUMENT_HEADERS,
-        "Content-Type": "application/pdf",
-        "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(found.name)}`,
-        "Referrer-Policy": "no-referrer",
-      },
-    });
+    if ("problem" in answer) return documentProblem(c, 500, `${answer.problem} (${answer.path})`);
+    return documentAnswer(c, findDocument(answer.snapshot, c.req.param("id"), kind, folder));
+  });
+  // The CV or cover letter a finished Apply run drafted, as saved with the run, checked again as it opens.
+  app.get("/api/runs/:id/:kind", (c) => {
+    const kind = c.req.param("kind");
+    if (!isDocumentKind(kind)) return documentProblem(c, 404, NOT_A_KIND);
+    const folder = jobSearchDir();
+    if (folder === null) return documentProblem(c, 409, NO_FOLDER);
+    const path = runDocument(db, c.req.param("id"), kind);
+    if (path === undefined) return documentProblem(c, 404, "That run isn't in the history.");
+    if (path === null) return documentProblem(c, 404, `This run drafted no ${DOCUMENT_KINDS[kind].label}.`);
+    return documentAnswer(c, checkDocument(path, kind, folder));
   });
   // The one run. Its state is the server's, so the page only ever asks for it. Every refusal is `{ problem }`.
   app.get("/api/run", (c) => c.json(runs.answer()));
@@ -99,6 +100,23 @@ export function createApp(db: Database, runs = createRuns(db)): Hono {
     runs.stop() ? c.json(runs.answer(), 202) : c.json({ problem: "Nothing is running." }, 409),
   );
   return app;
+}
+
+/** One plain sentence saying why a document can't be opened. */
+const documentProblem = (c: Context, status: 403 | 404 | 409 | 500, problem: string) =>
+  c.text(problem, status, { ...DOCUMENT_HEADERS, "Content-Type": "text/plain; charset=utf-8" });
+
+/** A document the guard found, as a PDF for the browser's own viewer; or why not. */
+function documentAnswer(c: Context, found: Found): Response {
+  if (!found.ok) return documentProblem(c, found.status, found.problem);
+  return new Response(Bun.file(found.real), {
+    headers: {
+      ...DOCUMENT_HEADERS,
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(found.name)}`,
+      "Referrer-Policy": "no-referrer",
+    },
+  });
 }
 
 /**

@@ -6,6 +6,7 @@ import { Database } from "bun:sqlite";
 import { createApp } from "./app";
 import { openDb, recordEvent, saveRun, summarizeEvents } from "./db";
 import { localDate } from "../shared/localDate";
+import type { Run } from "../shared/run";
 
 let dir: string;
 let db: Database;
@@ -158,12 +159,23 @@ test("stats reads opens recorded by another process", () => {
   ]);
 });
 
-test("stats counts the runs another process saved as finished, and only those", () => {
+/** A run that ended now, as runs.ts saves it. */
+const endedRun = (id: string, change: Partial<Run> = {}): Run => {
   const time = new Date().toISOString();
-  for (const status of ["finished", "stopped", "failed"] as const) {
-    saveRun(db, { id: status, type: "rank", focus: null, drafting: null, status, startedAt: time, endedAt: time, step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null });
-  }
+  return { id, type: "rank", focus: null, drafting: null, status: "finished", startedAt: time, endedAt: time, step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null, ...change };
+};
+const BOTH = { cv: "cv/main_northwind_ai_enablement_lead.pdf", coverLetter: "cover_letters/cover_northwind_ai_enablement_lead.pdf" };
+
+test("stats counts the runs another process saved as finished, and only those", () => {
+  for (const status of ["finished", "stopped", "failed"] as const) saveRun(db, endedRun(status, { status }));
   expect(stats(dir).slice(3)).toEqual(["runs finished (last 14): 1", "applications drafted (last 14): 0"]);
+});
+
+test("stats counts the Apply runs another process saved as finished with both a CV and a cover letter", () => {
+  saveRun(db, endedRun("drafted", { type: "apply", documents: BOTH }));
+  saveRun(db, endedRun("half", { type: "apply", documents: { cv: BOTH.cv, coverLetter: null } }));
+  saveRun(db, endedRun("declined", { type: "apply" }));
+  expect(stats(dir).slice(3)).toEqual(["runs finished (last 14): 3", "applications drafted (last 14): 1"]);
 });
 
 const JOB_SEARCH = join(import.meta.dir, "../../fixtures/job-search");
@@ -213,6 +225,34 @@ test("a document that can't be opened is one plain sentence, never a page", asyn
 
   process.env.SNAPSHOT_PATH = join(dir, "missing.json");
   expect(await said(`${NORTHWIND}/cv`)).toEqual({ status: 500, text: `Snapshot file not found. (${process.env.SNAPSHOT_PATH})` });
+});
+
+test("a run's CV and cover letter open as PDFs, checked again by the guard as they open", async () => {
+  useJobSearch();
+  saveRun(db, endedRun("drafted", { type: "apply", documents: BOTH }));
+  saveRun(db, endedRun("half", { type: "apply", documents: { cv: BOTH.cv, coverLetter: null } }));
+  saveRun(db, endedRun("outside", { type: "apply", documents: { cv: "../outside/cv.pdf", coverLetter: BOTH.cv } }));
+  const app = createApp(db);
+  const said = async (path: string) => {
+    const res = await app.request(path);
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    return { status: res.status, type: res.headers.get("Content-Type"), start: (await res.text()).slice(0, 60) };
+  };
+  expect(await said("/api/runs/drafted/cv")).toEqual({ status: 200, type: "application/pdf", start: expect.stringMatching(/^%PDF-/) });
+  expect(await said("/api/runs/drafted/coverLetter")).toEqual({ status: 200, type: "application/pdf", start: expect.stringMatching(/^%PDF-/) });
+  expect(await said("/api/runs/half/coverLetter")).toEqual({ status: 404, type: "text/plain; charset=utf-8", start: "This run drafted no cover letter." });
+  expect(await said("/api/runs/nobody/cv")).toEqual({ status: 404, type: "text/plain; charset=utf-8", start: "That run isn't in the history." });
+  expect(await said("/api/runs/drafted/notes")).toEqual({ status: 404, type: "text/plain; charset=utf-8", start: "That isn't a kind of document." });
+  // Saved outside the job-search folder, or in the other kind's folder: refused as the applications screen's are.
+  expect((await said("/api/runs/outside/cv")).status).toBe(403);
+  expect((await said("/api/runs/outside/coverLetter")).status).toBe(403);
+});
+
+test("with demo data, opening a run's document says why documents aren't available", async () => {
+  saveRun(db, endedRun("drafted", { type: "apply", documents: BOTH }));
+  const res = await createApp(db).request("/api/runs/drafted/cv");
+  expect(res.status).toBe(409);
+  expect(await res.text()).toStartWith("Documents open only from your own job-search folder.");
 });
 
 test("with demo data, opening a document says why documents aren't available", async () => {

@@ -86,7 +86,8 @@ const ADVICE: Record<RunType, string> = {
     "If a change to the profile is refused, leave the profile as it is and carry on with the application. " +
     "If something else is refused, carry on without it. " +
     QUESTIONS +
-    "Finish with a short summary of what you drafted. Nothing is submitted or sent. " +
+    'Finish with a short summary of what you drafted, then a section headed "## Checklist" giving the result of each check you ran, then a section headed "## Key decisions" with the decisions you made and why. ' +
+    "Nothing is submitted or sent. " +
     BUTTONS,
 };
 

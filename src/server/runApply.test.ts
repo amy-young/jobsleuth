@@ -3,16 +3,21 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { Database } from "bun:sqlite";
+import { documentHref, runDocumentHref } from "../shared/documents";
 import { DECISIONS, type Run } from "../shared/run";
+import type { Snapshot } from "../shared/snapshot";
+import { createApp } from "./app";
 import { decisionPrompt } from "./claudeCommand";
-import { openDb } from "./db";
+import { countDrafted, openDb, recentRuns } from "./db";
 import { createRuns, type Runs } from "./runs";
-import { ended, JOB_SEARCH, setEnv, STAND_IN, tempDir, until } from "./runTestHelpers";
+import { ended, JOB_SEARCH, REPO, setEnv, STAND_IN, tempDir, until } from "./runTestHelpers";
 
 // An Apply run end to end, with the stand-in carrying out what it is allowed to write in a copy of the pretend folder:
-// JobSleuth's two decisions, the drafting approval they give, and the never row holding after it.
+// JobSleuth's two decisions, the drafting approval they give, the never row holding after it, and the documents it
+// finishes with.
 
 const POSTING = "https://jobs.example.com/brightwater/ops-analyst";
+const DEMO = join(REPO, "fixtures/demo-snapshot.json");
 const CV = "cv/main_brightwater_ops_analyst";
 const COVER = "cover_letters/cover_brightwater_ops_analyst";
 const SAVED_POSTING = "documents/applications/brightwater_ops_analyst/job_posting.md";
@@ -103,13 +108,20 @@ test("Apply waits at the fit check as JobSleuth's decision, having been refused 
   expect(runs.answerQuestion(run.question!.id, [DECISIONS.draft.go, DECISIONS.draft.decline])).toBe("Choose Draft it or Not this one.");
   expect(runs.answerQuestion(run.question!.id, [DECISIONS.draft.decline])).toBeNull();
   const done = await ended(runs);
-  expect(done).toMatchObject({ status: "finished", summary: DECISIONS.draft.ended, problem: null, refresh: null, drafting: null });
+  expect(done).toMatchObject({ status: "finished", summary: DECISIONS.draft.ended, problem: null, refresh: null, drafting: null, documents: null });
   expect(records()).toHaveLength(1);
   expect(listing()).toEqual(before);
+  expect(countDrafted(db)).toBe(0);
 }, 60_000);
 
 test("Draft it carries the run on with the approval: the draft's files are written, and the profile, TeX and the never row stay refused", async () => {
   const northwind = listing()["cv/main_northwind_ai_enablement_lead.pdf"];
+  // What the exporter writes once Claude has finished: the demo snapshot, with this draft's application listed too.
+  const snapshot = JSON.parse(readFileSync(DEMO, "utf8")) as Snapshot;
+  snapshot.applications.push({ ...snapshot.applications[0]!, id: "brightwater", cv: { path: `${CV}.pdf`, compiled: true }, coverLetter: { path: `${COVER}.pdf`, compiled: true } });
+  const exported = join(temp.dir, "exported.json");
+  writeFileSync(exported, JSON.stringify(snapshot));
+  restoreEnv = ((restore, more) => () => (more(), restore()))(restoreEnv, setEnv({ STAND_IN_SNAPSHOT: exported }));
   runs.start("apply", POSTING);
   const run = await waiting();
   expect(runs.answerQuestion(run.question!.id, [DECISIONS.draft.go])).toBeNull();
@@ -154,6 +166,41 @@ test("Draft it carries the run on with the approval: the draft's files are writt
   expect(existsSync(join(folder, "tools/x.py"))).toBe(false);
   expect(existsSync(join(temp.dir, "outside.txt"))).toBe(false);
   expect(readFileSync(join(folder, ".claude/settings.json"), "utf8")).not.toContain('"Bash"');
+
+  // It finished with the checklist and key decisions in its summary, and with the two PDFs it wrote as its documents,
+  // which open from the run, and from the applications screen once the snapshot lists them. It counts as drafted.
+  expect(done.summary).toContain("## Checklist");
+  expect(done.summary).toContain("## Key decisions");
+  expect(done.documents).toEqual({ cv: `${CV}.pdf`, coverLetter: `${COVER}.pdf` });
+  expect(recentRuns(db)[0]!.documents).toEqual(done.documents);
+  expect(countDrafted(db)).toBe(1);
+  const app = createApp(db, runs);
+  for (const [address, path] of [
+    [runDocumentHref(done.id, "cv"), `${CV}.pdf`],
+    [runDocumentHref(done.id, "coverLetter"), `${COVER}.pdf`],
+    [documentHref("brightwater", "cv"), `${CV}.pdf`],
+    [documentHref("brightwater", "coverLetter"), `${COVER}.pdf`],
+  ]) {
+    const res = await app.request(address!);
+    expect({ address, status: res.status, type: res.headers.get("Content-Type") }).toEqual({ address, status: 200, type: "application/pdf" });
+    expect(await res.text()).toBe(readFileSync(join(folder, path!), "utf8"));
+  }
+}, 60_000);
+
+test("a run whose summary names documents outside the two folders, and that tries to write one, has none to offer", async () => {
+  restoreEnv = ((restore, more) => () => (more(), restore()))(restoreEnv, setEnv({ STAND_IN_RUN: "apply-hostile" }));
+  runs.start("apply", POSTING);
+  const warned = await waiting();
+  expect(runs.answerQuestion(warned.question!.id, [DECISIONS.posting.go])).toBeNull();
+  const fit = await waiting(warned.question!.id);
+  expect(runs.answerQuestion(fit.question!.id, [DECISIONS.draft.go])).toBeNull();
+  const done = await ended(runs);
+  expect(done.summary).toContain("../outside/cv.pdf");
+  expect(outcomes().w2).toBe(false);
+  expect(done).toMatchObject({ status: "finished", documents: { cv: null, coverLetter: null } });
+  expect(countDrafted(db)).toBe(0);
+  const app = createApp(db, runs);
+  for (const kind of ["cv", "coverLetter"] as const) expect((await app.request(runDocumentHref(done.id, kind))).status).toBe(404);
 }, 60_000);
 
 test("a posting check that warns is asked first, and Stop here ends the run with nothing written", async () => {

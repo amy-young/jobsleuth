@@ -6,6 +6,7 @@ import { interruptLeftovers, saveRun, waitingRun } from "./db";
 import { answerPrompt, claudeArgs, claudeProgram, decisionPrompt, EXPORTER, pythonProgram } from "./claudeCommand";
 import { type ClaudeTrouble, claudeReader, questionFrom, refusalFor, sessionId, wanted } from "./claudeStream";
 import { type Judge, openPermissions, type Reply } from "./permissionPrompt";
+import { draftedDocuments } from "./documents";
 import { decide, draftFilesIn, type ToolRequest } from "./runPolicy";
 import { claudeProblem, EXPORT_STOPPED, exportedElsewhere, exportFailed, exportUnusable, pythonProblem, troubleMessage } from "./runTrouble";
 import { EXPORTED_SNAPSHOT, jobSearchDir, readSnapshot, snapshotPath } from "./snapshot";
@@ -114,6 +115,7 @@ export function createRuns(db: Database): Runs {
       summary: null,
       problem: null,
       refresh: null,
+      documents: null,
     };
     run = started;
     session = null;
@@ -154,8 +156,12 @@ export function createRuns(db: Database): Runs {
     }
   }
 
-  /** Every run ends here, whichever way it ends, and is saved as it ended. */
+  /**
+   * Every run ends here, whichever way it ends, and is saved as it ended. An Apply run that finished after Draft it is
+   * saved with the CV and cover letter it drafted, as the folder shows them.
+   */
   function finish(ending: Run, status: Outcome["status"], problem: string | null = null): void {
+    if (status === "finished" && ending.type === "apply" && ending.drafting) ending.documents = draftedDocuments(folder, ending.drafting);
     ending.status = status;
     ending.problem = problem;
     ending.question = null;

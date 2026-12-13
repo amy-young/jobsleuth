@@ -2,7 +2,8 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { localDate } from "../shared/localDate";
-import { DECISIONS, HISTORY_LENGTH, type PastRun, type Question, type Run, UNENDED } from "../shared/run";
+import { DOCUMENT_KINDS, type DocumentKind } from "../shared/documents";
+import { DECISIONS, HISTORY_LENGTH, isDrafted, type PastRun, type Question, type Run, type RunDocuments, UNENDED } from "../shared/run";
 import { sessionId } from "./claudeStream";
 
 // Every event the app records, named once. The server writes them and `bun run stats` reads them,
@@ -32,11 +33,11 @@ export function openDb(path: string): Database {
     summary TEXT,
     problem TEXT
   );`);
-  // Added later, for a run waiting at Claude's question: the conversation to resume, and the question as JSON; and
-  // once the owner chose Draft it in an Apply run, the draft's files already there then, as JSON, which a waiting run
-  // carries on with.
+  // Added later, for a run waiting at Claude's question: the conversation to resume, and the question as JSON; once
+  // the owner chose Draft it in an Apply run, the draft's files already there then, as JSON, which a waiting run
+  // carries on with; and the CV and cover letter a finished Apply run drafted (Run.documents), as JSON.
   const columns = new Set((db.query("PRAGMA table_info(runs)").all() as { name: string }[]).map((column) => column.name));
-  for (const [column, type] of [["session", "TEXT"], ["question", "TEXT"], ["drafting", "TEXT"]]) {
+  for (const [column, type] of [["session", "TEXT"], ["question", "TEXT"], ["drafting", "TEXT"], ["documents", "TEXT"]]) {
     if (!columns.has(column!)) db.exec(`ALTER TABLE runs ADD COLUMN ${column} ${type};`);
   }
   return db;
@@ -80,16 +81,39 @@ export function summarizeEvents(
 export function saveRun(db: Database, run: Run, session: string | null = null): void {
   try {
     db.query(
-      `INSERT INTO runs (id, type, focus, status, started_at, ended_at, summary, problem, session, question, drafting) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO runs (id, type, focus, status, started_at, ended_at, summary, problem, session, question, drafting, documents) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET status = excluded.status, ended_at = excluded.ended_at, summary = excluded.summary, problem = excluded.problem,
-         session = excluded.session, question = excluded.question, drafting = excluded.drafting`,
-    ).run(run.id, run.type, run.focus, run.status, run.startedAt, run.endedAt, run.summary, run.problem, session, run.question && JSON.stringify(run.question), run.drafting && JSON.stringify(run.drafting));
+         session = excluded.session, question = excluded.question, drafting = excluded.drafting, documents = excluded.documents`,
+    ).run(
+      run.id,
+      run.type,
+      run.focus,
+      run.status,
+      run.startedAt,
+      run.endedAt,
+      run.summary,
+      run.problem,
+      session,
+      run.question && JSON.stringify(run.question),
+      run.drafting && JSON.stringify(run.drafting),
+      run.documents && JSON.stringify(run.documents),
+    );
   } catch (err) {
     console.error("JobSleuth couldn't save the run:", err);
   }
 }
 
-type RunRow = { id: string; type: Run["type"]; focus: string | null; status: Run["status"]; started_at: string; ended_at: string | null; summary: string | null; problem: string | null };
+type RunRow = {
+  id: string;
+  type: Run["type"];
+  focus: string | null;
+  status: Run["status"];
+  started_at: string;
+  ended_at: string | null;
+  summary: string | null;
+  problem: string | null;
+  documents: string | null;
+};
 
 /**
  * The run left waiting at a question when JobSleuth last closed, with its conversation; null when there is none. One
@@ -131,6 +155,7 @@ function readWaitingRun(db: Database): { run: Run; session: string } | null {
     summary: row.summary,
     problem: row.problem,
     refresh: null,
+    documents: null,
   };
   return { run, session };
 }
@@ -140,6 +165,20 @@ function readDrafting(saved: string | null): string[] | null {
   try {
     const files = JSON.parse(saved ?? "null") as unknown;
     return Array.isArray(files) && files.every((file) => typeof file === "string") ? files : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A run's saved documents, when they have the shape saveRun gave them: a path or null for each kind, and nothing else. */
+function readDocuments(saved: string | null): RunDocuments | null {
+  try {
+    const documents = JSON.parse(saved ?? "null") as unknown;
+    if (typeof documents !== "object" || documents === null || Array.isArray(documents)) return null;
+    const kinds = Object.keys(DOCUMENT_KINDS);
+    const entries = Object.entries(documents);
+    const fits = entries.length === kinds.length && entries.every(([kind, path]) => kinds.includes(kind) && (path === null || typeof path === "string"));
+    return fits ? (documents as RunDocuments) : null;
   } catch {
     return null;
   }
@@ -186,7 +225,20 @@ export function recentRuns(db: Database, limit = HISTORY_LENGTH): PastRun[] {
     endedAt: row.ended_at,
     summary: row.summary,
     problem: row.problem,
+    documents: readDocuments(row.documents),
   }));
+}
+
+/**
+ * The path of the document of this kind that an ended run drafted, as saved: null when it drafted none of that kind,
+ * undefined when there is no such run.
+ */
+export function runDocument(db: Database, id: string, kind: DocumentKind): string | null | undefined {
+  const row = db.query(`SELECT documents FROM runs WHERE id = ? AND status NOT IN (${UNENDED.map(() => "?").join(", ")})`).get(id, ...UNENDED) as
+    | { documents: string | null }
+    | null;
+  if (!row) return undefined;
+  return readDocuments(row.documents)?.[kind] ?? null;
 }
 
 /**
@@ -196,4 +248,15 @@ export function recentRuns(db: Database, limit = HISTORY_LENGTH): PastRun[] {
 export function countFinished(db: Database, now = new Date(), days = 14): number {
   const row = db.query("SELECT COUNT(*) AS n FROM runs WHERE status = 'finished' AND ended_at >= ?").get(windowStart(now, days).toISOString()) as { n: number };
   return row.n;
+}
+
+/**
+ * How many Apply runs ended finished with both a CV and a cover letter (isDrafted) over the last `days` local days, by
+ * when they ended.
+ */
+export function countDrafted(db: Database, now = new Date(), days = 14): number {
+  const rows = db
+    .query("SELECT documents FROM runs WHERE type = 'apply' AND status = 'finished' AND ended_at >= ?")
+    .all(windowStart(now, days).toISOString()) as { documents: string | null }[];
+  return rows.filter((row) => isDrafted({ documents: readDocuments(row.documents) })).length;
 }

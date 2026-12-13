@@ -15,3 +15,6 @@ export function isDocumentKind(value: unknown): value is DocumentKind {
 /** The address that opens one application's document. */
 export const documentHref = (applicationId: string, kind: DocumentKind) =>
   `/api/applications/${encodeURIComponent(applicationId)}/${kind}`;
+
+/** The address that opens the document a finished Apply run drafted (Run.documents). */
+export const runDocumentHref = (runId: string, kind: DocumentKind) => `/api/runs/${encodeURIComponent(runId)}/${kind}`;

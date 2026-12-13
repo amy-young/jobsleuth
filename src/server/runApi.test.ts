@@ -56,7 +56,7 @@ test("the run history is the runs that have ended, newest first, and none to beg
   expect(await history()).toEqual({ runs: [] });
   await post("/api/run/stop");
   const { id, startedAt, endedAt } = await ended(runs);
-  expect(await history()).toEqual({ runs: [{ id, type: "rank", focus: null, status: "stopped", startedAt, endedAt, summary: null, problem: null }] });
+  expect(await history()).toEqual({ runs: [{ id, type: "rank", focus: null, status: "stopped", startedAt, endedAt, summary: null, problem: null, documents: null }] });
 }, 30_000);
 
 test("another website can't start or stop a run", async () => {

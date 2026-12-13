@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from "react";
+import { documentHref } from "../shared/documents";
 import { RUN_TYPES } from "../shared/run";
 import { postingLink } from "../shared/safeLink";
 import type { Snapshot } from "../shared/snapshot";
@@ -18,7 +19,7 @@ import {
   trackerFitText,
 } from "./applicationText";
 import { ClosingSoon } from "./ClosingSoon";
-import { DocumentLinks } from "./DocumentLinks";
+import { DocumentLinks, kindsWhere } from "./DocumentLinks";
 import {
   APP_SORTS,
   type AppFilters,
@@ -115,7 +116,7 @@ export function Applications({
                         </span>
                       )}
                     </span>
-                    <DocumentLinks application={app} />
+                    <DocumentLinks kinds={kindsWhere((kind) => app[kind] !== null)} href={(kind) => documentHref(app.id, kind)} />
                   </li>
                 ))}
               </ul>

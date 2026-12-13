@@ -3,7 +3,7 @@ import { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { countFinished, interruptLeftovers, openDb, recentRuns, recordEvent, saveRun, summarizeEvents, waitingRun } from "./db";
+import { countDrafted, countFinished, interruptLeftovers, openDb, recentRuns, recordEvent, runDocument, saveRun, summarizeEvents, waitingRun } from "./db";
 import { localDate } from "../shared/localDate";
 import type { Run } from "../shared/run";
 
@@ -62,7 +62,7 @@ test("opens across several days count each day once", () => {
 
 /** A run as runs.ts keeps it; only what is saved matters here. */
 const run = (id: string, change: Partial<Run> = {}): Run => ({
-  id, type: "rank", focus: null, drafting: null, status: "finished", startedAt: at(15, 9).toISOString(), endedAt: at(15, 10).toISOString(), step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, ...change,
+  id, type: "rank", focus: null, drafting: null, status: "finished", startedAt: at(15, 9).toISOString(), endedAt: at(15, 10).toISOString(), step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null, ...change,
 });
 
 test("a database from before run history keeps its opens and gains an empty runs table", () => {
@@ -141,7 +141,7 @@ test("a run saved again replaces what was saved of it, and keeps its type, focus
   saveRun(db, run("r1", { type: "scrape", focus: "product", status: "running", endedAt: null }));
   saveRun(db, run("r1", { type: "scrape", focus: "product", status: "failed", summary: "Some of it.", problem: "It broke." }));
   expect(recentRuns(db)).toEqual([
-    { id: "r1", type: "scrape", focus: "product", status: "failed", startedAt: at(15, 9).toISOString(), endedAt: at(15, 10).toISOString(), summary: "Some of it.", problem: "It broke." },
+    { id: "r1", type: "scrape", focus: "product", status: "failed", startedAt: at(15, 9).toISOString(), endedAt: at(15, 10).toISOString(), summary: "Some of it.", problem: "It broke.", documents: null },
   ]);
 });
 
@@ -170,6 +170,38 @@ test("runs finished counts only finished runs, by when they ended, over the same
   saveRun(db, run("today"));
   for (const status of ["stopped", "failed", "interrupted", "running"] as const) saveRun(db, run(status, { status }));
   expect(countFinished(db, now())).toBe(2);
+});
+
+const BOTH = { cv: "cv/a.pdf", coverLetter: "cover_letters/a.pdf" };
+
+test("a run's documents are saved with it and read back; an older row, or one saved in another shape, has none", () => {
+  saveRun(db, run("drafted", { type: "apply", documents: BOTH }));
+  saveRun(db, run("half", { type: "apply", documents: { cv: "cv/b.pdf", coverLetter: null } }));
+  saveRun(db, run("old"));
+  for (const [id, saved] of [["not-json", "{"], ["list", "[]"], ["extra", '{"cv":null,"coverLetter":null,"x":null}'], ["missing", '{"cv":"cv/a.pdf"}'], ["number", '{"cv":1,"coverLetter":null}']]) {
+    saveRun(db, run(id!, { type: "apply" }));
+    db.query("UPDATE runs SET documents = ? WHERE id = ?").run(saved!, id!);
+  }
+  const documents = Object.fromEntries(recentRuns(db).map(({ id, documents }) => [id, documents]));
+  expect(documents).toEqual({ drafted: BOTH, half: { cv: "cv/b.pdf", coverLetter: null }, old: null, "not-json": null, list: null, extra: null, missing: null, number: null });
+  expect(runDocument(db, "drafted", "coverLetter")).toBe("cover_letters/a.pdf");
+  expect(runDocument(db, "half", "coverLetter")).toBeNull();
+  expect(runDocument(db, "extra", "cv")).toBeNull();
+  expect(runDocument(db, "nowhere", "cv")).toBeUndefined();
+  saveRun(db, run("going", { type: "apply", status: "running", endedAt: null, documents: BOTH }));
+  expect(runDocument(db, "going", "cv")).toBeUndefined();
+});
+
+test("applications drafted are the finished Apply runs with both documents, by when they ended over the last 14 local days", () => {
+  expect(countDrafted(db, now())).toBe(0);
+  saveRun(db, run("old", { type: "apply", documents: BOTH, endedAt: at(1, 23, 59).toISOString() })); // outside
+  saveRun(db, run("first", { type: "apply", documents: BOTH, endedAt: at(2, 0, 0).toISOString() })); // inside
+  saveRun(db, run("today", { type: "apply", documents: BOTH }));
+  saveRun(db, run("half", { type: "apply", documents: { cv: "cv/b.pdf", coverLetter: null } }));
+  saveRun(db, run("declined", { type: "apply" }));
+  saveRun(db, run("stopped", { type: "apply", status: "stopped", documents: BOTH }));
+  saveRun(db, run("rank", { documents: BOTH }));
+  expect(countDrafted(db, now())).toBe(2);
 });
 
 test("a run that can't be saved, swept or read back is logged and nothing throws", () => {

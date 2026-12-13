@@ -1,4 +1,20 @@
-import { type Ask, type AskKind, DECISIONS, type DecisionKind, HISTORY_LENGTH, isGoing, type PastRun, type QuestionItem, type RefusalReason, type Refresh, type Run, type RunAnswer, RUN_TYPES } from "../shared/run";
+import { DOCUMENT_KINDS, type DocumentKind } from "../shared/documents";
+import {
+  type Ask,
+  type AskKind,
+  DECISIONS,
+  type DecisionKind,
+  HISTORY_LENGTH,
+  isGoing,
+  type PastRun,
+  type QuestionItem,
+  type RefusalReason,
+  type Refresh,
+  type Run,
+  type RunAnswer,
+  type RunDocuments,
+  RUN_TYPES,
+} from "../shared/run";
 import { safeLink } from "../shared/safeLink";
 
 // The words about a run.
@@ -101,7 +117,7 @@ export const answerText = (picked: string[], typed: string) => typed.trim() || p
 
 /**
  * What a screen reader is told as a run goes on: a request waiting for an answer, ahead of the step; Claude's question
- * while the run waits for it; then how it ended and what became of the snapshot. Never the time, which would be read
+ * while the run waits for it; then how it ended, what a finished Apply run drafted and what became of the snapshot. Never the time, which would be read
  * out every second.
  */
 export function announcement(run: Run | null): string {
@@ -120,7 +136,26 @@ export function announcement(run: Run | null): string {
     const waiting = first ? `${askHeading(first)} and is waiting for your answer. ` : "";
     return `${runName(run)}: ${waiting}${stepText(run)}`;
   }
-  return [`${runName(run)}: ${statusText(run)}.`, run.problem, refreshText(run.refresh)].filter(Boolean).join(" ");
+  return [`${runName(run)}: ${statusText(run)}.`, run.problem, run.documents && draftedNews(run.documents), refreshText(run.refresh)].filter(Boolean).join(" ");
+}
+
+/**
+ * What heads a finished Apply run's drafts (DraftResult): JobSleuth never sends one, so the owner never takes a draft
+ * for a sent application.
+ */
+export const NOT_SUBMITTED = {
+  title: "Not submitted.",
+  text: "JobSleuth never sends an application: review the CV and cover letter, then submit it yourself from the posting.",
+};
+
+/** What a finished Apply run says for a kind of document it found no new PDF of. */
+export const missingDocumentText = (kind: DocumentKind) => `No ${DOCUMENT_KINDS[kind].label} PDF from this run was found in ${DOCUMENT_KINDS[kind].folder}/.`;
+
+/** What a screen reader is told of a finished Apply run's drafts: that nothing was submitted, and what opens. */
+function draftedNews(documents: RunDocuments): string {
+  const ready = (Object.keys(DOCUMENT_KINDS) as DocumentKind[]).filter((kind) => documents[kind] !== null).map((kind) => DOCUMENT_KINDS[kind].label);
+  const opens = ready.length === 0 ? "No PDF from this run was found." : `${ready.join(" and ")} ready to open.`;
+  return `${NOT_SUBMITTED.title} ${opens}`;
 }
 
 /** What the focus box is for, worded from what /job-scraper does with its argument; never `health`, which finds no jobs. */

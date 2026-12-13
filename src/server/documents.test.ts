@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DocumentKind } from "../shared/documents";
 import type { Snapshot } from "../shared/snapshot";
-import { findDocument } from "./documents";
+import { draftedDocuments, findDocument } from "./documents";
+import { draftFilesIn } from "./runPolicy";
 
 const PDF = "%PDF-1.4\n%fictional\n";
 const WINDOWS = process.platform === "win32";
@@ -132,4 +133,35 @@ test.if(WINDOWS)("on Windows, the same file in another case opens, and a short n
 test.if(process.platform === "linux")("on Linux, a name differing in case is another file", () => {
   expect(status("CV/X.PDF")).toBe(403);
   expect(status("cv/X.pdf")).toBe(404);
+});
+
+test("a run's documents are the newest PDF of each kind that is new since Draft it and that the guard opens", () => {
+  const before = draftFilesIn(folder);
+  expect(draftedDocuments(folder, before)).toEqual({ cv: null, coverLetter: null });
+
+  // Not a document: a .tex, a .pdf that isn't one, a folder named .pdf, and PDFs anywhere but straight inside the two.
+  writeFileSync(join(folder, "cv", "draft.tex"), "\documentclass{article}");
+  writeFileSync(join(folder, "cv", "fake.pdf"), "not a pdf at all");
+  mkdirSync(join(folder, "cv", "dir.pdf"));
+  mkdirSync(join(folder, "cv", "deeper"));
+  writeFileSync(join(folder, "cv", "deeper", "z.pdf"), PDF);
+  mkdirSync(join(folder, "documents"));
+  writeFileSync(join(folder, "documents", "cv.pdf"), PDF);
+  writeFileSync(join(outside, "new.pdf"), PDF);
+  expect(draftedDocuments(folder, before)).toEqual({ cv: null, coverLetter: null });
+
+  // The newest of two new ones; the ones there before stay out, however recent.
+  writeFileSync(join(folder, "cv", "older.pdf"), PDF);
+  writeFileSync(join(folder, "cv", "newer.pdf"), PDF);
+  writeFileSync(join(folder, "cover_letters", "new.pdf"), PDF);
+  utimesSync(join(folder, "cv", "older.pdf"), new Date(2026, 0, 1), new Date(2026, 0, 1));
+  utimesSync(join(folder, "cv", "newer.pdf"), new Date(2026, 0, 2), new Date(2026, 0, 2));
+  utimesSync(join(folder, "cv", "x.pdf"), new Date(2026, 0, 3), new Date(2026, 0, 3));
+  expect(draftedDocuments(folder, before)).toEqual({ cv: "cv/newer.pdf", coverLetter: "cover_letters/new.pdf" });
+});
+
+test("a run's documents are none when their folders aren't there", () => {
+  rmSync(join(folder, "cv"), { recursive: true });
+  rmSync(join(folder, "cover_letters"), { recursive: true });
+  expect(draftedDocuments(folder, [])).toEqual({ cv: null, coverLetter: null });
 });

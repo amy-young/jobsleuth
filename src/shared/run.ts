@@ -1,3 +1,5 @@
+import type { DocumentKind } from "./documents";
+
 // A run: one AI Job Search command, started from JobSleuth. The shapes GET /api/run answers with.
 
 /**
@@ -74,7 +76,21 @@ export interface Run {
   problem: string | null;
   /** What became of refreshing the snapshot once Claude finished. Null until then, and for a run that didn't finish. */
   refresh: Refresh | null;
+  /**
+   * The CV and cover letter a finished Apply run drafted, once the owner chose Draft it: null until then, and for every
+   * other run. A kind is null when no new PDF of it was found in its folder.
+   */
+  documents: RunDocuments | null;
 }
+
+/**
+ * Of each kind, the path inside the job-search folder of the newest PDF that appeared in its folder after Draft it
+ * and passed the document guard (src/server/documents.ts), or null for none. Never a path Claude named.
+ */
+export type RunDocuments = Record<DocumentKind, string | null>;
+
+/** Whether the run drafted an application: both its CV and its cover letter were found. */
+export const isDrafted = (run: Pick<Run, "documents">) => run.documents !== null && Object.values(run.documents).every((path) => path !== null);
 
 /**
  * Refreshing the snapshot after a run: under way; done, with how many found jobs wait to be ranked (the exported
@@ -143,7 +159,7 @@ export interface Refusal {
 }
 
 /** A run as it is saved, once it has ended: GET /api/run/history answers with these, newest first. */
-export interface PastRun extends Pick<Run, "id" | "type" | "focus" | "startedAt" | "summary" | "problem"> {
+export interface PastRun extends Pick<Run, "id" | "type" | "focus" | "startedAt" | "summary" | "problem" | "documents"> {
   status: Exclude<RunStatus, (typeof UNENDED)[number]>;
   /** Null only for an interrupted run, whose end is unknown. */
   endedAt: string | null;
