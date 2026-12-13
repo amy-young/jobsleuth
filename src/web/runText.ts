@@ -1,4 +1,5 @@
-import { type Ask, type AskKind, HISTORY_LENGTH, isGoing, type PastRun, type QuestionItem, type RefusalReason, type Refresh, type Run, type RunAnswer, RUN_TYPES } from "../shared/run";
+import { type Ask, type AskKind, DECISIONS, type DecisionKind, HISTORY_LENGTH, isGoing, type PastRun, type QuestionItem, type RefusalReason, type Refresh, type Run, type RunAnswer, RUN_TYPES } from "../shared/run";
+import { safeLink } from "../shared/safeLink";
 
 // The words about a run.
 
@@ -71,6 +72,18 @@ export const questionHeading = "Claude asks";
 /** The label of the box under each of Claude's questions, for an answer of the owner's own. */
 export const ownAnswerLabel = "Or type your own answer";
 
+/** What heads the card of one of JobSleuth's decisions in an Apply run. */
+export const DECISION_HEADINGS: Record<DecisionKind, string> = {
+  posting: "The posting check found a problem. Go on with this posting?",
+  draft: "The fit check. Draft this application?",
+};
+
+/** What a screen reader is told when one of JobSleuth's decisions waits. */
+const DECISION_NEWS: Record<DecisionKind, string> = {
+  posting: "the posting check found a problem.",
+  draft: "the fit check is ready.",
+};
+
 /** What sends the answers: one for each of Claude's questions. */
 export const sendAnswerText = (items: QuestionItem[]) => (items.length === 1 ? "Send answer" : "Send answers");
 
@@ -93,6 +106,10 @@ export const answerText = (picked: string[], typed: string) => typed.trim() || p
  */
 export function announcement(run: Run | null): string {
   if (!run) return "";
+  if (run.status === "waiting" && run.question?.decision) {
+    const { go, decline } = DECISIONS[run.question.decision];
+    return `${runName(run)}: ${DECISION_NEWS[run.question.decision]} Choose ${go} or ${decline}.`;
+  }
   if (run.status === "waiting" && run.question) {
     const [first, ...more] = run.question.items;
     const others = more.length === 0 ? "" : more.length === 1 ? " and 1 more question" : ` and ${more.length} more questions`;
@@ -120,10 +137,15 @@ export function runButtonReason(answer: RunAnswer | null): string | null {
   return null;
 }
 
+/** Why a match's Apply button is off, or null when it is on: a run can't start, or the match has no posting link. */
+export function applyReason(answer: RunAnswer | null, url: string | null): string | null {
+  return runButtonReason(answer) ?? (safeLink(url) ? null : "This match has no posting link.");
+}
+
 /** The run history's heading. */
 export const historyHeading = `Last ${HISTORY_LENGTH} runs, newest first`;
 
-export const historyEmptyText = "No runs yet. Runs you start with Find jobs or Rank show here.";
+export const historyEmptyText = "No runs yet. Runs you start with Find jobs, Rank or Apply show here.";
 
 /**
  * When a past run started, in local time, and how long it took: "Started Dec 12, 2026, 10:05 AM · took 3m 05s". An

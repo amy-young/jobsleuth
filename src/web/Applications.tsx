@@ -1,4 +1,6 @@
-import { useRef } from "react";
+import { useId, useRef, useState } from "react";
+import { RUN_TYPES } from "../shared/run";
+import { postingLink } from "../shared/safeLink";
 import type { Snapshot } from "../shared/snapshot";
 import {
   APPLICATION_MISSING,
@@ -27,8 +29,10 @@ import {
 import { listFollowups } from "./followups";
 import { formatSnapshotDate } from "./formatSnapshotDate";
 import { NoMatchNotice } from "./NoMatchNotice";
+import { type RunState, useRun } from "./RunContext";
+import { runButtonReason } from "./runText";
 
-// The applications screen: the roles closing soon, all applications, the drafts, then the follow-ups. All applications
+// The applications screen: Apply to another job, then the roles closing soon, all applications, the drafts, then the follow-ups. All applications
 // has a search box and a sort above one card per application, with its company, role, stage, tracker fit, dates and links
 // that open its CV and cover letter (DocumentLinks). The search and sort are one AppFilters value owned by the screen
 // above (SnapshotScreen), so they outlive a visit to another screen; they do not filter the drafts or the follow-ups. A
@@ -48,6 +52,7 @@ export function Applications({
 
   return (
     <>
+      <ApplyToAnother />
       <ClosingSoon snapshot={snapshot} />
       <section aria-labelledby="apps-heading">
         <h2 id="apps-heading">All applications</h2>
@@ -121,6 +126,58 @@ export function Applications({
       <Drafts snapshot={snapshot} />
       <Followups snapshot={snapshot} />
     </>
+  );
+}
+
+/**
+ * Starts an Apply run with a pasted posting link, once postingLink accepts it, as the URL parser writes it; resolves to
+ * why it was refused, here or by the server, or null.
+ */
+export async function applyLink(link: string, start: RunState["start"]): Promise<string | null> {
+  const posting = postingLink(link);
+  return "problem" in posting ? posting.problem : start("apply", { posting: posting.url });
+}
+
+/**
+ * Apply to another job: a pasted posting link and Apply, which starts an Apply run with it (Enter in the box does the
+ * same). The link is checked here first, as the server checks it again, and only an http or https link is sent; why one
+ * isn't, or why the server refused it, shows beside the button. Apply is off, with the one reason, while a run can't
+ * start.
+ */
+function ApplyToAnother() {
+  const { answer, start } = useRun();
+  const [link, setLink] = useState("");
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const reasonId = useId();
+  const reason = runButtonReason(answer);
+  const apply = async () => {
+    if (reason !== null) return;
+    setRefusal(null);
+    const refused = await applyLink(link, start);
+    setRefusal(refused);
+    if (refused === null) setLink("");
+  };
+  return (
+    <section aria-labelledby="apply-heading">
+      <h2 id="apply-heading">Apply to another job</h2>
+      <form
+        className="runbar"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void apply();
+        }}
+      >
+        <label className="focus">
+          <span>Posting link</span>
+          <input type="text" inputMode="url" value={link} autoComplete="off" spellCheck={false} onChange={(e) => setLink(e.target.value)} />
+        </label>
+        <button type="submit" className="primary" disabled={reason !== null} aria-describedby={reason === null ? undefined : reasonId}>
+          {RUN_TYPES.apply.name}
+        </button>
+        {reason !== null && <span id={reasonId}>{reason}</span>}
+        {reason === null && refusal !== null && <span role="alert">{refusal}</span>}
+      </form>
+    </section>
   );
 }
 

@@ -17,9 +17,15 @@ async function ask<T = RunAnswer>(fetchFn: Fetch, url: string, init?: RequestIni
 
 export const fetchRun = (fetchFn: Fetch = fetch) => ask(fetchFn, "/api/run");
 
-/** Starts a run of this type, with the focus as typed (the server cleans it), or none. */
-export const startRun = (type: RunType, focus: string | null, fetchFn: Fetch = fetch) =>
-  ask(fetchFn, "/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type, focus }) });
+/**
+ * What a run is started with, besides its type: a focus as typed (the server cleans it), the match to apply to, named by
+ * its id (the server looks up its posting link), or a posting link the owner pasted (the server checks it).
+ */
+export type RunStart = { focus?: string | null } | { job: string } | { posting: string };
+
+/** Starts a run of this type, with what it takes, or nothing. */
+export const startRun = (type: RunType, what: RunStart = {}, fetchFn: Fetch = fetch) =>
+  ask(fetchFn, "/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type, ...what }) });
 
 export const answerAsk = (id: string, allow: boolean, fetchFn: Fetch = fetch) =>
   ask(fetchFn, "/api/run/answer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, allow }) });

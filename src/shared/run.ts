@@ -1,10 +1,14 @@
 // A run: one AI Job Search command, started from JobSleuth. The shapes GET /api/run answers with.
 
 /**
- * The one list of run types, with whether each takes a focus. The browser names one of these and nothing else; the
- * command each stands for is the server's.
+ * The one list of run types, with what each takes after its command: a focus the owner types, a posting address, or
+ * nothing. The browser names one of these and nothing else; the command each stands for is the server's.
  */
-export const RUN_TYPES = { rank: { name: "Rank", focus: false }, scrape: { name: "Find jobs", focus: true } } as const;
+export const RUN_TYPES = {
+  rank: { name: "Rank", takes: null },
+  scrape: { name: "Find jobs", takes: "focus" },
+  apply: { name: "Apply", takes: "posting" },
+} as const;
 export type RunType = keyof typeof RUN_TYPES;
 
 export function isRunType(value: unknown): value is RunType {
@@ -41,8 +45,16 @@ export type RunStatus = (typeof UNENDED)[number] | "finished" | "stopped" | "fai
 export interface Run {
   id: string;
   type: RunType;
-  /** What the owner asked the run to look for, cleaned; null for none. */
+  /**
+   * What follows the command: what the owner asked the run to look for, cleaned, or for Apply the posting address
+   * (postingLink's); null for none.
+   */
   focus: string | null;
+  /**
+   * Whether the owner chose Draft it in this Apply run, which lets it write that draft's files (runPolicy.ts). False
+   * until then, and for every other run.
+   */
+  drafting: boolean;
   status: RunStatus;
   startedAt: string;
   /** Null until it ends. */
@@ -94,11 +106,28 @@ export interface QuestionItem {
   multiSelect: boolean;
 }
 
-/** What a waiting run asks the owner. The id names this question, so an answer meant for another one is refused. */
+/**
+ * What a waiting run asks the owner. The id names this question, so an answer meant for another one is refused. A
+ * `decision` is one of JobSleuth's own (DECISIONS): its one item offers only JobSleuth's two choices, and JobSleuth
+ * acts on the answer itself.
+ */
 export interface Question {
   id: string;
   items: QuestionItem[];
+  decision?: DecisionKind;
 }
+
+/**
+ * The two decisions in an Apply run that are JobSleuth's, not Claude's: going on after AI Job Search's posting check
+ * warns, and drafting once the fit check is shown. Claude asks each with AskUserQuestion under its `header`; JobSleuth
+ * offers `go` and `decline`, ends the run itself on `decline` with `ended` as its summary, and only `go` on the fit
+ * check lets the run write.
+ */
+export const DECISIONS = {
+  posting: { header: "Posting check", go: "Go on", decline: "Stop here", ended: "You chose not to go on after the posting check. Nothing was drafted." },
+  draft: { header: "Fit check", go: "Draft it", decline: "Not this one", ended: "You chose Not this one. Nothing was drafted." },
+} as const;
+export type DecisionKind = keyof typeof DECISIONS;
 
 /**
  * Why something was refused: never allowed (the PRD's "never" row), a shell program not on JobSleuth's list

@@ -336,7 +336,7 @@ test("closing JobSleuth stops its run, and it is saved as stopped with an end ti
 
 test("a run cut off by a crash shows as interrupted when JobSleuth starts again, and a new run can start", async () => {
   const startedAt = new Date().toISOString();
-  saveRun(db, { id: "cut-off", type: "rank", focus: null, status: "running", startedAt, endedAt: null, step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null });
+  saveRun(db, { id: "cut-off", type: "rank", focus: null, drafting: false, status: "running", startedAt, endedAt: null, step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null });
   await runs.close();
   runs = createRuns(db); // JobSleuth starting again; afterEach closes this one
   expect(recentRuns(db).find(({ id }) => id === "cut-off")).toMatchObject({ status: "interrupted", endedAt: null });

@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { localDate } from "../shared/localDate";
-import { HISTORY_LENGTH, type PastRun, type Question, type Run, UNENDED } from "../shared/run";
+import { DECISIONS, HISTORY_LENGTH, type PastRun, type Question, type Run, UNENDED } from "../shared/run";
 import { sessionId } from "./claudeStream";
 
 // Every event the app records, named once. The server writes them and `bun run stats` reads them,
@@ -32,10 +32,11 @@ export function openDb(path: string): Database {
     summary TEXT,
     problem TEXT
   );`);
-  // Added later, for a run waiting at Claude's question: the conversation to resume, and the question as JSON.
+  // Added later, for a run waiting at Claude's question: the conversation to resume, and the question as JSON; and
+  // whether the owner chose Draft it in an Apply run (1), which a waiting run carries on with.
   const columns = new Set((db.query("PRAGMA table_info(runs)").all() as { name: string }[]).map((column) => column.name));
-  for (const column of ["session", "question"]) {
-    if (!columns.has(column)) db.exec(`ALTER TABLE runs ADD COLUMN ${column} TEXT;`);
+  for (const [column, type] of [["session", "TEXT"], ["question", "TEXT"], ["drafting", "INTEGER"]]) {
+    if (!columns.has(column!)) db.exec(`ALTER TABLE runs ADD COLUMN ${column} ${type};`);
   }
   return db;
 }
@@ -78,10 +79,10 @@ export function summarizeEvents(
 export function saveRun(db: Database, run: Run, session: string | null = null): void {
   try {
     db.query(
-      `INSERT INTO runs (id, type, focus, status, started_at, ended_at, summary, problem, session, question) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO runs (id, type, focus, status, started_at, ended_at, summary, problem, session, question, drafting) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET status = excluded.status, ended_at = excluded.ended_at, summary = excluded.summary, problem = excluded.problem,
-         session = excluded.session, question = excluded.question`,
-    ).run(run.id, run.type, run.focus, run.status, run.startedAt, run.endedAt, run.summary, run.problem, session, run.question && JSON.stringify(run.question));
+         session = excluded.session, question = excluded.question, drafting = excluded.drafting`,
+    ).run(run.id, run.type, run.focus, run.status, run.startedAt, run.endedAt, run.summary, run.problem, session, run.question && JSON.stringify(run.question), run.drafting ? 1 : 0);
   } catch (err) {
     console.error("JobSleuth couldn't save the run:", err);
   }
@@ -105,7 +106,7 @@ export function waitingRun(db: Database): { run: Run; session: string } | null {
 
 function readWaitingRun(db: Database): { run: Run; session: string } | null {
   const row = db.query("SELECT * FROM runs WHERE status = 'waiting' ORDER BY started_at DESC, rowid DESC LIMIT 1").get() as
-    | (RunRow & { session: string | null; question: string | null })
+    | (RunRow & { session: string | null; question: string | null; drafting: number | null })
     | null;
   if (!row) return null;
   const session = sessionId(row.session);
@@ -118,6 +119,7 @@ function readWaitingRun(db: Database): { run: Run; session: string } | null {
     id: row.id,
     type: row.type,
     focus: row.focus,
+    drafting: row.drafting === 1,
     status: "waiting",
     startedAt: row.started_at,
     endedAt: null,
@@ -136,7 +138,9 @@ function readWaitingRun(db: Database): { run: Run; session: string } | null {
 function readQuestion(saved: string | null): Question | null {
   try {
     const question = JSON.parse(saved ?? "null") as Question | null;
-    return typeof question?.id === "string" && Array.isArray(question.items) && question.items.length > 0 ? question : null;
+    const decision = question?.decision;
+    const known = decision === undefined || (typeof decision === "string" && Object.hasOwn(DECISIONS, decision));
+    return typeof question?.id === "string" && Array.isArray(question.items) && question.items.length > 0 && known ? question : null;
   } catch {
     return null;
   }

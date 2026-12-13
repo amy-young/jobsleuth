@@ -8,7 +8,7 @@ import { payChip, targetsText } from "./pay";
 import { noReportText, REPORTS, type ReportKey, type ReportsBox, reportFor } from "./reportText";
 import { Reports } from "./Reports";
 import { comparedCompanies, NOT_FOUND } from "./researchText";
-import { safeLink } from "./safeLink";
+import { safeLink } from "../shared/safeLink";
 import { keywordSearch, searchHeading } from "./keywordSearch";
 import { absentWord, fixture, sharedWord, showsRawCode } from "./testHelpers";
 

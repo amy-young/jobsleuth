@@ -3,7 +3,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { documentHref } from "../shared/documents";
 import type { Snapshot } from "../shared/snapshot";
-import { Applications } from "./Applications";
+import { Applications, applyLink } from "./Applications";
+import type { RunAnswer } from "../shared/run";
+import { RunContext, type RunState } from "./RunContext";
 import {
   APPLICATION_MISSING,
   dateLabel,
@@ -29,7 +31,7 @@ import {
 import { APP_SORTS, type AppFilters, filterAndSortApplications, NO_APP_FILTERS, noApplicationsMatchText } from "./filterAndSortApplications";
 import { listFollowups } from "./followups";
 import { formatSnapshotDate } from "./formatSnapshotDate";
-import { safeLink } from "./safeLink";
+import { safeLink } from "../shared/safeLink";
 import { fixture, withClosing } from "./testHelpers";
 
 const render = (snapshot: Snapshot, filters: Partial<AppFilters> = {}) =>
@@ -329,4 +331,44 @@ test("each application links to the CV and cover letter it lists, and nothing wh
     expect(entry(html, i).includes('class="docs"')).toBe(links.length > 0);
   });
   expect(demo.applications.some((app) => !app.cv && !app.coverLetter)).toBe(true);
+});
+
+/** The screen in a page that has heard this from the server about runs. */
+const withRuns = (answer: RunAnswer | null) =>
+  renderToStaticMarkup(
+    createElement(
+      RunContext.Provider,
+      { value: { answer, shown: null, start: async () => null, stop: async () => null, reply: async () => null, answerQuestion: async () => null, dismiss: () => {}, snapshotRefreshes: 0 } },
+      createElement(Applications, { snapshot: demo, filters: NO_APP_FILTERS, onFiltersChange: () => {} }),
+    ),
+  );
+
+test("Apply to another job comes first: a labelled posting link box and Apply, off with the one reason while a run can't start", () => {
+  const on = withRuns({ unavailable: null, run: null });
+  expect(on).toStartWith(
+    '<section aria-labelledby="apply-heading"><h2 id="apply-heading">Apply to another job</h2><form class="runbar"><label class="focus"><span>Posting link</span><input type="text" inputMode="url" autoComplete="off" spellcheck="false" value=""/></label><button type="submit" class="primary">Apply</button></form></section>',
+  );
+  const off = withRuns({ unavailable: "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.", run: null });
+  const id = off.match(/<button type="submit" class="primary" disabled="" aria-describedby="([^"]+)">Apply<\/button>/)![1];
+  expect(off).toContain(`<span id="${id}">Set JOB_SEARCH_DIR to your AI Job Search folder to use this.</span>`);
+});
+
+test("Apply to another job refuses javascript:, file:, data: and malformed links with the reason before any run starts; http and https start Apply", async () => {
+  const started: unknown[][] = [];
+  const start: RunState["start"] = async (...args) => (started.push(args), null);
+  for (const [link, reason] of [
+    ["javascript:alert(1)", "Only http and https links can be used."],
+    ["file:///C:/Users/owner/cv.pdf", "Only http and https links can be used."],
+    ["data:text/html,<b>x</b>", "Only http and https links can be used."],
+    ["jobs.example.com/a", "That isn't a web address. Paste the whole link, starting with https://."],
+    ["  ", "Paste the link to the job posting."],
+  ] as [string, string][]) {
+    expect({ link, refused: await applyLink(link, start) }).toEqual({ link, refused: reason });
+  }
+  expect(started).toEqual([]);
+  expect(await applyLink(" https://jobs.example.com/a ", start)).toBeNull();
+  expect(await applyLink("HTTP://jobs.example.com/b", start)).toBeNull();
+  expect(started).toEqual([["apply", { posting: "https://jobs.example.com/a" }], ["apply", { posting: "http://jobs.example.com/b" }]]);
+  // The server's refusal shows the same way.
+  expect(await applyLink("https://jobs.example.com/a", async () => "Rank is running.")).toBe("Rank is running.");
 });

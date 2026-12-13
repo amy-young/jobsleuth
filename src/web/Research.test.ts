@@ -16,7 +16,7 @@ import {
   UNREADABLE_PILL,
 } from "./researchText";
 import { Research } from "./Research";
-import { safeLink } from "./safeLink";
+import { safeLink } from "../shared/safeLink";
 import { fixture } from "./testHelpers";
 
 const render = (snapshot: Snapshot) => renderToStaticMarkup(createElement(Research, { snapshot }));

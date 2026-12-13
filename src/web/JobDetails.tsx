@@ -1,11 +1,16 @@
+import { useId, useRef, useState } from "react";
+import { RUN_TYPES } from "../shared/run";
 import type { Job, Snapshot } from "../shared/snapshot";
 import { PayChip, PlaceLine, PostingLink, ScoreChip } from "./chips";
 import { languageNote } from "./language";
 import { locationReason } from "./location";
 import { payNotes } from "./pay";
+import { useRun } from "./RunContext";
+import { applyReason } from "./runText";
 
 // The content of a job's details dialog, in the order design-reference/README.md ("Details dialog") lays out.
 // Every snapshot string is React text; the only attribute that takes one is the posting link's href, through PostingLink.
+// Last, Apply, which starts an Apply run for this match.
 export function JobDetails({ job, targets }: { job: Job; targets: Snapshot["targets"] }) {
   const language = languageNote(job.languageFlag);
   const reason = locationReason(job);
@@ -48,7 +53,36 @@ export function JobDetails({ job, targets }: { job: Job; targets: Snapshot["targ
       <p className="posting">
         <PostingLink url={job.url} />
       </p>
+      <ApplyToMatch job={job} />
     </div>
+  );
+}
+
+/**
+ * Apply: starts an Apply run for this match, named by its id; the server looks up its posting link. Off, with the
+ * reason beside it, while a run can't start or when the match has no posting link. Once the run has started, the
+ * dialog closes, so the run panel shows; a refusal by the server shows beside the button.
+ */
+function ApplyToMatch({ job }: { job: Job }) {
+  const { answer, start } = useRun();
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const reasonId = useId();
+  const reason = applyReason(answer, job.url);
+  const apply = async () => {
+    setRefusal(null);
+    const refused = await start("apply", { job: job.id });
+    if (refused) setRefusal(refused);
+    else button.current?.closest("dialog")?.close();
+  };
+  return (
+    <p className="apply">
+      <button ref={button} type="button" className="primary" disabled={reason !== null} aria-describedby={reason === null ? undefined : reasonId} onClick={() => void apply()}>
+        {RUN_TYPES.apply.name}
+      </button>
+      {reason !== null && <span id={reasonId}>{reason}</span>}
+      {reason === null && refusal !== null && <span role="alert">{refusal}</span>}
+    </p>
   );
 }
 

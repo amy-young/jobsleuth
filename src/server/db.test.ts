@@ -62,7 +62,7 @@ test("opens across several days count each day once", () => {
 
 /** A run as runs.ts keeps it; only what is saved matters here. */
 const run = (id: string, change: Partial<Run> = {}): Run => ({
-  id, type: "rank", focus: null, status: "finished", startedAt: at(15, 9).toISOString(), endedAt: at(15, 10).toISOString(), step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, ...change,
+  id, type: "rank", focus: null, drafting: false, status: "finished", startedAt: at(15, 9).toISOString(), endedAt: at(15, 10).toISOString(), step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, ...change,
 });
 
 test("a database from before run history keeps its opens and gains an empty runs table", () => {
@@ -112,6 +112,17 @@ test("a run waiting at a question is read back with its question and conversatio
   saveRun(db, run("r1", { status: "stopped", problem: "Ended." }));
   expect(waitingRun(db)).toBeNull();
   expect(db.query("SELECT session, question FROM runs").get()).toEqual({ session: null, question: null });
+});
+
+test("an Apply run waiting at one of JobSleuth's decisions is read back with the decision and its Draft it approval", () => {
+  const decided = { ...WAITING, type: "apply" as const, focus: "https://jobs.example.com/a", drafting: true, question: { ...QUESTION, decision: "posting" as const } };
+  saveRun(db, run("r1", decided), "s-1");
+  expect(waitingRun(db)).toEqual({ run: run("r1", { ...decided, step: null }), session: "s-1" });
+  saveRun(db, run("r1", { ...decided, drafting: false }), "s-1");
+  expect(waitingRun(db)?.run.drafting).toBe(false);
+  // A decision JobSleuth doesn't know can't be answered.
+  db.query(`UPDATE runs SET question = '{"id":"q1","items":[{}],"decision":"submit"}'`).run();
+  expect(waitingRun(db)).toBeNull();
 });
 
 test("a waiting run whose question or conversation can't be read is interrupted, since it can never be answered", () => {

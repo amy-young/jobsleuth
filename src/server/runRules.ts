@@ -1,6 +1,7 @@
 import type { RunType } from "../shared/run";
 import { hookSettings, type Relay } from "./permissionPrompt";
 import {
+  CLEANUP_PROGRAM,
   type Covers,
   FRAMEWORK_FILES,
   FRAMEWORK_FOLDERS,
@@ -25,27 +26,35 @@ const deny = (covers: Covers, rules: string[]) => rules.map((rule) => ({ covers,
 /** Rules against changing files. A bare path matches at any depth, and an Edit rule also covers Write. */
 const changing = (...paths: string[]) => paths.map((path) => `Edit(${path})`);
 
-export const DENY_RULES: { covers: Covers; rule: string }[] = [
-  ...deny("framework", changing(...FRAMEWORK_FOLDERS.map((folder) => `${folder}/**`), ...FRAMEWORK_FILES)),
-  ...deny("framework", changing(...SCRIPT_EXTENSIONS.map((ext) => `*.${ext}`))),
-  ...deny("records", changing(TRACKER, ...RECORD_FOLDERS.map((folder) => `${folder}/**`), ...PROFILE_FILES)),
-  // A program by name, as a .exe, and by a path.
-  ...REFUSED_PROGRAMS.flatMap(({ covers, programs }) =>
-    deny(covers, programs.flatMap((name) => [`Bash(${name} *)`, `Bash(${name}.exe *)`, `Bash(*/${name} *)`])),
-  ),
-  ...REFUSED_OPTIONS.flatMap(({ covers, program, options, anywhere }) =>
-    deny(covers, options.map((option) => (anywhere ? `Bash(${program} *${option}*)` : `Bash(${program} ${option} *)`))),
-  ),
-  // Each takes the start of the option that names the file (`--o` for `--out`), because Python accepts one cut short.
-  ...deny("delete", WRITING_OPTIONS.map(([script, option]) => `Bash(*${script}*${option.slice(0, 3)}*)`)),
-  // claude.ai's connectors. Not `mcp__*`, which would also take away JobSleuth's own permission prompt tool; the hook
-  // refuses every other MCP call.
-  ...deny("gmail", ["mcp__claude_ai_*"]),
-];
+/**
+ * The deny rules a run starts with. Once the owner has chosen Draft it (`drafting`), the rules against changing the
+ * tracker and the record folders, and against `rm`, are left out: Claude Code would refuse the draft's files and the
+ * cleanup of its build files by them before asking the hook. The hook, runPolicy.ts, is then the wall for what they
+ * covered, and allows only what the drafting approval names there. The profile and framework rules stay.
+ */
+export function denyRules(drafting: boolean): { covers: Covers; rule: string }[] {
+  return [
+    ...deny("framework", changing(...FRAMEWORK_FOLDERS.map((folder) => `${folder}/**`), ...FRAMEWORK_FILES)),
+    ...deny("framework", changing(...SCRIPT_EXTENSIONS.map((ext) => `*.${ext}`))),
+    ...deny("records", changing(...(drafting ? [] : [TRACKER, ...RECORD_FOLDERS.map((folder) => `${folder}/**`)]), ...PROFILE_FILES)),
+    // A program by name, as a .exe, and by a path.
+    ...REFUSED_PROGRAMS.flatMap(({ covers, programs }) =>
+      deny(covers, programs.filter((name) => !drafting || name !== CLEANUP_PROGRAM).flatMap((name) => [`Bash(${name} *)`, `Bash(${name}.exe *)`, `Bash(*/${name} *)`])),
+    ),
+    ...REFUSED_OPTIONS.flatMap(({ covers, program, options, anywhere }) =>
+      deny(covers, options.map((option) => (anywhere ? `Bash(${program} *${option}*)` : `Bash(${program} ${option} *)`))),
+    ),
+    // Each takes the start of the option that names the file (`--o` for `--out`), because Python accepts one cut short.
+    ...deny("delete", WRITING_OPTIONS.map(([script, option]) => `Bash(*${script}*${option.slice(0, 3)}*)`)),
+    // claude.ai's connectors. Not `mcp__*`, which would also take away JobSleuth's own permission prompt tool; the hook
+    // refuses every other MCP call.
+    ...deny("gmail", ["mcp__claude_ai_*"]),
+  ];
+}
 
 /** The tools each run type has. A list of what exists, so a tool Claude Code adds later does not arrive by itself. */
 const RUN_TOOLS = ["Agent", "AskUserQuestion", "Bash", "Edit", "Glob", "Grep", "Read", "Skill", "WebFetch", "WebSearch", "Write"];
-const TOOLS: Record<RunType, string[]> = { rank: RUN_TOOLS, scrape: RUN_TOOLS };
+const TOOLS: Record<RunType, string[]> = { rank: RUN_TOOLS, scrape: RUN_TOOLS, apply: RUN_TOOLS };
 
 /** Where a Rank run keeps its scores while it works. */
 export const RANK_RESULTS = "job_scraper/rank-results.json";
@@ -57,19 +66,23 @@ export const RANK_RESULTS = "job_scraper/rank-results.json";
 const ALLOW: Record<RunType, string[]> = {
   rank: ["WebFetch", "WebSearch", ...changing(RANK_RESULTS)],
   scrape: ["WebFetch", "WebSearch"],
+  apply: ["WebFetch", "WebSearch"],
 };
 
 export function runTools(type: RunType): string {
   return TOOLS[type].join(",");
 }
 
-/** Claude Code's settings for a run of this type, with the hook that reaches this run's policy through `relay`. */
-export function runSettings(type: RunType, relay: Relay) {
+/**
+ * Claude Code's settings for a run of this type, with the hook that reaches this run's policy through `relay`, and
+ * whether the owner has chosen Draft it.
+ */
+export function runSettings(type: RunType, relay: Relay, drafting: boolean) {
   return {
     permissions: {
       blockReadsOutsideWorkingDirectories: true,
       blockWritesOutsideWorkingDirectories: true,
-      deny: DENY_RULES.map(({ rule }) => rule),
+      deny: denyRules(drafting).map(({ rule }) => rule),
       allow: ALLOW[type],
     },
     hooks: hookSettings(relay),
