@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DocumentKind } from "../shared/documents";
@@ -15,7 +15,8 @@ let folder: string;
 let outside: string;
 
 beforeEach(() => {
-  base = mkdtempSync(join(tmpdir(), "documents-test-"));
+  // Its real path: a temp folder may be named by a short name (RUNNER~1 on CI), and findDocument answers real ones.
+  base = realpathSync.native(mkdtempSync(join(tmpdir(), "documents-test-")));
   folder = join(base, "job-search");
   outside = join(base, "outside");
   for (const dir of [join(folder, "cv"), join(folder, "cover_letters"), outside]) mkdirSync(dir, { recursive: true });
