@@ -8,7 +8,7 @@ import { type ClaudeTrouble, claudeReader, refusalFor, wanted } from "./claudeSt
 import { type Judge, openPermissions, type Reply } from "./permissionPrompt";
 import { decide, type ToolRequest } from "./runPolicy";
 import { claudeProblem, EXPORT_STOPPED, exportedElsewhere, exportFailed, exportUnusable, pythonProblem, troubleMessage } from "./runTrouble";
-import { EXPORTED_SNAPSHOT, readSnapshot, snapshotPath } from "./snapshot";
+import { EXPORTED_SNAPSHOT, jobSearchDir, readSnapshot, snapshotPath } from "./snapshot";
 
 // The one run: what is going on, starting it and stopping it. It lives here in the server, so the page can be
 // reloaded or closed without touching it. Claude Code runs under a keeper (runKeeper.ts); once it has finished, the
@@ -62,7 +62,7 @@ export function createRuns(db: Database): Runs {
   /** The run's refusals by tool use id, so one reported again, by Claude Code or JobSleuth, shows once. */
   const refusals = new Map<string, Run["refused"][number]>();
 
-  const unavailable = () => (process.env.JOB_SEARCH_DIR ? null : "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.");
+  const unavailable = () => (jobSearchDir() ? null : "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.");
 
   function start(type: RunType, focus: string | null = null): string | null {
     if (run && isGoing(run)) return `${RUN_TYPES[run.type].name} is running.`;
@@ -253,7 +253,7 @@ const FINISHED: Outcome = { status: "finished", problem: null };
  * Search folder: one without the exporter, the one file of its that JobSleuth relies on.
  */
 function jobSearchFolder(): string {
-  const folder = resolve(process.env.JOB_SEARCH_DIR!);
+  const folder = jobSearchDir()!;
   const found = (path: string) => statSync(path, { throwIfNoEntry: false });
   if (!found(folder)?.isDirectory()) throw new Error(troubleMessage("folderMissing", { path: folder }));
   if (!found(join(folder, EXPORTER))?.isFile()) throw new Error(troubleMessage("notJobSearch", { path: folder }));

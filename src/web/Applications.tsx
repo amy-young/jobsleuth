@@ -16,6 +16,7 @@ import {
   trackerFitText,
 } from "./applicationText";
 import { ClosingSoon } from "./ClosingSoon";
+import { DocumentLinks } from "./DocumentLinks";
 import {
   APP_SORTS,
   type AppFilters,
@@ -28,10 +29,10 @@ import { formatSnapshotDate } from "./formatSnapshotDate";
 import { NoMatchNotice } from "./NoMatchNotice";
 
 // The applications screen: the roles closing soon, all applications, the drafts, then the follow-ups. All applications
-// has a search box and a sort above one card per application, with its company, role, stage, tracker fit and dates. The
-// search and sort are one AppFilters value owned by the screen above (SnapshotScreen), so they outlive a visit to
-// another screen; they do not filter the drafts or the follow-ups. A search that leaves nothing says so and offers to
-// clear it (NoMatchNotice). Every snapshot string is React text.
+// has a search box and a sort above one card per application, with its company, role, stage, tracker fit, dates and links
+// that open its CV and cover letter (DocumentLinks). The search and sort are one AppFilters value owned by the screen
+// above (SnapshotScreen), so they outlive a visit to another screen; they do not filter the drafts or the follow-ups. A
+// search that leaves nothing says so and offers to clear it (NoMatchNotice). Every snapshot string is React text.
 export function Applications({
   snapshot,
   filters,
@@ -109,6 +110,7 @@ export function Applications({
                         </span>
                       )}
                     </span>
+                    <DocumentLinks application={app} />
                   </li>
                 ))}
               </ul>

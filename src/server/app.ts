@@ -1,10 +1,18 @@
 import { Hono } from "hono";
 import type { Database } from "bun:sqlite";
+import { isDocumentKind } from "../shared/documents";
 import { cleanFocus, isRunType, MAX_FOCUS, RUN_TYPES } from "../shared/run";
 import { recentRuns, recordEvent } from "./db";
+import { findDocument } from "./documents";
 import { ownPageOnly } from "./ownPage";
 import { createRuns } from "./runs";
-import { loadSnapshot } from "./snapshot";
+import { jobSearchDir, loadSnapshot } from "./snapshot";
+
+/** Every document answer: a PDF only ever shows as one, and only JobSleuth's own page may embed it. */
+const DOCUMENT_HEADERS = { "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin", "Cache-Control": "no-store" };
+/** Documents open only from the owner's own folder; demo data and a snapshot named without one have none. */
+const NO_FOLDER =
+  "Documents open only from your own job-search folder. JobSleuth is showing demo data or a snapshot without one: set JOB_SEARCH_DIR to your AI Job Search folder, then start JobSleuth again.";
 
 // The API. Every route the UI calls lives under /api. /health answers once the app can serve.
 export function createApp(db: Database, runs = createRuns(db)): Hono {
@@ -21,6 +29,28 @@ export function createApp(db: Database, runs = createRuns(db)): Hono {
     const answer = loadSnapshot();
     if (!("problem" in answer) && answer.source === "own") recordEvent(db, "opened");
     return c.body(null, 204);
+  });
+  // One application's CV or cover letter, opened in a new tab: the PDF for the browser's own viewer, or one plain
+  // sentence saying why not. The browser names the application and kind; src/server/documents.ts finds and checks the file.
+  app.get("/api/applications/:id/:kind", (c) => {
+    const failed = (status: 403 | 404 | 409 | 500, problem: string) =>
+      c.text(problem, status, { ...DOCUMENT_HEADERS, "Content-Type": "text/plain; charset=utf-8" });
+    const kind = c.req.param("kind");
+    if (!isDocumentKind(kind)) return failed(404, "That isn't a kind of document.");
+    const folder = jobSearchDir();
+    if (folder === null) return failed(409, NO_FOLDER);
+    const answer = loadSnapshot();
+    if ("problem" in answer) return failed(500, `${answer.problem} (${answer.path})`);
+    const found = findDocument(answer.snapshot, c.req.param("id"), kind, folder);
+    if (!found.ok) return failed(found.status, found.problem);
+    return new Response(Bun.file(found.real), {
+      headers: {
+        ...DOCUMENT_HEADERS,
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(found.name)}`,
+        "Referrer-Policy": "no-referrer",
+      },
+    });
   });
   // The one run. Its state is the server's, so the page only ever asks for it. Every refusal is `{ problem }`.
   app.get("/api/run", (c) => c.json(runs.answer()));

@@ -26,6 +26,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  delete process.env.JOB_SEARCH_DIR; // as src/testSetup.ts leaves it
   db.close(); // close before deleting: Windows refuses to delete an open file
   rmSync(dir, { recursive: true, force: true });
   if (savedSnapshotPath === undefined) delete process.env.SNAPSHOT_PATH;
@@ -163,4 +164,78 @@ test("stats counts the runs another process saved as finished, and only those", 
     saveRun(db, { id: status, type: "rank", focus: null, status, startedAt: time, endedAt: time, step: null, asks: [], refused: [], summary: null, problem: null, refresh: null });
   }
   expect(stats(dir).slice(3)).toEqual(["runs finished (last 14): 1", "applications drafted (last 14): 0"]);
+});
+
+const JOB_SEARCH = join(import.meta.dir, "../../fixtures/job-search");
+const NORTHWIND = "/api/applications/a2b4ca8da4ec3";
+const LARKSPUR = "/api/applications/aca0d79efefc0";
+/** The demo snapshot, with the pretend job-search folder holding Northwind's two documents. */
+const useJobSearch = () => {
+  process.env.JOB_SEARCH_DIR = JOB_SEARCH;
+  process.env.SNAPSHOT_PATH = DEMO;
+};
+
+test("an application's CV and cover letter open as PDFs from the job-search folder", async () => {
+  useJobSearch();
+  const app = createApp(db);
+  for (const [kind, file] of [["cv", "main_northwind_ai_enablement_lead.pdf"], ["coverLetter", "cover_northwind_ai_enablement_lead.pdf"]]) {
+    const res = await app.request(`${NORTHWIND}/${kind}`, { headers: { "Sec-Fetch-Site": "same-origin" } });
+    expect(res.status).toBe(200);
+    expect(Object.fromEntries(["Content-Type", "Content-Disposition", "X-Content-Type-Options", "Cross-Origin-Resource-Policy", "Cache-Control", "Referrer-Policy"].map((name) => [name, res.headers.get(name)]))).toEqual({
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `inline; filename*=UTF-8''${file}`,
+      "X-Content-Type-Options": "nosniff",
+      "Cross-Origin-Resource-Policy": "same-origin",
+      "Cache-Control": "no-store",
+      "Referrer-Policy": "no-referrer",
+    });
+    expect((await res.text()).startsWith("%PDF-")).toBe(true);
+  }
+});
+
+test("a document that can't be opened is one plain sentence, never a page", async () => {
+  useJobSearch();
+  const app = createApp(db);
+  const said = async (path: string) => {
+    const res = await app.request(path);
+    expect(res.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(res.headers.get("Cross-Origin-Resource-Policy")).toBe("same-origin");
+    return { status: res.status, text: await res.text() };
+  };
+  expect(await said(`${LARKSPUR}/cv`)).toEqual({
+    status: 404,
+    text: "The CV this application lists isn't in your job-search folder (cv/main_larkspur_deployment_strategist.pdf).",
+  });
+  expect(await said(`${LARKSPUR}/coverLetter`)).toEqual({ status: 404, text: "This application has no cover letter listed." });
+  expect(await said("/api/applications/nobody/cv")).toEqual({ status: 404, text: "That application isn't in the snapshot." });
+  expect(await said(`${NORTHWIND}/notes`)).toEqual({ status: 404, text: "That isn't a kind of document." });
+
+  process.env.SNAPSHOT_PATH = join(dir, "missing.json");
+  expect(await said(`${NORTHWIND}/cv`)).toEqual({ status: 500, text: `Snapshot file not found. (${process.env.SNAPSHOT_PATH})` });
+});
+
+test("with demo data, opening a document says why documents aren't available", async () => {
+  const res = await createApp(db).request(`${NORTHWIND}/cv`);
+  expect(res.status).toBe(409);
+  expect(res.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
+  expect(await res.text()).toStartWith("Documents open only from your own job-search folder.");
+});
+
+test("a request another website started is refused, whatever it asks for; the page's own and the owner's are not", async () => {
+  useJobSearch();
+  const app = createApp(db);
+  const asked = async (path: string, headers: Record<string, string>) => (await app.request(path, { headers })).status;
+  const foreign: Record<string, string>[] = [{ "Sec-Fetch-Site": "cross-site" }, { "Sec-Fetch-Site": "same-site" }, { Origin: "https://evil.example" }, { Origin: "http://localhost:8080" }, { Origin: "null" }];
+  for (const headers of foreign) {
+    expect({ headers, status: await asked(`${NORTHWIND}/cv`, headers) }).toEqual({ headers, status: 403 });
+    expect(await asked("/api/snapshot", headers)).toBe(403);
+  }
+  const own: Record<string, string>[] = [{ "Sec-Fetch-Site": "same-origin" }, { "Sec-Fetch-Site": "none" }, {}, { Origin: "http://localhost" }];
+  for (const headers of own) {
+    expect({ headers, status: await asked(`${NORTHWIND}/cv`, headers) }).toEqual({ headers, status: 200 });
+    expect(await asked("/api/snapshot", headers)).toBe(200);
+  }
+  // A change from the page's own address but started by another site is refused too.
+  expect((await app.request("/api/opened", { method: "POST", headers: { Origin: "http://localhost", "Sec-Fetch-Site": "cross-site" } })).status).toBe(403);
 });
