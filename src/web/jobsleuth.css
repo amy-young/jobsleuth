@@ -186,7 +186,7 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .pill.refused,.pill.interrupted{background:var(--warn);color:var(--amber)}
 .refusals{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px;max-height:40vh;overflow:auto}
 .refusals li{white-space:pre-wrap}
-.summary{margin-top:12px;max-height:40vh;overflow:auto;white-space:pre-wrap}
+.summary{margin-top:12px;max-height:40vh;overflow:auto}
 .summary>:first-child{margin-top:0}
 .summary h3{margin:14px 0 6px;font-size:16px}
 .summary h4{margin:12px 0 4px;font-size:15px}
@@ -208,11 +208,12 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .deny:disabled{background:var(--plain);color:var(--muted);cursor:default;filter:none}
 /* The run history (#runs): one .box per past run in an ordered list, its top row the run panel's .runhead with the run's
    name as an h3, its status pill (an interrupted run's in the amber warn pair) and when it ran, then the run panel's
-   problem line and .summary. The row wraps, so at 390 px the pill and the time go under the name. */
+   problem line and its formatted .summary. The history's h3 and p rules are scoped to its own top row and problem line,
+   so they don't reach into the summary. The row wraps, so at 390 px the pill and the time go under the name. */
 .pastruns{list-style:none;margin:0;padding:0;display:grid;gap:12px;overflow-wrap:anywhere}
-.pastrun h3{margin:0;font-size:16px}
-.pastrun h3 .focus{color:var(--muted);font-weight:400}
-.pastrun p{margin:12px 0 0}
+.pastrun .runhead h3{margin:0;font-size:16px}
+.pastrun .runhead h3 .focus{color:var(--muted);font-weight:400}
+.pastrun>p{margin:12px 0 0}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* The details dialog. Departs from the reference: it scrolls inside itself when long, long snapshot strings wrap
    instead of scrolling it sideways, the padding drops at 620 px so it fits a 390 px screen, and the section headings,
