@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { Job, Snapshot, Url } from "../shared/snapshot";
 import { locationChip, placeText } from "./location";
 import { payChip } from "./pay";
-import { safeLink } from "./safeLink";
+import { safeLink } from "../shared/safeLink";
 
 // The markup of each chip, of the place line and of a posting link, shared by the screens that show them.
 // The words and tones come from pay.ts and location.ts; every snapshot string is React text.

@@ -2,7 +2,9 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Job, Snapshot } from "../shared/snapshot";
-import { JobDetails } from "./JobDetails";
+import type { RunAnswer } from "../shared/run";
+import { applyToMatch, JobDetails } from "./JobDetails";
+import { RunContext } from "./RunContext";
 import { fixture, showsRawCode } from "./testHelpers";
 
 const demo = fixture("demo-snapshot.json");
@@ -103,4 +105,36 @@ test("markup in a snapshot shows as text in the details", () => {
   expect(all.match(/<a /g)?.length).toBe(webJobs);
   expect(all.match(/<a href="https:\/\//g)?.length).toBe(webJobs);
   expect(all).not.toMatch(/href="\s*javascript:/i);
+});
+
+/** The details in a page that has heard this from the server about runs. */
+const withRuns = (answer: RunAnswer | null, shown: Job = top) =>
+  renderToStaticMarkup(
+    createElement(
+      RunContext.Provider,
+      { value: { answer, shown: null, start: async () => null, stop: async () => null, reply: async () => null, answerQuestion: async () => null, dismiss: () => {}, snapshotRefreshes: 0 } },
+      createElement(JobDetails, { job: shown, targets: demo.targets }),
+    ),
+  );
+const applyLine = (html: string) => html.match(/<p class="apply">(.*?)<\/p>/)![1]!;
+
+test("Apply comes last, after the posting link, and is off with its reason while a run can't start or the match has no posting link", () => {
+  expect(withRuns({ unavailable: null, run: null })).toEndWith('<p class="apply"><button type="button" class="primary">Apply</button></p></div>');
+  const unset = "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.";
+  for (const [answer, shown, reason] of [
+    [{ unavailable: unset, run: null }, top, unset],
+    [null, top, "Checking…"],
+    [{ unavailable: null, run: null }, job({ url: null }), "This match has no posting link."],
+    [{ unavailable: null, run: null }, job({ url: "javascript:alert(1)" }), "This match has no posting link."],
+  ] as const) {
+    const line = applyLine(withRuns(answer, shown));
+    const id = line.match(/<button type="button" class="primary" disabled="" aria-describedby="([^"]+)">Apply<\/button>/)?.[1];
+    expect({ reason, line }).toEqual({ reason, line: `<button type="button" class="primary" disabled="" aria-describedby="${id}">Apply</button><span id="${id}">${reason}</span>` });
+  }
+});
+
+test("Apply names the match by its id alone, and leaves its posting link for the server to look up", async () => {
+  const started: unknown[][] = [];
+  expect(await applyToMatch(top, async (...args) => (started.push(args), null))).toBeNull();
+  expect(started).toEqual([["apply", { job: top.id }]]);
 });

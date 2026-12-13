@@ -1,6 +1,6 @@
-import { existsSync, lstatSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, parse, relative, resolve } from "node:path";
-import type { RefusalReason as SharedRefusalReason } from "../shared/run";
+import { DECISIONS, type RefusalReason as SharedRefusalReason, type Run } from "../shared/run";
 import { programName, type SimpleCommand, simpleCommands, type Word } from "./shellCommands";
 
 // JobSleuth's policy for what a run may do: the one owner of which programs, files and tools are refused, allowed or
@@ -38,6 +38,21 @@ export const FRAMEWORK_FILES = ["CLAUDE.md", "AGENTS.md", ".mcp.json", ".env", "
 export const SCRIPT_EXTENSIONS = ["py", "ts", "js", "mjs", "sh", "ps1", "cmd", "bat"];
 /** Where searching, scoring and research save their results. */
 export const RESULTS_FOLDERS = ["job_scraper", "company_research"];
+
+// What an Apply run may write once the owner chooses Draft it (`drafting`), and only then: that draft's CV and cover
+// letter, its saved posting and its row in the tracker. Nothing else among the records, the profile files included,
+// and none of these that were there before Draft it (draftFilesIn), but for the tracker gaining lines.
+/** Where the CV and cover letter go: straight inside these folders, nowhere below them. */
+export const DRAFT_FOLDERS = ["cv", "cover_letters"];
+export const DRAFT_EXTENSIONS = ["tex", "pdf"];
+/** What building a PDF leaves beside it, which the draft may remove (the one `rm` a run is let start). */
+export const BUILD_EXTENSIONS = ["aux", "log", "out", "fls", "fdb_latexmk", "synctex.gz", "xdv", "toc"];
+/** The program that removes them. */
+export const CLEANUP_PROGRAM = "rm";
+/** The posting, saved beside the application. Written once: never over one already there. */
+const POSTING_FILE = /^documents\/applications\/[^/]+\/job_posting\.md$/;
+/** AI Job Search's scripts that write the draft's files, which run only after Draft it. */
+export const DRAFT_SCRIPTS = ["build_pdf.py"];
 
 /**
  * Programs named in the start-up deny rules (runRules.ts), by what they would get round. `decide` refuses everything off
@@ -144,6 +159,11 @@ const MESSAGES: Record<Covers, string> = {
 const RUNS_SAVED =
   "JobSleuth never lets a run use a file it saved as code: a card can't show what is in the file. Use AI Job Search's own scripts, or read the file.";
 const UNKNOWN_PROGRAM = `JobSleuth lets a run start only programs that can't run code they are given: ${[...READERS].join(", ")}, and AI Job Search's own scripts. Use Read, Grep or Glob, or those scripts.`;
+/** What an Apply run is told when it tries to write the draft before the owner chose to. */
+const DRAFT_FIRST =
+  `JobSleuth doesn't let this run write anything until the owner chooses ${DECISIONS.draft.go}. Ask with AskUserQuestion, header ` +
+  `"${DECISIONS.draft.header}", with the fit check in full as the question and the choices "${DECISIONS.draft.go}" and "${DECISIONS.draft.decline}".`;
+const PROFILE_LATER = "JobSleuth doesn't let a run change the profile yet. Leave the profile as it is and carry on with the application.";
 const UNREADABLE =
   "JobSleuth can't tell what this command would do, so it refused it. Run one plain command at a time, without variables, substitutions, here-documents or wildcards in the files it changes.";
 
@@ -156,8 +176,17 @@ const UNLISTED: Decision = { verdict: "deny", reason: "unlisted", message: UNKNO
 const ALLOW: Decision = { verdict: "allow" };
 const ASK: Decision = { verdict: "ask" };
 
-/** What JobSleuth says to a request in this job-search folder. Deny first, then allow; anything else is asked. */
-export function decide(request: ToolRequest, folder: string): Decision {
+/**
+ * What a decision depends on about the run: its type, and once the owner has chosen Draft it, the draft's files that
+ * were there then.
+ */
+export type PolicyRun = Pick<Run, "type" | "drafting">;
+
+/**
+ * What JobSleuth says to a request in this job-search folder, during this run. Deny first, then allow; anything else
+ * is asked.
+ */
+export function decide(request: ToolRequest, folder: string, run: PolicyRun): Decision {
   const { tool, input } = request;
   const cwd = request.cwd || folder;
   const text = (value: unknown) => (typeof value === "string" ? value : undefined);
@@ -180,6 +209,13 @@ export function decide(request: ToolRequest, folder: string): Decision {
       const place = locate(path, cwd, folder);
       if (!place) return refuse("outside");
       const kind = protection(place.rel);
+      if (kind === "draft") {
+        if (!run.drafting) return draftFirst(run);
+        // What this run made is its own. What was there before stays as it was, but the tracker, which may gain lines.
+        if (!run.drafting.includes(place.rel)) return ALLOW;
+        return place.rel === caseless(TRACKER) && onlyAdds(tool, input) ? ALLOW : refuse("delete");
+      }
+      if (kind === "records" && run.type === "apply" && PROFILE_FILES.some((file) => place.rel === caseless(file))) return refuse("records", PROFILE_LATER);
       return kind === "results" ? ALLOW : kind ? refuse(kind) : ASK;
     }
     case "WebFetch":
@@ -190,7 +226,7 @@ export function decide(request: ToolRequest, folder: string): Decision {
     case "AskUserQuestion":
       return ALLOW;
     case "Bash":
-      return decideCommand(text(input.command) ?? "", cwd, folder);
+      return decideCommand(text(input.command) ?? "", cwd, folder, run);
   }
   if (tool.startsWith("Task")) return ALLOW;
   if (tool.startsWith("mcp__")) return refuse("gmail");
@@ -199,21 +235,29 @@ export function decide(request: ToolRequest, folder: string): Decision {
 
 /**
  * Every part of a shell command is judged first, and any refusal stands; a never or phase refusal in any part is given
- * over an unlisted program in another. Then one shape is allowed, the one readsPosting names; everything else is asked.
- * The plain commands that need no question are approved by the folder's own settings before they reach the prompt.
+ * over an unlisted program in another. Then what is allowed: a command whose every part is a `cd` or a part judgePart
+ * allows (removing a draft's build files), with at least one such part; or the posting read readsPosting names, which
+ * is two parts piped. Everything else is asked. The plain commands that need no question are approved by the folder's
+ * own settings before they reach the prompt.
  */
-function decideCommand(command: string, cwd: string, folder: string): Decision {
+function decideCommand(command: string, cwd: string, folder: string, run: PolicyRun): Decision {
   const parts = simpleCommands(command);
   if (!parts) return refuse("shell", UNREADABLE);
   let at = cwd;
   let unlisted = false;
+  let allowed = 0;
+  let moves = 0;
   for (const part of parts) {
-    const verdict = judgePart(part, at, folder);
-    if (typeof verdict === "string") at = verdict;
+    const verdict = judgePart(part, at, folder, run);
+    if (typeof verdict === "string") {
+      at = verdict;
+      moves++;
+    } else if (verdict === ALLOW) allowed++;
     else if (verdict === UNLISTED) unlisted = true;
     else if (verdict) return verdict;
   }
   if (unlisted) return UNLISTED;
+  if (allowed > 0 && allowed + moves === parts.length) return ALLOW;
   return readsPosting(parts, cwd, folder) ? ALLOW : ASK;
 }
 
@@ -268,8 +312,57 @@ function ownScript([program, ...args]: Word[], cwd: string, folder: string): Wor
   return args[0]?.text === "run" && portalCli(args[1]) ? args[1]! : null;
 }
 
-/** A refusal for one simple command, the folder a `cd` moves to, or null. */
-function judgePart({ words, redirects }: SimpleCommand, cwd: string, folder: string): Decision | string | null {
+/**
+ * Whether a command removes only what building a draft's PDFs left: after Draft it, `rm` (bare, with no option or only
+ * `-f`) naming one or more files with a BUILD_EXTENSIONS ending straight inside a DRAFT_FOLDERS folder, with no
+ * wildcards and no redirects. Every other `rm` stays never allowed.
+ */
+function cleansBuild({ words, redirects, streamsMoved }: SimpleCommand, cwd: string, folder: string, run: PolicyRun): boolean {
+  const [program, ...args] = words;
+  if (!run.drafting || program?.text !== CLEANUP_PROGRAM || redirects.length || streamsMoved || words.some((word) => word.glob)) return false;
+  const paths = args.filter(({ text }) => text !== "-f");
+  if (paths.length === 0 || paths.some(({ text }) => text.startsWith("-"))) return false;
+  return paths.every(({ text }) => {
+    const rel = locate(text, cwd, folder)?.rel.split("/");
+    return rel?.length === 2 && DRAFT_FOLDERS.some((name) => rel[0] === caseless(name)) && BUILD_EXTENSIONS.some((ext) => rel[1]!.endsWith(`.${caseless(ext)}`));
+  });
+}
+
+/** Whether a change takes nothing out of the file: an Edit whose new text keeps the text it replaces. */
+function onlyAdds(tool: string, { old_string, new_string }: Record<string, unknown>): boolean {
+  return tool === "Edit" && typeof old_string === "string" && old_string !== "" && typeof new_string === "string" && new_string.includes(old_string);
+}
+
+/**
+ * The draft's files in the folder now (the tracker, the CVs and cover letters straight inside DRAFT_FOLDERS, and saved
+ * postings), as `decide` places them: what choosing Draft it doesn't hand over to the run.
+ */
+export function draftFilesIn(folder: string): string[] {
+  const names = (dir: string) => {
+    try {
+      return readdirSync(join(folder, dir));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+      throw err;
+    }
+  };
+  const paths = [
+    TRACKER,
+    ...DRAFT_FOLDERS.flatMap((dir) => names(dir).map((name) => `${dir}/${name}`)),
+    ...names("documents/applications").map((dir) => `documents/applications/${dir}/job_posting.md`),
+  ];
+  return paths.filter((path) => existsSync(join(folder, path))).map(caseless).filter((rel) => protection(rel) === "draft");
+}
+
+/** A records refusal for writing a draft's files before Draft it, which in an Apply run says how to ask for it. */
+const draftFirst = (run: PolicyRun) => refuse("records", run.type === "apply" ? DRAFT_FIRST : MESSAGES.records);
+
+/**
+ * A refusal for one simple command, the folder a `cd` moves to, ALLOW for removing a draft's build files (cleansBuild),
+ * or null.
+ */
+function judgePart(part: SimpleCommand, cwd: string, folder: string, run: PolicyRun): Decision | string | null {
+  const { words, redirects } = part;
   const [program, ...args] = words;
   /** A program off the list: refused whatever follows, which only decides whether it shows as never, phase or unlisted. */
   let unlisted = false;
@@ -285,9 +378,11 @@ function judgePart({ words, redirects }: SimpleCommand, cwd: string, folder: str
       const place = locate(target, cwd, folder);
       return place ? place.real : refuse("outside");
     }
+    if (cleansBuild(part, cwd, folder, run)) return ALLOW;
     const own = ownScript(words, cwd, folder);
     if (own) {
       const scriptName = programName(own.text);
+      if (DRAFT_SCRIPTS.includes(scriptName) && !run.drafting) return draftFirst(run);
       const after = words.slice(words.indexOf(own) + 1);
       for (const [writer, option] of WRITING_OPTIONS) {
         if (scriptName === writer && after.some((w) => isStartOf(w.text.split("=")[0]!, option))) return refuse("delete");
@@ -314,7 +409,7 @@ function judgePart({ words, redirects }: SimpleCommand, cwd: string, folder: str
       const sys = systemPath(named);
       if (!at && (!unlisted || writes || sys === null || !isAbsolute(sys) || existsSync(sys))) return refuse("outside");
       const kind = at && writes ? protection(at.rel) : null;
-      if (kind && kind !== "results") return refuse(kind);
+      if (kind && kind !== "results") return refuse(kind === "draft" ? "records" : kind);
     }
   }
   for (const { write, target } of redirects) {
@@ -324,7 +419,7 @@ function judgePart({ words, redirects }: SimpleCommand, cwd: string, folder: str
       if (!at) return refuse("outside");
       const kind = write ? protection(at.rel) : null;
       if (kind === "results") return refuse("shell", RUNS_SAVED);
-      if (kind) return refuse(kind);
+      if (kind) return refuse(kind === "draft" ? "records" : kind);
     }
   }
   return unlisted ? UNLISTED : null;
@@ -428,11 +523,17 @@ function realPath(path: string): string | null {
   }
 }
 
-/** What a path inside the folder is, for changing it: Phase 1's records, never, a results folder, or nothing special. */
-function protection(rel: string): Covers | "results" | null {
+/**
+ * What a path inside the folder is, for changing it: one of a draft's files (which only Edit and Write may change, and
+ * only after Draft it; a shell command never), Phase 1's other records, never, a results folder, or nothing special.
+ */
+function protection(rel: string): Covers | "draft" | "results" | null {
   const is = (name: string) => rel === caseless(name);
   const under = (folderName: string) => is(folderName) || rel.startsWith(`${caseless(folderName)}/`);
-  if (is(TRACKER) || RECORD_FOLDERS.some(under) || PROFILE_FILES.some(is)) return "records";
+  const [top, file, ...deeper] = rel.split("/");
+  if (is(TRACKER) || POSTING_FILE.test(rel)) return "draft";
+  if (file !== undefined && !deeper.length && DRAFT_FOLDERS.some((name) => top === caseless(name)) && DRAFT_EXTENSIONS.some((ext) => file.endsWith(`.${caseless(ext)}`))) return "draft";
+  if (RECORD_FOLDERS.some(under) || PROFILE_FILES.some(is)) return "records";
   const name = rel.split("/").pop()!;
   const named = (file: string) => (file.endsWith(".*") ? name.startsWith(caseless(file.slice(0, -1))) : name === caseless(file));
   if (FRAMEWORK_FOLDERS.some(under) || FRAMEWORK_FILES.some(named) || SCRIPT_EXTENSIONS.some((ext) => name.endsWith(`.${ext}`))) return "framework";

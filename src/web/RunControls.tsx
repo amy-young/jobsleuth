@@ -17,7 +17,7 @@ export function RunControls() {
   const run = (type: RunType) => {
     if (reason !== null) return;
     setRefusal(null);
-    void start(type, RUN_TYPES[type].focus ? focus : null).then(setRefusal);
+    void start(type, RUN_TYPES[type].takes === "focus" ? { focus } : {}).then(setRefusal);
   };
   const button = (type: RunType, submit: boolean) => (
     <button

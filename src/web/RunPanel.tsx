@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { type Ask, isGoing, MAX_ANSWER, type Question, type Run } from "../shared/run";
+import { type Ask, DECISIONS, type DecisionKind, isGoing, MAX_ANSWER, type Question, type Run } from "../shared/run";
 import { useRun } from "./RunContext";
 import {
   answerLabel,
   answerText,
   askHeading,
+  DECISION_HEADINGS,
   elapsedText,
   ownAnswerLabel,
   pick,
@@ -143,8 +144,47 @@ function QuestionCard({ question, onSend, onAnswered }: { question: Question; on
   );
 }
 
+/**
+ * One of JobSleuth's decisions in an Apply run: what Claude found, whole, in a region a keyboard can scroll (the fit
+ * check's Markdown built into elements by SummaryText, the posting warning as plain text), then JobSleuth's two
+ * choices, going on first. No answer of the owner's own: JobSleuth acts on the choice itself. Like a card, it never
+ * takes focus when it appears; once answered, `onAnswered` moves focus on.
+ */
+function DecisionCard({ question, decision, onSend, onAnswered }: { question: Question; decision: DecisionKind; onSend: SendAnswers; onAnswered: () => void }) {
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const id = useId();
+  const { go, decline } = DECISIONS[decision];
+  const text = question.items[0]!.question;
+  const choose = async (label: string) => {
+    setSending(true);
+    setProblem(null);
+    const refused = await onSend(question.id, [label]);
+    setSending(false);
+    if (refused) setProblem(refused);
+    else onAnswered();
+  };
+  return (
+    <div className="askcard decisioncard" role="group" aria-labelledby={id}>
+      <h3 id={id}>{DECISION_HEADINGS[decision]}</h3>
+      <div className="summary decisiontext" role="region" aria-labelledby={id} tabIndex={0}>
+        {decision === "draft" ? <SummaryText text={text} /> : <p className="plain">{text}</p>}
+      </div>
+      <div className="askbuttons">
+        <button type="button" className="primary" disabled={sending} onClick={() => void choose(go)}>
+          {go}
+        </button>
+        <button type="button" className="deny" disabled={sending} onClick={() => void choose(decline)}>
+          {decline}
+        </button>
+      </div>
+      {problem && <p role="alert">{problem}</p>}
+    </div>
+  );
+}
+
 // The run panel: what is running (with its focus), for how long, what is waiting for the owner, its latest step and
-// Stop; or Claude's question and End run, while the run waits for an answer; then how it ended, with what was refused and why, Claude's closing summary, what became of the snapshot and
+// Stop; or Claude's question (or one of JobSleuth's decisions) and End run, while the run waits for an answer; then how it ended, with what was refused and why, Claude's closing summary, what became of the snapshot and
 // Close. Everything Claude wrote, the focus and what the owner types are React text; the summary's Markdown is built into elements
 // (SummaryText), never parsed as HTML.
 export function RunPanelView({
@@ -213,7 +253,10 @@ export function RunPanelView({
       </div>
       {going && stopProblem && <p role="alert">{stopProblem}</p>}
       {run.status === "running" && run.asks.map((ask) => <AskCard key={ask.id} ask={ask} onReply={onReply} onAnswered={answered} />)}
-      {run.status === "waiting" && run.question && (
+      {run.status === "waiting" && run.question?.decision && (
+        <DecisionCard key={run.question.id} question={run.question} decision={run.question.decision} onSend={onAnswerQuestion} onAnswered={() => panelRef.current?.focus()} />
+      )}
+      {run.status === "waiting" && run.question && !run.question.decision && (
         <QuestionCard key={run.question.id} question={run.question} onSend={onAnswerQuestion} onAnswered={() => panelRef.current?.focus()} />
       )}
       {going && run.status !== "waiting" && <p className="step">{stepText(run)}</p>}

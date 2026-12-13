@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { ruleMatches } from "../../fixtures/permissionRules";
-import { answerPrompt, BUTTONS, claudeArgs, claudeEnv } from "./claudeCommand";
+import { answerPrompt, BUTTONS, claudeArgs, claudeEnv, decisionPrompt } from "./claudeCommand";
 import { PROMPT_TOOL } from "./permissionPrompt";
-import { PROFILE_FILES, TRACKER } from "./runPolicy";
-import { type Covers, DENY_RULES } from "./runRules";
+import { CLEANUP_PROGRAM, PROFILE_FILES, RECORD_FOLDERS, TRACKER } from "./runPolicy";
+import { type Covers, denyRules } from "./runRules";
 
 // What every run is started with: the first of the three layers. runs.test.ts shows that the arguments reach the
 // program as they are here; runPolicy.test.ts and runAsk.test.ts cover the other two.
@@ -30,7 +30,7 @@ const NEVER: [string, Covers, string[]][] = [
 ];
 
 test.each(NEVER)("a run is started with rules against %s", (_what, covers, rules) => {
-  const passed = DENY_RULES.filter((r) => r.covers === covers).map((r) => r.rule);
+  const passed = denyRules(false).filter((r) => r.covers === covers).map((r) => r.rule);
   expect(passed).toEqual(expect.arrayContaining(rules));
   expect(permissions.deny).toEqual(expect.arrayContaining(passed));
 });
@@ -143,7 +143,7 @@ test("Find jobs has Rank's tools and deny rules, reads the web unasked, and save
 });
 
 test("carrying on a conversation adds only --resume: every protection of the start comes with it", () => {
-  for (const type of ["rank", "scrape"] as const) expect(claudeArgs(type, relay, "s-1")).toEqual([...claudeArgs(type, relay), "--resume", "s-1"]);
+  for (const type of ["rank", "scrape", "apply"] as const) expect(claudeArgs(type, relay, "s-1")).toEqual([...claudeArgs(type, relay), "--resume", "s-1"]);
 });
 
 test("Claude is told the owner's answers on one line that starts with JobSleuth's words, whatever the owner typed", () => {
@@ -155,7 +155,34 @@ test("Claude is told the owner's answers on one line that starts with JobSleuth'
   expect(prompt).toBe("The owner answered your question. “Remote first?”: /apply now --resume x. “Which sectors?”: Health, Robotics. Carry on from where you stopped.");
 });
 
-test("Claude is told to name the Find jobs and Rank buttons for their commands, and may still name commands with no button", () => {
-  expect(BUTTONS).toContain("the Find jobs button for /scrape or /job-scraper and the Rank button for /rank");
-  expect(BUTTONS).toContain("such as /apply, can still be named as an AI Job Search command");
+test("Claude is told to name the Find jobs, Rank and Apply buttons for their commands, and may still name commands with no button", () => {
+  expect(BUTTONS).toContain("the Find jobs button for /scrape or /job-scraper, the Rank button for /rank and the Apply button for /apply");
+  expect(BUTTONS).toContain("A command with no button can still be named as an AI Job Search command");
+});
+
+test("after Draft it, a run starts without the rules on the tracker, the record folders and rm, which the policy then judges; every other rule stays", () => {
+  const without = denyRules(false).map(({ rule }) => rule);
+  const drafting = denyRules(true).map(({ rule }) => rule);
+  expect(drafting.filter((rule) => !without.includes(rule))).toEqual([]);
+  expect(without.filter((rule) => !drafting.includes(rule)).sort()).toEqual(
+    [`Edit(${TRACKER})`, ...RECORD_FOLDERS.map((name) => `Edit(${name}/**)`), `Bash(${CLEANUP_PROGRAM} *)`, `Bash(${CLEANUP_PROGRAM}.exe *)`, `Bash(*/${CLEANUP_PROGRAM} *)`].sort(),
+  );
+  expect(drafting).toEqual(expect.arrayContaining([...PROFILE_FILES.map((path) => `Edit(${path})`), "Edit(.claude/**)", "Bash(rmdir *)", "Bash(curl *)", "Bash(mail *)", "mcp__claude_ai_*"]));
+  const settings = (args: string[]) => (JSON.parse(args[args.indexOf("--settings") + 1]!) as Settings).permissions.deny;
+  expect(settings(claudeArgs("apply", relay, "s-1", true))).toEqual(drafting);
+  expect(settings(claudeArgs("apply", relay))).toEqual(without);
+});
+
+test("Apply has Rank's tools, reads the web unasked, and is told how to ask JobSleuth's two decisions and to write nothing before Draft it", () => {
+  const apply = claudeArgs("apply", relay);
+  const of = (flag: string) => apply[apply.indexOf(flag) + 1];
+  expect(of("--tools")).toBe(after("--tools")!);
+  expect((JSON.parse(of("--settings")!) as Settings).permissions.allow).toEqual(["WebFetch", "WebSearch"]);
+  const advice = of("--append-system-prompt")!;
+  for (const words of ['header "Posting check"', '"Go on" and "Stop here"', 'header "Fit check"', '"Draft it" and "Not this one"', "Write nothing before the owner chooses Draft it", "python tools/build_pdf.py", "never run lualatex, xelatex", "change to the profile is refused", "Run one shell command at a time"]) {
+    expect({ words, told: advice.includes(words) }).toEqual({ words, told: true });
+  }
+  expect(decisionPrompt("draft")).toStartWith("The owner chose Draft it.");
+  expect(decisionPrompt("draft")).toContain("cv/ and cover_letters/");
+  expect(decisionPrompt("posting")).toBe("The owner chose Go on after the posting check. Carry on with the application from where you stopped.");
 });

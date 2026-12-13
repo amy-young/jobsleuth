@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type { Database } from "bun:sqlite";
 import { isDocumentKind } from "../shared/documents";
 import { cleanLine, isRunType, MAX_ANSWER, MAX_FOCUS, RUN_TYPES } from "../shared/run";
+import { postingLink } from "../shared/safeLink";
 import { recentRuns, recordEvent } from "./db";
 import { findDocument } from "./documents";
 import { ownPageOnly } from "./ownPage";
@@ -55,14 +56,23 @@ export function createApp(db: Database, runs = createRuns(db)): Hono {
   // The one run. Its state is the server's, so the page only ever asks for it. Every refusal is `{ problem }`.
   app.get("/api/run", (c) => c.json(runs.answer()));
   app.post("/api/run", async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { type?: unknown; focus?: unknown } | null;
+    const body = (await c.req.json().catch(() => null)) as { type?: unknown; focus?: unknown; job?: unknown; posting?: unknown } | null;
     if (!isRunType(body?.type)) return c.json({ problem: "That isn't a kind of run." }, 400);
+    const { name, takes } = RUN_TYPES[body.type];
     // A focus is one line of plain text, kept short; an empty one is none.
     if (body.focus != null && typeof body.focus !== "string") return c.json({ problem: "That isn't a focus." }, 400);
     const focus = cleanLine(body.focus ?? "") || null;
-    if (focus !== null && !RUN_TYPES[body.type].focus) return c.json({ problem: `${RUN_TYPES[body.type].name} doesn't take a focus.` }, 400);
+    if (focus !== null && takes !== "focus") return c.json({ problem: `${name} doesn't take a focus.` }, 400);
     if (focus !== null && focus.length > MAX_FOCUS) return c.json({ problem: `The focus can be at most ${MAX_FOCUS} characters.` }, 400);
-    const problem = runs.start(body.type, focus);
+    const named = body.job != null || body.posting != null;
+    if (named && takes !== "posting") return c.json({ problem: `${name} doesn't take a posting.` }, 400);
+    let after = focus;
+    if (takes === "posting") {
+      const posting = postingFor(body.job, body.posting);
+      if ("problem" in posting) return c.json({ problem: posting.problem }, 400);
+      after = posting.url;
+    }
+    const problem = runs.start(body.type, after);
     return problem === null ? c.json(runs.answer(), 202) : c.json({ problem }, 409);
   });
   // The owner's Allow or Deny for a waiting request, or their answers to Claude's waiting question: one line of plain
@@ -89,4 +99,20 @@ export function createApp(db: Database, runs = createRuns(db)): Hono {
     runs.stop() ? c.json(runs.answer(), 202) : c.json({ problem: "Nothing is running." }, 409),
   );
   return app;
+}
+
+/**
+ * The posting address an Apply run is given: a match the browser names by its id, whose link the server looks up in the
+ * snapshot itself, or a link the owner pasted; either way only one postingLink accepts. Or why there is none.
+ */
+function postingFor(job: unknown, pasted: unknown): { url: string } | { problem: string } {
+  if (job != null && pasted != null) return { problem: "Name a match or paste a posting link, not both." };
+  if (pasted != null) return typeof pasted === "string" ? postingLink(pasted) : { problem: "That isn't a posting link." };
+  if (typeof job !== "string") return { problem: "Name a match or paste a posting link." };
+  const answer = loadSnapshot();
+  if ("problem" in answer) return { problem: answer.problem };
+  const found = answer.snapshot.jobs.find(({ id }) => id === job);
+  if (!found) return { problem: "That match isn't in the snapshot." };
+  const posting = postingLink(found.url);
+  return "problem" in posting ? { problem: "This match has no posting link JobSleuth can use." } : posting;
 }

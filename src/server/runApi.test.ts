@@ -189,3 +189,48 @@ test("only the page can answer Claude's question or end the run, with one line f
   expect(await ended(runs)).toMatchObject({ status: "stopped" });
   expect(await refused({ id, answers: ["Yes"] })).toEqual({ status: 409, problem: "That question isn't waiting for an answer any more." });
 }, 30_000);
+
+const stdinOf = async () =>
+  (await until("its record", () => (existsSync(recordFile()) ? Bun.file(recordFile()).text().then((text) => text.trim() || null) : null))).split("\n").map((line) => JSON.parse(line).stdin as string);
+const refusedStart = async (body: unknown) => {
+  const res = await post("/api/run", body);
+  return { status: res.status, problem: ((await res.json()) as { problem: string }).problem };
+};
+
+test("Apply from a match: the browser names the job, and the server looks up its posting link in the snapshot and sends /apply with it", async () => {
+  const more = setEnv({ SNAPSHOT_PATH: join(REPO, "fixtures/hostile-snapshot.json") });
+  try {
+    const hostile = (await Bun.file(join(REPO, "fixtures/hostile-snapshot.json")).json()) as { jobs: { id: string; url: string | null }[] };
+    const usable = hostile.jobs.find(({ url }) => url?.startsWith("https://"))!;
+    const unusable = hostile.jobs.filter(({ url }) => !/^https?:\/\//.test(url ?? "")).map(({ id }) => id);
+    expect(unusable.length).toBeGreaterThan(0);
+    for (const job of unusable) expect(await refusedStart({ type: "apply", job })).toEqual({ status: 400, problem: "This match has no posting link JobSleuth can use." });
+    expect(await refusedStart({ type: "apply", job: "j-none" })).toEqual({ status: 400, problem: "That match isn't in the snapshot." });
+    expect(await refusedStart({ type: "apply", job: usable.id, posting: "https://jobs.example.com/a" })).toEqual({ status: 400, problem: "Name a match or paste a posting link, not both." });
+    expect(await refusedStart({ type: "apply" })).toEqual({ status: 400, problem: "Name a match or paste a posting link." });
+    expect(await refusedStart({ type: "apply", job: usable.id, focus: "x" })).toEqual({ status: 400, problem: "Apply doesn't take a focus." });
+    expect(await refusedStart({ type: "rank", job: usable.id })).toEqual({ status: 400, problem: "Rank doesn't take a posting." });
+    expect(await refusedStart({ type: "scrape", posting: "https://jobs.example.com/a" })).toEqual({ status: 400, problem: "Find jobs doesn't take a posting." });
+    expect(runs.answer().run).toBeNull();
+    // Another website can't start one either.
+    expect((await post("/api/run", { type: "apply", job: usable.id }, { Origin: "https://evil.example" })).status).toBe(403);
+    expect(runs.answer().run).toBeNull();
+
+    expect((await post("/api/run", { type: "apply", job: usable.id })).status).toBe(202);
+    const href = new URL(usable.url!.trim()).href;
+    expect(runs.answer().run).toMatchObject({ type: "apply", focus: href, drafting: null });
+    expect(await stdinOf()).toEqual([`/apply ${href}\n`]);
+  } finally {
+    more();
+  }
+}, 30_000);
+
+test("a pasted posting link the server refuses starts nothing, and one it takes reaches Claude only as one word after /apply", async () => {
+  expect(await refusedStart({ type: "apply", posting: "javascript:alert(1)" })).toEqual({ status: 400, problem: "Only http and https links can be used." });
+  expect(await refusedStart({ type: "apply", posting: 7 })).toEqual({ status: 400, problem: "That isn't a posting link." });
+  expect(runs.answer().run).toBeNull();
+  expect(existsSync(recordFile())).toBe(false);
+
+  expect((await post("/api/run", { type: "apply", posting: " https://jobs.example.com/a b --resume x " })).status).toBe(202);
+  expect(await stdinOf()).toEqual(["/apply https://jobs.example.com/a%20b%20--resume%20x\n"]);
+}, 30_000);

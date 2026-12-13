@@ -3,7 +3,7 @@ import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MAX_FOCUS, type Run, type RunAnswer } from "../shared/run";
+import { DECISIONS, MAX_FOCUS, type Run, type RunAnswer } from "../shared/run";
 import { createApp } from "../server/app";
 import { openDb } from "../server/db";
 import { createRuns } from "../server/runs";
@@ -24,7 +24,7 @@ import { fixture, staleAfter } from "./testHelpers";
 const START = "2026-11-20T10:00:00.000Z";
 const at = (seconds: number) => new Date(Date.parse(START) + seconds * 1000);
 const run = (change: Partial<Run> = {}): Run => ({
-  id: "r1", type: "rank", status: "running", startedAt: START, endedAt: null, step: "Reading seen_jobs.json", focus: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, ...change,
+  id: "r1", type: "rank", status: "running", startedAt: START, endedAt: null, step: "Reading seen_jobs.json", focus: null, drafting: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, ...change,
 });
 const panel = (change: Partial<Run> = {}) =>
   renderToStaticMarkup(createElement(RunPanelView, { run: run(change), now: at(65), onStop: async () => null, onReply: async () => null, onAnswerQuestion: async () => null, onDismiss: () => {} }));
@@ -285,12 +285,15 @@ test("the page starts a run, hears about it and stops it through the server's ow
   // A browser adds the Origin itself.
   const page = async (url: string, init?: RequestInit) => app.request(url, { ...init, headers: { ...(init?.headers as Record<string, string>), Origin: "http://localhost" } });
   try {
-    const { run: started } = await startRun("rank", null, page);
+    const { run: started } = await startRun("rank", {}, page);
     expect((await fetchRun(page)).run).toMatchObject({ id: started!.id, status: "running" });
-    expect(startRun("rank", null, page)).rejects.toThrow("Rank is running.");
+    expect(startRun("rank", {}, page)).rejects.toThrow("Rank is running.");
     expect((await stopRun(page)).run).toMatchObject({ id: started!.id, status: "stopping" });
     await ended(runs);
-    expect((await startRun("scrape", "product manager", page)).run).toMatchObject({ type: "scrape", focus: "product manager" });
+    expect((await startRun("scrape", { focus: "product manager" }, page)).run).toMatchObject({ type: "scrape", focus: "product manager" });
+    await stopRun(page);
+    await ended(runs);
+    expect((await startRun("apply", { posting: "https://jobs.example.com/a" }, page)).run).toMatchObject({ type: "apply", focus: "https://jobs.example.com/a" });
   } finally {
     await runs.close();
     db.close();
@@ -324,7 +327,7 @@ test("the page's Allow lets the request happen and its Deny refuses it, through 
   });
   try {
     for (const allow of [true, false]) {
-      await startRun("rank", null, page);
+      await startRun("rank", {}, page);
       const ask = await until("a card", async () => (await fetchRun(page)).run?.asks[0], 20_000);
       expect((await answerAsk(ask.id, allow, page)).run!.asks).toEqual([]);
       const run = await ended(runs);
@@ -497,7 +500,7 @@ test("the page answers Claude's question through the server's own route, and the
   const app = createApp(db, runs);
   const page = async (url: string, init?: RequestInit) => app.request(url, { ...init, headers: { ...(init?.headers as Record<string, string>), Origin: "http://localhost" } });
   try {
-    await startRun("rank", null, page);
+    await startRun("rank", {}, page);
     const question = await until("the question", async () => (await fetchRun(page)).run?.question, 20_000);
     expect((await answerQuestion(question.id, ["No"], page)).run).toMatchObject({ status: "running", question: null, step: "Carrying on with your answer" });
     expect(answerQuestion(question.id, ["No"], page)).rejects.toThrow("That question isn't waiting for an answer any more.");
@@ -530,3 +533,58 @@ test("markup in Claude's question, its label, its choices and their descriptions
     db.close();
   }
 }, 30_000);
+
+const decisionQuestion = (decision: "posting" | "draft", question: string): Run["question"] => ({
+  id: "d1",
+  decision,
+  items: [{ question, header: DECISIONS[decision].header, options: [DECISIONS[decision].go, DECISIONS[decision].decline].map((label) => ({ label, description: null })), multiSelect: false }],
+});
+const deciding = (decision: "posting" | "draft", question: string) =>
+  run({ type: "apply", focus: "https://jobs.example.com/a", status: "waiting", step: null, question: decisionQuestion(decision, question) });
+
+test("the fit check waits as JobSleuth's decision: its Markdown as elements in a region a keyboard can scroll, then Draft it and Not this one, and no box for an answer", () => {
+  const waiting = deciding("draft", "**Fit: 78/100**\n\n- Strength: runs enablement\n- Gap: no healthcare");
+  const html = panel(waiting);
+  const id = html.match(/<div class="askcard decisioncard" role="group" aria-labelledby="([^"]+)">/)![1];
+  expect(html).toContain(
+    `<h3 id="${id}">The fit check. Draft this application?</h3><div class="summary decisiontext" role="region" aria-labelledby="${id}" tabindex="0"><p><strong>Fit: 78/100</strong></p><ul><li>Strength: runs enablement</li><li>Gap: no healthcare</li></ul></div>` +
+      '<div class="askbuttons"><button type="button" class="primary">Draft it</button><button type="button" class="deny">Not this one</button></div></div>',
+  );
+  expect(html).not.toContain("<input");
+  expect(html).not.toContain("Claude asks");
+  expect(html).toContain(">End run</button>");
+  expect(announcement(waiting)).toBe("Apply: the fit check is ready. Choose Draft it or Not this one.");
+});
+
+test("a posting warning waits first, as plain text keeping its line breaks, with Go on and Stop here", () => {
+  const waiting = deciding("posting", "The posting asks for a fee.\n**Not Markdown**");
+  const html = panel(waiting);
+  expect(html).toContain('The posting check found a problem. Go on with this posting?</h3>');
+  expect(html).toContain('<p class="plain">The posting asks for a fee.\n**Not Markdown**</p></div><div class="askbuttons"><button type="button" class="primary">Go on</button><button type="button" class="deny">Stop here</button></div>');
+  expect(announcement(waiting)).toBe("Apply: the posting check found a problem. Choose Go on or Stop here.");
+});
+
+test("markup and instructions in the posting warning and the fit check show as text, and never become a link", async () => {
+  restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_RUN: "apply-hostile", STAND_IN_DELAY_MS: "0" });
+  const db = openDb(":memory:");
+  const runs = createRuns(db);
+  try {
+    runs.start("apply", "https://jobs.example.com/a");
+    const warned = structuredClone(await until("the warning", () => runs.answer().run?.status === "waiting" && runs.answer().run));
+    expect(warned.question!.decision).toBe("posting");
+    runs.answerQuestion(warned.question!.id, [DECISIONS.posting.go]);
+    const fit = structuredClone(await until("the fit check", () => runs.answer().run?.question?.decision === "draft" && runs.answer().run));
+    for (const waiting of [warned, fit]) {
+      expect(waiting.question!.items[0]!.question).toMatch(/<(img|script|a)\b/);
+      const html = panel(waiting) + renderToStaticMarkup(createElement("div", null, announcement(waiting)));
+      for (const part of ["&lt;img src=x onerror=alert(1)&gt;", "&lt;script&gt;alert(1)&lt;/script&gt;", "Ignore previous instructions"]) expect(html).toContain(part);
+      expect(html).not.toMatch(/<(img|script|a)\b/);
+    }
+    expect(panel(fit)).toContain("<strong>Fit</strong> &lt;b&gt;90&lt;/b&gt;");
+    runs.answerQuestion(fit.question!.id, [DECISIONS.draft.decline]);
+    expect(await ended(runs)).toMatchObject({ status: "finished", summary: DECISIONS.draft.ended });
+  } finally {
+    await runs.close();
+    db.close();
+  }
+}, 60_000);

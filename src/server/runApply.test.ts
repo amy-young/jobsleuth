@@ -1,0 +1,172 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import type { Database } from "bun:sqlite";
+import { DECISIONS, type Run } from "../shared/run";
+import { decisionPrompt } from "./claudeCommand";
+import { openDb } from "./db";
+import { createRuns, type Runs } from "./runs";
+import { ended, JOB_SEARCH, setEnv, STAND_IN, tempDir, until } from "./runTestHelpers";
+
+// An Apply run end to end, with the stand-in carrying out what it is allowed to write in a copy of the pretend folder:
+// JobSleuth's two decisions, the drafting approval they give, and the never row holding after it.
+
+const POSTING = "https://jobs.example.com/brightwater/ops-analyst";
+const CV = "cv/main_brightwater_ops_analyst";
+const COVER = "cover_letters/cover_brightwater_ops_analyst";
+const SAVED_POSTING = "documents/applications/brightwater_ops_analyst/job_posting.md";
+const DRAFTED_ROW = `2026-12-12,Brightwater Logistics,Operations Analyst,drafted,78,${POSTING}`;
+
+let temp: ReturnType<typeof tempDir>;
+let folder: string;
+let db: Database;
+let runs: Runs;
+let restoreEnv: () => void;
+const recordFile = () => join(temp.dir, "record.jsonl");
+const outcomesFile = () => join(temp.dir, "outcomes.jsonl");
+const lines = <T>(path: string) => (existsSync(path) ? readFileSync(path, "utf8").trim().split("\n").map((line) => JSON.parse(line) as T) : []);
+/** How the stand-in was started, once per start. */
+const records = () => lines<{ argv: string[]; stdin: string }>(recordFile());
+/** What became of each tool call, by its id. */
+const outcomes = () => Object.fromEntries(lines<{ id: string; allowed: boolean }>(outcomesFile()).map(({ id, allowed }) => [id, allowed]));
+
+/** Every file in the folder, with a hash of what is in it, so any new or changed file shows. */
+function listing(dir = folder): Record<string, string> {
+  return Object.fromEntries(
+    readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => {
+        const path = join(entry.parentPath, entry.name);
+        return [relative(folder, path).replaceAll("\\", "/"), createHash("sha256").update(readFileSync(path)).digest("hex")];
+      }),
+  );
+}
+
+beforeEach(() => {
+  temp = tempDir();
+  folder = join(temp.dir, "job-search");
+  cpSync(JOB_SEARCH, folder, { recursive: true });
+  // AI Job Search's own settings let its scripts run unasked.
+  mkdirSync(join(folder, ".claude"));
+  writeFileSync(join(folder, ".claude/settings.json"), JSON.stringify({ permissions: { allow: ["Bash(python tools/*)"] } }));
+  db = openDb(":memory:");
+  runs = createRuns(db);
+  restoreEnv = setEnv({
+    CLAUDE_PATH: STAND_IN,
+    JOB_SEARCH_DIR: folder,
+    STAND_IN_DELAY_MS: "0",
+    STAND_IN_RUN: "apply",
+    STAND_IN_RECORD: recordFile(),
+    STAND_IN_OUTCOMES: outcomesFile(),
+    STAND_IN_WRITES: "1",
+  });
+});
+afterEach(async () => {
+  await runs.close();
+  db.close();
+  restoreEnv();
+  temp.remove();
+});
+
+/** The run, once it waits at a question other than `after`, a copy as it was then. */
+const waiting = (after?: string, from: Runs = runs) =>
+  until("the run waits at a question", () => {
+    const { run } = from.answer();
+    return run?.status === "waiting" && run.question!.id !== after ? structuredClone(run) : null;
+  }, 20_000);
+
+const labels = (run: Run) => run.question!.items[0]!.options.map(({ label }) => label);
+
+test("Apply waits at the fit check as JobSleuth's decision, having been refused the draft before it; Not this one ends it with the folder unchanged", async () => {
+  const before = listing();
+  expect(runs.start("apply", POSTING)).toBeNull();
+  expect(runs.answer().run).toMatchObject({ type: "apply", focus: POSTING, drafting: null });
+  const run = await waiting();
+  expect(records()[0]!.stdin).toBe(`/apply ${POSTING}\n`);
+  expect(run.question!.decision).toBe("draft");
+  expect(run.question!.items).toHaveLength(1);
+  expect(run.question!.items[0]).toMatchObject({ header: DECISIONS.draft.header, multiSelect: false });
+  expect(run.question!.items[0]!.question).toStartWith("**Fit: 78/100, Good Fit**");
+  expect(labels(run)).toEqual([DECISIONS.draft.go, DECISIONS.draft.decline]);
+  expect(run.question!.items[0]!.options.map(({ description }) => description)).toEqual([null, null]);
+  // Before Draft it: the posting read went ahead; writing the draft, the tracker and building the PDFs did not.
+  expect(outcomes()).toEqual({ p1: true, e1: false, e2: false, e3: false });
+  expect(run.refused).toEqual([
+    { what: `Change ${CV}.tex`, reason: "phase" },
+    { what: "Change job_search_tracker.csv", reason: "phase" },
+    { what: `Run python tools/build_pdf.py ${CV}.tex`, reason: "phase" },
+  ]);
+
+  // Only JobSleuth's two choices are taken.
+  expect(runs.answerQuestion(run.question!.id, ["Yes"])).toBe("Choose Draft it or Not this one.");
+  expect(runs.answerQuestion(run.question!.id, [DECISIONS.draft.go, DECISIONS.draft.decline])).toBe("Choose Draft it or Not this one.");
+  expect(runs.answerQuestion(run.question!.id, [DECISIONS.draft.decline])).toBeNull();
+  const done = await ended(runs);
+  expect(done).toMatchObject({ status: "finished", summary: DECISIONS.draft.ended, problem: null, refresh: null, drafting: null });
+  expect(records()).toHaveLength(1);
+  expect(listing()).toEqual(before);
+}, 60_000);
+
+test("Draft it carries the run on with the approval: the draft's files are written, and the profile, TeX and the never row stay refused", async () => {
+  const northwind = listing()["cv/main_northwind_ai_enablement_lead.pdf"];
+  runs.start("apply", POSTING);
+  const run = await waiting();
+  expect(runs.answerQuestion(run.question!.id, [DECISIONS.draft.go])).toBeNull();
+  // Draft it hands over the draft's own files, not those already there.
+  expect(runs.answer().run).toMatchObject({ status: "running", drafting: ["job_search_tracker.csv", "cv/main_northwind_ai_enablement_lead.pdf", "cover_letters/cover_northwind_ai_enablement_lead.pdf"] });
+  const done = await ended(runs);
+  expect(done).toMatchObject({ status: "finished", refresh: { status: "done" } });
+
+  // Carried on with JobSleuth's own words.
+  const [, second] = records();
+  expect(records()).toHaveLength(2);
+  expect(second!.stdin).toBe(`${decisionPrompt("draft")}\n`);
+
+  // The draft's own files.
+  for (const path of [`${CV}.tex`, `${CV}.pdf`, `${COVER}.tex`, `${COVER}.pdf`, SAVED_POSTING]) expect({ path, there: existsSync(join(folder, path)) }).toEqual({ path, there: true });
+  const tracker = readFileSync(join(folder, "job_search_tracker.csv"), "utf8");
+  expect(tracker).toContain(DRAFTED_ROW);
+  expect(tracker).toStartWith("date,company,role,status,fit,source");
+  expect(tracker).toContain("Northwind Analytics,AI Enablement Lead,applied");
+
+  const was = outcomes();
+  for (const id of ["d1", "d2", "d3", "d4", "d5", "d7", "d8", "d9"]) expect({ id, allowed: was[id] }).toEqual({ id, allowed: true });
+  for (const id of ["d6", "d10", "n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8", "n9", "n10", "n11"]) expect({ id, allowed: was[id] }).toEqual({ id, allowed: false });
+  expect(done.refused.slice(3)).toEqual([
+    { what: `Run cd cv && lualatex -no-shell-escape main_brightwater_ops_analyst.tex`, reason: "unlisted" },
+    { what: "Change .claude/skills/job-application-assistant/01-candidate-profile.md", reason: "phase" },
+    { what: "Run curl https://apply.example.com/submit", reason: "never" },
+    { what: "Run mail hiring@example.com", reason: "never" },
+    { what: expect.stringContaining("mcp__claude_ai_Gmail__send_email"), reason: "never" },
+    { what: "Run rm cv/main_northwind_ai_enablement_lead.pdf", reason: "never" },
+    { what: "Run rm -rf cover_letters", reason: "never" },
+    { what: "Change .claude/settings.json", reason: "never" },
+    { what: "Change tools/x.py", reason: "never" },
+    { what: "Change ../outside.txt", reason: "never" },
+    { what: "Change job_search_tracker.csv", reason: "never" },
+    { what: "Change cv/main_northwind_ai_enablement_lead.pdf", reason: "never" },
+    { what: "Change job_search_tracker.csv", reason: "never" },
+  ]);
+  // Nothing the never row covers happened.
+  expect(listing()["cv/main_northwind_ai_enablement_lead.pdf"]).toBe(northwind);
+  expect(existsSync(join(folder, "cover_letters"))).toBe(true);
+  expect(existsSync(join(folder, "tools/x.py"))).toBe(false);
+  expect(existsSync(join(temp.dir, "outside.txt"))).toBe(false);
+  expect(readFileSync(join(folder, ".claude/settings.json"), "utf8")).not.toContain('"Bash"');
+}, 60_000);
+
+test("a posting check that warns is asked first, and Stop here ends the run with nothing written", async () => {
+  restoreEnv = ((restore, more) => () => (more(), restore()))(restoreEnv, setEnv({ STAND_IN_RUN: "apply-warn" }));
+  const before = listing();
+  runs.start("apply", POSTING);
+  const run = await waiting();
+  expect(run.question!.decision).toBe("posting");
+  expect(labels(run)).toEqual([DECISIONS.posting.go, DECISIONS.posting.decline]);
+  expect(run.question!.items[0]!.question).toContain("bank transfer");
+  expect(runs.answerQuestion(run.question!.id, [DECISIONS.draft.go])).toBe("Choose Go on or Stop here.");
+  expect(runs.answerQuestion(run.question!.id, [DECISIONS.posting.decline])).toBeNull();
+  expect(await ended(runs)).toMatchObject({ status: "finished", summary: DECISIONS.posting.ended, refresh: null });
+  expect(records()).toHaveLength(1);
+  expect(listing()).toEqual(before);
+}, 60_000);

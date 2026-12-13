@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { cleanLine, type QuestionItem, RUN_TYPES, type RunType } from "../shared/run";
+import { cleanLine, DECISIONS, type DecisionKind, type QuestionItem, RUN_TYPES, type RunType } from "../shared/run";
 import { BUN_IN_FOLDER, promptArgs, type Relay } from "./permissionPrompt";
+import { DRAFT_FOLDERS, DRAFT_SCRIPTS, TRACKER } from "./runPolicy";
 import { RANK_RESULTS, runSettings, runTools } from "./runRules";
 
 // How a run's programs are started: Claude Code, with which arguments and in which environment, and the Python that
@@ -49,35 +50,53 @@ export function claudeEnv(env: Record<string, string | undefined>): Record<strin
 /** The owner starts runs from JobSleuth's buttons, so advice names those buttons, not the slash commands they stand for. */
 export const BUTTONS =
   "The reader uses JobSleuth, where some AI Job Search commands are buttons. In anything you tell them, including your summary, " +
-  `say the ${RUN_TYPES.scrape.name} button for /scrape or /job-scraper and the ${RUN_TYPES.rank.name} button for /rank, rather than naming those commands. ` +
-  "A command with no button, such as /apply, can still be named as an AI Job Search command.";
+  `say the ${RUN_TYPES.scrape.name} button for /scrape or /job-scraper, the ${RUN_TYPES.rank.name} button for /rank and the ${RUN_TYPES.apply.name} button for /apply, rather than naming those commands. ` +
+  "A command with no button can still be named as an AI Job Search command.";
 
 const QUESTIONS =
   "If the owner needs to decide something, ask with AskUserQuestion. The run pauses until they answer, and their answer comes as your next message. ";
 
+const ONE_COMMAND = "Run one shell command at a time; do not join commands together, and do not use variables, substitutions or here-documents in them. ";
+const { posting, draft } = DECISIONS;
+/** How a draft's PDFs are built: only by AI Job Search's own build script, which runs once the owner chose Draft it. */
+const BUILD = `python tools/${DRAFT_SCRIPTS[0]}`;
+const folders = DRAFT_FOLDERS.map((name) => `${name}/`).join(" and ");
+
 /** Help for Claude to work within the rules. It protects nothing: the rules in runRules.ts do that. */
 const ADVICE: Record<RunType, string> = {
   rank:
-    "Run one shell command at a time; do not join commands together, and do not use variables, substitutions or here-documents in them. " +
+    ONE_COMMAND +
     `Keep temporary files inside this folder, and write scoring results to ${RANK_RESULTS}. ` +
     "If something is refused, carry on without it. " +
     QUESTIONS +
     BUTTONS,
   scrape:
-    "Run one shell command at a time; do not join commands together, and do not use variables, substitutions or here-documents in them. " +
+    ONE_COMMAND +
     "Save what you find where the job-scraper skill says, inside job_scraper/. " +
     "If something is refused, carry on without it. " +
     QUESTIONS +
     "Finish with a short summary of what you found. " +
+    BUTTONS,
+  apply:
+    ONE_COMMAND +
+    `If the posting check warns about the posting, ask with AskUserQuestion, header "${posting.header}", with the warning in full as the question and the choices "${posting.go}" and "${posting.decline}". ` +
+    `When the fit check is ready, ask with AskUserQuestion, header "${draft.header}", with the fit check in full as the question and the choices "${draft.go}" and "${draft.decline}". ` +
+    `Write nothing before the owner chooses ${draft.go}. ` +
+    `Build the PDFs only with ${BUILD}, if it exists; never run lualatex, xelatex or any other TeX program yourself. If it doesn't exist, leave the .tex files and say in your summary that the PDFs aren't built. ` +
+    "If a change to the profile is refused, leave the profile as it is and carry on with the application. " +
+    "If something else is refused, carry on without it. " +
+    QUESTIONS +
+    "Finish with a short summary of what you drafted. Nothing is submitted or sent. " +
     BUTTONS,
 };
 
 /**
  * The arguments after the program. The command itself is not among them: it goes in through standard input. `relay`
  * is where this run's hook and permission prompt tool reach JobSleuth. `resume` is the conversation to carry on, when
- * the owner has answered its question; everything else is the same as at the start.
+ * the owner has answered its question; `drafting`, whether the owner has chosen Draft it (runRules.ts). Everything else
+ * is the same as at the start.
  */
-export function claudeArgs(type: RunType, relay: Relay, resume?: string): string[] {
+export function claudeArgs(type: RunType, relay: Relay, resume?: string, drafting = false): string[] {
   return [
     "-p",
     ...["--output-format", "stream-json"],
@@ -87,7 +106,7 @@ export function claudeArgs(type: RunType, relay: Relay, resume?: string): string
     "--strict-mcp-config",
     ...promptArgs(relay),
     ...["--tools", runTools(type)],
-    ...["--settings", JSON.stringify(runSettings(type, relay))],
+    ...["--settings", JSON.stringify(runSettings(type, relay, drafting))],
     ...["--append-system-prompt", ADVICE[type]],
     ...(resume ? ["--resume", resume] : []),
   ];
@@ -100,4 +119,17 @@ export function claudeArgs(type: RunType, relay: Relay, resume?: string): string
 export function answerPrompt(items: QuestionItem[], answers: string[]): string {
   const pairs = items.map((item, i) => `“${cleanLine(item.question)}”: ${cleanLine(answers[i] ?? "")}.`);
   return `The owner answered your question. ${pairs.join(" ")} Carry on from where you stopped.`;
+}
+
+/**
+ * What Claude is told when the owner chooses to go on at one of JobSleuth's decisions: one fixed line, starting with
+ * JobSleuth's own words. For the fit check it names what the run may now write.
+ */
+export function decisionPrompt(decision: DecisionKind): string {
+  if (decision === "posting") return `The owner chose ${posting.go} after the posting check. Carry on with the application from where you stopped.`;
+  return (
+    `The owner chose ${draft.go}. You may now write this application's CV and cover letter as .tex and .pdf files straight inside ${folders}, ` +
+    `save the posting as documents/applications/<company>_<role>/job_posting.md if it isn't there yet, and add the application's drafted row to ${TRACKER} with Edit. ` +
+    `Build the PDFs only with ${BUILD}, if it exists. Carry on from where you stopped.`
+  );
 }

@@ -220,6 +220,11 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .choices span{color:var(--muted);font-size:14px}
 .ownanswer{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:8px;font-weight:600;font-size:14px}
 .ownanswer input{flex:1 1 240px;min-width:0;padding:9px 12px;border-radius:8px;background:var(--panel);color:var(--ink);border:1px solid var(--muted);font-weight:400}
+/* One of JobSleuth's decisions in an Apply run (.decisioncard, an .askcard): what Claude found in the summary's
+   formatted, scrolling region (the posting warning as plain text keeping its line breaks), then the two choices as the
+   card's .primary and .deny. */
+.decisioncard .decisiontext{margin-top:0}
+.decisiontext .plain{white-space:pre-wrap}
 /* The run history (#runs): one .box per past run in an ordered list, its top row the run panel's .runhead with the run's
    name as an h3, its status pill (an interrupted run's in the amber warn pair) and when it ran, then the run panel's
    problem line and its formatted .summary. The history's h3 and p rules are scoped to its own top row and problem line,
@@ -239,6 +244,8 @@ dialog::backdrop{background:#11132a88}
 #detail h2{margin:12px 0}
 #detail h4{margin:18px 0 6px}
 #detail .posting{margin-top:18px}
+/* Apply, under the posting line: the run controls' row, with the reason it is off in muted text beside it. */
+#detail .apply{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:18px 0 0;color:var(--muted);font-size:14px}
 .fit{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 #detail .sg h4{margin-bottom:3px}
 .sg ul{margin-top:5px}

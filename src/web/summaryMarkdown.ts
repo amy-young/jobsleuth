@@ -1,4 +1,4 @@
-import { safeLink } from "./safeLink";
+import { safeLink } from "../shared/safeLink";
 
 // Claude's closing summary is Markdown. This turns the part of it a summary uses (headings, paragraphs, lists, tables,
 // code, bold, italic and links) into a small tree that SummaryText builds into React elements; nothing is ever parsed as

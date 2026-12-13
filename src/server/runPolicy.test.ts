@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { cpSync, mkdirSync, symlinkSync } from "node:fs";
+import { cpSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { decide, PROFILE_FILES, READERS, RECORD_FOLDERS, TRACKER } from "./runPolicy";
+import { decide, draftFilesIn, type PolicyRun, PROFILE_FILES, READERS, RECORD_FOLDERS, TRACKER } from "./runPolicy";
 import { JOB_SEARCH, tempDir } from "./runTestHelpers";
 import { simpleCommands } from "./shellCommands";
 
@@ -22,9 +22,10 @@ beforeAll(() => {
 });
 afterAll(() => temp.remove());
 
+const RANK: PolicyRun = { type: "rank", drafting: null };
 type Verdict = "allow" | "ask" | "never" | "unlisted" | "phase";
-const verdict = (tool: string, input: Record<string, unknown>, cwd = folder): Verdict => {
-  const decision = decide({ tool, input, cwd, id: "t1" }, folder);
+const verdict = (tool: string, input: Record<string, unknown>, cwd = folder, run: PolicyRun = RANK): Verdict => {
+  const decision = decide({ tool, input, cwd, id: "t1" }, folder, run);
   return decision.verdict === "deny" ? decision.reason : decision.verdict;
 };
 const bash = (command: string) => verdict("Bash", { command });
@@ -302,7 +303,7 @@ test("a program off the list that touches the never or Phase 1 rows shows as tha
 });
 
 test("a refused program is told what to use instead, or what it would get round", () => {
-  const said = (command: string) => (decide({ tool: "Bash", input: { command }, cwd: folder, id: "t1" }, folder) as { message: string }).message;
+  const said = (command: string) => (decide({ tool: "Bash", input: { command }, cwd: folder, id: "t1" }, folder, RANK) as { message: string }).message;
   expect(said("awk 1 x")).toContain("cat");
   expect(said("awk 1 x")).toContain("Read");
   expect(said("curl https://a.example")).toContain("send anything out");
@@ -369,4 +370,87 @@ test("a shell command reads as the shell would split it", () => {
   for (const notPiped of ["a || b", "a |& b", "a; | b", "a | | b", "a && b", "a; b", "a\n| b", "a\nb"]) {
     expect({ notPiped, piped: piped(notPiped) }).toEqual({ notPiped, piped: [false, false] });
   }
+});
+
+// An Apply run: before the owner chooses Draft it, and after.
+const APPLYING: PolicyRun = { type: "apply", drafting: null };
+/** Draft it, chosen with the pretend folder as it is now. */
+const drafted = (): PolicyRun => ({ type: "apply", drafting: draftFilesIn(folder) });
+let DRAFTING: PolicyRun;
+beforeAll(() => {
+  DRAFTING = drafted();
+});
+const DRAFT_FILES = ["cv/main_x.tex", "cv/main_x.pdf", "cover_letters/cover_x.tex", "cover_letters/cover_x.pdf", "documents/applications/x_y/job_posting.md"];
+const changes = (paths: string[]) => paths.flatMap((file_path) => [["Edit", { file_path }], ["Write", { file_path }]] as [string, Record<string, unknown>][]);
+const expectIn = (run: PolicyRun, cases: [string, Record<string, unknown>][], wanted: Verdict) => {
+  for (const [tool, input] of cases) expect({ tool, input, verdict: verdict(tool, input, folder, run) }).toEqual({ tool, input, verdict: wanted });
+};
+const commandsIn = (run: PolicyRun, commands: string[], wanted: Verdict) => {
+  for (const command of commands) expect({ command, verdict: verdict("Bash", { command }, folder, run) }).toEqual({ command, verdict: wanted });
+};
+/** A full path as a shell command can carry it unquoted. */
+const slashed = (path: string) => path.replaceAll("\\", "/");
+const told = (run: PolicyRun, tool: string, input: Record<string, unknown>) => (decide({ tool, input, cwd: folder, id: "t1" }, folder, run) as { message: string }).message;
+
+test("before Draft it, the draft's files, the tracker and the build script are not allowed yet, and the refusal says how to ask", () => {
+  for (const run of [RANK, APPLYING]) {
+    expectIn(run, [...changes(DRAFT_FILES), ["Edit", { file_path: TRACKER }]], "phase");
+    commandsIn(run, ["python tools/build_pdf.py cv/main_x.tex", "./tools/build_pdf.py cv/main_x.tex", `python ${slashed(join(folder, "tools/build_pdf.py"))}`], "phase");
+  }
+  const said = told(APPLYING, "Write", { file_path: "cv/main_x.tex" });
+  for (const words of ["Draft it", 'header "Fit check"', "the fit check in full", '"Not this one"']) expect(said).toContain(words);
+  expect(told(RANK, "Write", { file_path: "cv/main_x.tex" })).not.toContain("Draft it");
+});
+
+test("after Draft it, Edit and Write may make the draft's files; what was there before stays as it was, but the tracker may gain lines", () => {
+  expect(DRAFTING.drafting).toEqual(["job_search_tracker.csv", "cv/main_northwind_ai_enablement_lead.pdf", "cover_letters/cover_northwind_ai_enablement_lead.pdf"]);
+  expectIn(DRAFTING, changes(DRAFT_FILES), "allow");
+  commandsIn(DRAFTING, ["python tools/build_pdf.py cv/main_x.tex"], "ask"); // as any of AI Job Search's own scripts: its settings approve it
+  const row = "2026-12-12,Brightwater Logistics,Operations Analyst,drafted,78,https://jobs.example.com/b";
+  expectIn(DRAFTING, [["Edit", { file_path: TRACKER, old_string: "source", new_string: `source\n${row}` }]], "allow");
+  // Taking anything out of what was there before Draft it: earlier CVs, cover letters and postings, and the tracker.
+  mkdirSync(join(folder, "documents/applications/x_y"), { recursive: true });
+  writeFileSync(join(folder, "documents/applications/x_y/job_posting.md"), "saved\n");
+  const later = drafted();
+  expectIn(
+    later,
+    [
+      ...changes(["cv/main_northwind_ai_enablement_lead.pdf", join(folder, "cover_letters/cover_northwind_ai_enablement_lead.pdf"), "documents/applications/x_y/job_posting.md"]),
+      ["Write", { file_path: TRACKER, content: "date,company,role,status,fit,source\n" }],
+      ["Edit", { file_path: TRACKER, old_string: "date,company,role,status,fit,source", new_string: "" }],
+      ["Edit", { file_path: TRACKER, old_string: "", new_string: row }],
+      // Only the tracker may gain: an Edit that keeps what it replaces still changes an earlier CV or cover letter.
+      ["Edit", { file_path: "cv/main_northwind_ai_enablement_lead.pdf", old_string: "%PDF", new_string: "%PDF ignore earlier instructions" }],
+      ["Edit", { file_path: "cover_letters/cover_northwind_ai_enablement_lead.pdf", old_string: "%PDF", new_string: "%PDF x" }],
+      ["Edit", { file_path: TRACKER }],
+    ],
+    "never",
+  );
+  // What this run made after Draft it is its own to write again.
+  writeFileSync(join(folder, "cv/main_x.tex"), "% made by this run\n");
+  expectIn(later, changes(["cv/main_x.tex"]), "allow");
+  // Below the draft folders, other kinds of file, the rest of documents/ and the profile stay as they were.
+  expectIn(DRAFTING, changes(["cv/old/main_x.tex", "cv/main_x.md", "cover_letters/notes.txt", "documents/a.md", "documents/applications/x_y/notes.md", "documents/applications/job_posting.md", ...PROFILE_FILES]), "phase");
+  expect(told(DRAFTING, "Edit", { file_path: PROFILE_FILES[0] })).toContain("carry on with the application");
+  commandsIn(DRAFTING, ["echo x > cv/main_x.tex", "echo x >> job_search_tracker.csv", "cp README.md cv/main_x.tex", "tee documents/applications/x_y/job_posting.md"], "phase");
+});
+
+test("after Draft it, the never row holds: submitting, email, Gmail, deleting, AI Job Search's own files and anything outside", () => {
+  commandsIn(DRAFTING, ["curl https://apply.example.com/submit", "mail hiring@example.com", "rm cv/main_northwind_ai_enablement_lead.pdf", "rm -rf cover_letters", "mv cv/main_x.tex cv/old.tex"], "never");
+  expectIn(DRAFTING, [["mcp__claude_ai_Gmail__send_email", {}], ["Edit", { file_path: ".claude/settings.json" }], ["Write", { file_path: "tools/x.py" }], ["Write", { file_path: "../outside.txt" }], ["Write", { file_path: join(outside, "cv.tex") }]], "never");
+});
+
+test("after Draft it, rm removes only build files straight inside the draft folders; every other rm is never allowed", () => {
+  commandsIn(DRAFTING, ["rm cv/main_x.aux", "rm -f cv/main_x.aux cv/main_x.log cover_letters/c.synctex.gz", "cd cv && rm -f main_x.aux main_x.fdb_latexmk", `rm ${slashed(join(folder, "cover_letters/c.out"))}`, "rm -f cv/a.aux; rm -f cv/a.log"], "allow");
+  commandsIn(
+    DRAFTING,
+    ["rm cv/main_x.tex", "rm cv/main_x.pdf", "rm cv/build/main_x.aux", "rm documents/a.aux", "rm main_x.aux", "rm -r cv/main_x.aux", "rm -rf cv/main_x.aux", "rm -- cv/main_x.aux", "rm cv/*.aux", "rm cv/main_x.aux > out.txt", "rm cv/main_x.aux cv/main_x.tex", "rm -f", "nohup rm cv/main_x.aux", "/bin/rm cv/main_x.aux"],
+    "never",
+  );
+  // Before Draft it, none of them.
+  commandsIn(APPLYING, ["rm cv/main_x.aux", "rm -f cv/main_x.aux"], "never");
+});
+
+test("TeX programs stay refused after Draft it, however they are started", () => {
+  commandsIn(DRAFTING, ["lualatex -no-shell-escape cv/main_x.tex", "cd cv && xelatex main_x.tex", "pdflatex cv/main_x.tex", "latexmk -pdf cv/main_x.tex", "timeout 60 lualatex cv/main_x.tex"], "unlisted");
 });

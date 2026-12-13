@@ -5,7 +5,7 @@ import type { Company } from "../shared/snapshot";
 import { BenefitsComparison } from "./BenefitsComparison";
 import { formatSnapshotDate } from "./formatSnapshotDate";
 import { BASIS_LABELS, BENEFIT_ROWS, comparedCompanies, NO_BENEFITS, NOT_FOUND } from "./researchText";
-import { safeLink } from "./safeLink";
+import { safeLink } from "../shared/safeLink";
 import { fixture } from "./testHelpers";
 
 const render = (research: Company[]) => renderToStaticMarkup(createElement(BenefitsComparison, { research }));

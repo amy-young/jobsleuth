@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { isGoing, type Run, type RunAnswer, type RunType } from "../shared/run";
-import { answerAsk, answerQuestion, fetchRun, startRun, stopRun } from "./runClient";
+import { answerAsk, answerQuestion, fetchRun, type RunStart, startRun, stopRun } from "./runClient";
 import { heard, keepAsking, missed, NOTHING_HEARD, onPage, refreshedRun } from "./runFollow";
 import { announcement } from "./runText";
 import { useSessionState } from "./sessionState";
@@ -11,8 +11,8 @@ export interface RunState {
   answer: RunAnswer | null;
   /** The run the panel shows: the server's, until the owner closes it. */
   shown: Run | null;
-  /** Starts a run, with a focus or none; resolves to why it was refused, or null. */
-  start: (type: RunType, focus?: string | null) => Promise<string | null>;
+  /** Starts a run, with what it takes (a focus, a match or a posting link) or nothing; resolves to why it was refused, or null. */
+  start: (type: RunType, what?: RunStart) => Promise<string | null>;
   /** Stops the run, or ends one waiting at a question; resolves to why that couldn't be done, or null. */
   stop: () => Promise<string | null>;
   /** Allows or denies a waiting request; resolves to why the answer wasn't taken, or null. */
@@ -74,9 +74,9 @@ export function RunProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(timer);
   }, [asking, refresh]);
 
-  const start = async (type: RunType, focus: string | null = null) => {
+  const start = async (type: RunType, what: RunStart = {}) => {
     try {
-      await hear(startRun(type, focus));
+      await hear(startRun(type, what));
       return null;
     } catch (err) {
       void refresh();

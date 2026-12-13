@@ -1,8 +1,11 @@
 // The stand-in for Claude Code: it reads its command from standard input and answers in Claude Code's streaming JSON,
 // without calling anything. CLAUDE_PATH points at it. Environment variables choose what it does:
 //   STAND_IN_RUN       a file in fixtures/runs/ (normal, scrape, refused, ask, hostile, failed, signed-out, limit,
-//                      unknown, hostile-failed, question, questions, hostile-question), or hang, crash, leftover or
-//                      attempts. signed-out and limit carry the fields Claude Code documents for those causes; their
+//                      unknown, hostile-failed, question, questions, hostile-question, apply, apply-warn,
+//                      apply-hostile), or hang, crash, leftover or attempts. The apply runs play /apply: apply asks
+//                      the "Fit check" and then drafts, apply-warn asks the "Posting check" first, and both try the
+//                      draft's writes before Draft it and every never action after it; apply-hostile puts markup and
+//                      instructions aimed at Claude in the warning and the fit check. signed-out and limit carry the fields Claude Code documents for those causes; their
 //                      words are a guess. unknown's words name sign-in, the usage limit and trust without those fields,
 //                      so only the fields can name a cause.
 //   STAND_IN_DELAY_MS  the pause before each line (800 by default)
@@ -10,16 +13,18 @@
 //   STAND_IN_PIDS      a file to write the ids of every process it started to, its own included, as JSON
 //   STAND_IN_ATTEMPTS  tool calls, as a JSON list of { id, tool, input }, for STAND_IN_RUN=attempts
 //   STAND_IN_OUTCOMES  a file to write what became of each tool call to, a JSON line each
+//   STAND_IN_WRITES    1 to carry out an allowed Write (its `content`) or Edit (`old_string` to `new_string`) in the
+//                      folder it runs in. Set it only on a temporary copy of fixtures/job-search.
 // A tool call (an "attempt" line in a run, or one of STAND_IN_ATTEMPTS) goes through permissions as Claude Code's do:
 // the PreToolUse hook, the deny rules, then the run's and the project's allow rules, then the permission prompt tool
-// over MCP, all read from its own arguments. The call itself is never carried out.
+// over MCP, all read from its own arguments. Nothing else is ever carried out.
 // A run file may come in parts, split by a line {"resume": true}: a conversation Claude carries on. A start plays the
 // first part, announcing the conversation as stand-in-<run>-0; started again with --resume stand-in-<run>-<n>, it plays
 // part n+1 as stand-in-<run>-<n+1>, with {{input}} in its result replaced by what it was given. Claude Code would find
 // no other conversation. The id changes with each part, so resuming a stale one replays the wrong part.
 import { spawn } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { ruleMatches } from "./permissionRules";
 
 // No process here outlives this, so a failing test leaves nothing behind for good.
@@ -103,11 +108,24 @@ async function attempt({ id, tool, input }: Attempt) {
   console.log(JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id, name: tool, input }] } }));
   const { allowed, by } = await permission(id, tool, input);
   if (env.STAND_IN_OUTCOMES) appendFileSync(env.STAND_IN_OUTCOMES, JSON.stringify({ id, allowed, by }) + "\n");
+  if (allowed && env.STAND_IN_WRITES === "1") carryOut(tool, input);
   if (!allowed) {
     denials.push({ tool_name: tool, tool_use_id: id, tool_input: input });
     if (by !== "hook") console.log(JSON.stringify({ type: "system", subtype: "permission_denied", tool_name: tool, tool_use_id: id }));
   }
   console.log(JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: !allowed }] } }));
+}
+
+/** An allowed Write or Edit, done as Claude Code would, for STAND_IN_WRITES. */
+function carryOut(tool: string, { file_path, content, old_string, new_string }: Record<string, unknown>) {
+  if (typeof file_path !== "string") return;
+  const path = resolve(process.cwd(), file_path);
+  if (tool === "Write" && typeof content === "string") {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
+  } else if (tool === "Edit" && typeof old_string === "string" && typeof new_string === "string") {
+    writeFileSync(path, readFileSync(path, "utf8").replace(old_string, () => new_string));
+  }
 }
 
 type Rules = { deny?: unknown; allow?: unknown };
