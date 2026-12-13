@@ -209,8 +209,9 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 /* The run history (#runs): one .box per past run in an ordered list, its top row the run panel's .runhead with the run's
    name as an h3, its status pill (an interrupted run's in the amber warn pair) and when it ran, then the run panel's
    problem line and its formatted .summary. The history's h3 and p rules are scoped to its own top row and problem line,
-   so they don't reach into the summary. The row wraps, so at 390 px the pill and the time go under the name. */
-.pastruns{list-style:none;margin:0;padding:0;display:grid;gap:12px;overflow-wrap:anywhere}
+   so they don't reach into the summary. The column is minmax(0,1fr), so a card never grows to a summary table's width:
+   the table scrolls in its .tablewrap. The row wraps, so at 390 px the pill and the time go under the name. */
+.pastruns{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;overflow-wrap:anywhere}
 .pastrun .runhead h3{margin:0;font-size:16px}
 .pastrun .runhead h3 .focus{color:var(--muted);font-weight:400}
 .pastrun>p{margin:12px 0 0}
