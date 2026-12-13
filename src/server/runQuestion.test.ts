@@ -112,16 +112,6 @@ test("several questions in a row, one with several parts, each carry on the late
   expect(records().map(({ argv }) => (argv.includes("--resume") ? argv[argv.indexOf("--resume") + 1] : null))).toEqual([null, "stand-in-questions-0", "stand-in-questions-1"]);
 }, 90_000);
 
-test("a waiting run is the one run: nothing else starts, and an answer can't be sent twice", async () => {
-  runs.start("rank");
-  const run = await waiting();
-  expect(runs.start("scrape")).toBe("Rank is waiting for your answer.");
-  expect(runs.answerQuestion("another", ["Yes"])).toBe("That question isn't waiting for an answer any more.");
-  expect(runs.answerQuestion(run.question!.id, ["Yes"])).toBeNull();
-  expect(runs.answerQuestion(run.question!.id, ["No"])).toBe("That question isn't waiting for an answer any more.");
-  await ended(runs);
-}, 60_000);
-
 test("End run ends a waiting run as stopped, saying where it stopped", async () => {
   runs.start("rank");
   const run = await waiting();

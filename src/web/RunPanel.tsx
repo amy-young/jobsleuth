@@ -157,13 +157,15 @@ export function RunPanelView({
 }: {
   run: Run;
   now: Date;
-  onStop: () => void;
+  /** Resolves to why the run couldn't be stopped or ended, or null. */
+  onStop: () => Promise<string | null>;
   onReply: Reply;
   onAnswerQuestion: SendAnswers;
   onDismiss: () => void;
 }) {
   const panelRef = useRef<HTMLElement>(null);
   const stopFocused = useRef(false);
+  const [stopProblem, setStopProblem] = useState<string | null>(null);
   const stoppable = run.status === "running" || run.status === "waiting";
   // Once Stop or End run is pressed, or the run ends, the button can't hold focus any more, so the panel takes it.
   useEffect(() => {
@@ -193,7 +195,7 @@ export function RunPanelView({
             type="button"
             className="primary"
             disabled={run.status === "stopping"}
-            onClick={onStop}
+            onClick={() => void onStop().then(setStopProblem)}
             onFocus={() => {
               stopFocused.current = true;
             }}
@@ -209,6 +211,7 @@ export function RunPanelView({
           </button>
         )}
       </div>
+      {going && stopProblem && <p role="alert">{stopProblem}</p>}
       {run.status === "running" && run.asks.map((ask) => <AskCard key={ask.id} ask={ask} onReply={onReply} onAnswered={answered} />)}
       {run.status === "waiting" && run.question && (
         <QuestionCard key={run.question.id} question={run.question} onSend={onAnswerQuestion} onAnswered={() => panelRef.current?.focus()} />

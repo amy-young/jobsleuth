@@ -13,7 +13,8 @@ export interface RunState {
   shown: Run | null;
   /** Starts a run, with a focus or none; resolves to why it was refused, or null. */
   start: (type: RunType, focus?: string | null) => Promise<string | null>;
-  stop: () => void;
+  /** Stops the run, or ends one waiting at a question; resolves to why that couldn't be done, or null. */
+  stop: () => Promise<string | null>;
   /** Allows or denies a waiting request; resolves to why the answer wasn't taken, or null. */
   reply: (id: string, allow: boolean) => Promise<string | null>;
   /** Answers Claude's waiting question, one answer for each of its questions; resolves to why it wasn't taken, or null. */
@@ -28,7 +29,7 @@ export const RunContext = createContext<RunState>({
   answer: null,
   shown: null,
   start: async () => null,
-  stop: () => {},
+  stop: async () => null,
   reply: async () => null,
   answerQuestion: async () => null,
   dismiss: () => {},
@@ -94,8 +95,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
   };
   const reply = (id: string, allow: boolean) => send(answerAsk(id, allow));
   const answerQuestionOf = (id: string, answers: string[]) => send(answerQuestion(id, answers));
-  // A refusal means the run has ended already, which refresh will show.
-  const stop = () => void hear(stopRun()).catch(refresh);
+  const stop = () => send(stopRun());
   const answer = onPage(followed);
   const run = answer?.run ?? null;
 

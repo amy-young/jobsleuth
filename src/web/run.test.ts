@@ -27,11 +27,11 @@ const run = (change: Partial<Run> = {}): Run => ({
   id: "r1", type: "rank", status: "running", startedAt: START, endedAt: null, step: "Reading seen_jobs.json", focus: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, ...change,
 });
 const panel = (change: Partial<Run> = {}) =>
-  renderToStaticMarkup(createElement(RunPanelView, { run: run(change), now: at(65), onStop: () => {}, onReply: async () => null, onAnswerQuestion: async () => null, onDismiss: () => {} }));
+  renderToStaticMarkup(createElement(RunPanelView, { run: run(change), now: at(65), onStop: async () => null, onReply: async () => null, onAnswerQuestion: async () => null, onDismiss: () => {} }));
 
 /** What these children look like in a page that has heard this from the server. */
 function inPage(answer: RunAnswer | null, children: ReactNode): string {
-  const value: RunState = { answer, shown: answer?.run ?? null, start: async () => null, stop: () => {}, reply: async () => null, answerQuestion: async () => null, dismiss: () => {}, snapshotRefreshes: 0 };
+  const value: RunState = { answer, shown: answer?.run ?? null, start: async () => null, stop: async () => null, reply: async () => null, answerQuestion: async () => null, dismiss: () => {}, snapshotRefreshes: 0 };
   return renderToStaticMarkup(createElement(RunContext.Provider, { value }, children));
 }
 const demo = fixture("demo-snapshot.json");
@@ -295,7 +295,7 @@ test("the page starts a run, hears about it and stops it through the server's ow
     await runs.close();
     db.close();
   }
-  expect(fetchRun(async () => new Response("<html>", { status: 502 }))).rejects.toThrow("JobSleuth isn't answering.");
+  expect(fetchRun(async () => new Response("<html>", { status: 502 }))).rejects.toThrow("JobSleuth isn't answering. If it has closed, start it again.");
 }, 30_000);
 
 test("a card's Allow and Deny each send their own answer for that card", () => {
@@ -476,11 +476,17 @@ test("while a question waits, no run can start and the buttons say why; a screen
   expect(announcement(run({ step: "Carrying on with your answer" }))).toBe("Rank: Carrying on with your answer");
 });
 
-test("once JobSleuth has closed, a waiting question still shows as waiting, since closing doesn't end it", () => {
+test("once JobSleuth has closed, a waiting question still shows as waiting, and what the owner sends meanwhile says to start it again", async () => {
   const before = heard(NOTHING_HEARD, { unavailable: null, run: asking() }, at(20));
   const closed = onPage(missed(missed(missed(before))))!;
   expect(closed.run).toEqual(asking());
   expect(closed.unavailable).toBe("JobSleuth has closed. Start it again to use this.");
+  expect(runButtonReason(closed)).toBe("JobSleuth has closed. Start it again to use this.");
+  // A server that can't be reached at all, as the browser reports it, is worded as JobSleuth not answering.
+  const unreachable = async () => Promise.reject(new TypeError("Failed to fetch"));
+  for (const send of [() => answerQuestion("q1", ["Yes"], unreachable), () => stopRun(unreachable)]) {
+    await expect(send()).rejects.toThrow("JobSleuth isn't answering. If it has closed, start it again.");
+  }
   expect(keepAsking(before)).toBe(true);
 });
 
