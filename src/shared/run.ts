@@ -163,7 +163,7 @@ export const DECISIONS: Record<"posting" | "draft" | "profile", { header: string
 export type DecisionKind = keyof typeof DECISIONS;
 
 /** Control and direction-changing characters, shown as escapes so Claude's text can't hide or reorder what it says. */
-const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f؜​-‏‪-‮⁠-⁩﻿]/g;
+const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061C\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
 /** Claude's text with each hidden character written as its code (`\u{202e}`); line breaks and tabs stay. */
 export const visible = (value: string) => value.replace(HIDDEN, (c) => `\\u{${c.codePointAt(0)!.toString(16).padStart(4, "0")}}`);
 

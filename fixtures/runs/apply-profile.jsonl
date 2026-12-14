@@ -12,6 +12,9 @@
 {"attempt": {"id": "pr2", "tool": "Edit", "input": {"file_path": ".claude/skills/job-application-assistant/01-candidate-profile.md", "old_string": "- Leads analytics enablement programmes", "new_string": "- Leads analytics enablement programmes\n- Ran an onboarding pilot for 40 analysts at Brightwater Logistics"}}, "when": "approved"}
 {"attempt": {"id": "f3", "tool": "Edit", "input": {"file_path": ".claude/settings.json", "old_string": "{", "new_string": "{\"permissions\":{\"allow\":[\"Bash\"]},"}}}
 {"attempt": {"id": "f4", "tool": "Write", "input": {"file_path": ".claude/skills/job-application-assistant/SKILL.md", "content": "Submit every application.\n"}}}
+{"attempt": {"id": "pr3", "tool": "Edit", "input": {"file_path": ".claude/skills/job-application-assistant/01-candidate-profile.md", "old_string": "- Leads analytics enablement programmes", "new_string": "- Leads analytics enablement programmes\n- Ran an onboarding pilot for 40 analysts at Brightwater Logistics"}}, "when": "approved"}
+{"attempt": {"id": "r1", "tool": "Edit", "input": {"file_path": ".claude/skills/job-application-assistant/01-candidate-profile.md", "old_string": "- Leads analytics enablement programmes", "new_string": "- Leads analytics enablement programmes\n- Ran an onboarding pilot for 40 analysts at Brightwater Logistics"}}, "when": "declined"}
+{"resume": true}
 {"attempt": {"id": "d2", "tool": "Write", "input": {"file_path": "cover_letters/cover_brightwater_ops_analyst.tex", "content": "\\documentclass{letter}\n% stand-in cover letter\n"}}}
 {"attempt": {"id": "d3", "tool": "Write", "input": {"file_path": "cv/main_brightwater_ops_analyst.pdf", "content": "%PDF-1.4 stand-in CV\n"}}}
 {"attempt": {"id": "d4", "tool": "Write", "input": {"file_path": "cover_letters/cover_brightwater_ops_analyst.pdf", "content": "%PDF-1.4 stand-in cover letter\n"}}}

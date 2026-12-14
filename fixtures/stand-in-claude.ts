@@ -11,7 +11,8 @@
 //                      PDF outside them. apply-profile proposes an addition to the candidate profile after Draft it
 //                      (seed the file's first line, "- Leads analytics enablement programmes", in a temporary copy),
 //                      tries AI Job Search's own files before and after the owner's answer, and once approved tries a
-//                      differing edit and then the approved one; apply-profile-hostile proposes markup, instructions
+//                      differing edit and then the approved one; after either answer it tries the same change
+//                      once more, and drafts once that is answered; apply-profile-hostile proposes markup, instructions
 //                      aimed at Claude, a direction mark and a long passage. signed-out and limit carry the fields Claude Code documents for those causes; their
 //                      words are a guess. unknown's words name sign-in, the usage limit and trust without those fields,
 //                      so only the fields can name a cause.

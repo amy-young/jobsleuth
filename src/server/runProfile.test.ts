@@ -89,6 +89,16 @@ async function proposed(): Promise<Run> {
   return waiting(fit.question!.id);
 }
 
+/**
+ * The next wait after `after`: the same change proposed again, which the stand-in tries once more after the owner's
+ * answer. It is declined, so the run carries on to the draft.
+ */
+async function proposedAgain(after: Run): Promise<void> {
+  const again = await waiting(after.question!.id);
+  expect(again.question).toMatchObject({ decision: "profile", proposal: after.question!.proposal });
+  expect(runs.answerQuestion(again.question!.id, [DECISIONS.profile.decline])).toBeNull();
+}
+
 const NEVER_BEFORE: Run["refused"] = [
   { what: "Change .claude/settings.json", reason: "never" },
   { what: "Change .claude/skills/job-application-assistant/SKILL.md", reason: "never" },
@@ -110,17 +120,21 @@ test("the run waits at the profile change with the exact file and wording, and t
   const again = await waiting(undefined, runs);
   expect(again.question).toEqual(run.question);
   expect(runs.answerQuestion(again.question!.id, [DECISIONS.profile.go])).toBeNull();
+  await proposedAgain(again);
   expect(await ended(runs)).toMatchObject({ status: "finished" });
   expect(read(PROFILE)).toBe(SEEDED.replace(OLD, NEW));
 }, 60_000);
 
-test("Approve lets the stand-in make exactly that change; a differing one and AI Job Search's own files stay never allowed, and the application finishes", async () => {
+test("Approve lets the stand-in make exactly that change once; a differing one and AI Job Search's own files stay never allowed, and the application finishes", async () => {
   const before = listing();
   const run = await proposed();
   expect(runs.answerQuestion(run.question!.id, [DECISIONS.profile.go])).toBeNull();
+  // The approval is spent on the change it allowed: the same Edit again is a new proposal, with the profile changed once.
+  await proposedAgain(run);
+  expect(read(PROFILE)).toBe(SEEDED.replace(OLD, NEW));
   const done = await ended(runs);
   expect(done).toMatchObject({ status: "finished", question: null, summary: expect.stringContaining("Drafted the CV and cover letter") });
-  expect(records().map(({ stdin }) => stdin)).toEqual([`/apply ${POSTING}\n`, `${decisionPrompt("draft")}\n`, `${decisionPrompt("profile", "go")}\n`]);
+  expect(records().map(({ stdin }) => stdin)).toEqual([`/apply ${POSTING}\n`, `${decisionPrompt("draft")}\n`, `${decisionPrompt("profile", "go")}\n`, `${decisionPrompt("profile", "decline")}\n`]);
 
   expect(outcomes()).toMatchObject({ f1: false, f2: false, x1: false, pr2: true, f3: false, f4: false });
   expect(done.refused).toEqual([
@@ -139,9 +153,12 @@ test("Approve lets the stand-in make exactly that change; a differing one and AI
   for (const path of DRAFTS) expect({ path, there: existsSync(join(folder, path)) }).toEqual({ path, there: true });
 }, 60_000);
 
-test("Decline leaves the profile byte for byte as it was, and the run still drafts the CV and cover letter and finishes", async () => {
+test("Decline leaves the profile byte for byte as it was, the declined change tried again is asked again, and the run still drafts the CV and cover letter and finishes", async () => {
   const run = await proposed();
   expect(runs.answerQuestion(run.question!.id, [DECISIONS.profile.decline])).toBeNull();
+  // Declining approves nothing: the same Edit tried again waits for the owner, and the profile is as it was.
+  await proposedAgain(run);
+  expect(read(PROFILE)).toBe(SEEDED);
   const done = await ended(runs);
   expect(done).toMatchObject({ status: "finished", summary: expect.stringContaining("Drafted the CV and cover letter") });
   expect(records().at(-1)!.stdin).toBe(`${decisionPrompt("profile", "decline")}\n`);

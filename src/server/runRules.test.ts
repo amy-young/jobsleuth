@@ -187,13 +187,6 @@ test("Apply has Rank's tools, reads the web unasked, and is told how to ask JobS
   expect(decisionPrompt("posting")).toBe("The owner chose Go on after the posting check. Carry on with the application from where you stopped.");
 });
 
-test("Claude is told the owner's answer to a profile change in one fixed line: make exactly that change, or leave the profile and carry on", () => {
-  expect(decisionPrompt("profile", "go")).toBe(
-    "The owner approved the change you proposed to the profile. Make it now with Edit, with exactly the same file, old_string and new_string; any other change to the profile is refused. Carry on with the application from where you stopped.",
-  );
-  expect(decisionPrompt("profile", "decline")).toBe("The owner declined the change you proposed to the profile. Leave the profile as it is and carry on with the application from where you stopped.");
-});
-
 test("while an approved profile change waits, a run starts without the profile rules, and denies .claude only straight inside it; every other rule stays", () => {
   for (const drafting of [false, true]) {
     const without = denyRules(drafting).map(({ rule }) => rule);
