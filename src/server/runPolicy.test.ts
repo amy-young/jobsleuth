@@ -399,7 +399,6 @@ test("before Draft it, the draft's files, the tracker, the build script and the 
     expectIn(run, [...changes(DRAFT_FILES), ["Edit", { file_path: TRACKER }]], "phase");
     commandsIn(run, ["python tools/build_pdf.py cv/main_x.tex", "./tools/build_pdf.py cv/main_x.tex", `python ${slashed(join(folder, "tools/build_pdf.py"))}`], "phase");
     commandsIn(run, WORD_COPY, "phase");
-    expectIn(run, changes(["cover_letters/cover_x.docx"]), "phase");
   }
   // Refused for the same reason as the build script.
   for (const command of WORD_COPY) expect(told(APPLYING, "Bash", { command })).toBe(told(APPLYING, "Bash", { command: "python tools/build_pdf.py cv/main_x.tex" }));

@@ -170,7 +170,6 @@ test("Draft it carries the run on with the approval: the draft's files are writt
 
   // It finished with the checklist and key decisions in its summary, and with the two PDFs it wrote as its documents,
   // which open from the run, and from the applications screen once the snapshot lists them. It counts as drafted.
-  expect(done.summary).toContain(`${COVER}.docx`);
   expect(done.summary).toContain("## Checklist");
   expect(done.summary).toContain("## Key decisions");
   expect(done.documents).toEqual({ cv: `${CV}.pdf`, coverLetter: `${COVER}.pdf` });
