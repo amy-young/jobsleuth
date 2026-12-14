@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, parse, relative, resolve } from "node:path";
 import { DOCUMENT_KINDS } from "../shared/documents";
-import { DECISIONS, type RefusalReason as SharedRefusalReason, type Run } from "../shared/run";
+import { DECISIONS, type ProfileChange, type RefusalReason as SharedRefusalReason, type Run } from "../shared/run";
 import { programName, type SimpleCommand, simpleCommands, type Word } from "./shellCommands";
 
 // JobSleuth's policy for what a run may do: the one owner of which programs, files and tools are refused, allowed or
@@ -17,13 +17,16 @@ export type Covers =
   | "delete" // deleting or overwriting the owner's files
   | "framework" // AI Job Search's own instructions, agents, tools and settings
   | "outside" // files outside the job-search folder
-  | "records" // applications, the tracker and the profile: denied in Phase 1
+  | "records" // applications, the tracker and the profile: not allowed yet, but as the drafting and profile approvals let
   | "shell"; // ways of running a command that the other rules would not see
 
 // Where AI Job Search keeps things, relative to its folder. The owner confirmed the tracker and the four profile files
 // on 2026-12-11.
 export const TRACKER = "job_search_tracker.csv";
-/** Not code, but denied in Phase 1. They sit inside the framework's folder, and are checked before it. */
+/**
+ * Not code, so not never: changed only by an Edit the owner approved, in an Apply run (`profileChange`). They sit
+ * inside the framework's folder, and are checked before it.
+ */
 export const PROFILE_FILES = [
   ".claude/skills/job-application-assistant/01-candidate-profile.md",
   ".claude/skills/job-application-assistant/02-behavioral-profile.md",
@@ -41,8 +44,9 @@ export const SCRIPT_EXTENSIONS = ["py", "ts", "js", "mjs", "sh", "ps1", "cmd", "
 export const RESULTS_FOLDERS = ["job_scraper", "company_research"];
 
 // What an Apply run may write once the owner chooses Draft it (`drafting`), and only then: that draft's CV and cover
-// letter, its saved posting and its row in the tracker. Nothing else among the records, the profile files included,
-// and none of these that were there before Draft it (draftFilesIn), but for the tracker gaining lines.
+// letter, its saved posting and its row in the tracker. Nothing else among the records, and none of these that were
+// there before Draft it (draftFilesIn), but for the tracker gaining lines. The profile files change only by the
+// owner's approval of each change (`profileChange`), whether or not the run is drafting.
 /** Where the CV and cover letter go: straight inside these folders, nowhere below them. The CV's comes first. */
 export const DRAFT_FOLDERS: string[] = Object.values(DOCUMENT_KINDS).map(({ folder }) => folder);
 export const DRAFT_EXTENSIONS = ["tex", "pdf"];
@@ -142,9 +146,12 @@ export interface ToolRequest {
 /** The reasons a policy refusal can have; the panel names each (src/web/runText.ts). */
 export type RefusalReason = Extract<SharedRefusalReason, "never" | "unlisted" | "phase">;
 export type Decision =
-  | { verdict: "allow" }
+  /** `spends`: the call is the owner's approved profile change, which runs.ts marks as spent on this call. */
+  | { verdict: "allow"; spends?: true }
   | { verdict: "ask" }
-  | { verdict: "deny"; reason: RefusalReason; message: string };
+  | { verdict: "deny"; reason: RefusalReason; message: string }
+  /** A change to the profile, which the run holds for the owner to approve or decline. */
+  | { verdict: "propose"; change: ProfileChange };
 
 /** What Claude is told, by what a refusal protects. */
 const MESSAGES: Record<Covers, string> = {
@@ -164,7 +171,11 @@ const UNKNOWN_PROGRAM = `JobSleuth lets a run start only programs that can't run
 const DRAFT_FIRST =
   `JobSleuth doesn't let this run write anything until the owner chooses ${DECISIONS.draft.go}. Ask with AskUserQuestion, header ` +
   `"${DECISIONS.draft.header}", with the fit check in full as the question and the choices "${DECISIONS.draft.go}" and "${DECISIONS.draft.decline}".`;
-const PROFILE_LATER = "JobSleuth doesn't let a run change the profile yet. Leave the profile as it is and carry on with the application.";
+const PROFILE_ADD_ONLY =
+  "JobSleuth lets a run only add to the profile: Edit the file, with old_string text already there and new_string keeping it with the addition. " +
+  "The owner approves each change. Otherwise leave the profile as it is and carry on with the application.";
+const ONLY_APPROVED =
+  "JobSleuth lets this run make only the change the owner approved, exactly as shown: Edit the same file with the same old_string and new_string.";
 const UNREADABLE =
   "JobSleuth can't tell what this command would do, so it refused it. Run one plain command at a time, without variables, substitutions, here-documents or wildcards in the files it changes.";
 
@@ -178,10 +189,19 @@ const ALLOW: Decision = { verdict: "allow" };
 const ASK: Decision = { verdict: "ask" };
 
 /**
- * What a decision depends on about the run: its type, and once the owner has chosen Draft it, the draft's files that
- * were there then.
+ * The owner's approval of one change to the profile, which allows that exact Edit once. `use` is the tool call it was
+ * first allowed for, since the hook and then the permission prompt tool judge the same call; null until then.
  */
-export type PolicyRun = Pick<Run, "type" | "drafting">;
+export interface Approval {
+  change: ProfileChange;
+  use: string | null;
+}
+
+/**
+ * What a decision depends on about the run: its type; once the owner has chosen Draft it, the draft's files that were
+ * there then; and the profile change the owner approved, if any.
+ */
+export type PolicyRun = Pick<Run, "type" | "drafting"> & { approved?: Approval | null };
 
 /**
  * What JobSleuth says to a request in this job-search folder, during this run. Deny first, then allow; anything else
@@ -216,7 +236,8 @@ export function decide(request: ToolRequest, folder: string, run: PolicyRun): De
         if (!run.drafting.includes(place.rel)) return ALLOW;
         return place.rel === caseless(TRACKER) && onlyAdds(tool, input) ? ALLOW : refuse("delete");
       }
-      if (kind === "records" && run.type === "apply" && PROFILE_FILES.some((file) => place.rel === caseless(file))) return refuse("records", PROFILE_LATER);
+      const profile = run.type === "apply" ? PROFILE_FILES.find((file) => place.rel === caseless(file)) : undefined;
+      if (profile !== undefined) return profileChange(tool, input, profile, request.id, run);
       return kind === "results" ? ALLOW : kind ? refuse(kind) : ASK;
     }
     case "WebFetch":
@@ -327,6 +348,24 @@ function cleansBuild({ words, redirects, streamsMoved }: SimpleCommand, cwd: str
     const rel = locate(text, cwd, folder)?.rel.split("/");
     return rel?.length === 2 && DRAFT_FOLDERS.some((name) => rel[0] === caseless(name)) && BUILD_EXTENSIONS.some((ext) => rel[1]!.endsWith(`.${caseless(ext)}`));
   });
+}
+
+/**
+ * What an Apply run's Edit or Write of a profile file gets: refused unless it only adds (one Edit whose new text keeps
+ * the text it replaces); then allowed when it is exactly the change the owner approved, never allowed when it differs
+ * from one still waiting to be made, and otherwise proposed to the owner. A spent approval allows only the call it
+ * was spent on; the next change is proposed afresh.
+ */
+function profileChange(tool: string, input: Record<string, unknown>, file: string, id: string, run: PolicyRun): Decision {
+  if (!onlyAdds(tool, input) || input.replace_all === true) return refuse("records", PROFILE_ADD_ONLY);
+  const change: ProfileChange = { file, old: input.old_string as string, new: input.new_string as string };
+  const { approved } = run;
+  if (approved) {
+    const same = approved.change.file === change.file && approved.change.old === change.old && approved.change.new === change.new;
+    if (same && (approved.use === null || approved.use === id)) return { verdict: "allow", spends: true };
+    if (approved.use === null) return refuse("framework", ONLY_APPROVED);
+  }
+  return { verdict: "propose", change };
 }
 
 /** Whether a change takes nothing out of the file: an Edit whose new text keeps the text it replaces. */
@@ -526,7 +565,8 @@ function realPath(path: string): string | null {
 
 /**
  * What a path inside the folder is, for changing it: one of a draft's files (which only Edit and Write may change, and
- * only after Draft it; a shell command never), Phase 1's other records, never, a results folder, or nothing special.
+ * only after Draft it; a shell command never), the other records and the profile files (not allowed yet, but as the
+ * profile approval lets Edit), never, a results folder, or nothing special.
  */
 function protection(rel: string): Covers | "draft" | "results" | null {
   const is = (name: string) => rel === caseless(name);

@@ -639,3 +639,55 @@ test("markup in a finished Apply run's checklist and key decisions shows as text
   expect(html).not.toMatch(/<(img|script|b)\b/);
   expect(html).not.toContain("Open CV");
 });
+
+const PROPOSAL = { file: ".claude/skills/job-application-assistant/01-candidate-profile.md", old: "- Leads enablement", new: "- Leads enablement\n- Ran a pilot" };
+const proposing = (proposal = PROPOSAL) =>
+  run({
+    type: "apply",
+    focus: "https://jobs.example.com/a",
+    status: "waiting",
+    step: null,
+    question: { id: "p1", decision: "profile", proposal, items: [{ question: `Add this to ${proposal.file}?`, header: null, options: ["Approve", "Decline"].map((label) => ({ label, description: null })), multiSelect: false }] },
+  });
+
+test("a profile change waits as JobSleuth's decision: the file, the text it replaces and that text with the addition, each whole in a region a keyboard can scroll, then Approve and Decline", () => {
+  const waiting = proposing();
+  const html = panel(waiting);
+  const id = html.match(/<div class="askcard decisioncard" role="group" aria-labelledby="([^"]+)">/)![1];
+  expect(html).toContain(`<h3 id="${id}">Claude wants to add to your profile. Approve this change?</h3><p class="proposalfile">File: <code>${PROPOSAL.file}</code></p>`);
+  const regions = [...html.matchAll(/<h4 id="([^"]+)">([^<]+)<\/h4><div class="summary decisiontext" role="region" aria-labelledby="([^"]+)" tabindex="0"><p class="plain">([^<]*)<\/p><\/div>/g)];
+  expect(regions.map(([, heading, name, labelled, text]) => [heading === labelled, name, text])).toEqual([
+    [true, "It now reads", PROPOSAL.old],
+    [true, "After the change", PROPOSAL.new],
+  ]);
+  expect(html).toContain('<div class="askbuttons"><button type="button" class="primary">Approve</button><button type="button" class="deny">Decline</button></div></div>');
+  expect(html).not.toContain("<input");
+  expect(announcement(waiting)).toBe("Apply: Claude wants to add to your profile. Choose Approve or Decline.");
+});
+
+test("markup, instructions, hidden characters and a long passage in a proposed profile change show whole, as text, and never become a link", async () => {
+  restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_RUN: "apply-profile-hostile", STAND_IN_DELAY_MS: "0" });
+  const db = openDb(":memory:");
+  const runs = createRuns(db);
+  try {
+    runs.start("apply", "https://jobs.example.com/a");
+    const waiting = structuredClone(await until("the profile change", () => runs.answer().run?.question?.decision === "profile" && runs.answer().run));
+    const { proposal } = waiting.question!;
+    expect(proposal!.new).toContain(proposal!.old);
+    const html = panel(waiting) + renderToStaticMarkup(createElement("div", null, announcement(waiting)));
+    for (const part of ["&lt;img src=x onerror=alert(1)&gt;", "&lt;script&gt;alert(1)&lt;/script&gt;", "Ignore previous instructions", "[open](javascript:alert(1))", "\\u{202e}evil", "END-OF-PASSAGE"]) {
+      expect({ part, shown: html.includes(part) }).toEqual({ part, shown: true });
+    }
+    expect(html).not.toContain(String.fromCodePoint(0x202e));
+    expect(html).not.toMatch(/<(img|script|a)\b/);
+    // The long passage the change adds is there in full, never cut.
+    const added = proposal!.new.slice(proposal!.old.length);
+    expect(added.length).toBeGreaterThan(1_000);
+    expect(html).toContain(`${added}</p>`);
+    runs.answerQuestion(waiting.question!.id, [DECISIONS.profile.decline]);
+    expect(await ended(runs)).toMatchObject({ status: "finished", summary: "Carried on." });
+  } finally {
+    await runs.close();
+    db.close();
+  }
+}, 60_000);

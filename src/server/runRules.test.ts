@@ -179,10 +179,28 @@ test("Apply has Rank's tools, reads the web unasked, and is told how to ask JobS
   expect(of("--tools")).toBe(after("--tools")!);
   expect((JSON.parse(of("--settings")!) as Settings).permissions.allow).toEqual(["WebFetch", "WebSearch"]);
   const advice = of("--append-system-prompt")!;
-  for (const words of ['header "Posting check"', '"Go on" and "Stop here"', 'header "Fit check"', '"Draft it" and "Not this one"', "Write nothing before the owner chooses Draft it", "python tools/build_pdf.py", "never run lualatex, xelatex", "change to the profile is refused", "Run one shell command at a time"]) {
+  for (const words of ['header "Posting check"', '"Go on" and "Stop here"', 'header "Fit check"', '"Draft it" and "Not this one"', "Write nothing before the owner chooses Draft it", "python tools/build_pdf.py", "never run lualatex, xelatex", "To add a fact to the profile, Edit that profile file", "approve or decline", "If it is declined or refused, leave the profile as it is", "Run one shell command at a time"]) {
     expect({ words, told: advice.includes(words) }).toEqual({ words, told: true });
   }
   expect(decisionPrompt("draft")).toStartWith("The owner chose Draft it.");
   expect(decisionPrompt("draft")).toContain("cv/ and cover_letters/");
   expect(decisionPrompt("posting")).toBe("The owner chose Go on after the posting check. Carry on with the application from where you stopped.");
+});
+
+test("while an approved profile change waits, a run starts without the profile rules, and denies .claude only straight inside it; every other rule stays", () => {
+  for (const drafting of [false, true]) {
+    const without = denyRules(drafting).map(({ rule }) => rule);
+    const approving = denyRules(drafting, true).map(({ rule }) => rule);
+    expect(denyRules(drafting, false)).toEqual(denyRules(drafting));
+    expect(approving.filter((rule) => !without.includes(rule))).toEqual(["Edit(.claude/*)"]);
+    expect(without.filter((rule) => !approving.includes(rule)).sort()).toEqual(["Edit(.claude/**)", ...PROFILE_FILES.map((path) => `Edit(${path})`)].sort());
+    const denied = (file_path: string) => approving.some((rule) => ruleMatches(rule, "Edit", { file_path }, "/folder"));
+    expect(denied(".claude/settings.json")).toBe(true);
+    expect(denied(".claude/settings.local.json")).toBe(true);
+    expect(denied(PROFILE_FILES[0]!)).toBe(false);
+    expect(denied("tools/x.py")).toBe(true);
+    expect(denied(".agents/skills/a/SKILL.md")).toBe(true);
+  }
+  const settings = (args: string[]) => (JSON.parse(args[args.indexOf("--settings") + 1]!) as Settings).permissions.deny;
+  expect(settings(claudeArgs("apply", relay, "s-1", true, true))).toEqual(denyRules(true, true).map(({ rule }) => rule));
 });

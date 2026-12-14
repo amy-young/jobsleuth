@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { countDrafted, countFinished, interruptLeftovers, openDb, recentRuns, recordEvent, runDocument, saveRun, summarizeEvents, waitingRun } from "./db";
 import { localDate } from "../shared/localDate";
 import type { Run } from "../shared/run";
+import { PROFILE_FILES } from "./runPolicy";
 
 // Days are local days. Run in a zone far from UTC so a summary that used UTC dates would give wrong answers.
 const savedTz = process.env.TZ;
@@ -125,6 +126,20 @@ test("an Apply run waiting at one of JobSleuth's decisions is read back with the
   expect(waitingRun(db)?.run.drafting).toBeNull();
   // A decision JobSleuth doesn't know can't be answered.
   db.query(`UPDATE runs SET question = '{"id":"q1","items":[{}],"decision":"submit"}'`).run();
+  expect(waitingRun(db)).toBeNull();
+});
+
+test("an Apply run waiting at a profile change is read back with the exact change; one without a readable change to a profile file can't be answered", () => {
+  const proposal = { file: PROFILE_FILES[0]!, old: "- Leads", new: "- Leads\n- Ran a pilot" };
+  const decided = { ...WAITING, type: "apply" as const, focus: "https://jobs.example.com/a", question: { ...QUESTION, decision: "profile" as const, proposal } };
+  saveRun(db, run("r1", decided), "s-1");
+  expect(waitingRun(db)).toEqual({ run: run("r1", { ...decided, step: null }), session: "s-1" });
+  for (const wrong of [undefined, null, { ...proposal, file: ".claude/settings.json" }, { ...proposal, old: 1 }, { file: proposal.file, old: proposal.old }]) {
+    saveRun(db, run("r1", { ...decided, question: { ...decided.question, proposal: wrong as never } }), "s-1");
+    expect({ wrong, read: waitingRun(db) }).toEqual({ wrong, read: null });
+  }
+  // A change belongs only to a profile decision.
+  saveRun(db, run("r2", { ...decided, question: { ...QUESTION, decision: "draft", proposal } }), "s-1");
   expect(waitingRun(db)).toBeNull();
 });
 

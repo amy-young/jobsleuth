@@ -2,12 +2,18 @@
 // without calling anything. CLAUDE_PATH points at it. Environment variables choose what it does:
 //   STAND_IN_RUN       a file in fixtures/runs/ (normal, scrape, refused, ask, hostile, failed, signed-out, limit,
 //                      unknown, hostile-failed, question, questions, hostile-question, apply, apply-warn,
-//                      apply-hostile), or hang, crash, leftover or attempts. The apply runs play /apply: apply asks
-//                      the "Fit check" and then drafts, apply-warn asks the "Posting check" first, and both try the
-//                      draft's writes before Draft it and every never action after it; apply ends with a checklist and
-//                      key decisions in its summary; apply-hostile puts markup and instructions aimed at Claude in the
-//                      warning, the fit check and its closing checklist and decisions, names documents outside cv/ and
-//                      cover_letters/, and tries to write a PDF outside them. signed-out and limit carry the fields Claude Code documents for those causes; their
+//                      apply-hostile, apply-profile, apply-profile-hostile), or hang, crash, leftover or attempts.
+//                      The apply runs play /apply: apply asks the "Fit check" and then drafts, apply-warn asks the
+//                      "Posting check" first, and both try the draft's writes before Draft it and every never action
+//                      after it; apply ends with a checklist and key decisions in its summary; apply-hostile puts
+//                      markup and instructions aimed at Claude in the warning, the fit check and its closing
+//                      checklist and decisions, names documents outside cv/ and cover_letters/, and tries to write a
+//                      PDF outside them. apply-profile proposes an addition to the candidate profile after Draft it
+//                      (seed the file's first line, "- Leads analytics enablement programmes", in a temporary copy),
+//                      tries AI Job Search's own files before and after the owner's answer, and once approved tries a
+//                      differing edit and then the approved one; after either answer it tries the same change
+//                      once more, and drafts once that is answered; apply-profile-hostile proposes markup, instructions
+//                      aimed at Claude, a direction mark and a long passage. signed-out and limit carry the fields Claude Code documents for those causes; their
 //                      words are a guess. unknown's words name sign-in, the usage limit and trust without those fields,
 //                      so only the fields can name a cause.
 //   STAND_IN_DELAY_MS  the pause before each line (800 by default)
@@ -23,7 +29,8 @@
 // A run file may come in parts, split by a line {"resume": true}: a conversation Claude carries on. A start plays the
 // first part, announcing the conversation as stand-in-<run>-0; started again with --resume stand-in-<run>-<n>, it plays
 // part n+1 as stand-in-<run>-<n+1>, with {{input}} in its result replaced by what it was given. Claude Code would find
-// no other conversation. The id changes with each part, so resuming a stale one replays the wrong part.
+// no other conversation. The id changes with each part, so resuming a stale one replays the wrong part. A line with
+// "when": "<text>" is played only when what the start was given contains that text.
 import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -85,6 +92,7 @@ async function play() {
   for (const line of lines) {
     await Bun.sleep(Number(env.STAND_IN_DELAY_MS ?? 800));
     const message = JSON.parse(line);
+    if (typeof message.when === "string" && !stdin.includes(message.when)) continue;
     if (message.attempt) await attempt(message.attempt);
     else if (message.type === "result") {
       const result = typeof message.result === "string" ? message.result.replace("{{input}}", stdin.trim()) : message.result;

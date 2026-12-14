@@ -1,4 +1,4 @@
-import type { AskKind, QuestionItem } from "../shared/run";
+import { type AskKind, type QuestionItem, visible } from "../shared/run";
 
 // Claude Code's streaming JSON output. This is the only file that knows the format: the rest of JobSleuth sees the
 // steps, refusals and result it finds. Everything in the stream is untrusted, so nothing here assumes a field is there.
@@ -69,10 +69,6 @@ function stepFor(tool: string, input: Fields): string {
       return `Using ${tool}`;
   }
 }
-
-/** Control and direction-changing characters, shown as escapes so a request can't hide or reorder what it says. */
-const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061C\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
-const visible = (value: string) => value.replace(HIDDEN, (c) => `\\u{${c.codePointAt(0)!.toString(16).padStart(4, "0")}}`);
 
 /**
  * What a tool use wants to do: the exact command, file or address, whole, or the tool and its input. Shared by the

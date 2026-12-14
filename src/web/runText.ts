@@ -92,12 +92,17 @@ export const ownAnswerLabel = "Or type your own answer";
 export const DECISION_HEADINGS: Record<DecisionKind, string> = {
   posting: "The posting check found a problem. Go on with this posting?",
   draft: "The fit check. Draft this application?",
+  profile: "Claude wants to add to your profile. Approve this change?",
 };
+
+/** What labels the two passages of a proposed profile change: the text it replaces, and that text with the addition. */
+export const PROPOSAL_TEXT = { file: "File", old: "It now reads", new: "After the change" };
 
 /** What a screen reader is told when one of JobSleuth's decisions waits. */
 const DECISION_NEWS: Record<DecisionKind, string> = {
   posting: "the posting check found a problem.",
   draft: "the fit check is ready.",
+  profile: "Claude wants to add to your profile.",
 };
 
 /** What sends the answers: one for each of Claude's questions. */

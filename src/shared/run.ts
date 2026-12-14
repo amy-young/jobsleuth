@@ -132,19 +132,40 @@ export interface Question {
   id: string;
   items: QuestionItem[];
   decision?: DecisionKind;
+  /** The change a profile decision is about: present exactly when `decision` is "profile". */
+  proposal?: ProfileChange;
 }
 
 /**
- * The two decisions in an Apply run that are JobSleuth's, not Claude's: going on after AI Job Search's posting check
- * warns, and drafting once the fit check is shown. Claude asks each with AskUserQuestion under its `header`; JobSleuth
- * offers `go` and `decline`, ends the run itself on `decline` with `ended` as its summary, and only `go` on the fit
- * check lets the run write.
+ * A change Claude proposes to one of the profile files, as its Edit would make it. `file` is JobSleuth's own name for
+ * the file (one of runPolicy.ts's PROFILE_FILES), never Claude's path; `old` and `new` are Claude's old_string and
+ * new_string exactly as given, so what the owner approves is matched exactly. The page shows them through `visible`.
  */
-export const DECISIONS = {
+export interface ProfileChange {
+  file: string;
+  old: string;
+  new: string;
+}
+
+/**
+ * The three decisions in an Apply run that are JobSleuth's, not Claude's, each offering `go` and `decline`. Going on
+ * after AI Job Search's posting check warns, and drafting once the fit check is shown: Claude asks each with
+ * AskUserQuestion under its `header`, JobSleuth ends the run itself on `decline` with `ended` as its summary, and only
+ * `go` on the fit check lets the run write. And a change to the profile, which comes from Claude's own Edit of a
+ * profile file, held by JobSleuth's policy (no header): `go` lets that one change be made, and `decline` (no `ended`)
+ * carries the run on without it.
+ */
+export const DECISIONS: Record<"posting" | "draft" | "profile", { header: string | null; go: string; decline: string; ended: string | null }> = {
   posting: { header: "Posting check", go: "Go on", decline: "Stop here", ended: "You chose not to go on after the posting check. Nothing was drafted." },
   draft: { header: "Fit check", go: "Draft it", decline: "Not this one", ended: "You chose Not this one. Nothing was drafted." },
-} as const;
+  profile: { header: null, go: "Approve", decline: "Decline", ended: null },
+};
 export type DecisionKind = keyof typeof DECISIONS;
+
+/** Control and direction-changing characters, shown as escapes so Claude's text can't hide or reorder what it says. */
+const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061C\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+/** Claude's text with each hidden character written as its code (`\u{202e}`); line breaks and tabs stay. */
+export const visible = (value: string) => value.replace(HIDDEN, (c) => `\\u{${c.codePointAt(0)!.toString(16).padStart(4, "0")}}`);
 
 /**
  * Why something was refused: never allowed (the PRD's "never" row), a shell program not on JobSleuth's list

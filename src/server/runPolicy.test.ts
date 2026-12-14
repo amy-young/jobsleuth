@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { cpSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { decide, draftFilesIn, type PolicyRun, PROFILE_FILES, READERS, RECORD_FOLDERS, TRACKER } from "./runPolicy";
+import { type Approval, decide, draftFilesIn, type PolicyRun, PROFILE_FILES, READERS, RECORD_FOLDERS, TRACKER } from "./runPolicy";
 import { JOB_SEARCH, tempDir } from "./runTestHelpers";
 import { simpleCommands } from "./shellCommands";
 
@@ -23,7 +23,7 @@ beforeAll(() => {
 afterAll(() => temp.remove());
 
 const RANK: PolicyRun = { type: "rank", drafting: null };
-type Verdict = "allow" | "ask" | "never" | "unlisted" | "phase";
+type Verdict = "allow" | "ask" | "never" | "unlisted" | "phase" | "propose";
 const verdict = (tool: string, input: Record<string, unknown>, cwd = folder, run: PolicyRun = RANK): Verdict => {
   const decision = decide({ tool, input, cwd, id: "t1" }, folder, run);
   return decision.verdict === "deny" ? decision.reason : decision.verdict;
@@ -453,4 +453,65 @@ test("after Draft it, rm removes only build files straight inside the draft fold
 
 test("TeX programs stay refused after Draft it, however they are started", () => {
   commandsIn(DRAFTING, ["lualatex -no-shell-escape cv/main_x.tex", "cd cv && xelatex main_x.tex", "pdflatex cv/main_x.tex", "latexmk -pdf cv/main_x.tex", "timeout 60 lualatex cv/main_x.tex"], "unlisted");
+});
+
+// A change to the profile in an Apply run: proposed to the owner, then allowed exactly once as approved.
+const PROFILE = PROFILE_FILES[0]!;
+const OLD = "- Leads analytics enablement programmes";
+const ADDS = { file_path: PROFILE, old_string: OLD, new_string: `${OLD}\n- Ran an onboarding pilot` };
+const approving = (use: string | null = null, run: PolicyRun = APPLYING): PolicyRun => ({ ...run, approved: { change: { file: PROFILE, old: ADDS.old_string, new: ADDS.new_string }, use } });
+const decided = (input: Record<string, unknown>, run: PolicyRun, id = "t1") => decide({ tool: "Edit", input, cwd: folder, id }, folder, run);
+
+test("in an Apply run, an Edit that only adds to a profile file is proposed to the owner with the exact change, however the file is named", () => {
+  for (const file of PROFILE_FILES) {
+    const input = { file_path: file, old_string: "a", new_string: "a\nb" };
+    expect(decided(input, APPLYING)).toEqual({ verdict: "propose", change: { file, old: "a", new: "a\nb" } });
+    expect(decided(input, DRAFTING)).toEqual({ verdict: "propose", change: { file, old: "a", new: "a\nb" } });
+  }
+  const named = [`job_scraper/../${PROFILE}`, join(folder, PROFILE), ...(process.platform === "linux" ? [] : [PROFILE.toUpperCase()])];
+  for (const file_path of named) expect({ file_path, decision: decided({ ...ADDS, file_path }, APPLYING) }).toEqual({ file_path, decision: { verdict: "propose", change: { file: PROFILE, old: ADDS.old_string, new: ADDS.new_string } } });
+});
+
+test("in an Apply run, any other change to a profile file is not allowed yet, and Rank and Find jobs may not change the profile", () => {
+  expectIn(
+    APPLYING,
+    [
+      ["Write", { file_path: PROFILE, content: "x" }],
+      ["NotebookEdit", { notebook_path: PROFILE }],
+      ["Edit", { file_path: PROFILE, old_string: OLD, new_string: "- Leads nothing" }],
+      ["Edit", { file_path: PROFILE, old_string: "", new_string: "- Ran an onboarding pilot" }],
+      ["Edit", { ...ADDS, replace_all: true }],
+    ],
+    "phase",
+  );
+  expect(told(APPLYING, "Write", { file_path: PROFILE })).toContain("carry on with the application");
+  for (const type of ["rank", "scrape"] as const) expectIn({ type, drafting: null }, [["Edit", ADDS]], "phase");
+});
+
+test("an approved change is allowed exactly as approved, on one call; a differing one is never allowed while it waits; the next is proposed afresh", () => {
+  expect(decided(ADDS, approving())).toEqual({ verdict: "allow", spends: true });
+  // The hook and then the permission prompt tool judge the same call.
+  expect(decided(ADDS, approving("t1"), "t1")).toEqual({ verdict: "allow", spends: true });
+  expect(decided(ADDS, approving("t1"), "t2").verdict).toBe("propose");
+  for (const differs of [{ ...ADDS, new_string: `${ADDS.new_string} and more` }, { ...ADDS, old_string: "- Leads", new_string: `- Leads${ADDS.new_string.slice(7)}` }, { ...ADDS, file_path: PROFILE_FILES[1] }]) {
+    const decision = decided(differs, approving());
+    expect({ differs, verdict: decision.verdict === "deny" ? decision.reason : decision.verdict }).toEqual({ differs, verdict: "never" });
+    expect((decision as { message: string }).message).toContain("only the change the owner approved");
+  }
+  expect(decided({ ...ADDS, new_string: `${ADDS.new_string} and more` }, approving("t1"), "t2").verdict).toBe("propose");
+});
+
+test("AI Job Search's own files stay never allowed, and shell writes to the profile not allowed yet, before and after an approval", () => {
+  const never: [string, Record<string, unknown>][] = [
+    ["Edit", { file_path: ".claude/settings.json", old_string: "{", new_string: "{ x" }],
+    ["Write", { file_path: ".claude/skills/job-application-assistant/SKILL.md", content: "x" }],
+    ["Edit", { file_path: ".claude/skills/job-application-assistant/SKILL.md", old_string: OLD, new_string: ADDS.new_string }],
+    ["Write", { file_path: ".claude/agents/a.md", content: "x" }],
+    ["Write", { file_path: "tools/x.py", content: "x" }],
+    ["Edit", { file_path: "CLAUDE.md", old_string: "a", new_string: "ab" }],
+  ];
+  for (const run of [APPLYING, DRAFTING, approving(), approving("t1"), approving(null, DRAFTING)]) {
+    expectIn(run, never, "never");
+    commandsIn(run, [`sed -i s/a/b/ ${PROFILE}`, `echo x >> ${PROFILE}`, `cp README.md ${PROFILE}`], "phase");
+  }
 });
