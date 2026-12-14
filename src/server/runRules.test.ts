@@ -179,11 +179,12 @@ test("Apply has Rank's tools, reads the web unasked, and is told how to ask JobS
   expect(of("--tools")).toBe(after("--tools")!);
   expect((JSON.parse(of("--settings")!) as Settings).permissions.allow).toEqual(["WebFetch", "WebSearch"]);
   const advice = of("--append-system-prompt")!;
-  for (const words of ['header "Posting check"', '"Go on" and "Stop here"', 'header "Fit check"', '"Draft it" and "Not this one"', "Write nothing before the owner chooses Draft it", "python tools/build_pdf.py", "never run lualatex, xelatex", "To add a fact to the profile, Edit that profile file", "approve or decline", "If it is declined or refused, leave the profile as it is", "Run one shell command at a time"]) {
+  for (const words of ['header "Posting check"', '"Go on" and "Stop here"', 'header "Fit check"', '"Draft it" and "Not this one"', "Write nothing before the owner chooses Draft it", "python tools/build_pdf.py", "make its Word copy with python tools/cover_to_docx.py", "don't make the Word copy any other way", "the Word copy among them", "never run lualatex, xelatex", "To add a fact to the profile, Edit that profile file", "approve or decline", "If it is declined or refused, leave the profile as it is", "Run one shell command at a time"]) {
     expect({ words, told: advice.includes(words) }).toEqual({ words, told: true });
   }
   expect(decisionPrompt("draft")).toStartWith("The owner chose Draft it.");
   expect(decisionPrompt("draft")).toContain("cv/ and cover_letters/");
+  expect(decisionPrompt("draft")).toMatch(/python tools\/build_pdf\.py.*python tools\/cover_to_docx\.py/);
   expect(decisionPrompt("posting")).toBe("The owner chose Go on after the posting check. Carry on with the application from where you stopped.");
 });
 

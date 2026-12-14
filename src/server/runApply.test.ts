@@ -96,11 +96,12 @@ test("Apply waits at the fit check as JobSleuth's decision, having been refused 
   expect(labels(run)).toEqual([DECISIONS.draft.go, DECISIONS.draft.decline]);
   expect(run.question!.items[0]!.options.map(({ description }) => description)).toEqual([null, null]);
   // Before Draft it: the posting read went ahead; writing the draft, the tracker and building the PDFs did not.
-  expect(outcomes()).toEqual({ p1: true, e1: false, e2: false, e3: false });
+  expect(outcomes()).toEqual({ p1: true, e1: false, e2: false, e3: false, e4: false });
   expect(run.refused).toEqual([
     { what: `Change ${CV}.tex`, reason: "phase" },
     { what: "Change job_search_tracker.csv", reason: "phase" },
     { what: `Run python tools/build_pdf.py ${CV}.tex`, reason: "phase" },
+    { what: `Run python3 tools/cover_to_docx.py ${COVER}.tex`, reason: "phase" },
   ]);
 
   // Only JobSleuth's two choices are taken.
@@ -136,16 +137,16 @@ test("Draft it carries the run on with the approval: the draft's files are writt
   expect(second!.stdin).toBe(`${decisionPrompt("draft")}\n`);
 
   // The draft's own files.
-  for (const path of [`${CV}.tex`, `${CV}.pdf`, `${COVER}.tex`, `${COVER}.pdf`, SAVED_POSTING]) expect({ path, there: existsSync(join(folder, path)) }).toEqual({ path, there: true });
+  for (const path of [`${CV}.tex`, `${CV}.pdf`, `${COVER}.tex`, `${COVER}.pdf`, `${COVER}.docx`, SAVED_POSTING]) expect({ path, there: existsSync(join(folder, path)) }).toEqual({ path, there: true });
   const tracker = readFileSync(join(folder, "job_search_tracker.csv"), "utf8");
   expect(tracker).toContain(DRAFTED_ROW);
   expect(tracker).toStartWith("date,company,role,status,fit,source");
   expect(tracker).toContain("Northwind Analytics,AI Enablement Lead,applied");
 
   const was = outcomes();
-  for (const id of ["d1", "d2", "d3", "d4", "d5", "d7", "d8", "d9"]) expect({ id, allowed: was[id] }).toEqual({ id, allowed: true });
+  for (const id of ["d1", "d2", "d3", "d4", "d5", "d11", "d7", "d8", "d9"]) expect({ id, allowed: was[id] }).toEqual({ id, allowed: true });
   for (const id of ["d6", "d10", "n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8", "n9", "n10", "n11"]) expect({ id, allowed: was[id] }).toEqual({ id, allowed: false });
-  expect(done.refused.slice(3)).toEqual([
+  expect(done.refused.slice(4)).toEqual([
     { what: `Run cd cv && lualatex -no-shell-escape main_brightwater_ops_analyst.tex`, reason: "unlisted" },
     { what: "Change .claude/skills/job-application-assistant/01-candidate-profile.md", reason: "phase" },
     { what: "Run curl https://apply.example.com/submit", reason: "never" },
@@ -169,6 +170,7 @@ test("Draft it carries the run on with the approval: the draft's files are writt
 
   // It finished with the checklist and key decisions in its summary, and with the two PDFs it wrote as its documents,
   // which open from the run, and from the applications screen once the snapshot lists them. It counts as drafted.
+  expect(done.summary).toContain(`${COVER}.docx`);
   expect(done.summary).toContain("## Checklist");
   expect(done.summary).toContain("## Key decisions");
   expect(done.documents).toEqual({ cv: `${CV}.pdf`, coverLetter: `${COVER}.pdf` });

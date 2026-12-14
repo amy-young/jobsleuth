@@ -56,8 +56,15 @@ export const BUILD_EXTENSIONS = ["aux", "log", "out", "fls", "fdb_latexmk", "syn
 export const CLEANUP_PROGRAM = "rm";
 /** The posting, saved beside the application. Written once: never over one already there. */
 const POSTING_FILE = /^documents\/applications\/[^/]+\/job_posting\.md$/;
+/** AI Job Search's script that builds a draft's PDFs from its .tex files. */
+export const BUILD_SCRIPT = "build_pdf.py";
+/**
+ * AI Job Search's script that makes a cover letter's Word copy, `cover_letters/<name>.docx`, beside its PDF, and checks
+ * that its words match the PDF. It writes the file itself, so no Edit or Write of a .docx is ever allowed.
+ */
+export const WORD_SCRIPT = "cover_to_docx.py";
 /** AI Job Search's scripts that write the draft's files, which run only after Draft it. */
-export const DRAFT_SCRIPTS = ["build_pdf.py"];
+export const DRAFT_SCRIPTS = [BUILD_SCRIPT, WORD_SCRIPT];
 
 /**
  * Programs named in the start-up deny rules (runRules.ts), by what they would get round. `decide` refuses everything off

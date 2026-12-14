@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { cleanLine, DECISIONS, type DecisionKind, type QuestionItem, RUN_TYPES, type RunType } from "../shared/run";
 import { BUN_IN_FOLDER, promptArgs, type Relay } from "./permissionPrompt";
-import { DRAFT_FOLDERS, DRAFT_SCRIPTS, TRACKER } from "./runPolicy";
+import { BUILD_SCRIPT, DRAFT_FOLDERS, TRACKER, WORD_SCRIPT } from "./runPolicy";
 import { RANK_RESULTS, runSettings, runTools } from "./runRules";
 
 // How a run's programs are started: Claude Code, with which arguments and in which environment, and the Python that
@@ -59,7 +59,9 @@ const QUESTIONS =
 const ONE_COMMAND = "Run one shell command at a time; do not join commands together, and do not use variables, substitutions or here-documents in them. ";
 const { posting, draft } = DECISIONS;
 /** How a draft's PDFs are built: only by AI Job Search's own build script, which runs once the owner chose Draft it. */
-const BUILD = `python tools/${DRAFT_SCRIPTS[0]}`;
+const BUILD = `python tools/${BUILD_SCRIPT}`;
+/** How a cover letter's Word copy is made, after its PDF: only by AI Job Search's own script, likewise. */
+const WORD = `python tools/${WORD_SCRIPT}`;
 const folders = DRAFT_FOLDERS.map((name) => `${name}/`).join(" and ");
 
 /** Help for Claude to work within the rules. It protects nothing: the rules in runRules.ts do that. */
@@ -83,11 +85,12 @@ const ADVICE: Record<RunType, string> = {
     `When the fit check is ready, ask with AskUserQuestion, header "${draft.header}", with the fit check in full as the question and the choices "${draft.go}" and "${draft.decline}". ` +
     `Write nothing before the owner chooses ${draft.go}. ` +
     `Build the PDFs only with ${BUILD}, if it exists; never run lualatex, xelatex or any other TeX program yourself. If it doesn't exist, leave the .tex files and say in your summary that the PDFs aren't built. ` +
+    `Then, once a cover letter's PDF is built, make its Word copy with ${WORD} cover_letters/<its name>.tex, if it exists. If it reports that the words don't match the PDF, or skips a letter, say so in your summary; don't change the letter to make it pass, and don't make the Word copy any other way. ` +
     "To add a fact to the profile, Edit that profile file with old_string text already in it and new_string keeping that text with your addition, one change at a time; " +
     "JobSleuth shows it to the owner to approve or decline. If it is declined or refused, leave the profile as it is and carry on with the application. " +
     "If something else is refused, carry on without it. " +
     QUESTIONS +
-    'Finish with a short summary of what you drafted, then a section headed "## Checklist" giving the result of each check you ran, then a section headed "## Key decisions" with the decisions you made and why. ' +
+    'Finish with a short summary of what you drafted, naming each file you wrote, the Word copy among them when one was made, then a section headed "## Checklist" giving the result of each check you ran, then a section headed "## Key decisions" with the decisions you made and why. ' +
     "Nothing is submitted or sent. " +
     BUTTONS,
 };
@@ -138,6 +141,6 @@ export function decisionPrompt(decision: DecisionKind, chose: "go" | "decline" =
   return (
     `The owner chose ${draft.go}. You may now write this application's CV and cover letter as .tex and .pdf files straight inside ${folders}, ` +
     `save the posting as documents/applications/<company>_<role>/job_posting.md if it isn't there yet, and add the application's drafted row to ${TRACKER} with Edit. ` +
-    `Build the PDFs only with ${BUILD}, if it exists. Carry on from where you stopped.`
+    `Build the PDFs only with ${BUILD}, if it exists, then make each cover letter's Word copy with ${WORD}, if it exists. Carry on from where you stopped.`
   );
 }

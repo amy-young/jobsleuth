@@ -390,13 +390,19 @@ const commandsIn = (run: PolicyRun, commands: string[], wanted: Verdict) => {
 };
 /** A full path as a shell command can carry it unquoted. */
 const slashed = (path: string) => path.replaceAll("\\", "/");
+/** Making a cover letter's Word copy, as AI Job Search's /apply does after its PDF. */
+const WORD_COPY = ["python tools/cover_to_docx.py cover_letters/cover_x.tex", "python3 tools/cover_to_docx.py cover_letters/cover_x.tex", "./tools/cover_to_docx.py cover_letters/cover_x.tex"];
 const told = (run: PolicyRun, tool: string, input: Record<string, unknown>) => (decide({ tool, input, cwd: folder, id: "t1" }, folder, run) as { message: string }).message;
 
-test("before Draft it, the draft's files, the tracker and the build script are not allowed yet, and the refusal says how to ask", () => {
+test("before Draft it, the draft's files, the tracker, the build script and the Word copy script are not allowed yet, and the refusal says how to ask", () => {
   for (const run of [RANK, APPLYING]) {
     expectIn(run, [...changes(DRAFT_FILES), ["Edit", { file_path: TRACKER }]], "phase");
     commandsIn(run, ["python tools/build_pdf.py cv/main_x.tex", "./tools/build_pdf.py cv/main_x.tex", `python ${slashed(join(folder, "tools/build_pdf.py"))}`], "phase");
+    commandsIn(run, WORD_COPY, "phase");
+    expectIn(run, changes(["cover_letters/cover_x.docx"]), "phase");
   }
+  // Refused for the same reason as the build script.
+  for (const command of WORD_COPY) expect(told(APPLYING, "Bash", { command })).toBe(told(APPLYING, "Bash", { command: "python tools/build_pdf.py cv/main_x.tex" }));
   const said = told(APPLYING, "Write", { file_path: "cv/main_x.tex" });
   for (const words of ["Draft it", 'header "Fit check"', "the fit check in full", '"Not this one"']) expect(said).toContain(words);
   expect(told(RANK, "Write", { file_path: "cv/main_x.tex" })).not.toContain("Draft it");
@@ -405,7 +411,9 @@ test("before Draft it, the draft's files, the tracker and the build script are n
 test("after Draft it, Edit and Write may make the draft's files; what was there before stays as it was, but the tracker may gain lines", () => {
   expect(DRAFTING.drafting).toEqual(["job_search_tracker.csv", "cv/main_northwind_ai_enablement_lead.pdf", "cover_letters/cover_northwind_ai_enablement_lead.pdf"]);
   expectIn(DRAFTING, changes(DRAFT_FILES), "allow");
-  commandsIn(DRAFTING, ["python tools/build_pdf.py cv/main_x.tex"], "ask"); // as any of AI Job Search's own scripts: its settings approve it
+  commandsIn(DRAFTING, ["python tools/build_pdf.py cv/main_x.tex", ...WORD_COPY.slice(0, 2)], "ask"); // as any of AI Job Search's own scripts: its settings approve it
+  // The Word copy script writes the .docx itself: no Edit or Write of one.
+  expectIn(DRAFTING, changes(["cover_letters/cover_x.docx"]), "phase");
   const row = "2026-12-12,Brightwater Logistics,Operations Analyst,drafted,78,https://jobs.example.com/b";
   expectIn(DRAFTING, [["Edit", { file_path: TRACKER, old_string: "source", new_string: `source\n${row}` }]], "allow");
   // Taking anything out of what was there before Draft it: earlier CVs, cover letters and postings, and the tracker.
