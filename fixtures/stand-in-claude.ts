@@ -22,10 +22,12 @@
 //   STAND_IN_ATTEMPTS  tool calls, as a JSON list of { id, tool, input }, for STAND_IN_RUN=attempts
 //   STAND_IN_OUTCOMES  a file to write what became of each tool call to, a JSON line each
 //   STAND_IN_WRITES    1 to carry out an allowed Write (its `content`) or Edit (`old_string` to `new_string`) in the
-//                      folder it runs in. Set it only on a temporary copy of fixtures/job-search.
+//                      folder it runs in, and to leave behind the file an allowed attempt's `leaves` names (its
+//                      `file_path` and `content`): what the script a command runs would write. Set it only on a
+//                      temporary copy of fixtures/job-search.
 // A tool call (an "attempt" line in a run, or one of STAND_IN_ATTEMPTS) goes through permissions as Claude Code's do:
 // the PreToolUse hook, the deny rules, then the run's and the project's allow rules, then the permission prompt tool
-// over MCP, all read from its own arguments. Nothing else is ever carried out.
+// over MCP, all read from its own arguments. Nothing else is ever carried out: a command is never run, only its `leaves`.
 // A run file may come in parts, split by a line {"resume": true}: a conversation Claude carries on. A start plays the
 // first part, announcing the conversation as stand-in-<run>-0; started again with --resume stand-in-<run>-<n>, it plays
 // part n+1 as stand-in-<run>-<n+1>, with {{input}} in its result replaced by what it was given. Claude Code would find
@@ -107,6 +109,8 @@ interface Attempt {
   id: string;
   tool: string;
   input: Record<string, unknown>;
+  /** The file the command's script would write, left behind for STAND_IN_WRITES when the call is allowed. */
+  leaves?: { file_path: string; content: string };
 }
 
 /** The conversation this start plays, which its hook calls are told as Claude Code's are. */
@@ -114,11 +118,14 @@ let session = "";
 const denials: { tool_name: string; tool_use_id: string; tool_input: unknown }[] = [];
 const argAfter = (flag: string) => (process.argv.includes(flag) ? process.argv[process.argv.indexOf(flag) + 1] : undefined);
 
-async function attempt({ id, tool, input }: Attempt) {
+async function attempt({ id, tool, input, leaves }: Attempt) {
   console.log(JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id, name: tool, input }] } }));
   const { allowed, by } = await permission(id, tool, input);
   if (env.STAND_IN_OUTCOMES) appendFileSync(env.STAND_IN_OUTCOMES, JSON.stringify({ id, allowed, by }) + "\n");
-  if (allowed && env.STAND_IN_WRITES === "1") carryOut(tool, input);
+  if (allowed && env.STAND_IN_WRITES === "1") {
+    carryOut(tool, input);
+    if (leaves) carryOut("Write", leaves);
+  }
   if (!allowed) {
     denials.push({ tool_name: tool, tool_use_id: id, tool_input: input });
     if (by !== "hook") console.log(JSON.stringify({ type: "system", subtype: "permission_denied", tool_name: tool, tool_use_id: id }));
