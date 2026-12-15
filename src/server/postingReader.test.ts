@@ -20,7 +20,7 @@ test("the reader is started in exactly the form JobSleuth's policy lets a run st
   expect(args.argv.some((word) => /[|;&]/.test(word))).toBe(false);
 });
 
-test("each kind of posting comes to closed, open or couldn't be checked, and only the closed banner is closed", async () => {
+test("each kind of posting comes to closed, open, on a site that doesn't say, or couldn't be checked, and only the closed banner is closed", async () => {
   const outcomes = await Promise.all(
     ["/closed/a", "/open/a", "/signin/a", "/likely/a", "/missing/a", "/error/a", "/no-status/a"].map(async (path) => [path, closedOutcome(await readPosting(JOB_SEARCH, at(path)))]),
   );
@@ -31,7 +31,7 @@ test("each kind of posting comes to closed, open or couldn't be checked, and onl
     "/likely/a": "unchecked", // the owner's banner-only decision
     "/missing/a": "unchecked",
     "/error/a": "unchecked",
-    "/no-status/a": "unchecked",
+    "/no-status/a": "silent", // read whole, on a site that doesn't say
   });
 });
 

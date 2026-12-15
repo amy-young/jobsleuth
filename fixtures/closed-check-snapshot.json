@@ -20,7 +20,7 @@
     "researchTtlDays": 30
   },
   "ranking": {
-    "eligible": 11,
+    "eligible": 12,
     "vetoed": 1,
     "new": 1,
     "unreachable": 1,
@@ -377,6 +377,40 @@
       "score": 64,
       "verdict": "Strong Fit",
       "postedDate": "2026-11-18",
+      "deadline": null,
+      "rankDate": "2026-11-16",
+      "portal": "demo",
+      "strengths": [
+        "Runs an AI champions network and internal training, which matches the candidate's enablement work",
+        "Base pay is $185K to $230K, remote across the US"
+      ],
+      "gaps": [
+        "Wants 8+ years at a SaaS company"
+      ],
+      "pay": {
+        "min": 185,
+        "max": 230,
+        "single": false,
+        "totalComp": false,
+        "basis": null,
+        "verdict": "target",
+        "minBelowFloor": false
+      },
+      "locationVerdict": "PASS",
+      "locationFlag": null,
+      "languageFlag": null,
+      "tracked": "role",
+      "postingCheck": "clean"
+    },
+    {
+      "id": "jc12quiet",
+      "title": "Customer Education Manager",
+      "company": "Ashgrove Learning",
+      "location": "United States",
+      "url": "https://jobs.example.com/demo/board/ashgrove",
+      "score": 60,
+      "verdict": "Strong Fit",
+      "postedDate": "2026-10-12",
       "deadline": null,
       "rankDate": "2026-11-16",
       "portal": "demo",

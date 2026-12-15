@@ -54,7 +54,7 @@ test("the page starts a check, follows it and stops it, and a stop with nothing 
   expect(await said(post("/api/closed-check/stop"))).toEqual({ status: 409, body: { problem: "No check for closed jobs is going." } as never });
   const started = await said(post("/api/closed-check"));
   expect(started.status).toBe(202);
-  expect(started.body.check).toMatchObject({ status: "checking", done: 0, total: 11 });
+  expect(started.body.check).toMatchObject({ status: "checking", done: 0, total: 12 });
   await until("the first job is read", () => checks.answer().check!.done === 1);
   expect((await said(post("/api/closed-check/stop"))).status).toBe(202);
   await until("the check ends", () => checks.answer().check!.status === "ended");

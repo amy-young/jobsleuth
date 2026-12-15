@@ -134,7 +134,8 @@ export function postingStatus(text: string): string | null {
 
 /**
  * What a read means for Check for closed jobs. The one place that does: only a posting that says itself it has closed
- * is closed. A missing page, a sign-in page, an error, a timeout or a slow-down never is.
+ * is closed. A missing page, a sign-in page, an error, a timeout or a slow-down never is. A posting read whole with no
+ * Status line is on a site whose reader doesn't say (freehire, company boards): silent, not couldn't be checked.
  */
 export function closedOutcome(read: PostingRead): CheckResult {
   if (read.kind !== "read") return "unchecked";
@@ -147,8 +148,10 @@ export function closedOutcome(read: PostingRead): CheckResult {
       // The owner's decision (#168, 2026-12-15, "banner-only"): a missing Apply button alone doesn't hide a job. It
       // stays on the list and counts as couldn't be checked, so the owner knows to look.
       return "unchecked";
+    case null:
+      return "silent";
     default:
-      // UNKNOWN (no job top card), a sign-in or not-a-posting page; no Status line, as freehire gives; anything else.
+      // UNKNOWN (no job top card), a sign-in or not-a-posting page; anything else.
       return "unchecked";
   }
 }

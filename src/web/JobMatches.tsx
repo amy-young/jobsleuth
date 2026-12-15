@@ -19,7 +19,7 @@ import {
 import { putBack } from "./hiddenClient";
 import { afterPutBackFocus, HIDDEN_JOBS, hiddenJobsLink, hiddenName, hiddenWhen, PUT_BACK, putBackNotice, whyLine } from "./hiddenText";
 import { ClosedCheck } from "./ClosedCheck";
-import { type Cards, focusTarget, MatchCards } from "./MatchCards";
+import { type Cards, focusTarget, MatchCards, type Opener } from "./MatchCards";
 import { NoMatchNotice } from "./NoMatchNotice";
 import { useSnapshotChange } from "./snapshotChange";
 import { UncheckedPostings } from "./UncheckedPostings";
@@ -112,6 +112,7 @@ export function JobMatches({
 }: LoadedSnapshot & { filters: MatchFilters; onFiltersChange: (next: MatchFilters) => void }) {
   const searchRef = useRef<HTMLInputElement>(null);
   const cards: Cards = useRef(new Map());
+  const opener: Opener = useRef(null);
   const set = (change: Partial<MatchFilters>) => onFiltersChange({ ...filters, ...change });
 
   const shown = filterAndSortJobs(snapshot, filters);
@@ -122,7 +123,7 @@ export function JobMatches({
   return (
     <>
       <UncheckedPostings count={uncheckedPostings(snapshot.jobs)} />
-      <ClosedCheck />
+      <ClosedCheck jobs={snapshot.jobs} onOpen={(job, from) => opener.current?.(job, from)} />
       <div className="controls">
         <label className="search">
           <span>Search the jobs below</span>
@@ -167,7 +168,7 @@ export function JobMatches({
         <ShowRow filters={filters} counts={showCounts(snapshot, filters.query, filters.workStyle)} onFiltersChange={onFiltersChange} />
       </div>
       {shown.length === 0 && <NoMatches filters={filters} arranged={arranged} onFiltersChange={onFiltersChange} searchRef={searchRef} />}
-      <MatchCards ranked={shown} jobs={snapshot.jobs} targets={snapshot.targets} today={snapshot.today} fallbackFocus={searchRef} cards={cards} />
+      <MatchCards ranked={shown} jobs={snapshot.jobs} targets={snapshot.targets} today={snapshot.today} fallbackFocus={searchRef} cards={cards} opener={opener} />
       <HiddenJobs hidden={hidden} cards={cards} fallbackFocus={searchRef} />
     </>
   );

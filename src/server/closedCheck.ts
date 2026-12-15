@@ -18,7 +18,10 @@ import type { Work } from "./work";
 
 /** A posting older than this many days may have closed, however recently it was checked. */
 const OLD_POSTING_DAYS = 14;
-/** A job checked less than this many days ago, open or closed, isn't checked again unless its posting is old. */
+/**
+ * A job found open or closed less than this many days ago isn't checked again unless its posting is old. One on a site
+ * that doesn't say (silent) isn't checked again within it however old its posting is, since a reread can't tell more.
+ */
 const RECHECK_DAYS = 7;
 const PAUSE_MS = 3_000;
 const BUSY = "Checking for closed jobs. Wait for it to finish, or stop it.";
@@ -33,13 +36,17 @@ export interface ClosedChecks {
   close(): Promise<void>;
 }
 
-/** The jobs to check, from the visible ones: an old posting, or one not found open or closed in the last week. */
+/**
+ * The jobs to check, from the visible ones: those not read in the last week, except one found couldn't be checked; and
+ * those with an old posting, unless they were last read on a site that doesn't say.
+ */
 export function eligible(visible: Job[], checks: ReturnType<typeof closedChecks>, now: Date): Job[] {
   const today = localDate(now);
   return visible.filter((job) => {
-    if (job.postedDate && daysBetween(job.postedDate, today) > OLD_POSTING_DAYS) return true;
     const last = checks.get(job.id);
-    return !(last && last.result !== "unchecked" && daysBetween(localDate(new Date(last.checkedAt)), today) < RECHECK_DAYS);
+    const recent = last !== undefined && last.result !== "unchecked" && daysBetween(localDate(new Date(last.checkedAt)), today) < RECHECK_DAYS;
+    if (recent && last.result === "silent") return false;
+    return !recent || (job.postedDate !== null && daysBetween(job.postedDate, today) > OLD_POSTING_DAYS);
   });
 }
 
@@ -67,7 +74,7 @@ export function createClosedCheck(
     const answer = snapshotAnswer(db);
     if ("problem" in answer) return answer.problem;
     const jobs = eligible(answer.snapshot.jobs, closedChecks(db), now());
-    const started: ClosedCheck = { status: "checking", done: 0, total: jobs.length, closed: 0, unchecked: 0, slowed: [], stopped: false };
+    const started: ClosedCheck = { status: "checking", done: 0, total: jobs.length, closed: 0, unchecked: [], silent: [], slowed: [], stopped: false };
     check = started;
     stopping = new AbortController();
     going = walk(started, jobs, jobSearchDir()!, stopping.signal);
@@ -81,13 +88,13 @@ export function createClosedCheck(
         const site = siteOf(job.url);
         const slowed = going.slowed.find((s) => s.site === site);
         if (slowed) {
-          slowed.skipped++;
+          slowed.jobs.push(job.id);
           going.done++;
           continue;
         }
         const read = await readPosting(folder, job, { timeoutMs, signal });
         if (signal.aborted) break;
-        if (read.kind === "slowDown") going.slowed.push({ site, skipped: 1 });
+        if (read.kind === "slowDown") going.slowed.push({ site, jobs: [job.id] });
         else count(going, job, closedOutcome(read), read.kind !== "noReader");
         going.done++;
         if (read.kind !== "noReader" && i < jobs.length - 1) await pause(pauseMs, signal);
@@ -105,7 +112,7 @@ export function createClosedCheck(
     if (result === "closed") {
       hideJob(db, job.id, "posting_closed", at);
       going.closed++;
-    } else if (result === "unchecked") going.unchecked++;
+    } else if (result !== "open") going[result].push(job.id);
   }
 
   function stop(): boolean {

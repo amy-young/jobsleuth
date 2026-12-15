@@ -14,6 +14,9 @@ import { useSnapshotChange } from "./snapshotChange";
 /** The match cards on screen, by job id: what focus goes back to. */
 export type Cards = MutableRefObject<Map<string, HTMLButtonElement>>;
 
+/** Opens a job's details in the cards' dialog from elsewhere on the screen; focus goes back to `from` when it closes. */
+export type Opener = MutableRefObject<((job: Job, from: HTMLElement) => void) | null>;
+
 /** Where focus goes when the dialog closes: the card for the job it showed, else the fallback. */
 export function focusTarget<T>(cards: ReadonlyMap<string, T>, jobId: string | null, fallback: T | null): T | null {
   return (jobId !== null ? cards.get(jobId) : undefined) ?? fallback;
@@ -41,7 +44,7 @@ export function focusTarget<T>(cards: ReadonlyMap<string, T>, jobId: string | nu
 // nothing said just close the form. Either way the job stays hidden and focus goes to Undo. Undo puts the job back,
 // the form going with the notice, and focuses its card, else the fallback. The notice stays until another hide or
 // leaving the screen, and only while its job isn't among the snapshot's visible `jobs` again (undoStands), however it
-// came back. `cards` lets the screen above focus a card.
+// came back. `cards` lets the screen above focus a card, and `opener` lets it open a job's details from its own control.
 export function MatchCards({
   ranked,
   jobs,
@@ -49,6 +52,7 @@ export function MatchCards({
   today,
   fallbackFocus,
   cards: given,
+  opener,
 }: {
   ranked: RankedJob[];
   /** The snapshot's visible jobs, whatever is shown. */
@@ -57,6 +61,7 @@ export function MatchCards({
   today: IsoDate;
   fallbackFocus?: RefObject<HTMLElement>;
   cards?: Cards;
+  opener?: Opener;
 }) {
   const [openJob, setOpenJob] = useState<Job | null>(null);
   const [hidden, setHidden] = useState<Hidden | null>(null);
@@ -73,6 +78,8 @@ export function MatchCards({
   const afterHide = useRef<RefObject<HTMLElement> | null>(null);
   const hintId = useId();
 
+  // The control outside the cards that opened the dialog, which focus goes back to; null when a card opened it.
+  const openedFrom = useRef<HTMLElement | null>(null);
   const open = (job: Job) => {
     openId.current = job.id;
     // The content is in place before showModal, so the dialog opens with focus on its close button.
@@ -83,9 +90,16 @@ export function MatchCards({
   // The card is gone once its job is hidden, so the dialog then hands focus to Undo or the form instead.
   const restoreFocus = () => {
     if (afterHide.current) afterHide.current.current?.focus();
+    else if (openedFrom.current?.isConnected) openedFrom.current.focus();
     else focusCard(openId.current);
     afterHide.current = null;
+    openedFrom.current = null;
   };
+  if (opener)
+    opener.current = (job, from) => {
+      open(job);
+      openedFrom.current = from;
+    };
   const hide = async (job: Job, reason: HideReason) => {
     const done = await hideMatch(job.id, reason);
     if ("problem" in done) return done.problem;
