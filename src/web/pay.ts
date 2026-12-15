@@ -4,8 +4,9 @@ import type { Pay, PayVerdict, Snapshot } from "../shared/snapshot";
 // so no raw verdict code reaches the screen. The verdict is shown as given, never recalculated.
 
 /**
- * The colour of every toned chip (`.paychip`, `.flag`): a class name in jobsleuth.css. Never a verdict code.
- * `warn` (below floor) and `plain` (no pay listed) are pay chip tones only; jobsleuth.css styles them on `.paychip` alone.
+ * The colour of every toned chip (`.paychip`, `.flag`, `.fitlabel`): a class name in jobsleuth.css. Never a verdict code.
+ * `warn` (below floor) is a pay chip tone only; `plain` is the no-pay chip's and the lower fit labels'. jobsleuth.css
+ * styles neither on `.flag`.
  */
 export type ChipTone = "good" | "accent" | "warn" | "plain" | "check" | "none";
 

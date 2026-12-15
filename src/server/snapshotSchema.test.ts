@@ -112,3 +112,36 @@ test("a non-string value outside an enum is shown as JSON", () => {
   snapshot.targets.currency = 3;
   expect(snapshotIssues(snapshot)).toEqual(['targets.currency is not one of the allowed values (expected "USD", got 3)']);
 });
+
+test("each workArrangement value and an officeDays number or null are allowed", () => {
+  const snapshot = fixture("demo-snapshot.json");
+  ["remote", "hybrid", "onsite", "unstated"].forEach((value, i) => (snapshot.jobs[i].workArrangement = value));
+  snapshot.jobs[1].officeDays = 0;
+  snapshot.jobs[2].officeDays = 2.5;
+  snapshot.jobs[3].officeDays = null;
+  expect(snapshotIssues(snapshot)).toEqual([]);
+});
+
+test("a job without workArrangement or officeDays, as older snapshots have, is fine", () => {
+  const snapshot = fixture("demo-snapshot.json");
+  expect("workArrangement" in snapshot.jobs[0] || "officeDays" in snapshot.jobs[0]).toBe(false);
+  expect(snapshotIssues(snapshot)).toEqual([]);
+});
+
+test("a workArrangement outside its list is named by place", () => {
+  const snapshot = fixture("demo-snapshot.json");
+  snapshot.jobs[0].workArrangement = "office";
+  expect(snapshotIssues(snapshot)).toEqual([
+    'jobs[0].workArrangement is not one of the allowed values (expected "remote" or "hybrid" or "onsite" or "unstated", got "office")',
+  ]);
+});
+
+test("a non-number or negative officeDays is named by place", () => {
+  const snapshot = fixture("demo-snapshot.json");
+  snapshot.jobs[0].officeDays = "3";
+  snapshot.jobs[1].officeDays = -1;
+  expect(snapshotIssues(snapshot)).toEqual([
+    "jobs[0].officeDays is the wrong type (expected number or null, got string)",
+    "jobs[1].officeDays is below the minimum of 0",
+  ]);
+});

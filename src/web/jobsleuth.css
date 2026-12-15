@@ -59,7 +59,10 @@ h2{font-size:23px;letter-spacing:-.8px}
 .notice .clear{margin-top:6px;padding:4px 0;color:var(--accent);font-weight:600;text-decoration:underline;text-underline-offset:3px}
 /* Match cards. Departs from the reference: the card is a button inside each list item, filling it, so a row's cards
    match in height; its parts are spans, since a button holds no heading or div; the hover lift moves only when motion is allowed;
-   .cardtop wraps so a long company name pushes the score chip under it at 390 px. */
+   .cardtop wraps so a long company name pushes the fit label, score chip and Top match tag under it at 390 px, each chip
+   on one line. The score's hint, on hover of the score or keyboard focus of the card, takes a full-width row of its
+   own at the end of the top row, so it pushes the title down and covers no card text. The reason line under the title
+   clamps to two lines; the dialog keeps the full lists. */
 ol.grid{list-style:none;margin:0;padding:0}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .job{width:100%;height:100%;text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px;color:var(--ink)}
@@ -67,13 +70,19 @@ ol.grid{list-style:none;margin:0;padding:0}
 @media(prefers-reduced-motion:no-preference){.job{transition:border-color .15s,transform .15s}
 .job:hover{transform:translateY(-2px)}
 }
-.cardtop{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
-.company{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:650}
+.cardtop{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+.company{display:flex;align-items:center;gap:9px;margin-right:auto;font-size:14px;font-weight:650}
 /* The rank never breaks: #view's overflow-wrap:anywhere would otherwise squeeze it to one character beside a long name. */
 .rank{flex:none}
 .score{white-space:nowrap;background:var(--good);color:var(--green);padding:4px 8px;border-radius:6px;font-size:13px;font-weight:650}
 .score.none{background:var(--tint);color:var(--muted)}
+.fitlabel{white-space:nowrap;padding:4px 8px;border-radius:6px;font-size:13px;font-weight:650;background:var(--tint);color:var(--accent)}
+.fitlabel.plain{background:var(--plain);color:var(--muted)}
+.toptag{white-space:nowrap;padding:3px 7px;border-radius:6px;font-size:13px;font-weight:650;border:1px solid var(--accent);background:var(--panel);color:var(--accent)}
+.scorehint{display:none;order:1;flex-basis:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font-size:13px;font-weight:400;line-height:1.4}
+.score:hover~.scorehint,.job:focus-visible .scorehint{display:block}
 .job .title{display:block;font-size:18px;letter-spacing:-.35px;font-weight:700;line-height:1.3}
+.job .reason{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;color:var(--muted);font-size:14px;line-height:1.4}
 .track{display:block;height:9px;background:var(--tint);border-radius:8px;overflow:hidden}
 .track i{display:block;height:100%;border-radius:8px;background:var(--accent)}
 .ico{width:19px;height:19px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
