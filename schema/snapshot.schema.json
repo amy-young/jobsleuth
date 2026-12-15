@@ -128,7 +128,9 @@
      "type": ["object", "null"], "additionalProperties": false, "required": ["note"],
      "properties": {"note": {"type": ["string", "null"]}}
     },
-    "tracked": {"type": ["string", "null"], "enum": ["role", "company", null]}
+    "tracked": {"type": ["string", "null"], "enum": ["role", "company", null]},
+    "workArrangement": {"enum": ["remote", "hybrid", "onsite", "unstated"]},
+    "officeDays": {"type": ["number", "null"], "minimum": 0}
    }
   },
   "application": {

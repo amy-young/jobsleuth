@@ -205,3 +205,18 @@ test("unknown fields, at the top level or inside a job, still load", () => {
   snapshotFile(JSON.stringify(snapshot));
   expect("source" in loadSnapshot()).toBe(true);
 });
+
+test("a job's workArrangement is checked against its list when the snapshot loads", () => {
+  const snapshot = demo();
+  snapshot.jobs[0].workArrangement = "hybrid";
+  snapshot.jobs[0].officeDays = 2;
+  snapshotFile(JSON.stringify(snapshot));
+  expect("source" in loadSnapshot()).toBe(true);
+
+  snapshot.jobs[0].workArrangement = "office";
+  const path = snapshotFile(JSON.stringify(snapshot));
+  expect(loadSnapshot()).toEqual({
+    problem: schemaProblem('jobs[0].workArrangement is not one of the allowed values (expected "remote" or "hybrid" or "onsite" or "unstated", got "office")'),
+    path,
+  });
+});
