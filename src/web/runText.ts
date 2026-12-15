@@ -22,6 +22,7 @@ import {
 } from "../shared/run";
 import { postingLink, safeLink } from "../shared/safeLink";
 import type { Snapshot } from "../shared/snapshot";
+import { uncheckedHeading } from "./uncheckedText";
 
 // The words about a run.
 
@@ -82,6 +83,15 @@ export function refreshText(refresh: Refresh | null): string | null {
   const { waiting } = refresh;
   const count = waiting === 0 ? "No jobs are" : waiting === 1 ? "1 job is" : `${waiting} jobs are`;
   return `The screens show the new results. ${count} waiting to be ranked.`;
+}
+
+/**
+ * How many job postings a run says still need the hidden-text check: a finished Rank run's, from the snapshot it
+ * exported (the scores are Rank's); 0 for every other run. The one place that decides, for the panel and the
+ * announcement.
+ */
+export function uncheckedNews(run: Pick<Run, "type" | "status" | "refresh">): number {
+  return run.type === "rank" && !isGoing(run) && run.refresh?.status === "done" ? run.refresh.unchecked : 0;
 }
 
 const ASK_TEXT: Record<AskKind, string> = {
@@ -164,8 +174,8 @@ export const answerText = (picked: string[], typed: string) => typed.trim() || p
 
 /**
  * What a screen reader is told as a run goes on: a request waiting for an answer, ahead of the step; Claude's question
- * while the run waits for it; then how it ended, what a finished Apply run drafted and what became of the snapshot. Never the time, which would be read
- * out every second.
+ * while the run waits for it; then how it ended, what a finished Apply run drafted, what became of the snapshot and, after
+ * Rank, how many postings still need the hidden-text check. Never the time, which would be read out every second.
  */
 export function announcement(run: Run | null): string {
   if (!run) return "";
@@ -183,7 +193,10 @@ export function announcement(run: Run | null): string {
     const waiting = first ? `${askHeading(first)} and is waiting for your answer. ` : "";
     return `${runName(run)}: ${waiting}${stepText(run)}`;
   }
-  return [`${runName(run)}: ${statusText(run)}.`, run.problem, run.documents && draftedNews(run.documents), refreshText(run.refresh)].filter(Boolean).join(" ");
+  const unchecked = uncheckedNews(run);
+  return [`${runName(run)}: ${statusText(run)}.`, run.problem, run.documents && draftedNews(run.documents), refreshText(run.refresh), unchecked > 0 && `${uncheckedHeading(unchecked)}.`]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /**

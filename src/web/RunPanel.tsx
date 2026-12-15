@@ -18,10 +18,12 @@ import {
   sendAnswerText,
   statusText,
   stepText,
+  uncheckedNews,
 } from "./runText";
 import { DisallowedSteps } from "./DisallowedSteps";
 import { DraftResult, RunPosting } from "./DraftResult";
 import { SummaryText } from "./SummaryText";
+import { UncheckedPostings } from "./UncheckedPostings";
 
 type Reply = (id: string, allow: boolean) => Promise<string | null>;
 type SendAnswers = (id: string, answers: string[]) => Promise<string | null>;
@@ -217,7 +219,8 @@ function DecisionCard({ question, decision, onSend, onAnswered }: { question: Qu
 // The run panel: what is running (with what it is about, runAbout's, and an Apply run's posting), for how long, what is
 // waiting for the owner, its latest step and Stop; or Claude's question (or one of JobSleuth's decisions) and End run, while the run waits for an answer; then how it ended: what
 // a finished Apply run drafted (DraftResult), the quiet block of steps JobSleuth doesn't allow (DisallowedSteps, only once it has
-// ended), Claude's closing summary, what became of the snapshot and Close. Everything Claude wrote, the focus and what the
+// ended), Claude's closing summary, what became of the snapshot, how many postings a finished Rank run's snapshot still needs the
+// hidden-text check on (UncheckedPostings, through uncheckedNews) and Close. Everything Claude wrote, the focus and what the
 // owner types are React text; the summary's Markdown is built into elements (SummaryText), never parsed as HTML.
 export function RunPanelView({
   run,
@@ -306,6 +309,7 @@ export function RunPanelView({
         </div>
       )}
       {!going && refreshText(run.refresh) && <p className="refreshed">{refreshText(run.refresh)}</p>}
+      <UncheckedPostings count={uncheckedNews(run)} />
     </section>
   );
 }

@@ -71,6 +71,11 @@ h2{font-size:23px;letter-spacing:-.8px}
 /* The no-match notice's way back: an underlined accent text button (theme.test.ts holds the accent to 4.5:1 on the page),
    with the browser's own focus ring. */
 .notice .clear{margin-top:6px;padding:4px 0;color:var(--accent);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+/* The unchecked postings notice (UncheckedPostings): its heading in ink, its words muted, plain wrapping text; beneath
+   them, .uncheckedactions holds an action when one is given. First on Job matches, and after a finished Rank run's refresh line. */
+.unchecked p{margin:0 0 4px}
+.unchecked strong{color:var(--ink)}
+.uncheckedactions{margin-top:6px}
 /* Match cards. Departs from the reference: the card is a button inside each list item, filling it, so a row's cards
    match in height; its parts are spans, since a button holds no heading or div; the hover lift moves only when motion is allowed;
    .cardtop wraps so a long company name pushes the fit label, score chip and Top match tag under it at 390 px, each chip

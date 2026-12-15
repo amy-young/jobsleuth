@@ -1,7 +1,7 @@
 import { type MutableRefObject, type RefObject, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { HIDE_REASONS, type HiddenJob } from "../shared/hidden";
-import type { LoadedSnapshot } from "../shared/snapshot";
+import { type LoadedSnapshot, uncheckedPostings } from "../shared/snapshot";
 import {
   clearMatchFilters,
   filterAndSortJobs,
@@ -22,6 +22,7 @@ import { afterPutBackFocus, HIDDEN_JOBS, hiddenJobsLink, hiddenName, hiddenWhen,
 import { type Cards, focusTarget, MatchCards } from "./MatchCards";
 import { NoMatchNotice } from "./NoMatchNotice";
 import { useSnapshotChange } from "./snapshotChange";
+import { UncheckedPostings } from "./UncheckedPostings";
 
 /** What the list says when it is empty: with Clear filters when the search, work style or Show emptied it. Hook-free. */
 export function NoMatches({
@@ -86,8 +87,10 @@ export function ShowRow({
   );
 }
 
-// The job matches screen: a search box, a Work style choice, a sort and a row of Show buttons above the snapshot's jobs,
-// one card each, with the location line and its chip under the title. Each card keeps its fit rank and Top match tag
+// The job matches screen: first, when some postings still need the hidden-text check, a notice saying how many
+// (UncheckedPostings, counted over every visible job so a search never changes it); then a search box, a Work style
+// choice, a sort and a row of Show buttons above the snapshot's jobs, one card each, with the location line and its chip
+// under the title. Each card keeps its fit rank and Top match tag
 // whatever the search, work style, Show or sort. The Show row (role=group, "Show") is All, New today and Top matches as
 // aria-pressed toggle buttons, each with how many jobs pressing only it shows under the search and work style: New today
 // and Top matches each narrow the list and combine, and All turns both off.
@@ -118,6 +121,7 @@ export function JobMatches({
 
   return (
     <>
+      <UncheckedPostings count={uncheckedPostings(snapshot.jobs)} />
       <div className="controls">
         <label className="search">
           <span>Search the jobs below</span>

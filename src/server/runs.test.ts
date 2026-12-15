@@ -5,7 +5,7 @@ import { BUTTONS, claudeArgs } from "./claudeCommand";
 import { closeOnSignals } from "./closing";
 import type { PastRun, Run, RunType } from "../shared/run";
 import type { Database } from "bun:sqlite";
-import { countFinished, openDb, recentRuns, saveRun } from "./db";
+import { countFinished, hideJob, openDb, recentRuns, saveRun } from "./db";
 import { createRuns, type Runs } from "./runs";
 import { claudeProblem, EXPORT_STOPPED, exportedElsewhere, exportFailed, troubleMessage } from "./runTrouble";
 import { allEnd, ended, isAlive, JOB_SEARCH, pidsIn, REPO, setEnv, STAND_IN, tempDir } from "./runTestHelpers";
@@ -217,13 +217,24 @@ test("a run that finishes refreshes the snapshot: the exporter runs in the folde
   const folder = ownFolder();
   const waiting = (JSON.parse(readFileSync(join(REPO, "fixtures/demo-snapshot.json"), "utf8")) as { ranking: { new: number } }).ranking.new;
   const run = await play("normal");
-  expect(run).toMatchObject({ status: "finished", problem: null, refresh: { status: "done", waiting } });
+  expect(run).toMatchObject({ status: "finished", problem: null, refresh: { status: "done", waiting, unchecked: 0 } });
   const [exporter, ...more] = exports();
   expect(more).toEqual([]);
   expect(exporter!.argv).toEqual(["tools/export_snapshot.py"]);
   expect(exporter!.cwd).toBe(folder);
   expect(Object.keys(exporter!.env)).not.toContain("SNAPSHOT_PATH");
   expect(existsSync(join(folder, EXPORTED_SNAPSHOT))).toBe(true);
+});
+
+test("a finished run counts the visible postings in the new snapshot that still need the hidden-text check", async () => {
+  ownFolder();
+  // The fixture's two not_run jobs; its clean and flagged ones, and those with no value, don't count.
+  set({ STAND_IN_SNAPSHOT: join(REPO, "fixtures/posting-check-snapshot.json") });
+  expect(await play("normal")).toMatchObject({ status: "finished", refresh: { status: "done", unchecked: 2 } });
+  // A hidden job is off the screens (withHidden), so it doesn't count either.
+  const checked = JSON.parse(readFileSync(join(REPO, "fixtures/posting-check-snapshot.json"), "utf8")) as { jobs: { id: string; postingCheck?: string }[] };
+  hideJob(db, checked.jobs.find((job) => job.postingCheck === "not_run")!.id, "marked_closed");
+  expect(await play("normal")).toMatchObject({ status: "finished", refresh: { status: "done", unchecked: 1 } });
 });
 
 test("an exporter that fails, writes a snapshot that can't be used, or can't be found leaves the run finished, with what to do", async () => {
