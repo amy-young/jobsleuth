@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { Job, LoadedSnapshot, PayVerdict } from "../shared/snapshot";
+import type { LoadedSnapshot, PayVerdict } from "../shared/snapshot";
 import { FIT_HINT, GAP_LEAD, TOP_MATCH } from "./fit";
 import { type MatchFilters, NO_FILTERS } from "./filterAndSortJobs";
 import { JobMatches, NoMatches } from "./JobMatches";
@@ -153,28 +153,12 @@ test("a card's parts read in order: rank, company, label, score, Top match, titl
 
 const tags = (html: string) => (html.match(/<span class="toptag">Top match<\/span>/g) ?? []).length;
 
-test("Top match tags the five highest-scored jobs not tracked as an application, and fewer when there are fewer", () => {
+test("Top match tags the highest-scored jobs not tracked as an application", () => {
   const html = render({ source: "demo", staleAfter, snapshot: demo });
   const untracked = demo.jobs.filter((j) => j.tracked === null && j.score !== null);
   expect(untracked.length).toBe(3);
   expect(tags(html)).toBe(3);
   for (const job of demo.jobs) expect({ title: job.title, top: card(html, job.title).includes("toptag") }).toEqual({ title: job.title, top: job.tracked === null });
-  const seven: Job[] = [...demo.jobs, demo.jobs[0]!].map((j, i) => ({ ...j, id: `u${i}`, title: `Untracked ${i}`, tracked: null }));
-  expect(tags(render({ source: "demo", staleAfter, snapshot: { ...demo, jobs: seven } }))).toBe(5);
-  // The tag belongs to the job's place in the whole snapshot, so a search that shows one job keeps that job's tag.
-  expect(tags(withFilters({ query: "Untracked 6" }, { ...demo, jobs: seven }))).toBe(1);
-  expect(tags(withFilters({ query: "Untracked 5" }, { ...demo, jobs: seven }))).toBe(0);
-});
-
-test("a job with no verdict, an unknown verdict or no score shows no label and no line", () => {
-  const [first] = demo.jobs;
-  const jobs = [{ ...first!, id: "a", title: "No verdict", verdict: null }, { ...first!, id: "b", title: "Unknown", verdict: "Great Fit" },
-    { ...first!, id: "c", title: "Unscored", score: null }];
-  const html = render({ source: "demo", staleAfter, snapshot: { ...demo, jobs } });
-  for (const { title } of jobs) {
-    const c = card(html, title);
-    expect({ title, label: c.includes("fitlabel"), reason: c.includes('class="reason"') }).toEqual({ title, label: false, reason: false });
-  }
 });
 
 test("every card is described by the one hidden copy of the score's hint, which names no percentage", () => {

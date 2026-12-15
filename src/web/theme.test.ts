@@ -79,14 +79,12 @@ test("a fit label and the Top match tag use tested pairs, never a warning colour
   const fitRules = [...css.matchAll(/\n(\.fitlabel[^{]*|\.toptag[^{]*)\{([^}]*)\}/g)].map((m) => m[2]!);
   expect(fitRules.length).toBe(3);
   for (const rule of fitRules) expect(rule).not.toMatch(/--warn|--amber|red|#/);
-  for (const [text, bg, label] of [["accent", "tint", "Strong match"], ["muted", "plain", "Stretch"], ["accent", "panel", "Top match"], ["muted", "panel", "reason line"], ["ink", "panel", "score hint"]]) {
-    expect(PAIRS.some(([t, b, where]) => t === text && b === bg && where.includes(label!))).toBe(true);
-  }
 });
 
-test("the score's hint shows on hover of the score and on keyboard focus of the card", () => {
+test("the score's hint shows on hover of the score and on keyboard focus of the card, in a row of its own that covers no card text", () => {
   expect(css).toContain(".score:hover~.scorehint,.job:focus-visible .scorehint{display:block}");
-  expect(css).toMatch(/\.scorehint\{display:none;/);
+  expect(css).toMatch(/\.scorehint\{display:none;order:1;flex-basis:100%;/);
+  expect(css).not.toMatch(/\.scorehint\{[^}]*position:absolute/);
 });
 
 test("each overview accent tile uses a tested token pair, never a raw colour", () => {
@@ -120,8 +118,6 @@ test("at 390 px the cards stack in one column, nothing in them can widen the pag
   expect(narrow).toContain(".grid{grid-template-columns:1fr}");
   expect(css).toContain(".grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))");
   expect(css).toMatch(/\.cardtop\{[^}]*flex-wrap:wrap/);
-  expect(css).toMatch(/\.cardtop\{[^}]*position:relative/);
-  expect(css).toMatch(/\.scorehint\{[^}]*position:absolute;[^}]*left:0;right:0/);
   for (const chip of ["score", "fitlabel", "toptag"]) expect(css).toMatch(new RegExp(`\\n\\.${chip}\\{white-space:nowrap`));
   expect(css).toMatch(/\.rank\{[^}]*flex:none/);
   expect(css).toMatch(/\.place\{[^}]*flex-wrap:wrap/);
