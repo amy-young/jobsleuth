@@ -20,7 +20,7 @@ const THEMES = { light: tokens(":root"), dark: tokens("html\\.dark") };
 const PAIRS: [string, string, string][] = [
   ["ink", "bg", "match list, problem screen, search, Work style and sort labels, run summary inline code and code blocks"],
   ["muted", "bg", "no-matches notice under the controls, Work style counts and note, research gaps notice"],
-  ["ink", "panel", "brand name, header screen name and its summary's new-today count, match card title and company, details dialog text, search and sort field text, application company and role, research cards and benefits table, overview tile numbers, bar labels and scores, ask panel text, run panel and run history text, match card score hint"],
+  ["ink", "panel", "brand name, header screen name and its summary's new-today count, match card title and company, details dialog text, search and sort field text, application company and role, research cards and benefits table, overview tile numbers, bar labels and scores, ask panel text, run panel and run history text, match card score hint, Show buttons"],
   ["muted", "panel", "header summary line, why a run button in the header is off, focus box hint, theme toggle, nav items, location line, application tracker fit and dates, follow-up details, research age, benefit basis, overview tile labels and captions, run time, run history times, search and sort field borders (3:1 needed), match card reason line"],
   ["accent", "tint", "Demo data pill; Rank; Target, Floor and Total comp pay chips; active nav item; application stage chip; run status pill and the run history's Finished, Stopped and Failed pills; Not researched pill; overview violet tile; Strong match and Good match fit labels"],
   ["green", "good", "Up to date pill, score chip, Optimum pay chip, fits-your-preferences location chip, overview mint tile"],
@@ -31,7 +31,7 @@ const PAIRS: [string, string, string][] = [
   ["accent", "panel", "posting link in the details dialog, research source and benefit links, overview Open Reports link, run summary links, Top match tag"],
   ["accent", "bg", "Clear search button in the applications no-match notice, overview View all link"],
   ["muted", "bg", "overview subtitle, why a run button above a snapshot problem is off"],
-  ["panel", "accent", "Find jobs and its Start, Apply, Stop and Close; the chip of the report shown"],
+  ["panel", "accent", "Find jobs and its Start, Apply, Stop and Close; the chip of the report shown; Show buttons pressed"],
 ];
 
 function luminance(hex: string): number {
@@ -79,6 +79,12 @@ test("a fit label and the Top match tag use tested pairs, never a warning colour
   const fitRules = [...css.matchAll(/\n(\.fitlabel[^{]*|\.toptag[^{]*)\{([^}]*)\}/g)].map((m) => m[2]!);
   expect(fitRules.length).toBe(3);
   for (const rule of fitRules) expect(rule).not.toMatch(/--warn|--amber|red|#/);
+});
+
+test("the Show buttons use tested pairs: --ink on --panel, and --panel on --accent pressed, with the count in the button's colour", () => {
+  expect(css).toContain(".show button{padding:5px 10px;border-radius:7px;border:1px solid var(--line);background:var(--panel);color:var(--ink);");
+  expect(css).toContain(".show button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--panel)}");
+  expect(css).toContain(".controls .show .count{color:inherit;");
 });
 
 test("the score's hint shows on hover of the score and on keyboard focus of the card, in a row of its own that covers no card text", () => {

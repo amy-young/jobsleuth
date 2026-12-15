@@ -68,7 +68,7 @@ export function Reports({
  */
 function PayRanking({ snapshot }: { snapshot: Snapshot }) {
   const headingId = useId();
-  const ranked = filterAndSortJobs(snapshot.jobs, { ...NO_FILTERS, sort: "pay" });
+  const ranked = filterAndSortJobs(snapshot, { ...NO_FILTERS, sort: "pay" });
   return (
     <section className="payranking" aria-labelledby={headingId}>
       <h2 id={headingId}>Pay ranking</h2>

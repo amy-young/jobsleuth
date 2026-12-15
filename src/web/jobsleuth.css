@@ -60,6 +60,13 @@ h2{font-size:23px;letter-spacing:-.8px}
 .controls input[type=radio]{width:18px;height:18px;margin:0;accent-color:var(--accent)}
 .controls .count{color:var(--muted)}
 #workstyle-note{flex-basis:100%}
+/* The Show row under the controls: All, New today and Top matches as aria-pressed toggle buttons in a wrapping row of
+   its own. Unpressed is --ink on --panel with a --line border; pressed is --panel on --accent (white in light; white on
+   the dark --accent misses 4.5:1, so this is the theme's tested pair). The count takes the button's own colour. */
+.controls .show{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px}
+.show button{padding:5px 10px;border-radius:7px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:14px;white-space:nowrap}
+.show button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--panel)}
+.controls .show .count{color:inherit;font-weight:650}
 .notice{padding:14px 0;color:var(--muted)}
 /* The no-match notice's way back: an underlined accent text button (theme.test.ts holds the accent to 4.5:1 on the page),
    with the browser's own focus ring. */
