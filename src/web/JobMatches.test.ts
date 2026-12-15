@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { LoadedSnapshot, PayVerdict } from "../shared/snapshot";
+import type { Job, LoadedSnapshot, PayVerdict } from "../shared/snapshot";
+import { FIT_HINT, GAP_LEAD, TOP_MATCH } from "./fit";
 import { type MatchFilters, NO_FILTERS } from "./filterAndSortJobs";
 import { JobMatches, NoMatches } from "./JobMatches";
 import { focusTarget } from "./MatchCards";
@@ -29,10 +30,10 @@ const card = (html: string, title: string) => {
 
 test("every card is a button that opens a dialog, and the one dialog is empty until a card opens it", () => {
   const html = render({ source: "demo", staleAfter, snapshot: demo });
-  const buttons = html.match(/<li><button type="button" class="job" aria-haspopup="dialog">/g) ?? [];
+  const buttons = html.match(/<li><button type="button" class="job" aria-haspopup="dialog" aria-describedby="[^"]+">/g) ?? [];
   expect(buttons.length).toBe(demo.jobs.length);
   expect(html).not.toContain('<li class="job"');
-  expect(html).toContain('</ol><dialog aria-labelledby="detail-title"></dialog>');
+  expect(html).toMatch(/<\/ol><span id="[^"]+" hidden="">[^<]*<\/span><dialog aria-labelledby="detail-title"><\/dialog>$/);
   expect(html).toEndWith("</dialog>");
 });
 
@@ -104,16 +105,98 @@ test("no location verdict or raw category reaches the screen", () => {
   expect(html).not.toContain(">FLAG<");
 });
 
-test("the fit verdict and the language flag stay off the cards", () => {
+test("the fit verdict shows only as its label, and the language flag and location reasons stay off the cards", () => {
   const [first] = demo.jobs;
   const job = { ...first!, verdict: "Strong Fit", languageFlag: { note: "Requires German" } };
   const html = render({ source: "demo", staleAfter, snapshot: { ...demo, jobs: [job] } });
   expect(html).not.toContain("Strong Fit");
+  expect(html).toContain("Strong match");
   expect(html).not.toContain("Requires German");
   const reasons = demo.jobs.flatMap((j) => (j.locationFlag?.reason ? [j.locationFlag.reason] : []));
   expect(reasons.length).toBeGreaterThan(0);
   const all = render({ source: "demo", staleAfter, snapshot: demo });
   for (const reason of reasons) expect(all).not.toContain(reason);
+});
+
+const esc = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("'", "&#x27;");
+const label = (icon: string, text: string, tone: string) => `<span class="fitlabel ${tone}"><span aria-hidden="true">${icon}</span> ${text}</span>`;
+const reason = (text: string) => `<span class="reason">${esc(text)}</span>`;
+
+test("each demo card shows its fit label and the line under the title that its verdict calls for", () => {
+  const html = render({ source: "demo", staleAfter, snapshot: demo });
+  const byTitle = (title: string) => demo.jobs.find((j) => j.title === title)!;
+  for (const [title, icon, text, tone, line] of [
+    ["AI Enablement Lead", "★", "Strong match", "accent", "strengths"],
+    ["Deployment Strategist", "★", "Strong match", "accent", "strengths"],
+    ["AI Operations Program Manager", "✓", "Good match", "accent", "strengths"],
+    ["Product Marketing Manager, AI", "✓", "Good match", "accent", "strengths"],
+    ["Senior UX Researcher, AI Products", "◐", "Possible match", "plain", "strengths"],
+    ["Consumer Insights Manager", "↗", "Stretch", "plain", "gaps"],
+  ] as const) {
+    const job = byTitle(title);
+    const want = line === "gaps" ? GAP_LEAD + job.gaps[0]! : job.strengths[0]!;
+    const c = card(html, title);
+    expect({ title, label: c.includes(label(icon, text, tone)), reason: c.includes(reason(want)) }).toEqual({ title, label: true, reason: true });
+  }
+  expect(card(html, "Consumer Insights Manager")).toContain('<span class="reason">To close the gap: Total cash');
+  for (const raw of ["Strong Fit", "Good Fit", "Moderate Fit", "Weak Fit"]) expect(html).not.toContain(raw);
+});
+
+test("a card's parts read in order: rank, company, label, score, Top match, title, reason", () => {
+  const top = card(render({ source: "demo", staleAfter, snapshot: demo }), "AI Operations Program Manager");
+  const at = ['<span class="rank">#3</span>', "Bluefin Robotics", "Good match", '<span class="score">', `>${TOP_MATCH}<`,
+    '<span class="title">', '<span class="reason">'].map((part) => top.indexOf(part));
+  expect(at.every((p) => p >= 0)).toBe(true);
+  expect(at).toEqual([...at].sort((a, b) => a - b));
+  expect(top).toContain(`<span class="scorehint" aria-hidden="true">${esc(FIT_HINT)}</span>`);
+});
+
+const tags = (html: string) => (html.match(/<span class="toptag">Top match<\/span>/g) ?? []).length;
+
+test("Top match tags the five highest-scored jobs not tracked as an application, and fewer when there are fewer", () => {
+  const html = render({ source: "demo", staleAfter, snapshot: demo });
+  const untracked = demo.jobs.filter((j) => j.tracked === null && j.score !== null);
+  expect(untracked.length).toBe(3);
+  expect(tags(html)).toBe(3);
+  for (const job of demo.jobs) expect({ title: job.title, top: card(html, job.title).includes("toptag") }).toEqual({ title: job.title, top: job.tracked === null });
+  const seven: Job[] = [...demo.jobs, demo.jobs[0]!].map((j, i) => ({ ...j, id: `u${i}`, title: `Untracked ${i}`, tracked: null }));
+  expect(tags(render({ source: "demo", staleAfter, snapshot: { ...demo, jobs: seven } }))).toBe(5);
+  // The tag belongs to the job's place in the whole snapshot, so a search that shows one job keeps that job's tag.
+  expect(tags(withFilters({ query: "Untracked 6" }, { ...demo, jobs: seven }))).toBe(1);
+  expect(tags(withFilters({ query: "Untracked 5" }, { ...demo, jobs: seven }))).toBe(0);
+});
+
+test("a job with no verdict, an unknown verdict or no score shows no label and no line", () => {
+  const [first] = demo.jobs;
+  const jobs = [{ ...first!, id: "a", title: "No verdict", verdict: null }, { ...first!, id: "b", title: "Unknown", verdict: "Great Fit" },
+    { ...first!, id: "c", title: "Unscored", score: null }];
+  const html = render({ source: "demo", staleAfter, snapshot: { ...demo, jobs } });
+  for (const { title } of jobs) {
+    const c = card(html, title);
+    expect({ title, label: c.includes("fitlabel"), reason: c.includes('class="reason"') }).toEqual({ title, label: false, reason: false });
+  }
+});
+
+test("every card is described by the one hidden copy of the score's hint, which names no percentage", () => {
+  const html = render({ source: "demo", staleAfter, snapshot: demo });
+  const ids = [...html.matchAll(/class="job" aria-haspopup="dialog" aria-describedby="([^"]+)"/g)].map((m) => m[1]);
+  expect(ids.length).toBe(demo.jobs.length);
+  expect(new Set(ids).size).toBe(1);
+  const hint = [...html.matchAll(/<span id="([^"]+)" hidden="">([^<]*)<\/span>/g)];
+  expect(hint.map((m) => [m[1], m[2]])).toEqual([[ids[0], esc(FIT_HINT)]]);
+  expect(html).not.toContain("%<");
+  expect(FIT_HINT).not.toContain("%");
+});
+
+test("markup in a fit reason shows as text on the card", () => {
+  const hostile = fixture("hostile-snapshot.json");
+  const jobs = hostile.jobs.map((j, i) => ({ ...j, verdict: i % 2 ? "Weak Fit" : "Strong Fit" }));
+  const html = render({ source: "own", staleAfter, snapshot: { ...hostile, jobs } });
+  const reasons = [...html.matchAll(/<span class="reason">([^<]*)<\/span>/g)].map((m) => m[1]!);
+  expect(reasons.length).toBe(jobs.length);
+  expect(reasons.some((r) => r.includes("&lt;svg onload=alert(1)&gt;"))).toBe(true);
+  expect(reasons.some((r) => r.startsWith("To close the gap: ") && r.includes("&lt;script&gt;"))).toBe(true);
+  for (const tag of ["<svg onload", "<script", "<iframe", "<b ", "<a "]) expect(html).not.toContain(tag);
 });
 
 test("markup in a snapshot shows as text", () => {
