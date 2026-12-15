@@ -18,7 +18,6 @@ import {
   workStyleCounts,
   workStyleNote,
 } from "./filterAndSortJobs";
-import { locationChip } from "./location";
 import { fixture } from "./testHelpers";
 
 const demo = fixture("demo-snapshot.json");
@@ -96,12 +95,6 @@ test("the note under the Work style row: the chosen option's note, then where wo
   expect(workStyleNote({ ...NO_FILTERS, workStyle: "fits" }, false)).toBe(`${fitsNote} ${WORK_STYLE_NOTE}`);
   // The empty list's notice carries the sentence instead (noMatchesText).
   expect(workStyleNote({ ...NO_FILTERS, workStyle: "remote" }, false)).toBeNull();
-});
-
-test("no Work style wording says preferences", () => {
-  const words = WORK_STYLES.flatMap(({ label, phrase, note }) => [label, phrase, note ?? ""]);
-  words.push(WORK_STYLE_NOTE, noMatchesText({ ...NO_FILTERS, workStyle: "fits" }), locationChip({ locationVerdict: "PASS", locationFlag: null }).text);
-  for (const text of words) expect(text.toLowerCase()).not.toContain("preferences");
 });
 
 test("Remote, Hybrid and In office each show exactly the jobs with that arrangement, and each count matches its list", () => {

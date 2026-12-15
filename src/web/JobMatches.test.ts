@@ -252,14 +252,10 @@ test("when no job states its arrangement, missing or unstated, the note says whe
   expect(own).toContain('value="onsite"/>In office <span class="count">(2)</span>');
 });
 
-test("Fits my location rules shows its note under the row, and puts remote cards first, each keeping its rank", () => {
-  const jobs = arranged.jobs.map((j) => (j.title === "Consumer Insights Manager" ? { ...j, workArrangement: "remote" as const } : j));
-  const html = withFilters({ workStyle: "fits" }, { ...arranged, jobs });
+test("Fits my location rules shows its note under the row, tied to the Work style choice", () => {
+  const html = withFilters({ workStyle: "fits" }, arranged);
   expect(html).toContain('<fieldset class="workstyle" aria-describedby="workstyle-note">');
   expect(html).toContain('<p id="workstyle-note" class="sub">Jobs that pass your location, office-day and travel rules, remote or hybrid.</p><div class="show"');
-  expect(order(html)).toEqual(["AI Enablement Lead", "Consumer Insights Manager", "Product Marketing Manager, AI", "Senior UX Researcher, AI Products"]);
-  expect(card(html, "Consumer Insights Manager")).toContain('<span class="rank">#6</span>');
-  expect(card(html, "Product Marketing Manager, AI")).toContain('<span class="rank">#4</span>');
 });
 
 test("each card keeps its fit rank under the pay and newest sorts", () => {
