@@ -255,7 +255,7 @@ test("when no job states its arrangement, missing or unstated, the note says whe
 test("Fits my location rules shows its note under the row, tied to the Work style choice", () => {
   const html = withFilters({ workStyle: "fits" }, arranged);
   expect(html).toContain('<fieldset class="workstyle" aria-describedby="workstyle-note">');
-  expect(html).toContain('<p id="workstyle-note" class="sub">Jobs that pass your location, office-day and travel rules, remote or hybrid.</p><div class="show"');
+  expect(html).toContain('<p id="workstyle-note" class="sub">Jobs that pass your location, office-day and travel rules.</p><div class="show"');
 });
 
 test("each card keeps its fit rank under the pay and newest sorts", () => {

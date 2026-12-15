@@ -28,7 +28,7 @@ export const WORK_STYLES: { key: WorkStyle; label: string; phrase: string; note?
     key: "fits",
     label: "Fits my location rules",
     phrase: "that fit your location rules",
-    note: "Jobs that pass your location, office-day and travel rules, remote or hybrid.",
+    note: "Jobs that pass your location, office-day and travel rules.",
   },
   { key: "remote", label: ARRANGEMENT_WORDS.remote, phrase: "that are remote" },
   { key: "hybrid", label: ARRANGEMENT_WORDS.hybrid, phrase: "that are hybrid" },

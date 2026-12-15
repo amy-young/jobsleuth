@@ -87,7 +87,7 @@ test("under Fits my location rules with the Fit sort, remote jobs come first, th
 });
 
 test("the note under the Work style row: the chosen option's note, then where work style comes from when no job states it", () => {
-  const fitsNote = "Jobs that pass your location, office-day and travel rules, remote or hybrid.";
+  const fitsNote = "Jobs that pass your location, office-day and travel rules.";
   expect(workStyleNote({ ...NO_FILTERS, workStyle: "fits" }, true)).toBe(fitsNote);
   expect(workStyleNote(NO_FILTERS, true)).toBeNull();
   expect(workStyleNote({ ...NO_FILTERS, workStyle: "remote" }, true)).toBeNull();
