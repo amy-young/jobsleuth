@@ -77,6 +77,8 @@ export interface Job {
   workArrangement?: "remote" | "hybrid" | "onsite" | "unstated";
   /** Office days a week, when stated; absent in older snapshots. */
   officeDays?: number | null;
+  /** Whether Rank's hidden-text check on the posting ran and what it found; absent means unknown (snapshots exported before the field), not unchecked. */
+  postingCheck?: "clean" | "flagged" | "not_run";
 }
 
 export type Bucket = "Drafted" | "Active" | "Interview" | "Offer" | "Hired" | "Rejected/Closed";
