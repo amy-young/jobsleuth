@@ -32,8 +32,8 @@ export function focusTarget<T>(cards: ReadonlyMap<string, T>, jobId: string | nu
 // dialog closes, so it is the card on screen now, wherever a search or sort has moved it, else on `fallbackFocus`.
 // The closed dialog keeps the last job's content, hidden, so opening never waits on that event. With no jobs there is
 // no list, and the dialog stays.
-// "Not for me", a button under each card (in its list item, outside the card's button) and in the dialog, and the dialog's "This job is closed" hide the job, for
-// that reason: the server answers the snapshot without it, which replaces the one shown (SnapshotChange), the dialog
+// "Not for me", a button under each card (in its list item, outside the card's button) and in the dialog, and the
+// dialog's "This job is closed" hide the job, for that reason: the server answers the snapshot without it, which replaces the one shown (SnapshotChange), the dialog
 // closes, and the Undo notice above the cards says which job was hidden, inside the status region, so the hide is
 // announced. Focus goes to its Undo, or, for a reason that asks (HIDE_REASONS' asksWhy), to the first choice of the
 // "What didn't work?" form (WhyForm) under the notice, outside the status region so its labels aren't read out as one.
