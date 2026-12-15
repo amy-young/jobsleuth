@@ -60,7 +60,7 @@ test("each card shows its location with the pin icon and a location chip in plai
   const html = render({ source: "demo", staleAfter, snapshot: demo });
   const top = card(html, "AI Enablement Lead");
   expect(top).toContain('<span class="place"><span><svg class="ico"');
-  expect(top).toContain(`</svg>United States</span><span class="flag good">${FITS_ICON}Fits your preferences</span></span>`);
+  expect(top).toContain(`</svg>United States</span><span class="flag good">${FITS_ICON}Fits your location rules</span></span>`);
   const flagged = demo.jobs.find((job) => job.locationFlag?.category === "office days unstated")!;
   expect(card(html, flagged.title)).toContain(`<span class="flag check">${FLAG_ICON}`);
   expect(card(html, flagged.title)).toContain("</svg>Office days unstated</span>");
@@ -69,9 +69,9 @@ test("each card shows its location with the pin icon and a location chip in plai
 
 test("a card's chip leads with the work arrangement and office days when the snapshot states them", () => {
   const html = render({ source: "own", staleAfter, snapshot: arranged });
-  expect(card(html, "AI Enablement Lead")).toContain(`<span class="flag good">${FITS_ICON}Remote · fits your preferences</span>`);
-  expect(card(html, "Product Marketing Manager, AI")).toContain(`${FITS_ICON}Hybrid · 3 office days · fits your preferences</span>`);
-  expect(card(html, "Senior UX Researcher, AI Products")).toContain(`${FITS_ICON}Fits your preferences</span>`);
+  expect(card(html, "AI Enablement Lead")).toContain(`<span class="flag good">${FITS_ICON}Remote · fits your location rules</span>`);
+  expect(card(html, "Product Marketing Manager, AI")).toContain(`${FITS_ICON}Hybrid · 3 office days · fits your location rules</span>`);
+  expect(card(html, "Senior UX Researcher, AI Products")).toContain(`${FITS_ICON}Fits your location rules</span>`);
   expect(card(html, "AI Operations Program Manager")).toContain('<span class="flag check">');
   expect(card(html, "AI Operations Program Manager")).toContain("</svg>Hybrid · office days unstated</span>");
 });
@@ -93,7 +93,7 @@ test("an unchecked location is grey, and a job with no location still renders a 
   expect(card(html, "Unchecked")).toContain('<span class="flag none">Location not checked</span>');
   const nowhere = card(html, "Nowhere");
   for (const part of ['<span class="title">Nowhere</span>', '<span class="paychip accent">', "</svg>Location not listed</span>",
-    `<span class="flag good">${FITS_ICON}Fits your preferences</span>`]) expect(nowhere).toContain(part);
+    `<span class="flag good">${FITS_ICON}Fits your location rules</span>`]) expect(nowhere).toContain(part);
 });
 
 test("a match with no score says Not scored", () => {
@@ -228,7 +228,7 @@ test("a search box, a Work style choice and a sort open the screen, above the ca
   expect(html).toContain('<label class="search"><span>Search the jobs below</span><input type="search" autoComplete="off" value=""/></label>');
   expect(html).toContain('<fieldset class="workstyle" aria-describedby="workstyle-note"><legend>Work style</legend>' +
     '<label><input type="radio" name="workstyle" checked="" value="any"/>Any <span class="count">(6)</span></label>' +
-    '<label><input type="radio" name="workstyle" value="fits"/>Fits my preferences <span class="count">(4)</span></label>' +
+    '<label><input type="radio" name="workstyle" value="fits"/>Fits my location rules <span class="count">(4)</span></label>' +
     '<label><input type="radio" name="workstyle" value="remote"/>Remote <span class="count">(0)</span></label>' +
     '<label><input type="radio" name="workstyle" value="hybrid"/>Hybrid <span class="count">(0)</span></label>' +
     '<label><input type="radio" name="workstyle" value="onsite"/>In office <span class="count">(0)</span></label></fieldset>');
@@ -252,6 +252,16 @@ test("when no job states its arrangement, missing or unstated, the note says whe
   expect(own).toContain('value="onsite"/>In office <span class="count">(2)</span>');
 });
 
+test("Fits my location rules shows its note under the row, and puts remote cards first, each keeping its rank", () => {
+  const jobs = arranged.jobs.map((j) => (j.title === "Consumer Insights Manager" ? { ...j, workArrangement: "remote" as const } : j));
+  const html = withFilters({ workStyle: "fits" }, { ...arranged, jobs });
+  expect(html).toContain('<fieldset class="workstyle" aria-describedby="workstyle-note">');
+  expect(html).toContain('<p id="workstyle-note" class="sub">Jobs that pass your location, office-day and travel rules, remote or hybrid.</p><div class="show"');
+  expect(order(html)).toEqual(["AI Enablement Lead", "Consumer Insights Manager", "Product Marketing Manager, AI", "Senior UX Researcher, AI Products"]);
+  expect(card(html, "Consumer Insights Manager")).toContain('<span class="rank">#6</span>');
+  expect(card(html, "Product Marketing Manager, AI")).toContain('<span class="rank">#4</span>');
+});
+
 test("each card keeps its fit rank under the pay and newest sorts", () => {
   const byPay = withFilters({ sort: "pay" });
   expect(order(byPay)[0]).toBe("AI Operations Program Manager");
@@ -267,7 +277,7 @@ test("a search and a work style narrow the cards together, which keep their fit 
   const html = withFilters({ query: "seattle", workStyle: "fits" });
   expect(order(html)).toEqual(["Product Marketing Manager, AI", "Consumer Insights Manager"]);
   expect(card(html, "Consumer Insights Manager")).toContain('<span class="rank">#6</span>');
-  expect(html).toContain('<input type="radio" name="workstyle" checked="" value="fits"/>Fits my preferences <span class="count">(2)</span>');
+  expect(html).toContain('<input type="radio" name="workstyle" checked="" value="fits"/>Fits my location rules <span class="count">(2)</span>');
   expect(html).toContain('value="any"/>Any <span class="count">(3)</span>');
 });
 

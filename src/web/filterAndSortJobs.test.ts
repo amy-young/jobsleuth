@@ -16,7 +16,9 @@ import {
   WORK_STYLES,
   WORK_STYLE_NOTE,
   workStyleCounts,
+  workStyleNote,
 } from "./filterAndSortJobs";
+import { locationChip } from "./location";
 import { fixture } from "./testHelpers";
 
 const demo = fixture("demo-snapshot.json");
@@ -62,10 +64,44 @@ test("a job with no location still matches on title or company, and searching it
   expect(titles({ query: "x" }, [odd])).toEqual([]);
 });
 
-test("Fits my preferences shows only passed locations, hiding flagged and unchecked ones", () => {
+test("Fits my location rules shows only passed locations, hiding flagged and unchecked ones", () => {
   expect(titles({ workStyle: "fits" })).toEqual(BY_FIT.filter((t) => t !== "Deployment Strategist" && t !== "AI Operations Program Manager"));
   const jobs = [job("pass", { locationVerdict: "PASS" }), job("flag", { locationVerdict: "FLAG" }), job("none")];
   expect(titles({ workStyle: "fits" }, jobs)).toEqual(["Title pass"]);
+});
+
+test("under Fits my location rules with the Fit sort, remote jobs come first, then the rest, each in fit order, keeping their ranks", () => {
+  // The fixture's lowest fit, an in-office job, made remote: it moves up ahead of every job that is not remote.
+  const jobs = arranged.jobs.map((j) => (j.title === "Consumer Insights Manager" ? { ...j, workArrangement: "remote" as const } : j));
+  const list = (filters: Partial<MatchFilters>) => filterAndSortJobs({ jobs, today: arranged.today }, { ...NO_FILTERS, ...filters });
+  const fits = list({ workStyle: "fits" });
+  expect(fits.map(({ job }) => job.title)).toEqual(["AI Enablement Lead", "Consumer Insights Manager",
+    "Product Marketing Manager, AI", "Senior UX Researcher, AI Products"]);
+  const anyRank = new Map(list({}).map(({ job, rank, top }) => [job.id, { rank, top }]));
+  for (const { job, rank, top } of fits) expect({ rank, top }).toEqual(anyRank.get(job.id)!);
+  // Any, and Fits under the other sorts, keep the order they had: no remote grouping.
+  const titlesOf = (filters: Partial<MatchFilters>) => list(filters).map(({ job }) => job.title);
+  expect(titlesOf({}).at(-1)).toBe("Consumer Insights Manager");
+  for (const sort of ["pay", "newest"] as const) {
+    expect(titlesOf({ workStyle: "fits", sort })).toEqual(titlesOf({ sort }).filter((t) => fits.some(({ job }) => job.title === t)));
+  }
+});
+
+test("the note under the Work style row: the chosen option's note, then where work style comes from when no job states it", () => {
+  const fitsNote = "Jobs that pass your location, office-day and travel rules, remote or hybrid.";
+  expect(workStyleNote({ ...NO_FILTERS, workStyle: "fits" }, true)).toBe(fitsNote);
+  expect(workStyleNote(NO_FILTERS, true)).toBeNull();
+  expect(workStyleNote({ ...NO_FILTERS, workStyle: "remote" }, true)).toBeNull();
+  expect(workStyleNote(NO_FILTERS, false)).toBe(WORK_STYLE_NOTE);
+  expect(workStyleNote({ ...NO_FILTERS, workStyle: "fits" }, false)).toBe(`${fitsNote} ${WORK_STYLE_NOTE}`);
+  // The empty list's notice carries the sentence instead (noMatchesText).
+  expect(workStyleNote({ ...NO_FILTERS, workStyle: "remote" }, false)).toBeNull();
+});
+
+test("no Work style wording says preferences", () => {
+  const words = WORK_STYLES.flatMap(({ label, phrase, note }) => [label, phrase, note ?? ""]);
+  words.push(WORK_STYLE_NOTE, noMatchesText({ ...NO_FILTERS, workStyle: "fits" }), locationChip({ locationVerdict: "PASS", locationFlag: null }).text);
+  for (const text of words) expect(text.toLowerCase()).not.toContain("preferences");
 });
 
 test("Remote, Hybrid and In office each show exactly the jobs with that arrangement, and each count matches its list", () => {
@@ -231,7 +267,7 @@ test("the no-matches text names the search and the work style in words", () => {
   expect(noMatchesText({ ...NO_FILTERS, workStyle: "remote" })).toBe("No matches that are remote.");
   expect(noMatchesText({ ...NO_FILTERS, workStyle: "hybrid" })).toBe("No matches that are hybrid.");
   expect(noMatchesText({ ...NO_FILTERS, workStyle: "onsite" })).toBe("No matches that are in office.");
-  expect(noMatchesText({ ...NO_FILTERS, query: "zebra", workStyle: "fits" })).toBe("No matches for “zebra” that fit your preferences.");
+  expect(noMatchesText({ ...NO_FILTERS, query: "zebra", workStyle: "fits" })).toBe("No matches for “zebra” that fit your location rules.");
   expect(noMatchesText(NO_FILTERS)).toBe("No matches in this snapshot.");
 });
 
@@ -248,7 +284,7 @@ test("with no job stating its arrangement, choosing Remote, Hybrid or In office 
     expect(noMatchesText({ ...NO_FILTERS, workStyle }, false)).toBe(WORK_STYLE_NOTE);
     expect(noMatchesText({ ...NO_FILTERS, query: "zebra", workStyle }, false)).toBe(WORK_STYLE_NOTE);
   }
-  expect(noMatchesText({ ...NO_FILTERS, query: "zebra", workStyle: "fits" }, false)).toBe("No matches for “zebra” that fit your preferences.");
+  expect(noMatchesText({ ...NO_FILTERS, query: "zebra", workStyle: "fits" }, false)).toBe("No matches for “zebra” that fit your location rules.");
   expect(noMatchesText({ ...NO_FILTERS, workStyle: "remote" }, true)).toBe("No matches that are remote.");
 });
 
@@ -274,6 +310,8 @@ test("stored match filters keep each valid field and put back the default for ea
   const kept: MatchFilters = { query: "seattle", workStyle: "hybrid", newToday: true, topOnly: true, sort: "newest" };
   expect(matchFiltersFrom(kept)).toEqual(kept);
   for (const { key } of WORK_STYLES) expect(matchFiltersFrom({ ...kept, workStyle: key })).toEqual({ ...kept, workStyle: key });
+  // A Fits choice saved before it was named Fits my location rules still opens on it.
+  expect(matchFiltersFrom({ workStyle: "fits" }).workStyle).toBe("fits");
   expect(matchFiltersFrom({ ...kept, sort: "salary" })).toEqual({ ...kept, sort: "fit" });
   expect(matchFiltersFrom({ ...kept, sort: 1 })).toEqual({ ...kept, sort: "fit" });
   expect(matchFiltersFrom({ ...kept, query: 42 })).toEqual({ ...kept, query: "" });
