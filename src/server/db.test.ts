@@ -92,7 +92,7 @@ test("a runs table from before questions gains their columns and keeps its runs,
   old.close();
   const reopened = openDb(path);
   try {
-    expect(recentRuns(reopened).map(({ id, summary }) => [id, summary])).toEqual([["old", "Ranked."]]);
+    expect(recentRuns(reopened).map(({ id, summary, refused }) => [id, summary, refused])).toEqual([["old", "Ranked.", []]]);
     saveRun(reopened, run("r1", WAITING), "s-1");
     expect(waitingRun(reopened)?.session).toBe("s-1");
   } finally {
@@ -156,7 +156,7 @@ test("a run saved again replaces what was saved of it, and keeps its type, focus
   saveRun(db, run("r1", { type: "scrape", focus: "product", status: "running", endedAt: null }));
   saveRun(db, run("r1", { type: "scrape", focus: "product", status: "failed", summary: "Some of it.", problem: "It broke." }));
   expect(recentRuns(db)).toEqual([
-    { id: "r1", type: "scrape", focus: "product", status: "failed", startedAt: at(15, 9).toISOString(), endedAt: at(15, 10).toISOString(), summary: "Some of it.", problem: "It broke.", documents: null },
+    { id: "r1", type: "scrape", focus: "product", status: "failed", startedAt: at(15, 9).toISOString(), endedAt: at(15, 10).toISOString(), summary: "Some of it.", problem: "It broke.", documents: null, refused: [] },
   ]);
 });
 
@@ -185,6 +185,27 @@ test("runs finished counts only finished runs, by when they ended, over the same
   saveRun(db, run("today"));
   for (const status of ["stopped", "failed", "interrupted", "running"] as const) saveRun(db, run(status, { status }));
   expect(countFinished(db, now())).toBe(2);
+});
+
+const REFUSED: Run["refused"] = [
+  { what: "Run curl https://apply.example.com/submit", reason: "never" },
+  { what: "Run ls && pwd", reason: "denied" },
+];
+
+test("what a run was refused is saved with it, denied steps included; an older row, or one saved in another shape, has none", () => {
+  saveRun(db, run("none"));
+  saveRun(db, run("refused", { refused: REFUSED }));
+  for (const [id, saved] of [["old", null], ["not-json", "["], ["object", "{}"], ["unknown", '[{"what":"Run x","reason":"blocked"}]'], ["no-what", '[{"reason":"never"}]']] as const) {
+    saveRun(db, run(id));
+    db.query("UPDATE runs SET refused = ? WHERE id = ?").run(saved, id);
+  }
+  const refused = Object.fromEntries(recentRuns(db).map(({ id, refused }) => [id, refused]));
+  expect(refused).toEqual({ refused: REFUSED, none: [], old: [], "not-json": [], object: [], unknown: [], "no-what": [] });
+});
+
+test("a waiting run keeps what it was refused, so ending after a restart saves the whole list", () => {
+  saveRun(db, run("r1", { ...WAITING, refused: REFUSED }), "s-1");
+  expect(waitingRun(db)?.run.refused).toEqual(REFUSED);
 });
 
 const BOTH = { cv: "cv/a.pdf", coverLetter: "cover_letters/a.pdf" };

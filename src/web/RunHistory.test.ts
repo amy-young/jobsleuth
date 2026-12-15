@@ -2,12 +2,13 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { runDocumentHref } from "../shared/documents";
-import type { PastRun } from "../shared/run";
+import type { PastRun, Run } from "../shared/run";
 import { createApp } from "../server/app";
-import { openDb } from "../server/db";
+import { openDb, recentRuns } from "../server/db";
 import { createRuns } from "../server/runs";
 import { ended, JOB_SEARCH, setEnv, STAND_IN, until } from "../server/runTestHelpers";
 import { fetchHistory } from "./runClient";
+import { RunPanelView } from "./RunPanel";
 import { RunHistoryView } from "./RunHistory";
 import { DraftResult } from "./DraftResult";
 import { historyEmptyText, missingDocumentText, NOT_SUBMITTED, pastRunTimeText } from "./runText";
@@ -23,7 +24,7 @@ afterAll(() => {
 });
 
 const past = (change: Partial<PastRun> = {}): PastRun => ({
-  id: "r1", type: "rank", focus: null, status: "finished", startedAt: "2026-11-20T10:00:00.000Z", endedAt: "2026-11-20T10:03:05.000Z", summary: null, problem: null, documents: null, ...change,
+  id: "r1", type: "rank", focus: null, status: "finished", startedAt: "2026-11-20T10:00:00.000Z", endedAt: "2026-11-20T10:03:05.000Z", summary: null, problem: null, documents: null, refused: [], ...change,
 });
 const view = (runs: PastRun[] | null, problem: string | null = null) => renderToStaticMarkup(createElement(RunHistoryView, { runs, problem }));
 
@@ -66,6 +67,32 @@ test("a saved Apply run that drafted shows, under its head, the not-submitted no
   expect(drafted).toContain(missingDocumentText("coverLetter"));
   expect(old).not.toContain("draftresult");
 });
+
+test("a stand-in Rank run's refused steps show nothing while it goes, then the closed block in the panel and in Runs once it ends", async () => {
+  const restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_DELAY_MS: "50", STAND_IN_RUN: "refused" });
+  const db = openDb(":memory:");
+  const runs = createRuns(db);
+  const panel = (run: Run) => renderToStaticMarkup(createElement(RunPanelView, { run, now: new Date(), onStop: async () => null, onReply: async () => null, onAnswerQuestion: async () => null, onDismiss: () => {} }));
+  try {
+    runs.start("rank");
+    const going = structuredClone(await until("a refusal while it goes", () => (runs.answer().run?.refused.length && runs.answer().run?.status === "running" ? runs.answer().run : null)));
+    expect(panel(going)).not.toContain("quietsteps");
+    expect(panel(going)).not.toContain("curl");
+    const run = await ended(runs);
+    const [saved] = recentRuns(db);
+    for (const html of [panel(run), view([saved!])]) {
+      expect(html).toContain("<strong>Claude tried 2 steps that JobSleuth doesn&#x27;t allow</strong>");
+      expect(html).toContain("<p>JobSleuth limits what Claude can do on your computer. Claude finished without these steps, and you don&#x27;t need to do anything.</p>");
+      expect(html).toContain("<details><summary>Show the steps</summary>");
+      expect(html).toContain('<span class="pill">Refused</span> Run curl https://apply.example.com/submit');
+      expect(html).toContain('<span class="pill">Refused</span> Change job_search_tracker.csv');
+    }
+  } finally {
+    await runs.close();
+    db.close();
+    restoreEnv();
+  }
+}, 30_000);
 
 test("a history that can't be read says so, and the page carries on", async () => {
   const problem = await fetchHistory(async () => new Response("<html>", { status: 500 })).then(() => null, (err: Error) => err.message);

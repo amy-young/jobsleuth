@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { ruleMatches } from "../../fixtures/permissionRules";
 import { answerPrompt, BUTTONS, claudeArgs, claudeEnv, decisionPrompt } from "./claudeCommand";
 import { PROMPT_TOOL } from "./permissionPrompt";
-import { CLEANUP_PROGRAM, PROFILE_FILES, RECORD_FOLDERS, TRACKER } from "./runPolicy";
+import { CLEANUP_PROGRAM, PROFILE_FILES, READ_POSTING, RECORD_FOLDERS, TRACKER } from "./runPolicy";
 import { type Covers, denyRules } from "./runRules";
 
 // What every run is started with: the first of the three layers. runs.test.ts shows that the arguments reach the
@@ -114,6 +114,14 @@ test("Claude is asked to use one plain command at a time, told how to ask the ow
   expect(advice).toContain("ask with AskUserQuestion. The run pauses until they answer");
   expect(advice).not.toContain("can't be answered");
   expect(claudeEnv({}).CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT).toBe("0");
+});
+
+test("Rank is told to pipe each posting straight into the posting check, in the form the policy allows, and to save no posting to a file", () => {
+  const advice = after("--append-system-prompt")!;
+  expect(advice).toContain(READ_POSTING);
+  expect(advice).toContain("never save a posting to a file first");
+  expect(advice).toContain("write no other file");
+  expect(advice).not.toContain("temporary");
 });
 
 test("nothing is allowed unasked but reading the web and saving the scores; no shell command is, and none is denied outright", () => {

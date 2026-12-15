@@ -132,6 +132,8 @@ export const READERS = new Set(["cat", "head", "tail", "ls", "dir", "wc", "grep"
 const PORTAL_CLI = /^\.agents\/skills\/[^/]+\/cli\/src\/cli\.ts$/;
 /** AI Job Search's check of a posting's text, which reads it from its input with `--text`. */
 const POSTING_GUARD = "tools/posting_guard.py";
+/** How a run reads a posting without a question (readsPosting): its portal CLI's detail, piped straight into the posting guard. */
+export const READ_POSTING = `bun run .agents/skills/<portal>/cli/src/cli.ts detail <url> --format plain | python ${POSTING_GUARD} --text --json`;
 /** Programs that run the script named first, so that `python tools/x.py` is known as one of AI Job Search's own. */
 const INTERPRETERS = ["python", "node", "bun"];
 

@@ -66,7 +66,7 @@ export interface Run {
   step: string | null;
   /** What Claude is waiting for the owner to allow or deny, oldest first. */
   asks: Ask[];
-  /** What Claude asked to do and was refused, in order. */
+  /** What Claude asked to do and was refused, in order. Saved with the run, so the history shows it too. */
   refused: Refusal[];
   /** What Claude asked the owner, while the run waits for the answer; null otherwise. */
   question: Question | null;
@@ -172,7 +172,8 @@ export const visible = (value: string) => value.replace(HIDDEN, (c) => `\\u{${c.
  * (`unlisted`), not allowed yet (Phase 1), the owner denied it, a card still waiting when the owner pressed Stop
  * (`stopped`), or a refusal JobSleuth only heard about from Claude Code.
  */
-export type RefusalReason = "never" | "unlisted" | "phase" | "denied" | "stopped" | "other";
+export const REFUSAL_REASONS = ["never", "unlisted", "phase", "denied", "stopped", "other"] as const;
+export type RefusalReason = (typeof REFUSAL_REASONS)[number];
 
 export interface Refusal {
   what: string;
@@ -180,7 +181,7 @@ export interface Refusal {
 }
 
 /** A run as it is saved, once it has ended: GET /api/run/history answers with these, newest first. */
-export interface PastRun extends Pick<Run, "id" | "type" | "focus" | "startedAt" | "summary" | "problem" | "documents"> {
+export interface PastRun extends Pick<Run, "id" | "type" | "focus" | "startedAt" | "summary" | "problem" | "documents" | "refused"> {
   status: Exclude<RunStatus, (typeof UNENDED)[number]>;
   /** Null only for an interrupted run, whose end is unknown. */
   endedAt: string | null;
