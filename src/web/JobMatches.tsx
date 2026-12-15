@@ -88,8 +88,9 @@ export function ShowRow({
 }
 
 // The job matches screen: first, when some postings still need the hidden-text check, a notice saying how many
-// (UncheckedPostings, counted over every job so a search never changes it); then a search box, a Work style choice, a
-// sort and a row of Show buttons above the snapshot's jobs, one card each, with the location line and its chip under the title. Each card keeps its fit rank and Top match tag
+// (UncheckedPostings, counted over every visible job so a search never changes it); then a search box, a Work style
+// choice, a sort and a row of Show buttons above the snapshot's jobs, one card each, with the location line and its chip
+// under the title. Each card keeps its fit rank and Top match tag
 // whatever the search, work style, Show or sort. The Show row (role=group, "Show") is All, New today and Top matches as
 // aria-pressed toggle buttons, each with how many jobs pressing only it shows under the search and work style: New today
 // and Top matches each narrow the list and combine, and All turns both off.

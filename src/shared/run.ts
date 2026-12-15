@@ -94,8 +94,8 @@ export const isDrafted = (run: Pick<Run, "documents">) => run.documents !== null
 
 /**
  * Refreshing the snapshot after a run: under way; done, with how many found jobs wait to be ranked (the exported
- * snapshot's `ranking.new`) and how many of its jobs still need the hidden-text check on their posting
- * (uncheckedPostings); done, but JobSleuth reads another file (SNAPSHOT_PATH); or failed, saying what to do.
+ * snapshot's `ranking.new`) and how many of its visible jobs (withHidden) still need the hidden-text check on their
+ * posting (uncheckedPostings); done, but JobSleuth reads another file (SNAPSHOT_PATH); or failed, saying what to do.
  */
 export type Refresh =
   | { status: "refreshing" }
