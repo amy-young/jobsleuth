@@ -4,8 +4,9 @@ import { join } from "node:path";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { runDocumentHref } from "../shared/documents";
-import { DECISIONS, MAX_FOCUS, type Run, type RunAnswer } from "../shared/run";
+import { DECISIONS, type JobType, MAX_FOCUS, type Run, type RunAnswer } from "../shared/run";
 import type { Snapshot } from "../shared/snapshot";
+import { parseJobTypes } from "../server/jobTypes";
 import { createApp } from "../server/app";
 import { openDb } from "../server/db";
 import { createRuns } from "../server/runs";
@@ -25,10 +26,14 @@ import {
   answerLabel,
   answerText,
   askHeading,
+  chosenFocus,
+  chosenKey,
   disallowedHeading,
   disallowedSteps,
   disallowedText,
   elapsedText,
+  type FocusChoice,
+  focusChoices,
   missingDocumentText,
   NOT_SUBMITTED,
   pick,
@@ -84,11 +89,102 @@ test("every screen's header has Find jobs, its focus box closed, and Rank, on wh
   expect(runControls(inPage({ unavailable: null, run: run({ status: "finished" }) }, research))).not.toContain("disabled");
 });
 
-test("Find jobs' focus box asks what kind of job to look for, with the hint the box points to, and Start", () => {
-  const html = renderToStaticMarkup(
-    createElement(FocusBox, { id: "box", hintId: "hint", focus: "", onFocusChange: () => {}, onStart: () => {}, onClose: () => {}, onLeave: () => {} }),
-  );
+const FOUR = ["Data journalism", "Museum education", "Grant writing", "Urban beekeeping"];
+/** Job types that can each be sent as a focus. */
+const sendable = (names: string[]): JobType[] => names.map((name) => ({ name, focus: true }));
+const focusBox = (change: Partial<Parameters<typeof FocusBox>[0]> = {}) => {
+  const props = { id: "box", hintId: "hint", choices: [] as FocusChoice[], choice: undefined, onChoiceChange: () => {}, typed: "", onTypedChange: () => {}, problem: null, onStart: () => {}, onClose: () => {}, onLeave: () => {}, ...change };
+  return { html: renderToStaticMarkup(createElement(FocusBox, props)), box: FocusBox(props) };
+};
+const withTypes = (types: JobType[], choice = "top", change: Partial<Parameters<typeof FocusBox>[0]> = {}) => {
+  const choices = focusChoices(types);
+  return focusBox({ choices, choice: chosenKey(choices, choice), ...change });
+};
+
+test("the focus box's choices are the default, All when there are more than 3 types, each type and Something else, and each sends its focus", () => {
+  const four = focusChoices(sendable(FOUR));
+  expect(four.map(({ label, names }) => [label, names])).toEqual([
+    ["My top 3 job types", FOUR.slice(0, 3)],
+    ["All my job types (4)", null],
+    ...FOUR.map((name) => [name, null]),
+    ["Something else", null],
+  ]);
+  expect(four.map(({ key }) => chosenFocus(four, key, "market research"))).toEqual([
+    { focus: "" },
+    { focus: "broad" },
+    ...FOUR.map((focus) => ({ focus })),
+    { focus: "market research" },
+  ]);
+  expect(chosenFocus(four, "own", " \n ")).toEqual({ problem: "Type a job title or field, or choose one of your job types." });
+  // A choice no longer offered, such as a type gone from the file since, falls back to the default.
+  expect(chosenKey(four, "type:Gone")).toBe("top");
+  expect(chosenFocus(four, "type:Gone", "")).toEqual({ focus: "" });
+
+  const three = focusChoices(sendable(FOUR.slice(0, 3)));
+  expect(three.map(({ key, label }) => [key, label])).toEqual([["top", "All my job types"], ...FOUR.slice(0, 3).map((name) => [`type:${name}`, name]), ["own", "Something else"]]);
+  expect(three[0]!.names).toEqual(FOUR.slice(0, 3));
+
+  expect(focusChoices([])).toEqual([]);
+  expect(chosenKey([], "top")).toBeUndefined();
+  expect(chosenFocus([], "top", " anything ")).toEqual({ focus: " anything " });
+});
+
+test("a job type that can't be sent on its own still counts and is named under the default, but has no choice of its own", () => {
+  const long = { name: `Public programmes ${"x".repeat(70)}`, focus: false };
+  const types = [...sendable(["Data journalism", "Museum education"]), long, ...sendable(["Urban beekeeping"])];
+  const choices = focusChoices(types);
+  expect(choices.map(({ label, names }) => [label, names])).toEqual([
+    ["My top 3 job types", ["Data journalism", "Museum education", long.name]],
+    ["All my job types (4)", null],
+    ["Data journalism", null],
+    ["Museum education", null],
+    ["Urban beekeeping", null],
+    ["Something else", null],
+  ]);
+  // A repeat counts the same way: three headings, one name twice, so the default is all of them and there is no All.
+  const repeat = focusChoices([...sendable(["Grant writing", "Data journalism"]), { name: "Grant writing", focus: false }]);
+  expect(repeat.map(({ label }) => label)).toEqual(["All my job types", "Grant writing", "Data journalism", "Something else"]);
+  expect(repeat[0]!.names).toEqual(["Grant writing", "Data journalism", "Grant writing"]);
+});
+
+test("Find jobs' focus box offers the owner's job types as one choice under the question, the checked one focused", () => {
+  const { html } = withTypes(sendable(FOUR));
+  const radio = (value: string, label: string, checked = false) =>
+    `<label class="choice"><input type="radio" name="box"${checked ? ' autofocus="" checked=""' : ""} value="${value}"/><span>${label}</span>`;
   expect(html).toBe(
+    '<div class="focusbox" id="box"><form><fieldset class="choices" aria-describedby="hint"><legend>What kind of job should we look for?</legend>' +
+      radio("top", "My top 3 job types", true) +
+      '<span class="names"><span>Data journalism</span><span>Museum education</span><span>Grant writing</span></span></label>' +
+      radio("all", "All my job types (4)") +
+      "</label>" +
+      FOUR.map((name) => `${radio(`type:${name}`, name)}</label>`).join("") +
+      radio("own", "Something else") +
+      "</label></fieldset>" +
+      '<div class="hint" id="hint"><p>Find jobs searches online for new postings.</p></div>' +
+      '<button type="submit" class="primary">Start</button></form></div>',
+  );
+
+  const own = withTypes(sendable(FOUR), "own", { typed: "market research" }).html;
+  expect(own).toContain('autofocus="" checked="" value="own"/>');
+  expect(own).toContain(`<input type="text" maxLength="${MAX_FOCUS}" autoComplete="off" aria-label="Job title or field" aria-describedby="hint" value="market research"/></fieldset>`);
+  expect(withTypes(sendable(FOUR), "top").html).not.toContain('type="text"');
+  const blank = withTypes(sendable(FOUR), "own", { problem: "Type a job title or field, or choose one of your job types." }).html;
+  expect(blank).toContain('aria-describedby="hint box-problem" value=""/><p role="alert" id="box-problem">Type a job title or field, or choose one of your job types.</p></fieldset>');
+});
+
+test("a hostile job type name shows in the focus box as text", () => {
+  const { html } = withTypes(parseJobTypes(readFileSync(join(REPO, "fixtures/search-queries/hostile.md"), "utf8")));
+  expect(html).toContain("<span>&lt;img src=x onerror=alert(1)&gt;</span>");
+  expect(html).toContain('value="type:&lt;img src=x onerror=alert(1)&gt;"');
+  expect(html).not.toContain("<img");
+  // Four types, the third too long to send: named whole under My top 3, with All (4), and no choice of its own.
+  expect(html).toContain(`<span>Very long job type ${"x".repeat(62)}</span></span></label>`);
+  expect(html).toContain("<span>All my job types (4)</span>");
+  expect(html).not.toContain('value="type:Very long');
+});
+
+test("without job types, Find jobs' focus box asks what kind of job to look for in a text box, with the hint the box points to, and Start", () => {
+  expect(focusBox().html).toBe(
     '<div class="focusbox" id="box"><form>' +
       `<label class="focus"><span>What kind of job should we look for?</span><input type="text" maxLength="${MAX_FOCUS}" autoComplete="off" aria-describedby="hint" autofocus="" value=""/></label>` +
       '<div class="hint" id="hint"><p>Find jobs searches online for new postings. Type a job title or field, such as “market research”, to look for those first.</p>' +
@@ -97,10 +193,10 @@ test("Find jobs' focus box asks what kind of job to look for, with the hint the 
   );
 });
 
-test("Escape in Find jobs' focus box closes it, another key doesn't, and Start with a blank focus still starts", () => {
+test("Escape in Find jobs' focus box closes it, another key doesn't, and Enter or Start submits it", () => {
   // bun has no DOM, so this calls the hook-free box and its handlers directly; the PR records the browser check.
   const calls = { start: 0, close: 0 };
-  const box = FocusBox({ id: "box", hintId: "hint", focus: "", onFocusChange: () => {}, onStart: () => calls.start++, onClose: () => calls.close++, onLeave: () => {} });
+  const { box } = withTypes(sendable(FOUR), "top", { onStart: () => calls.start++, onClose: () => calls.close++ });
   const key = (k: string) => box.props.onKeyDown({ key: k, preventDefault() {} });
   key("a");
   expect(calls.close).toBe(0);
@@ -119,7 +215,7 @@ test("focus moving from Find jobs' focus box to another element is heard, but no
   globals.Element = Stub;
   try {
     const left: unknown[] = [];
-    const box = FocusBox({ id: "box", hintId: "hint", focus: "", onFocusChange: () => {}, onStart: () => {}, onClose: () => {}, onLeave: (to) => left.push(to) });
+    const { box } = withTypes(sendable(FOUR), "top", { onLeave: (to) => left.push(to) });
     const [inside, outside] = [new Stub(), new Stub()];
     const blur = (relatedTarget: unknown) => box.props.onBlur({ relatedTarget, currentTarget: { contains: (n: unknown) => n === inside } });
     blur(inside);

@@ -272,6 +272,7 @@ test("a request another website started is refused, whatever it asks for; the pa
   for (const headers of foreign) {
     expect({ headers, status: await asked(`${NORTHWIND}/cv`, headers) }).toEqual({ headers, status: 403 });
     expect(await asked("/api/snapshot", headers)).toBe(403);
+    expect(await asked("/api/job-types", headers)).toBe(403);
   }
   const own: Record<string, string>[] = [{ "Sec-Fetch-Site": "same-origin" }, { "Sec-Fetch-Site": "none" }, {}, { Origin: "http://localhost" }];
   for (const headers of own) {

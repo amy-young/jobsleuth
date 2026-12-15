@@ -2,11 +2,12 @@ import { type Context, Hono } from "hono";
 import type { Database } from "bun:sqlite";
 import { DOCUMENT_KINDS, isDocumentKind } from "../shared/documents";
 import { HIDE_REASONS, isHideReason } from "../shared/hidden";
-import { cleanLine, isRunType, MAX_ANSWER, MAX_FOCUS, RUN_TYPES } from "../shared/run";
+import { cleanLine, isRunType, type JobTypesAnswer, MAX_ANSWER, MAX_FOCUS, RUN_TYPES } from "../shared/run";
 import { postingLink } from "../shared/safeLink";
 import { hideJob, putBackJob, recentRuns, recordEvent, runDocument } from "./db";
 import { checkDocument, findDocument, type Found } from "./documents";
 import { snapshotAnswer } from "./hiddenJobs";
+import { readJobTypes } from "./jobTypes";
 import { ownPageOnly } from "./ownPage";
 import { createRuns } from "./runs";
 import { jobSearchDir, loadSnapshot } from "./snapshot";
@@ -74,6 +75,8 @@ export function createApp(db: Database, runs = createRuns(db)): Hono {
     if (path === null) return documentProblem(c, 404, `This run drafted no ${DOCUMENT_KINDS[kind].label}.`);
     return documentAnswer(c, checkDocument(path, kind, folder));
   });
+  // The owner's job types, for Find jobs' focus box: read now, from the one file jobTypes.ts reads, and never written.
+  app.get("/api/job-types", (c) => c.json({ types: readJobTypes(jobSearchDir()) } satisfies JobTypesAnswer));
   // The one run. Its state is the server's, so the page only ever asks for it. Every refusal is `{ problem }`.
   app.get("/api/run", (c) => c.json(runs.answer()));
   app.post("/api/run", async (c) => {

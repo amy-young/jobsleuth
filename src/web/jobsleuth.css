@@ -229,8 +229,10 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .runbar .focus input{flex:1;min-width:0;padding:10px 12px;border-radius:8px;background:var(--panel);border:1px solid var(--muted);font-weight:400}
 .runhead h2 .focus{color:var(--muted);font-weight:400}
 /* The run buttons (RunControls): Find jobs (.primary) and Rank (.secondary), the reason they are off in muted text
-   after them. Find jobs' focus box (.focusbox) opens under them on the panel, its label above the box, the hint's two
-   paragraphs in muted text, then Start; it is never wider than the screen. In the header it lines up with the right
+   after them. Find jobs' focus box (.focusbox) opens under them on the panel: with the owner's job types, the question
+   as a borderless fieldset's legend over one radio per choice (.choice, the radio beside its words, the default's
+   job types under them in muted text, .names), Something else's text box and its alert; without, the question above
+   a text box (.focus). Then the hint in muted text, then Start; it is never wider than the screen and long names wrap. In the header it lines up with the right
    edge of the pill and buttons, or, at 620 px, where their row starts; above a snapshot problem, where they sit in
    #view, with the buttons' left edge. */
 .runbuttons{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;color:var(--muted);font-size:14px}
@@ -239,6 +241,13 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .focusbox{position:absolute;right:0;top:calc(100% + 6px);z-index:5;width:min(340px,calc(100vw - 32px));padding:14px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 20px #11132a26}
 .focusbox .focus{display:grid;gap:6px;color:var(--ink);font-weight:600}
 .focusbox .focus input{min-width:0;padding:9px 12px;border-radius:8px;background:var(--panel);border:1px solid var(--muted);font-weight:400}
+.focusbox .choices{margin:0;padding:0;border:0;min-width:0;display:grid;gap:8px;overflow-wrap:anywhere}
+.focusbox legend{padding:0;margin-bottom:6px;color:var(--ink);font-weight:600}
+.focusbox .choice{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:8px;align-items:baseline;color:var(--ink)}
+.focusbox .choice input{margin:0;accent-color:var(--accent)}
+.focusbox .names{grid-column:2;display:grid;color:var(--muted);font-size:13px}
+.focusbox .choices>input{min-width:0;padding:9px 12px;border-radius:8px;background:var(--panel);border:1px solid var(--muted)}
+.focusbox .choices>p{margin:0;color:var(--ink);font-size:13px}
 .focusbox .hint p{margin:6px 0 0;color:var(--muted);font-size:13px}
 .focusbox .primary{margin-top:12px}
 .refreshed{margin-top:12px}
