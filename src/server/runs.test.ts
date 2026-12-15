@@ -286,7 +286,7 @@ test("Stop while the snapshot refreshes ends the exporter, and the run is stoppe
 }, 40_000);
 
 /** What is saved of a run as it is now. */
-const saved = ({ id, type, focus, status, startedAt, endedAt, summary, problem, documents }: Run) => ({ id, type, focus, status, startedAt, endedAt, summary, problem, documents }) as PastRun;
+const saved = ({ id, type, focus, status, startedAt, endedAt, summary, problem, documents, refused }: Run) => ({ id, type, focus, status, startedAt, endedAt, summary, problem, documents, refused }) as PastRun;
 
 test("every run is saved as it ended, finished, failed or stopped, with its type, focus, times, summary and problem", async () => {
   const finished = await play("scrape", "scrape", "product manager");

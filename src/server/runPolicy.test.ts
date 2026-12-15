@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { cpSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Approval, decide, draftFilesIn, type PolicyRun, PROFILE_FILES, READERS, RECORD_FOLDERS, TRACKER } from "./runPolicy";
+import { type Approval, decide, draftFilesIn, type PolicyRun, PROFILE_FILES, READ_POSTING, READERS, RECORD_FOLDERS, TRACKER } from "./runPolicy";
 import { JOB_SEARCH, tempDir } from "./runTestHelpers";
 import { simpleCommands } from "./shellCommands";
 
@@ -189,6 +189,11 @@ test("no need to ask: a portal CLI's detail piped into posting_guard.py, short o
     ],
     "allow",
   );
+});
+
+test("the posting read Rank's advice names is allowed as it is filled in, and saving a posting to a file first is never allowed", () => {
+  expect(bash(READ_POSTING.replace("<portal>", "linkedin-search").replace("<url>", "'https://jobs.example.com/a'"))).toBe("allow");
+  expect(bash(`bun run ${cliOf("freehire-search")} detail 'https://jobs.example.com/a' --format plain > job_scraper/tmp_rank_a1.txt`)).toBe("never");
 });
 
 test("show Allow / Deny, as before: anything else piped into or out of the posting guard", () => {

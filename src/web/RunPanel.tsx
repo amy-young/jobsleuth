@@ -11,13 +11,13 @@ import {
   pick,
   PROPOSAL_TEXT,
   questionHeading,
-  reasonText,
   refreshText,
   runName,
   sendAnswerText,
   statusText,
   stepText,
 } from "./runText";
+import { DisallowedSteps } from "./DisallowedSteps";
 import { DraftResult } from "./DraftResult";
 import { SummaryText } from "./SummaryText";
 
@@ -214,9 +214,9 @@ function DecisionCard({ question, decision, onSend, onAnswered }: { question: Qu
 
 // The run panel: what is running (with its focus), for how long, what is waiting for the owner, its latest step and
 // Stop; or Claude's question (or one of JobSleuth's decisions) and End run, while the run waits for an answer; then how it ended: what
-// a finished Apply run drafted (DraftResult), with what was refused and why, Claude's closing summary, what became of the snapshot and
-// Close. Everything Claude wrote, the focus and what the owner types are React text; the summary's Markdown is built into elements
-// (SummaryText), never parsed as HTML.
+// a finished Apply run drafted (DraftResult), the quiet block of steps JobSleuth doesn't allow (DisallowedSteps, only once it has
+// ended), Claude's closing summary, what became of the snapshot and Close. Everything Claude wrote, the focus and what the
+// owner types are React text; the summary's Markdown is built into elements (SummaryText), never parsed as HTML.
 export function RunPanelView({
   run,
   now,
@@ -292,15 +292,7 @@ export function RunPanelView({
       )}
       {going && run.status !== "waiting" && <p className="step">{stepText(run)}</p>}
       {run.problem && <p>{run.problem}</p>}
-      {run.refused.length > 0 && (
-        <ul className="refusals" aria-label="Refused" tabIndex={0}>
-          {run.refused.map(({ what, reason }, i) => (
-            <li key={i}>
-              <span className="pill refused">{reasonText(reason)}</span> {what}
-            </li>
-          ))}
-        </ul>
-      )}
+      {!going && <DisallowedSteps run={run} />}
       {run.summary && (
         <div className="summary" role="region" aria-label="Claude's summary" tabIndex={0}>
           <SummaryText text={run.summary} />

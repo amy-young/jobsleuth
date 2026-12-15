@@ -17,7 +17,23 @@ import { answerAsk, answerQuestion, fetchRun, startRun, stopRun } from "./runCli
 import { heard, keepAsking, missed, NOTHING_HEARD, onPage, refreshedRun } from "./runFollow";
 import { RunContext, type RunState } from "./RunContext";
 import { AskButtons, RunPanelView } from "./RunPanel";
-import { announcement, answerLabel, answerText, askHeading, elapsedText, missingDocumentText, NOT_SUBMITTED, pick, refreshText, runButtonReason } from "./runText";
+import { RunHistoryView } from "./RunHistory";
+import {
+  announcement,
+  answerLabel,
+  answerText,
+  askHeading,
+  disallowedHeading,
+  disallowedSteps,
+  disallowedText,
+  elapsedText,
+  missingDocumentText,
+  NOT_SUBMITTED,
+  pick,
+  reasonText,
+  refreshText,
+  runButtonReason,
+} from "./runText";
 import { type ScreenKey, SCREENS } from "./screens";
 import { fixture, staleAfter } from "./testHelpers";
 
@@ -138,7 +154,7 @@ test("the panel shows each state a run can be in", () => {
   expect(panel({ status: "stopping" })).toContain('disabled="">Stopping…</button>');
 
   const finished = panel({ status: "finished", endedAt: at(20).toISOString(), summary: "Ranked 2 new jobs.", refused: [{ what: "Run curl x", reason: "other" }] });
-  for (const part of ["Finished", "20s", "Ranked 2 new jobs.", '<span class="pill refused">Refused</span> Run curl x', ">Close</button>"]) expect(finished).toContain(part);
+  for (const part of ["Finished", "20s", "Ranked 2 new jobs.", '<span class="pill">Refused</span> Run curl x', ">Close</button>"]) expect(finished).toContain(part);
   expect(finished).not.toContain("Reading seen_jobs.json");
   expect(panel({ status: "stopped" })).toContain("Stopped");
   const failed = panel({ status: "failed", problem: "Claude Code wasn't found (claude)." });
@@ -207,20 +223,55 @@ test("a waiting card is on every screen", () => {
   }
 });
 
-test("each refusal says why: never allowed, not on JobSleuth's list, not allowed yet, denied by the owner, or stopped before an answer", () => {
-  const html = panel({
-    status: "finished",
-    refused: [
-      { what: "Run curl x", reason: "never" },
-      { what: "Change job_search_tracker.csv", reason: "phase" },
-      { what: "Run ls && pwd", reason: "denied" },
-      { what: "Run sed -n 1p README.md", reason: "unlisted" },
-      { what: "Run ls job_scraper", reason: "stopped" },
-    ],
-  });
-  for (const part of ["Never allowed</span> Run curl x", "Not on JobSleuth&#x27;s list</span> Run sed -n 1p README.md", "Stopped before an answer</span> Run ls job_scraper", "Not allowed yet</span> Change job_search_tracker.csv", "You denied this</span> Run ls &amp;&amp; pwd"]) {
+const EVERY_REASON: Run["refused"] = [
+  { what: "Run curl x", reason: "never" },
+  { what: "Change job_search_tracker.csv", reason: "phase" },
+  { what: "Run ls && pwd", reason: "denied" },
+  { what: "Run sed -n 1p README.md", reason: "unlisted" },
+  { what: "Run ls job_scraper", reason: "stopped" },
+  { what: "Run wget y", reason: "other" },
+];
+/** The quiet block of steps JobSleuth doesn't allow, from markup, or null when there is none. */
+const quietBlock = (html: string) => html.match(/<div class="quietsteps".*?<\/details><\/div>/)?.[0] ?? null;
+
+test("while a run goes or waits, nothing is shown of the steps JobSleuth doesn't allow", () => {
+  for (const status of ["running", "stopping", "waiting"] as const) {
+    const html = panel({ status, refused: EVERY_REASON, question: status === "waiting" ? { id: "q1", items: [{ question: "Remote first?", header: null, options: [], multiSelect: false }] } : null });
+    expect({ status, shown: html.includes("quietsteps") || html.includes("Run curl x") }).toEqual({ status, shown: false });
+  }
+});
+
+test("once a run has ended, its steps JobSleuth doesn't allow are one closed, quiet block; opened, each says why, but none the owner denied", () => {
+  const html = quietBlock(panel({ status: "finished", endedAt: at(20).toISOString(), refused: EVERY_REASON }))!;
+  const id = html.match(/aria-labelledby="([^"]+)"/)![1];
+  expect(html).toStartWith(`<div class="quietsteps" role="group" aria-labelledby="${id}"><p id="${id}"><strong>Claude tried 5 steps that JobSleuth doesn&#x27;t allow</strong></p>`);
+  expect(html).toContain("<p>JobSleuth limits what Claude can do on your computer. Claude finished without these steps, and you don&#x27;t need to do anything.</p>");
+  expect(html).toContain('<details><summary>Show the steps</summary><ul class="refusals" aria-label="Steps JobSleuth doesn&#x27;t allow" tabindex="0">');
+  for (const part of ["Never allowed</span> Run curl x", "Not on JobSleuth&#x27;s list</span> Run sed -n 1p README.md", "Stopped before an answer</span> Run ls job_scraper", "Not allowed yet</span> Change job_search_tracker.csv", "Refused</span> Run wget y"]) {
     expect(html).toContain(part);
   }
+  expect(html).not.toContain("pwd");
+  expect(html).not.toContain(reasonText("denied"));
+  expect(quietBlock(panel({ status: "finished", refused: [{ what: "Run ls && pwd", reason: "denied" }] }))).toBeNull();
+  expect(quietBlock(panel({ status: "finished" }))).toBeNull();
+});
+
+test("the block words one step, and a run that failed, was stopped or was interrupted without saying it finished", () => {
+  expect(disallowedSteps(EVERY_REASON).map(({ reason }) => reason)).toEqual(["never", "phase", "unlisted", "stopped", "other"]);
+  expect([1, 10].map(disallowedHeading)).toEqual(["Claude tried 1 step that JobSleuth doesn't allow", "Claude tried 10 steps that JobSleuth doesn't allow"]);
+  expect(disallowedText(1, "finished")).toBe("JobSleuth limits what Claude can do on your computer. Claude finished without this step, and you don't need to do anything.");
+  expect(disallowedText(10, "finished")).toBe("JobSleuth limits what Claude can do on your computer. Claude finished without these steps, and you don't need to do anything.");
+  for (const status of ["failed", "stopped", "interrupted"] as const) expect(disallowedText(2, status)).toBe("JobSleuth limits what Claude can do on your computer.");
+  const one = quietBlock(panel({ status: "stopped", endedAt: at(20).toISOString(), refused: [EVERY_REASON[0]!, EVERY_REASON[2]!] }))!;
+  expect(one).toContain("Claude tried 1 step that JobSleuth doesn&#x27;t allow");
+  expect(one).toContain("<p>JobSleuth limits what Claude can do on your computer.</p>");
+});
+
+test("outside the opened list, nothing about a run says blocked, refused, never allowed or for safety", () => {
+  const ended: Partial<Run> = { status: "finished", endedAt: at(20).toISOString(), summary: "Ranked 2 jobs.", refused: EVERY_REASON };
+  const html = panel(ended) + renderToStaticMarkup(createElement(RunHistoryView, { runs: [{ ...run(ended), status: "finished" }], problem: null }));
+  expect(html.match(/<ul class="refusals"/g)).toHaveLength(2);
+  expect(html.replace(/<ul class="refusals".*?<\/ul>/g, "")).not.toMatch(/blocked|refused|never allowed|for safety/i);
 });
 
 test("the time reads in seconds, minutes and hours, and never below zero", () => {
@@ -390,6 +441,7 @@ test("markup in what Claude writes shows as text, and never becomes a link", asy
   const going = { ...hostile, status: "running" as const };
   expect([hostile.step, hostile.refused.map(({ what }) => what).join(), hostile.summary].every((text) => text?.includes("<img src=x onerror=alert(1)>"))).toBe(true);
   expect([waiting.asks[0]!.what, hostile.refused.map(({ what }) => what).join()].every((text) => text.includes("<img src=x onerror=alert(1)>"))).toBe(true);
+  expect(quietBlock(panel(hostile))).toContain("&lt;img src=x onerror=alert(1)&gt;");
   for (const state of [hostile, going, waiting]) {
     const html = panel(state) + renderToStaticMarkup(createElement("div", null, announcement(state)));
     expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");

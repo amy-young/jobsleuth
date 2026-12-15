@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { localDate } from "../shared/localDate";
 import { DOCUMENT_KINDS, type DocumentKind } from "../shared/documents";
-import { DECISIONS, HISTORY_LENGTH, isDrafted, type PastRun, type Question, type Run, type RunDocuments, UNENDED } from "../shared/run";
+import { DECISIONS, HISTORY_LENGTH, isDrafted, type PastRun, type Question, REFUSAL_REASONS, type Refusal, type Run, type RunDocuments, UNENDED } from "../shared/run";
 import { sessionId } from "./claudeStream";
 import { PROFILE_FILES } from "./runPolicy";
 
@@ -36,9 +36,10 @@ export function openDb(path: string): Database {
   );`);
   // Added later, for a run waiting at Claude's question: the conversation to resume, and the question as JSON; once
   // the owner chose Draft it in an Apply run, the draft's files already there then, as JSON, which a waiting run
-  // carries on with; and the CV and cover letter a finished Apply run drafted (Run.documents), as JSON.
+  // carries on with; the CV and cover letter a finished Apply run drafted (Run.documents), as JSON; and what Claude
+  // asked to do and was refused (Run.refused), as JSON.
   const columns = new Set((db.query("PRAGMA table_info(runs)").all() as { name: string }[]).map((column) => column.name));
-  for (const [column, type] of [["session", "TEXT"], ["question", "TEXT"], ["drafting", "TEXT"], ["documents", "TEXT"]]) {
+  for (const [column, type] of [["session", "TEXT"], ["question", "TEXT"], ["drafting", "TEXT"], ["documents", "TEXT"], ["refused", "TEXT"]]) {
     if (!columns.has(column!)) db.exec(`ALTER TABLE runs ADD COLUMN ${column} ${type};`);
   }
   return db;
@@ -82,9 +83,9 @@ export function summarizeEvents(
 export function saveRun(db: Database, run: Run, session: string | null = null): void {
   try {
     db.query(
-      `INSERT INTO runs (id, type, focus, status, started_at, ended_at, summary, problem, session, question, drafting, documents) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO runs (id, type, focus, status, started_at, ended_at, summary, problem, session, question, drafting, documents, refused) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET status = excluded.status, ended_at = excluded.ended_at, summary = excluded.summary, problem = excluded.problem,
-         session = excluded.session, question = excluded.question, drafting = excluded.drafting, documents = excluded.documents`,
+         session = excluded.session, question = excluded.question, drafting = excluded.drafting, documents = excluded.documents, refused = excluded.refused`,
     ).run(
       run.id,
       run.type,
@@ -98,6 +99,7 @@ export function saveRun(db: Database, run: Run, session: string | null = null): 
       run.question && JSON.stringify(run.question),
       run.drafting && JSON.stringify(run.drafting),
       run.documents && JSON.stringify(run.documents),
+      JSON.stringify(run.refused),
     );
   } catch (err) {
     console.error("JobSleuth couldn't save the run:", err);
@@ -114,6 +116,7 @@ type RunRow = {
   summary: string | null;
   problem: string | null;
   documents: string | null;
+  refused: string | null;
 };
 
 /**
@@ -151,7 +154,7 @@ function readWaitingRun(db: Database): { run: Run; session: string } | null {
     endedAt: null,
     step: null,
     asks: [],
-    refused: [],
+    refused: readRefused(row.refused),
     question,
     summary: row.summary,
     problem: row.problem,
@@ -182,6 +185,19 @@ function readDocuments(saved: string | null): RunDocuments | null {
     return fits ? (documents as RunDocuments) : null;
   } catch {
     return null;
+  }
+}
+
+/** A run's saved refusals, when they have the shape saveRun gave them; otherwise none (as for a run saved before they were). */
+function readRefused(saved: string | null): Refusal[] {
+  try {
+    const refused = JSON.parse(saved ?? "[]") as unknown;
+    const fits =
+      Array.isArray(refused) &&
+      refused.every((item) => typeof item?.what === "string" && (REFUSAL_REASONS as readonly unknown[]).includes(item?.reason));
+    return fits ? (refused as Refusal[]) : [];
+  } catch {
+    return [];
   }
 }
 
@@ -230,6 +246,7 @@ export function recentRuns(db: Database, limit = HISTORY_LENGTH): PastRun[] {
     summary: row.summary,
     problem: row.problem,
     documents: readDocuments(row.documents),
+    refused: readRefused(row.refused),
   }));
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { isGoing, type PastRun } from "../shared/run";
 import { useRun } from "./RunContext";
+import { DisallowedSteps } from "./DisallowedSteps";
 import { DraftResult } from "./DraftResult";
 import { SummaryText } from "./SummaryText";
 import { fetchHistory } from "./runClient";
@@ -10,7 +11,8 @@ import { historyEmptyText, historyHeading, pastRunTimeText, runName, statusText 
 type History = { runs: PastRun[] | null; problem: string | null };
 
 // The run history: the latest runs to have ended, newest first, each with its name and focus, how it ended, when and
-// for how long, what a finished Apply run drafted (DraftResult), why it failed and Claude's closing summary. The summary is built from its Markdown (SummaryText), as in
+// for how long, what a finished Apply run drafted (DraftResult), why it failed, the steps JobSleuth doesn't allow
+// (DisallowedSteps, as in the run panel) and Claude's closing summary. The summary is built from its Markdown (SummaryText), as in
 // the run panel; everything else saved from a run is React text. Nothing is ever parsed as HTML.
 export function RunHistoryView({ runs, problem }: History) {
   return (
@@ -36,6 +38,7 @@ export function RunHistoryView({ runs, problem }: History) {
               </div>
               <DraftResult run={run} />
               {run.problem && <p>{run.problem}</p>}
+              <DisallowedSteps run={run} />
               {run.summary && (
                 <div className="summary" role="region" aria-label={`Claude's summary: ${runName(run)}, ${pastRunTimeText(run)}`} tabIndex={0}>
                   <SummaryText text={run.summary} />

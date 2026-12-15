@@ -8,6 +8,7 @@ import {
   isGoing,
   type PastRun,
   type QuestionItem,
+  type Refusal,
   type RefusalReason,
   type Refresh,
   type Run,
@@ -79,8 +80,23 @@ const REASON_TEXT: Record<RefusalReason, string> = {
   other: "Refused",
 };
 
-/** Why something was refused, on its pill. */
+/** Why something was refused, on its pill inside the opened list of steps JobSleuth doesn't allow. */
 export const reasonText = (reason: RefusalReason) => REASON_TEXT[reason];
+
+/** The steps the quiet block after a run lists: every refusal but one the owner denied on a card, since they know of it. */
+export const disallowedSteps = (refused: Refusal[]) => refused.filter(({ reason }) => reason !== "denied");
+
+/** The quiet block's heading: "Claude tried 10 steps that JobSleuth doesn't allow". */
+export const disallowedHeading = (count: number) => `Claude tried ${count} ${count === 1 ? "step" : "steps"} that JobSleuth doesn't allow`;
+
+/** What the quiet block says under its heading: that the owner has nothing to do only once Claude finished. */
+export function disallowedText(count: number, status: Run["status"]): string {
+  const limits = "JobSleuth limits what Claude can do on your computer.";
+  return status === "finished" ? `${limits} Claude finished without ${count === 1 ? "this step" : "these steps"}, and you don't need to do anything.` : limits;
+}
+
+/** What opens the quiet block's list of steps. */
+export const SHOW_STEPS = "Show the steps";
 
 /** What heads the card of Claude's question. */
 export const questionHeading = "Claude asks";

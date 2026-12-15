@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { cleanLine, DECISIONS, type DecisionKind, type QuestionItem, RUN_TYPES, type RunType } from "../shared/run";
 import { BUN_IN_FOLDER, promptArgs, type Relay } from "./permissionPrompt";
-import { BUILD_SCRIPT, DRAFT_FOLDERS, TRACKER, WORD_SCRIPT } from "./runPolicy";
+import { BUILD_SCRIPT, DRAFT_FOLDERS, READ_POSTING, TRACKER, WORD_SCRIPT } from "./runPolicy";
 import { RANK_RESULTS, runSettings, runTools } from "./runRules";
 
 // How a run's programs are started: Claude Code, with which arguments and in which environment, and the Python that
@@ -68,7 +68,8 @@ const folders = DRAFT_FOLDERS.map((name) => `${name}/`).join(" and ");
 const ADVICE: Record<RunType, string> = {
   rank:
     ONE_COMMAND +
-    `Keep temporary files inside this folder, and write scoring results to ${RANK_RESULTS}. ` +
+    `This one pipe is allowed: read each posting with ${READ_POSTING}, piping it straight into the posting check; never save a posting to a file first. ` +
+    `Write scoring results to ${RANK_RESULTS} with Edit or Write, and write no other file. ` +
     "If something is refused, carry on without it. " +
     QUESTIONS +
     BUTTONS,
