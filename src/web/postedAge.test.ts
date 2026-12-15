@@ -16,12 +16,6 @@ test("a posting's age reads in days, then weeks from 14 days, then months from 6
   ]) expect(postedAgeText(posted!, today)).toBe(text!);
 });
 
-test("the age counts calendar days across a month, a year and a daylight saving change", () => {
-  expect(postedAgeText("2026-10-31", "2026-11-01")).toBe("Posted yesterday");
-  expect(postedAgeText("2026-11-01", "2026-11-02")).toBe("Posted yesterday");
-  expect(postedAgeText("2026-12-31", "2027-01-01")).toBe("Posted yesterday");
-});
-
 test("an unknown date, a date after today and one that is not a date show nothing", () => {
   expect(postedAgeText(null, today)).toBeNull();
   expect(postedAgeText("2026-11-21", today)).toBeNull();

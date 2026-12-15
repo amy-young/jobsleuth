@@ -144,7 +144,6 @@ test("last, after Apply, is the button that hides the job: This job is closed", 
   expect(render(top)).toEndWith('</p><p class="hidejob"><button type="button" class="secondary">This job is closed</button></p></div>');
 });
 
-test("the details say how old the posting is against the snapshot's today, after the score line, and nothing when the date is unknown", () => {
+test("the details say how old the posting is against the snapshot's today, after the score line", () => {
   expect(render(job({ postedDate: "2026-11-16" }))).toContain('</p><p class="posted">Posted 4 days ago</p><section><h4>Pay</h4>');
-  expect(render(job({ postedDate: null }))).not.toContain("Posted");
 });

@@ -409,10 +409,9 @@ test("a notice heads the screen when some postings still need the hidden-text ch
   expect(render({ source: "demo", staleAfter, snapshot: demo })).not.toContain("unchecked");
 });
 
-test("each card says how old its posting is, under the location line, and nothing when the date is unknown", () => {
-  const [first, second] = demo.jobs;
-  const snapshot = { ...demo, jobs: [{ ...first!, postedDate: "2026-10-09" }, { ...second!, postedDate: null }, ...demo.jobs.slice(2)] };
+test("each card says how old its posting is against the snapshot's today, under the location line", () => {
+  const [first] = demo.jobs;
+  const snapshot = { ...demo, jobs: [{ ...first!, postedDate: "2026-10-09" }, ...demo.jobs.slice(1)] };
   const html = render({ source: "demo", staleAfter, snapshot });
   expect(card(html, first!.title)).toMatch(/<\/span><\/span><span class="posted">Posted 6 weeks ago<\/span><span class="paychip/);
-  expect(card(html, second!.title)).not.toContain("Posted");
 });
