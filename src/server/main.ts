@@ -3,20 +3,24 @@ import { serveStatic } from "hono/bun";
 import { createApp } from "./app";
 import { closeOnSignals } from "./closing";
 import { openDb } from "./db";
+import { createClosedCheck } from "./closedCheck";
 import { createRuns } from "./runs";
+import { createWork } from "./work";
 
 // Production mode: one process serves the API and the built UI from dist/.
 const port = Number(process.env.PORT ?? 3000);
 const dataDir = process.env.DATA_DIR ?? "data";
 const db = openDb(join(dataDir, "app.db"));
-const runs = createRuns(db);
-const app = createApp(db, runs);
+const work = createWork();
+const runs = createRuns(db, work);
+const checks = createClosedCheck(db, work);
+const app = createApp(db, work, runs, checks);
 app.use("/*", serveStatic({ root: "./dist" }));
 app.get("*", serveStatic({ path: "./dist/index.html" }));
 
 Bun.serve({ port, hostname: "127.0.0.1", fetch: app.fetch });
 closeOnSignals(async () => {
-  await runs.close();
+  await Promise.all([runs.close(), checks.close()]);
   db.close();
 });
 console.log(`JobSleuth on http://127.0.0.1:${port}`);

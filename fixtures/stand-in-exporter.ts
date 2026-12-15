@@ -6,8 +6,18 @@
 //   STAND_IN_SNAPSHOT       the snapshot normal copies, fixtures/demo-snapshot.json by default
 //   STAND_IN_EXPORT_RECORD  a file to add how it was started to, a JSON line each time
 //   STAND_IN_EXPORT_PIDS    a file to write its process id to, as a JSON list, for hang
+// Started with `tools/posting_guard.py --text --json` instead, it plays AI Job Search's posting guard for the posting
+// reader (src/server/postingReader.ts): it prints a verdict, `--- findings ---`, `{}`, `--- text ---` and the text it
+// was given, and exits 1 with nothing printed when it was given none, as the real guard does.
 import { appendFileSync, copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
+if (process.argv[2] === "tools/posting_guard.py") {
+  const text = (await Bun.stdin.text()).trim();
+  if (!text) process.exit(1);
+  console.log(["CLEAN: no hidden text found", "--- findings ---", "{}", "--- text ---", text].join("\n"));
+  process.exit(0);
+}
 
 // Nothing here outlives this, so a failing test leaves nothing behind for good.
 const MAX_LIFE_MS = 120_000;

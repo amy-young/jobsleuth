@@ -8,6 +8,7 @@ import { openDb } from "./db";
 import { createRuns, type Runs } from "./runs";
 import { SEARCH_QUERIES } from "./runPolicy";
 import { ended, freePort, JOB_SEARCH, REPO, setEnv, STAND_IN, tempDir, until } from "./runTestHelpers";
+import { createWork } from "./work";
 
 // Starting, stopping and reading a run over HTTP, and who may.
 
@@ -21,8 +22,9 @@ const recordFile = () => join(temp.dir, "record.jsonl");
 beforeEach(() => {
   temp = tempDir();
   db = openDb(":memory:");
-  runs = createRuns(db);
-  app = createApp(db, runs);
+  const work = createWork();
+  runs = createRuns(db, work);
+  app = createApp(db, work, runs);
   restoreEnv = setEnv({
     CLAUDE_PATH: STAND_IN,
     JOB_SEARCH_DIR: JOB_SEARCH,

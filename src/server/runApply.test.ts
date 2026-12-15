@@ -10,6 +10,7 @@ import { createApp } from "./app";
 import { decisionPrompt } from "./claudeCommand";
 import { countDrafted, openDb, recentRuns } from "./db";
 import { createRuns, type Runs } from "./runs";
+import { createWork, type Work } from "./work";
 import { ended, JOB_SEARCH, REPO, setEnv, STAND_IN, tempDir, until } from "./runTestHelpers";
 
 // An Apply run end to end, with the stand-in carrying out what it is allowed to write in a copy of the pretend folder:
@@ -27,6 +28,7 @@ let temp: ReturnType<typeof tempDir>;
 let folder: string;
 let db: Database;
 let runs: Runs;
+let work: Work;
 let restoreEnv: () => void;
 const recordFile = () => join(temp.dir, "record.jsonl");
 const outcomesFile = () => join(temp.dir, "outcomes.jsonl");
@@ -56,7 +58,8 @@ beforeEach(() => {
   mkdirSync(join(folder, ".claude"));
   writeFileSync(join(folder, ".claude/settings.json"), JSON.stringify({ permissions: { allow: ["Bash(python tools/*)"] } }));
   db = openDb(":memory:");
-  runs = createRuns(db);
+  work = createWork();
+  runs = createRuns(db, work);
   restoreEnv = setEnv({
     CLAUDE_PATH: STAND_IN,
     JOB_SEARCH_DIR: folder,
@@ -175,7 +178,7 @@ test("Draft it carries the run on with the approval: the draft's files are writt
   expect(done.documents).toEqual({ cv: `${CV}.pdf`, coverLetter: `${COVER}.pdf` });
   expect(recentRuns(db)[0]!.documents).toEqual(done.documents);
   expect(countDrafted(db)).toBe(1);
-  const app = createApp(db, runs);
+  const app = createApp(db, work, runs);
   for (const [address, path] of [
     [runDocumentHref(done.id, "cv"), `${CV}.pdf`],
     [runDocumentHref(done.id, "coverLetter"), `${COVER}.pdf`],
@@ -200,7 +203,7 @@ test("a run whose summary names documents outside the two folders, and that trie
   expect(outcomes().w2).toBe(false);
   expect(done).toMatchObject({ status: "finished", documents: { cv: null, coverLetter: null } });
   expect(countDrafted(db)).toBe(0);
-  const app = createApp(db, runs);
+  const app = createApp(db, work, runs);
   for (const kind of ["cv", "coverLetter"] as const) expect((await app.request(runDocumentHref(done.id, kind))).status).toBe(404);
 }, 60_000);
 

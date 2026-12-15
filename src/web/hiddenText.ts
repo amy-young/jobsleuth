@@ -1,4 +1,4 @@
-import { type HideWhy, NOT_FOR_ME_WHYS, type WhyChoice } from "../shared/hidden";
+import { HIDE_REASONS, type HideReason, type HideWhy, NOT_FOR_ME_WHYS, type WhyChoice } from "../shared/hidden";
 import type { Job } from "../shared/snapshot";
 import { formatExportTime } from "./formatSnapshotDate";
 
@@ -41,10 +41,14 @@ export const putBackNotice = (job: Job) => `Put back: ${hiddenName(job)}.`;
 /** The link under the match list that opens the Hidden jobs list. */
 export const hiddenJobsLink = (count: number) => `${HIDDEN_JOBS} (${count})`;
 
-/** When a job was hidden, in local time ("Hidden Dec 14, 4:30 PM"); just "Hidden" when the time can't be read. */
-export function hiddenWhen(hiddenAt: string): string {
+/**
+ * When a job was hidden, in local time, after its reason's word: "Hidden Dec 14, 4:30 PM", or "Checked Dec 14, 4:30 PM"
+ * for one Check for closed jobs hid. Just the word when the time can't be read.
+ */
+export function hiddenWhen(reason: HideReason, hiddenAt: string): string {
+  const { when } = HIDE_REASONS[reason];
   const time = formatExportTime(hiddenAt);
-  return time === null ? "Hidden" : `Hidden ${time}`;
+  return time === null ? when : `${when} ${time}`;
 }
 
 /** Whether the Undo notice for this job still stands: only while the job isn't among the visible ones again. */

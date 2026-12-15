@@ -4,18 +4,19 @@ import { fixture } from "./testHelpers";
 
 const demo = fixture("demo-snapshot.json");
 
-test("when a job was hidden reads as a local time, or just Hidden when it can't be read", () => {
+test("when a job was hidden or checked reads as a local time after its reason's word, or just the word when it can't be read", () => {
   // The time is local: pin the zone, since another test file may have left one set.
   const saved = process.env.TZ;
   process.env.TZ = "UTC";
-  let when: string;
+  let when: string[];
   try {
-    when = hiddenWhen("2026-12-14T16:30:00.000Z");
+    when = [hiddenWhen("marked_closed", "2026-12-14T16:30:00.000Z"), hiddenWhen("posting_closed", "2026-12-14T16:30:00.000Z")];
   } finally {
     process.env.TZ = saved ?? "UTC";
   }
-  expect(when).toBe("Hidden Dec 14, 4:30 PM");
-  expect(hiddenWhen("not a time")).toBe("Hidden");
+  expect(when).toEqual(["Hidden Dec 14, 4:30 PM", "Checked Dec 14, 4:30 PM"]);
+  expect(hiddenWhen("marked_closed", "not a time")).toBe("Hidden");
+  expect(hiddenWhen("posting_closed", "not a time")).toBe("Checked");
 });
 
 test("after Put back, focus goes to the next entry, else the one before, else to the job's card", () => {
