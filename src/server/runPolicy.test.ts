@@ -605,7 +605,7 @@ const REMEMBER_NEVER: [string, Record<string, unknown>][] = [
   ["Edit", edit("## Companies to skip\n", "")], // the heading taken away
   ["Edit", edit("## Companies to skip", "## Companies to keep")],
   ["Edit", edit("Companies to skip\n\n- Q", "Companies to skip\n\n- Q")], // starting inside the heading
-  ["Edit", edit("- ", "- x")], // not found once
+  ["Edit", edit("- ", "- x")], // found more than once
   ["Edit", edit("Not in the file", "x")],
   ["Edit", edit("", "- Everyone")],
   ["Edit", { file_path: SEARCH_QUERIES, old_string: SKIP_OLD }],
@@ -648,6 +648,29 @@ test("a Remember run's Edit inside each of the four places is proposed with its 
   expect(inRules("Edit", edit("- Remote\n\n### Deal-breakers\n", "- Remote\n", JOB_EVALUATION), REMEMBER, "t1", nested).verdict).toBe("deny");
 });
 
+test("a rules file with Windows line endings, and an empty section anchored on its heading line, take the same changes", () => {
+  const crlf = join(temp.dir, "crlf");
+  cpSync(rules, crlf, { recursive: true });
+  const text = readFileSync(join(rules, SEARCH_QUERIES), "utf8");
+  writeFileSync(join(crlf, SEARCH_QUERIES), text.replaceAll("\n", "\r\n"));
+  const twoLines = edit("## Location Filter\n\n- Remote or hybrid, at most 2 office days\n", "## Location Filter\n\n- Fully remote only\n");
+  for (const at of [rules, crlf]) {
+    expect({ at, decision: inRules("Edit", twoLines, REMEMBER, "t1", at) }).toMatchObject({ at, decision: { verdict: "propose", change: { place: "locationFilter", old: twoLines.old_string } } });
+    expect(inRules("Read", { file_path: SEARCH_QUERIES, offset: 29, limit: 4 }, REMEMBER, "t1", at).verdict).toBe("allow");
+  }
+
+  const empty = join(temp.dir, "empty");
+  cpSync(rules, empty, { recursive: true });
+  writeFileSync(join(empty, SEARCH_QUERIES), text.replace("- Quillmoor Staffing\n\n", ""));
+  const first = edit("## Companies to skip", "## Companies to skip\n\n- Northwind Analytics");
+  expect(inRules("Edit", first, REMEMBER, "t1", empty)).toEqual({ verdict: "propose", change: { file: SEARCH_QUERIES, place: "skip", old: first.old_string, new: first.new_string } });
+  expect(inRules("Edit", edit("## Companies to skip\n", "## Companies to skip\n\n- Northwind Analytics\n"), REMEMBER, "t1", empty).verdict).toBe("propose");
+  // The heading line as the anchor still can't change the heading itself, or add one.
+  for (const changed of [edit("## Companies to skip", "## Companies to skip, or not"), edit("## Companies to skip", "## Companies to skip\n\n## Also\n- x")]) {
+    expect({ changed, decision: inRules("Edit", changed, REMEMBER, "t1", empty) }).toMatchObject({ changed, decision: { verdict: "deny", reason: "never", message: expect.stringContaining("may start with the heading line") } });
+  }
+});
+
 test("a place whose heading is missing, or there twice, is no place: nothing there is read or proposed", () => {
   const twice = join(temp.dir, "twice");
   cpSync(rules, twice, { recursive: true });
@@ -662,7 +685,7 @@ test("a place whose heading is missing, or there twice, is no place: nothing the
 
   expect(findSection("## Companies to skip\n- a\n", /^companies to skip$/i)).toEqual({ headingStart: 0, bodyStart: 21, end: 25, firstLine: 1, lastLine: 2 });
   expect(findSection("# Companies to skip\n", /^companies to skip$/i)).toBeNull();
-  expect(findSection("## Companies to skip ##\r\n- a\r\n## Next\r\n", /^companies to skip$/i)).toMatchObject({ firstLine: 1, lastLine: 2, end: 30 });
+  expect(findSection("## Companies to skip ##\n- a\n## Next\n", /^companies to skip$/i)).toMatchObject({ firstLine: 1, lastLine: 2, end: 28 });
   expect(findSection("#### Deal breakers\n- a\n#### Other\n", RULE_PLACES.dealBreakers.heading)).toMatchObject({ lastLine: 2 });
 });
 

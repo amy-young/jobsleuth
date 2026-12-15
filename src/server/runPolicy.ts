@@ -208,7 +208,8 @@ const REMEMBER_ONLY = "This run may only read the sections JobSleuth named and p
 const REMEMBER_READS =
   "JobSleuth lets this run read only the sections it named, with Read, the file_path as given and the offset and limit of the section's lines.";
 const RULE_INSIDE =
-  "JobSleuth lets this run change only the inside of one named section: one Edit with old_string found once there, keeping the section's heading as it is and adding no heading.";
+  "JobSleuth lets this run change only the inside of one named section: one Edit with old_string found once there, keeping the section's heading as it is and adding no heading. " +
+  "old_string may start with the heading line itself (as for an empty section), when new_string starts with the same heading line.";
 const ONE_CHANGE = "This run makes at most one change.";
 const UNREADABLE =
   "JobSleuth can't tell what this command would do, so it refused it. Run one plain command at a time, without variables, substitutions, here-documents or wildcards in the files it changes.";
@@ -454,18 +455,21 @@ const placesIn = (folder: string, file: string) =>
 function ruleChange(input: Record<string, unknown>, file: string, id: string, folder: string, run: PolicyRun): Decision {
   const { old_string: old, new_string: next } = input;
   if (typeof old !== "string" || old === "" || typeof next !== "string" || input.replace_all === true) return refuse("framework", RULE_INSIDE);
+  // Compared as readPlace gives the text, with Windows line endings folded; the change keeps Claude's own strings.
+  const [was, will] = [fold(old), fold(next)];
   const places = placesIn(folder, file);
   const text = places[0]?.text;
-  const at = text?.indexOf(old) ?? -1;
-  if (text === undefined || at === -1 || text.indexOf(old, at + 1) !== -1) return refuse("framework", RULE_INSIDE);
-  const inside = places.filter(({ section }) => at >= section.headingStart && at + old.length <= section.end);
+  const at = text?.indexOf(was) ?? -1;
+  if (text === undefined || at === -1 || text.indexOf(was, at + 1) !== -1) return refuse("framework", RULE_INSIDE);
+  const inside = places.filter(({ section }) => at >= section.headingStart && at + was.length <= section.end);
   const found = inside.sort((a, b) => b.section.headingStart - a.section.headingStart)[0];
   if (!found) return refuse("framework", RULE_INSIDE);
   const { headingStart, bodyStart } = found.section;
-  const heading = text!.slice(headingStart, bodyStart);
-  const keepsHeading = at >= bodyStart || (at === headingStart && old.startsWith(heading) && next.startsWith(heading));
+  // The heading line without its line ending, which may be where the change starts (as in an empty section).
+  const heading = text!.slice(headingStart, bodyStart).replace(/\n$/, "");
   const rest = (part: string) => (at < bodyStart ? part.slice(heading.length) : part);
-  if (!keepsHeading || HEADING_LINE.test(rest(old)) || HEADING_LINE.test(rest(next)) || (old.endsWith("\n") && !next.endsWith("\n"))) {
+  const keepsHeading = at >= bodyStart || (at === headingStart && was.startsWith(heading) && will.startsWith(heading) && /^(\n|$)/.test(rest(will)));
+  if (!keepsHeading || HEADING_LINE.test(rest(was)) || HEADING_LINE.test(rest(will)) || (was.endsWith("\n") && !will.endsWith("\n"))) {
     return refuse("framework", RULE_INSIDE);
   }
   const { approved } = run;
@@ -474,10 +478,13 @@ function ruleChange(input: Record<string, unknown>, file: string, id: string, fo
 }
 
 /** A Markdown heading line, anywhere in a passage. */
-const HEADING_LINE = /^ {0,3}#{1,6}(?:[ \t]|\r?$)/m;
+const HEADING_LINE = /^ {0,3}#{1,6}(?:[ \t]|$)/m;
+
+/** Text with Windows line endings made `\n`, as the rule files are compared and their sections found. */
+const fold = (text: string) => text.replaceAll("\r\n", "\n");
 
 /**
- * Where a section is in a file's text: its heading line (`##` to `####`) whose text, trimmed and without a closing run
+ * Where a section is in a file's text, its line endings folded (fold): its heading line (`##` to `####`) whose text, trimmed and without a closing run
  * of `#`, matches `heading`, up to the next heading of the same or a higher level, or the end. Character offsets of the
  * heading's start, the line after it and the end; and the 1-based numbers of its first line (the heading) and its last.
  * Null when no heading matches, or more than one does.
@@ -487,9 +494,9 @@ export function findSection(text: string, heading: RegExp): { headingStart: numb
   if (lines.at(-1) === "") lines.pop();
   const starts: number[] = [];
   lines.reduce((offset, line) => (starts.push(offset), offset + line.length + 1), 0);
-  const level = (line: string) => /^ {0,3}(#{1,6})(?:[ \t]|\r?$)/.exec(line)?.[1]!.length ?? 0;
+  const level = (line: string) => /^ {0,3}(#{1,6})(?:[ \t]|$)/.exec(line)?.[1]!.length ?? 0;
   const matches = lines.flatMap((line, i) => {
-    const m = /^ {0,3}(#{2,4})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*\r?$/.exec(line);
+    const m = /^ {0,3}(#{2,4})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(line);
     return m && heading.test(m[2]!.trim()) ? [i] : [];
   });
   if (matches.length !== 1) return null;
@@ -510,7 +517,7 @@ export function findSection(text: string, heading: RegExp): { headingStart: numb
 const MAX_RULE_BYTES = 256 * 1024;
 
 /**
- * One of the RULE_PLACES as its file is now inside `folder`: the file's text and where the section is in it; null when
+ * One of the RULE_PLACES as its file is now inside `folder`: the file's text, line endings folded, and where the section is in it; null when
  * the file is missing, unreadable, too large or not really there (a link or junction on the way), or the section isn't
  * found. Read-only. The policy and the start of a Remember run both read through this.
  */
@@ -523,7 +530,7 @@ export function readPlace(folder: string, place: RulePlace): { text: string; sec
   try {
     const stat = statSync(at.real, { throwIfNoEntry: false });
     if (!stat?.isFile() || stat.size > MAX_RULE_BYTES) return null;
-    const text = readFileSync(at.real, "utf8");
+    const text = fold(readFileSync(at.real, "utf8"));
     const section = findSection(text, heading);
     return section && { text, section };
   } catch {

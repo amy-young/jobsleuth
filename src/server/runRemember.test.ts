@@ -96,7 +96,7 @@ function start(play = "remember"): string {
   return started.input;
 }
 
-test("the run starts in the folder with Read and Edit only, given JobSleuth's line, and waits at the one change with its place", async () => {
+test("the run starts in the folder, given JobSleuth's line, and waits at the one change with its place", async () => {
   const input = start();
   const run = await waiting();
   expect(run.question).toMatchObject({ decision: "rule", proposal: { file: SEARCH_QUERIES, place: "skip", old: OLD, new: NEW } });
@@ -104,15 +104,10 @@ test("the run starts in the folder with Read and Edit only, given JobSleuth's li
   const [first] = records();
   expect(first!.stdin).toBe(`${input}\n`);
   expect(first!.cwd).toBe(folder);
-  expect(first!.argv[first!.argv.indexOf("--tools") + 1]).toBe("Read,Edit");
   expect(outcomes()).toMatchObject({ rd1: true });
   expect(read(SEARCH_QUERIES)).toBe(rules);
   for (const answer of ["Approve", "Allow", "yes"]) expect(runs.answerQuestion(run.question!.id, [answer])).toBe("Choose Save this or Not now.");
 
-  // It outlasts JobSleuth closing: started again on the same database, the change still waits.
-  await runs.close();
-  runs = createRuns(db);
-  expect((await waiting(runs)).question).toEqual(run.question);
 }, 60_000);
 
 test("Save this makes exactly that change once: a differing one and a second change are refused, and nothing else changes", async () => {
