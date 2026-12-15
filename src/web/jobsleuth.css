@@ -52,7 +52,14 @@ h2{font-size:23px;letter-spacing:-.8px}
 .controls .search{flex:1 1 260px}
 .controls input[type=search],.controls select{padding:10px 12px;border-radius:8px;background:var(--panel);border:1px solid var(--muted);font-weight:400}
 .controls input[type=search]{flex:1;min-width:0}
-.controls input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--accent)}
+/* The Work style choice: a borderless fieldset of native radios in a wrapping row, its legend floated so it sits in the
+   row as a label rather than above it. Each count is muted; the note under the row takes the full width. */
+.controls fieldset{border:0;margin:0;padding:0;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+.controls legend{float:left;padding:0;font-size:14px;font-weight:600}
+.controls .workstyle label{gap:6px;font-weight:400}
+.controls input[type=radio]{width:18px;height:18px;margin:0;accent-color:var(--accent)}
+.controls .count{color:var(--muted)}
+#workstyle-note{flex-basis:100%}
 .notice{padding:14px 0;color:var(--muted)}
 /* The no-match notice's way back: an underlined accent text button (theme.test.ts holds the accent to 4.5:1 on the page),
    with the browser's own focus ring. */
@@ -90,6 +97,7 @@ ol.grid{list-style:none;margin:0;padding:0}
    and the pin sits inline at the start of the location text, so a long location wraps beside it rather than below it. */
 .place{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:14px;color:var(--muted)}
 .place .ico{width:16px;height:16px;margin-right:5px;vertical-align:-3px}
+.flag .ico{width:14px;height:14px;margin-right:4px;vertical-align:-2px;stroke-width:2}
 /* Departs from the reference: the app owns this rule, so the background is not forced with !important,
    and each chip takes its colours from its tone (src/web/pay.ts for pay, src/web/location.ts for location). */
 .paychip,.flag{display:inline-block;align-self:flex-start;padding:3px 7px;border-radius:5px;font-size:13px;background:var(--tint);color:var(--accent)}

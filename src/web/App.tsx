@@ -42,7 +42,7 @@ export function afterFetch(state: State, fetched: Fetched): State {
 /**
  * The screen for what GET /api/snapshot answered: the given screen of a loaded snapshot, or why the snapshot cannot be
  * used, with the run controls, since a run's export is how a missing or broken exported snapshot gets fixed.
- * It holds each screen's search and sort (the match list's search, toggle and sort, the applications' search
+ * It holds each screen's search and sort (the match list's search, work style and sort, the applications' search
  * and sort, and the reports' question box; the overview and research have none), so they survive a visit to another screen: App renders
  * it in the same place whatever the screen, so it stays mounted while the screen changes, by the nav or the browser's back and forward
  * buttons. Each screen's filters are also kept in sessionStorage, so they survive a reload of this tab; a stored value

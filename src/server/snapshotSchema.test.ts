@@ -122,6 +122,10 @@ test("each workArrangement value and an officeDays number or null are allowed", 
   expect(snapshotIssues(snapshot)).toEqual([]);
 });
 
+test("the work-arrangement fixture, which the match list tests read, matches the schema", () => {
+  expect(snapshotIssues(fixture("work-arrangement-snapshot.json"))).toEqual([]);
+});
+
 test("a job without workArrangement or officeDays, as older snapshots have, is fine", () => {
   const snapshot = fixture("demo-snapshot.json");
   expect("workArrangement" in snapshot.jobs[0] || "officeDays" in snapshot.jobs[0]).toBe(false);

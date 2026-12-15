@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { Job, Snapshot, Url } from "../shared/snapshot";
 import type { FitLabel } from "./fit";
 import { locationChip, placeText } from "./location";
-import { payChip } from "./pay";
+import { type ChipTone, payChip } from "./pay";
 import { safeLink } from "../shared/safeLink";
 
 // The markup of each chip, of the place line and of a posting link, shared by the screens that show them.
@@ -29,8 +29,22 @@ export function PayChip({ pay, targets }: { pay: Job["pay"]; targets: Snapshot["
   return <span className={`paychip ${chip.tone}`}>{chip.label ? `${chip.text} · ${chip.label}` : chip.text}</span>;
 }
 
-/** The pin, the job's location and its location chip. */
-export function PlaceLine({ job }: { job: Pick<Job, "location" | "locationVerdict" | "locationFlag"> }) {
+/** The location chip's icon beside its words: a check mark when the location fits, an alert circle when flagged, none when not checked. */
+function FlagIcon({ tone }: { tone: ChipTone }) {
+  if (tone !== "good" && tone !== "check") return null;
+  return (
+    <svg className="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      {tone === "good" ? <path d="M5 12.5l4.5 4.5L19 7.5" /> : <><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5M12 16.5v.01" /></>}
+    </svg>
+  );
+}
+
+/** The pin, the job's location and its location chip: the work arrangement and fit, as an icon and words. */
+export function PlaceLine({
+  job,
+}: {
+  job: Pick<Job, "location" | "locationVerdict" | "locationFlag" | "workArrangement" | "officeDays">;
+}) {
   const chip = locationChip(job);
   return (
     <span className="place">
@@ -41,7 +55,10 @@ export function PlaceLine({ job }: { job: Pick<Job, "location" | "locationVerdic
         </svg>
         {placeText(job.location)}
       </span>
-      <span className={`flag ${chip.tone}`}>{chip.text}</span>
+      <span className={`flag ${chip.tone}`}>
+        <FlagIcon tone={chip.tone} />
+        {chip.text}
+      </span>
     </span>
   );
 }

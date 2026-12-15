@@ -24,7 +24,8 @@ test("the demo's top job shows its details in the README order, with a safe post
     "<h4>Pay</h4>",
     '<span class="paychip accent">$185K–$230K · Target</span>',
     "<h4>Location</h4>",
-    '</svg>United States</span><span class="flag good">Location OK</span>',
+    '</svg>United States</span><span class="flag good"><svg class="ico"',
+    "</svg>Fits your preferences</span>",
     '<div class="sg"><h4>Strengths</h4><ul>',
     `<li>${top.strengths[0]!.replace(/'/g, "&#x27;")}</li>`,
     `<h4>Gaps</h4><ul><li>${top.gaps[0]}</li></ul>`,
@@ -47,10 +48,10 @@ test("a location flag shows its reason, or its category in words when the reason
   const flagged = (reason: string | null) =>
     render(job({ locationVerdict: "FLAG", locationFlag: { category: "office_days_unstated", reason } }));
   expect(flagged("Office days are not stated in the posting")).toContain(
-    '<span class="flag check">Office days unstated</span></span><p>Office days are not stated in the posting</p>',
+    '</svg>Office days unstated</span></span><p>Office days are not stated in the posting</p>',
   );
   const fallback = flagged(null);
-  expect(fallback).toContain('<span class="flag check">Office days unstated</span></span><p>Office days unstated</p>');
+  expect(fallback).toContain('</svg>Office days unstated</span></span><p>Office days unstated</p>');
   expect(fallback).not.toContain("office_days_unstated");
   expect(showsRawCode(fallback)).toBe(false);
 });
