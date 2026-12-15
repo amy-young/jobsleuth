@@ -109,7 +109,8 @@ test("focus moving from Find jobs' focus box to another element is heard, but no
     blur(outside);
     expect(left).toEqual([outside]);
   } finally {
-    globals.Element = saved;
+    if (saved === undefined) delete globals.Element;
+    else globals.Element = saved;
   }
 });
 
