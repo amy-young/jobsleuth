@@ -149,3 +149,33 @@ test("a non-number or negative officeDays is named by place", () => {
     "jobs[1].officeDays is below the minimum of 0",
   ]);
 });
+
+test("each postingCheck value is allowed", () => {
+  const snapshot = fixture("demo-snapshot.json");
+  ["clean", "flagged", "not_run"].forEach((value, i) => (snapshot.jobs[i].postingCheck = value));
+  expect(snapshotIssues(snapshot)).toEqual([]);
+});
+
+test("the posting-check fixture matches the schema and has every value and a job without the field", () => {
+  const snapshot = fixture("posting-check-snapshot.json");
+  expect(snapshotIssues(snapshot)).toEqual([]);
+  const jobs: Record<string, unknown>[] = snapshot.jobs;
+  expect(new Set(jobs.map((job) => job.postingCheck))).toEqual(new Set(["clean", "flagged", "not_run", undefined]));
+  expect(jobs.some((job) => !("postingCheck" in job))).toBe(true);
+});
+
+test("a job without postingCheck, as older snapshots have, is fine", () => {
+  const snapshot = fixture("demo-snapshot.json");
+  expect(snapshot.jobs.some((job: Record<string, unknown>) => "postingCheck" in job)).toBe(false);
+  expect(snapshotIssues(snapshot)).toEqual([]);
+});
+
+test("a postingCheck outside its list, or null, is named by place", () => {
+  const snapshot = fixture("demo-snapshot.json");
+  snapshot.jobs[0].postingCheck = "warning";
+  snapshot.jobs[1].postingCheck = null;
+  expect(snapshotIssues(snapshot)).toEqual([
+    'jobs[0].postingCheck is not one of the allowed values (expected "clean" or "flagged" or "not_run", got "warning")',
+    'jobs[1].postingCheck is not one of the allowed values (expected "clean" or "flagged" or "not_run", got null)',
+  ]);
+});

@@ -130,7 +130,8 @@
     },
     "tracked": {"type": ["string", "null"], "enum": ["role", "company", null]},
     "workArrangement": {"enum": ["remote", "hybrid", "onsite", "unstated"]},
-    "officeDays": {"type": ["number", "null"], "minimum": 0}
+    "officeDays": {"type": ["number", "null"], "minimum": 0},
+    "postingCheck": {"enum": ["clean", "flagged", "not_run"], "description": "Whether Rank's hidden-text check on the posting (tools/posting_guard.py) ran before the job was scored: clean = it ran and found nothing; flagged = it ran and warned; not_run = it did not run. A job without this field is unknown (as in snapshots exported before the field existed), not unchecked."}
    }
   },
   "application": {
