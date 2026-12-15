@@ -154,6 +154,13 @@ test("at 390 px the controls wrap, the search and focus boxes take the full widt
   expect(css).toMatch(/\.runbar \.focus input\{[^}]*min-width:0/);
 });
 
+test("at 390 px a run's long heading wraps inside its row, in the run panel and in Runs", () => {
+  // As above: the rules that make it true; the PR records a browser check.
+  expect(css).toMatch(/\.runslot\{[^}]*overflow-wrap:anywhere/);
+  expect(css).toMatch(/\.pastruns\{[^}]*overflow-wrap:anywhere/);
+  expect(css).toContain(".runhead h2,.pastrun .runhead h3{min-width:0}");
+});
+
 test("at 390 px the header wraps: the name and summary first, then the pill and run buttons on a row of their own, and the focus box fits", () => {
   // bun test has no layout engine, so this reads the rules that make it true; the PR records a browser check.
   const narrow = css.match(/@media\(max-width:620px\)\{([\s\S]*?)\n\}/)?.[1];

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { type Ask, DECISIONS, type DecisionKind, isGoing, MAX_ANSWER, type ProfileChange, type Question, type Run, visible } from "../shared/run";
+import type { Snapshot } from "../shared/snapshot";
 import { useRun } from "./RunContext";
 import {
   answerLabel,
@@ -12,13 +13,14 @@ import {
   PROPOSAL_TEXT,
   questionHeading,
   refreshText,
+  runAbout,
   runName,
   sendAnswerText,
   statusText,
   stepText,
 } from "./runText";
 import { DisallowedSteps } from "./DisallowedSteps";
-import { DraftResult } from "./DraftResult";
+import { DraftResult, RunPosting } from "./DraftResult";
 import { SummaryText } from "./SummaryText";
 
 type Reply = (id: string, allow: boolean) => Promise<string | null>;
@@ -212,13 +214,14 @@ function DecisionCard({ question, decision, onSend, onAnswered }: { question: Qu
   );
 }
 
-// The run panel: what is running (with its focus), for how long, what is waiting for the owner, its latest step and
-// Stop; or Claude's question (or one of JobSleuth's decisions) and End run, while the run waits for an answer; then how it ended: what
+// The run panel: what is running (with what it is about, runAbout's, and an Apply run's posting), for how long, what is
+// waiting for the owner, its latest step and Stop; or Claude's question (or one of JobSleuth's decisions) and End run, while the run waits for an answer; then how it ended: what
 // a finished Apply run drafted (DraftResult), the quiet block of steps JobSleuth doesn't allow (DisallowedSteps, only once it has
 // ended), Claude's closing summary, what became of the snapshot and Close. Everything Claude wrote, the focus and what the
 // owner types are React text; the summary's Markdown is built into elements (SummaryText), never parsed as HTML.
 export function RunPanelView({
   run,
+  snapshot,
   now,
   onStop,
   onReply,
@@ -226,6 +229,8 @@ export function RunPanelView({
   onDismiss,
 }: {
   run: Run;
+  /** The snapshot on screen, which names an Apply run's job (runAbout); null while there is none. */
+  snapshot: Snapshot | null;
   now: Date;
   /** Resolves to why the run couldn't be stopped or ended, or null. */
   onStop: () => Promise<string | null>;
@@ -251,12 +256,13 @@ export function RunPanelView({
   };
 
   const going = isGoing(run);
+  const about = runAbout(run, snapshot);
   return (
     <section className="box runpanel" ref={panelRef} tabIndex={-1} aria-label="Run">
       <div className="runhead">
         <h2>
           {runName(run)}
-          {run.focus !== null && <span className="focus"> “{run.focus}”</span>}
+          {about !== null && <span className="focus"> {about}</span>}
         </h2>
         <span className="pill">{statusText(run)}</span>
         <span className="elapsed">{elapsedText(run, now)}</span>
@@ -281,6 +287,7 @@ export function RunPanelView({
           </button>
         )}
       </div>
+      <RunPosting run={run} />
       {going && stopProblem && <p role="alert">{stopProblem}</p>}
       {!going && <DraftResult run={run} />}
       {run.status === "running" && run.asks.map((ask) => <AskCard key={ask.id} ask={ask} onReply={onReply} onAnswered={answered} />)}
@@ -303,8 +310,8 @@ export function RunPanelView({
   );
 }
 
-/** The panel for the run there is, if any. The time counts here, between the server's answers. */
-export function RunPanel() {
+/** The panel for the run there is, if any, beside the snapshot on screen. The time counts here, between the server's answers. */
+export function RunPanel({ snapshot }: { snapshot: Snapshot | null }) {
   const { shown, stop, reply, answerQuestion, dismiss } = useRun();
   const [now, setNow] = useState(() => new Date());
   const going = shown !== null && isGoing(shown);
@@ -318,7 +325,7 @@ export function RunPanel() {
   if (!shown) return null;
   return (
     <div className="runslot">
-      <RunPanelView run={shown} now={now} onStop={stop} onReply={reply} onAnswerQuestion={answerQuestion} onDismiss={dismiss} />
+      <RunPanelView run={shown} snapshot={snapshot} now={now} onStop={stop} onReply={reply} onAnswerQuestion={answerQuestion} onDismiss={dismiss} />
     </div>
   );
 }

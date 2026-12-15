@@ -64,6 +64,11 @@ const BUILD = `python tools/${BUILD_SCRIPT}`;
 const WORD = `python tools/${WORD_SCRIPT}`;
 const folders = DRAFT_FOLDERS.map((name) => `${name}/`).join(" and ");
 
+/** The tool Apply's advice says to read web pages with; runRules.test.ts checks the policy allows it. */
+export const PAGE_READER = "WebFetch";
+/** The tools Apply's advice says to read files with, inside the job-search folder; runRules.test.ts checks likewise. */
+export const FILE_READERS = ["Read", "Grep", "Glob"] as const;
+
 /** Help for Claude to work within the rules. It protects nothing: the rules in runRules.ts do that. */
 const ADVICE: Record<RunType, string> = {
   rank:
@@ -82,6 +87,10 @@ const ADVICE: Record<RunType, string> = {
     BUTTONS,
   apply:
     ONE_COMMAND +
+    `Read the posting itself with ${READ_POSTING}, piping it straight into the posting check. ` +
+    `Read other web pages, company news among them, with ${PAGE_READER} and use what it returns; never save a page or a posting to a file first, in a temporary folder or anywhere else. ` +
+    `Read only inside the job-search folder, with ${FILE_READERS.slice(0, -1).join(", ")} or ${FILE_READERS.at(-1)} and paths inside it; never read Claude's memory files or anything else outside it. ` +
+    "If no salary data is set up, skip the salary lookup and carry on without it. " +
     `If the posting check warns about the posting, ask with AskUserQuestion, header "${posting.header}", with the warning in full as the question and the choices "${posting.go}" and "${posting.decline}". ` +
     `When the fit check is ready, ask with AskUserQuestion, header "${draft.header}", with the fit check in full as the question and the choices "${draft.go}" and "${draft.decline}". ` +
     `Write nothing before the owner chooses ${draft.go}. ` +
