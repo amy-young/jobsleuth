@@ -159,7 +159,10 @@ export function filterAndSortJobs(snapshot: MatchSource, filters: MatchFilters):
   return shown;
 }
 
-/** How many jobs each work style would show under the current search: always the number of cards choosing it shows. */
+/**
+ * How many jobs each work style would show under the current search, whatever the Show buttons: with Show on All, the
+ * number of cards choosing it shows. New today and Top matches narrow the cards further but not these counts.
+ */
 export function workStyleCounts(jobs: readonly Job[], query: string): Record<WorkStyle, number> {
   const needle = query.trim().toLowerCase();
   const found = jobs.filter((job) => matches(job, needle));

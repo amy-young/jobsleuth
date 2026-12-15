@@ -87,8 +87,8 @@ export function ShowRow({
 // aria-pressed toggle buttons, each with how many jobs pressing only it shows under the search and work style: New today
 // and Top matches each narrow the list and combine, and All turns both off.
 // Work style is a group of native radios, so the arrow keys move through it and one option is always chosen; each option
-// shows how many jobs it would show under the search, and a snapshot where no job states its arrangement says, once,
-// where work style comes from. The search, work style, Show and sort are one MatchFilters value owned by the screen
+// shows how many jobs it would show under the search with Show on All, and a snapshot where no job states its
+// arrangement says, once, where work style comes from. The search, work style, Show and sort are one MatchFilters value owned by the screen
 // above (SnapshotScreen), so they outlive a visit to another screen. A search, work style or Show that leaves nothing
 // offers Clear filters (NoMatchNotice), which empties the search, sets work style back to Any and Show to All, keeps the
 // sort and focuses the search box. Every snapshot string is React text. The frame around it names the screen, sums up
