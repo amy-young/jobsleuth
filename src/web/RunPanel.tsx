@@ -1,18 +1,22 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { type Ask, DECISIONS, type DecisionKind, isGoing, MAX_ANSWER, type ProfileChange, type Question, type Run, visible } from "../shared/run";
+import type { HiddenJob } from "../shared/hidden";
 import type { Snapshot } from "../shared/snapshot";
 import { useRun } from "./RunContext";
 import {
   answerLabel,
   answerText,
   askHeading,
-  DECISION_HEADINGS,
+  decisionHeading,
   elapsedText,
   ownAnswerLabel,
   pick,
   PROPOSAL_TEXT,
   questionHeading,
   refreshText,
+  RULE_TEXT,
+  RULE_WORDS,
+  ruleLines,
   runAbout,
   runName,
   sendAnswerText,
@@ -174,10 +178,41 @@ function ProposalText({ proposal }: { proposal: ProfileChange }) {
 }
 
 /**
- * One of JobSleuth's decisions in an Apply run: what Claude found, whole, in a region a keyboard can scroll (the fit
- * check's Markdown built into elements by SummaryText, the posting warning as plain text, a profile change by
- * ProposalText), then JobSleuth's two choices, going on first. No answer of the owner's own: JobSleuth acts on the
- * choice itself. Like a card, it never takes focus when it appears; once answered, `onAnswered` moves focus on.
+ * A Remember run's suggested change, in plain words under its place's question (the card's heading): what the lines it
+ * adds will do, and what it takes out, when anything, each line as text; then the exact text, ProposalText's, in a
+ * closed disclosure.
+ */
+function RuleSuggestion({ proposal }: { proposal: ProfileChange }) {
+  const { adds, takesOut } = ruleLines(proposal);
+  const lines = (heading: string, list: string[]) => (
+    <>
+      <p>{heading}</p>
+      <ul className="rulelines">
+        {list.map((line, i) => (
+          <li key={i}>{visible(line)}</li>
+        ))}
+      </ul>
+    </>
+  );
+  return (
+    <div className="rulesuggestion">
+      {adds.length > 0 && lines(RULE_WORDS[proposal.place!].will, adds)}
+      {takesOut.length > 0 && lines(RULE_TEXT.takesOut, takesOut)}
+      {adds.length === 0 && takesOut.length === 0 && <p>{RULE_TEXT.noLines}</p>}
+      <details>
+        <summary>{RULE_TEXT.exact}</summary>
+        <ProposalText proposal={proposal} />
+      </details>
+    </div>
+  );
+}
+
+/**
+ * One of JobSleuth's decisions: what Claude found, whole, in a region a keyboard can scroll (the fit check's Markdown
+ * built into elements by SummaryText, the posting warning as plain text, a profile change by ProposalText, a rule
+ * change by RuleSuggestion under its place's question), then JobSleuth's two choices, going on first. No answer of the
+ * owner's own: JobSleuth acts on the choice itself. Like a card, it never takes focus when it appears; once answered,
+ * `onAnswered` moves focus on.
  */
 function DecisionCard({ question, decision, onSend, onAnswered }: { question: Question; decision: DecisionKind; onSend: SendAnswers; onAnswered: () => void }) {
   const [sending, setSending] = useState(false);
@@ -195,8 +230,10 @@ function DecisionCard({ question, decision, onSend, onAnswered }: { question: Qu
   };
   return (
     <div className="askcard decisioncard" role="group" aria-labelledby={id}>
-      <h3 id={id}>{DECISION_HEADINGS[decision]}</h3>
-      {question.proposal ? (
+      <h3 id={id}>{decisionHeading(decision, question)}</h3>
+      {question.proposal && decision === "rule" ? (
+        <RuleSuggestion proposal={question.proposal} />
+      ) : question.proposal ? (
         <ProposalText proposal={question.proposal} />
       ) : (
         <div className="summary decisiontext" role="region" aria-labelledby={id} tabIndex={0}>
@@ -225,6 +262,7 @@ function DecisionCard({ question, decision, onSend, onAnswered }: { question: Qu
 export function RunPanelView({
   run,
   snapshot,
+  hidden = [],
   now,
   onStop,
   onReply,
@@ -234,6 +272,8 @@ export function RunPanelView({
   run: Run;
   /** The snapshot on screen, which names an Apply run's job (runAbout); null while there is none. */
   snapshot: Snapshot | null;
+  /** The jobs hidden from it, which name a Remember run's job (runAbout). */
+  hidden?: readonly HiddenJob[];
   now: Date;
   /** Resolves to why the run couldn't be stopped or ended, or null. */
   onStop: () => Promise<string | null>;
@@ -259,7 +299,7 @@ export function RunPanelView({
   };
 
   const going = isGoing(run);
-  const about = runAbout(run, snapshot);
+  const about = runAbout(run, snapshot, hidden);
   return (
     <section className="box runpanel" ref={panelRef} tabIndex={-1} aria-label="Run">
       <div className="runhead">
@@ -315,7 +355,7 @@ export function RunPanelView({
 }
 
 /** The panel for the run there is, if any, beside the snapshot on screen. The time counts here, between the server's answers. */
-export function RunPanel({ snapshot }: { snapshot: Snapshot | null }) {
+export function RunPanel({ snapshot, hidden }: { snapshot: Snapshot | null; hidden?: readonly HiddenJob[] }) {
   const { shown, stop, reply, answerQuestion, dismiss } = useRun();
   const [now, setNow] = useState(() => new Date());
   const going = shown !== null && isGoing(shown);
@@ -329,7 +369,7 @@ export function RunPanel({ snapshot }: { snapshot: Snapshot | null }) {
   if (!shown) return null;
   return (
     <div className="runslot">
-      <RunPanelView run={shown} snapshot={snapshot} now={now} onStop={stop} onReply={reply} onAnswerQuestion={answerQuestion} onDismiss={dismiss} />
+      <RunPanelView run={shown} snapshot={snapshot} hidden={hidden} now={now} onStop={stop} onReply={reply} onAnswerQuestion={answerQuestion} onDismiss={dismiss} />
     </div>
   );
 }

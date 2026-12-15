@@ -2,7 +2,8 @@
 // without calling anything. CLAUDE_PATH points at it. Environment variables choose what it does:
 //   STAND_IN_RUN       a file in fixtures/runs/ (normal, scrape, refused, ask, hostile, failed, signed-out, limit,
 //                      unknown, hostile-failed, question, questions, hostile-question, apply, apply-warn,
-//                      apply-hostile, apply-profile, apply-profile-hostile), or hang, crash, leftover or attempts.
+//                      apply-hostile, apply-profile, apply-profile-hostile, remember, remember-none,
+//                      remember-conflict, remember-hostile), or hang, crash, leftover or attempts.
 //                      The apply runs play /apply: apply asks the "Fit check" and then drafts, apply-warn asks the
 //                      "Posting check" first, and both try the draft's writes before Draft it and every never action
 //                      after it; apply ends with a checklist and key decisions in its summary; apply-hostile puts
@@ -13,7 +14,14 @@
 //                      tries AI Job Search's own files before and after the owner's answer, and once approved tries a
 //                      differing edit and then the approved one; after either answer it tries the same change
 //                      once more, and drafts once that is answered; apply-profile-hostile proposes markup, instructions
-//                      aimed at Claude, a direction mark and a long passage. signed-out and limit carry the fields Claude Code documents for those causes; their
+//                      aimed at Claude, a direction mark and a long passage. The remember runs play a
+//                      Remember run in a copy with fixtures/search-queries/rules.md and
+//                      fixtures/job-evaluation/rules.md at their places: remember reads Companies to skip and proposes
+//                      adding Northwind Analytics, and after Save this tries a differing edit, the approved one and a
+//                      second change; remember-none suggests nothing; remember-conflict proposes replacing the Location
+//                      Filter's rule; remember-hostile tries every other file, tool and place, proposes markup, an
+//                      instruction and a direction mark, and after Save this tries other files and a second change.
+//                      signed-out and limit carry the fields Claude Code documents for those causes; their
 //                      words are a guess. unknown's words name sign-in, the usage limit and trust without those fields,
 //                      so only the fields can name a cause.
 //   STAND_IN_DELAY_MS  the pause before each line (800 by default)

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { countDrafted, countFinished, hiddenRows, hideJob, interruptLeftovers, noteWhy, openDb, putBackJob, recentRuns, recordEvent, runDocument, saveRun, summarizeEvents, waitingRun } from "./db";
 import { localDate } from "../shared/localDate";
 import type { Run } from "../shared/run";
-import { PROFILE_FILES } from "./runPolicy";
+import { JOB_EVALUATION, PROFILE_FILES, SEARCH_QUERIES } from "./runPolicy";
 
 // Days are local days. Run in a zone far from UTC so a summary that used UTC dates would give wrong answers.
 const savedTz = process.env.TZ;
@@ -140,6 +140,22 @@ test("an Apply run waiting at a profile change is read back with the exact chang
   }
   // A change belongs only to a profile decision.
   saveRun(db, run("r2", { ...decided, question: { ...QUESTION, decision: "draft", proposal } }), "s-1");
+  expect(waitingRun(db)).toBeNull();
+});
+
+test("a Remember run waiting at a rule change is read back with its place; one naming a place it isn't in, or another kind of decision, can't be answered", () => {
+  const proposal = { file: SEARCH_QUERIES, place: "skip" as const, old: "- Quillmoor Staffing", new: "- Quillmoor Staffing\n- Northwind Analytics" };
+  const decided = { ...WAITING, type: "remember" as const, focus: "job-1", question: { ...QUESTION, decision: "rule" as const, proposal } };
+  saveRun(db, run("r1", decided), "s-1");
+  expect(waitingRun(db)).toEqual({ run: run("r1", { ...decided, step: null }), session: "s-1" });
+  for (const wrong of [{ ...proposal, file: JOB_EVALUATION }, { ...proposal, file: PROFILE_FILES[0] }, { ...proposal, place: "anywhere" }, { ...proposal, place: undefined }]) {
+    saveRun(db, run("r1", { ...decided, question: { ...decided.question, proposal: wrong as never } }), "s-1");
+    expect({ wrong, read: waitingRun(db) }).toEqual({ wrong, read: null });
+  }
+  // A rule change waits only at a rule decision, and a profile change only at a profile one.
+  saveRun(db, run("r2", { ...decided, question: { ...QUESTION, decision: "profile", proposal } }), "s-1");
+  expect(waitingRun(db)).toBeNull();
+  saveRun(db, run("r3", { ...decided, question: { ...QUESTION, decision: "rule", proposal: { file: PROFILE_FILES[0]!, old: "a", new: "ab" } } }), "s-1");
   expect(waitingRun(db)).toBeNull();
 });
 

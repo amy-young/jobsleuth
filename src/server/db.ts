@@ -4,9 +4,9 @@ import { dirname } from "node:path";
 import { localDate } from "../shared/localDate";
 import { DOCUMENT_KINDS, type DocumentKind } from "../shared/documents";
 import { HIDE_REASONS, type HideReason, type HideWhy, isHideReason, isWhyChoice } from "../shared/hidden";
-import { DECISIONS, HISTORY_LENGTH, isDrafted, type PastRun, type Question, REFUSAL_REASONS, type Refusal, type Run, type RunDocuments, UNENDED } from "../shared/run";
+import { DECISIONS, decisionFor, HISTORY_LENGTH, isDrafted, isRulePlace, type PastRun, type Question, REFUSAL_REASONS, type Refusal, type Run, type RunDocuments, UNENDED } from "../shared/run";
 import { sessionId } from "./claudeStream";
-import { PROFILE_FILES } from "./runPolicy";
+import { PROFILE_FILES, RULE_PLACES } from "./runPolicy";
 
 // Every event the app records, named once. The server writes them and `bun run stats` reads them,
 // so both import this list instead of typing the strings. Add your product's events here.
@@ -253,15 +253,21 @@ function readRefused(saved: string | null): Refusal[] {
   }
 }
 
-/** A saved question, when it has the shape saveRun gave it: a profile decision with a change to one of the profile files. */
+/**
+ * A saved question, when it has the shape saveRun gave it: a profile decision with an addition to one of the profile
+ * files, or a rule decision with a change to one of the rule places, in that place's file.
+ */
 function readQuestion(saved: string | null): Question | null {
   try {
     const question = JSON.parse(saved ?? "null") as Question | null;
     const decision = question?.decision;
     const known = decision === undefined || (typeof decision === "string" && Object.hasOwn(DECISIONS, decision));
     const proposal = question?.proposal;
-    const proposed = proposal === undefined || (PROFILE_FILES.includes(proposal?.file) && typeof proposal.old === "string" && typeof proposal.new === "string");
-    const shaped = known && proposed && (decision === "profile") === (proposal !== undefined);
+    const { place } = proposal ?? {};
+    const where = place === undefined ? PROFILE_FILES.includes(proposal?.file as string) : isRulePlace(place) && proposal!.file === RULE_PLACES[place].file;
+    const proposed = proposal === undefined || (where && typeof proposal.old === "string" && typeof proposal.new === "string");
+    const waitsFor = proposal === undefined ? undefined : decisionFor(proposal);
+    const shaped = known && proposed && (decision === "profile" || decision === "rule" ? decision === waitsFor : waitsFor === undefined);
     return typeof question?.id === "string" && Array.isArray(question.items) && question.items.length > 0 && shaped ? question : null;
   } catch {
     return null;

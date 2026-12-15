@@ -11,6 +11,8 @@ export const WHY_WORDS_LABEL = "Tell Claude more, in your own words";
 export const DONE = "Done";
 export const SKIP = "Skip";
 export const WHY_SAVED = "Saved what didn't work.";
+/** Once what didn't work is saved: starts a Remember run, which suggests one change to the search rules. */
+export const REMEMBER = "Ask Claude what to remember";
 export const UNDO = "Undo";
 export const PUT_BACK = "Put back";
 export const HIDDEN_JOBS = "Hidden jobs";

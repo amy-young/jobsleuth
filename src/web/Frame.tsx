@@ -120,7 +120,7 @@ export function Frame({ heading, children }: { heading?: FrameHeading; children:
       </aside>
       <main>
         {heading && <Header {...heading} />}
-        <RunPanel snapshot={heading?.loaded.snapshot ?? null} />
+        <RunPanel snapshot={heading?.loaded.snapshot ?? null} hidden={heading?.loaded.hidden} />
         <div id="view">{children}</div>
       </main>
     </>

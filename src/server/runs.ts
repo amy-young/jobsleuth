@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { DECISIONS, type DecisionKind, isGoing, type ProfileChange, type Question, type QuestionItem, type RefusalReason, type Refresh, type Run, type RunAnswer, type RunType, RUN_TYPES } from "../shared/run";
+import { DECISIONS, type DecisionKind, decisionFor, isGoing, type ProfileChange, type Question, type QuestionItem, type RefusalReason, type Refresh, type Run, type RunAnswer, type RunType, RUN_TYPES } from "../shared/run";
 import { hiddenRows, interruptLeftovers, saveRun, waitingRun } from "./db";
 import { withHidden } from "./hiddenJobs";
 import { answerPrompt, claudeArgs, claudeProgram, decisionPrompt, EXPORTER, pythonProgram } from "./claudeCommand";
@@ -15,7 +15,8 @@ import { EXPORTED_SNAPSHOT, jobSearchDir, readSnapshot, snapshotPath } from "./s
 
 // The one run: what is going on, starting it and stopping it. It lives here in the server, so the page can be
 // reloaded or closed without touching it. Claude Code runs under a keeper (runKeeper.ts); once it has finished, the
-// run's last step is AI Job Search's own exporter, under a keeper too, which refreshes the snapshot the screens read.
+// run's last step is AI Job Search's own exporter, under a keeper too, which refreshes the snapshot the screens read
+// (for each type whose RUN_TYPES entry `exports`: not Remember, which changes no job).
 // Each run is saved in the database as it starts and as it ends. Closing JobSleuth stops the run as Stop does
 // (closing.ts), so it is saved as stopped; one cut off by a crash or a kill shows as interrupted.
 //
@@ -29,10 +30,14 @@ import { EXPORTED_SNAPSHOT, jobSearchDir, readSnapshot, snapshotPath } from "./s
 // and going on at the fit check is the owner's approval for the run to write its draft (`drafting`). The third
 // decision comes from Claude's Edit of a profile file, which the policy holds as a proposal: the same wait, with the
 // exact change. Approve carries the run on with the approval of that one change (`approved`); Decline carries it on
-// without.
+// without. A Remember run's one change to the search rules waits the same way: Save this carries it on with the
+// approval, and Not now ends it here, as declining the posting or fit check does.
 
-/** The command each run type gives Claude Code; a focus, or Apply's posting address, follows it after a space. */
-const COMMANDS: Record<RunType, string> = { rank: "/rank", scrape: "/job-scraper", apply: "/apply" };
+/**
+ * The command each run type gives Claude Code; a focus, or Apply's posting address, follows it after a space. Remember
+ * has none: it starts with JobSleuth's own words and data (remember.ts).
+ */
+const COMMANDS: Partial<Record<RunType, string>> = { rank: "/rank", scrape: "/job-scraper", apply: "/apply" };
 
 /**
  * JobSleuth's own folder, where a keeper starts. Never the job-search folder: Bun reads .env and bunfig.toml from
@@ -49,10 +54,11 @@ const DRAIN_MS = 1_000;
 export interface Runs {
   answer(): RunAnswer;
   /**
-   * Starts a run, with a focus already cleaned or a posting address already checked (or null); or says why it can't,
-   * when one is going already or runs are unavailable.
+   * Starts a run, with a focus already cleaned, a posting address already checked or a hidden job's id (or null); or
+   * says why it can't, when one is going already or runs are unavailable. `input`, when given, is Claude Code's first
+   * line in place of the command and focus; a type with no command needs it.
    */
-  start(type: RunType, focus?: string | null): string | null;
+  start(type: RunType, focus?: string | null, input?: string): string | null;
   /** The owner's answer to a waiting request; false when no such request is waiting. */
   answerAsk(id: string, allow: boolean): boolean;
   /**
@@ -88,7 +94,7 @@ export function createRuns(db: Database): Runs {
    */
   let session: string | null = saved?.session ?? null;
   /**
-   * The owner's approval of a profile change, for the Claude Code started with it, which may make that change once.
+   * The owner's approval of a proposed change, for the Claude Code started with it, which may make that change once.
    * Never saved: a run that is closed while running is stopped, so nothing resumes it.
    */
   let approved: Approval | null = null;
@@ -105,10 +111,13 @@ export function createRuns(db: Database): Runs {
 
   const unavailable = () => (jobSearchDir() ? null : "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.");
 
-  function start(type: RunType, focus: string | null = null): string | null {
+  function start(type: RunType, focus: string | null = null, input?: string): string | null {
     if (run && isGoing(run)) return `${RUN_TYPES[run.type].name} ${run.status === "waiting" ? "is waiting for your answer" : "is running"}.`;
     const reason = unavailable();
     if (reason !== null) return reason;
+    const command = COMMANDS[type];
+    const line = input ?? (command && (focus ? `${command} ${focus}` : command));
+    if (!line) return `${RUN_TYPES[type].name} needs what it starts with.`;
     // From here on there is a run, so whatever goes wrong shows in the one place a run shows.
     const started: Run = {
       id: crypto.randomUUID(),
@@ -132,7 +141,7 @@ export function createRuns(db: Database): Runs {
     approved = null;
     saveRun(db, started);
     refusals.clear();
-    ended = launch(started, focus ? `${COMMANDS[type]} ${focus}` : COMMANDS[type]);
+    ended = launch(started, line);
     return null;
   }
 
@@ -152,7 +161,8 @@ export function createRuns(db: Database): Runs {
       return follow(going, claude, refuse, (id) => (session = id))
         .then(async (outcome) => {
           // Ended for a question: the run was saved as waiting, unless ending Claude Code may have left something running.
-          const { status, problem } = claude === parked ? stopped(claude) : outcome.status === "finished" ? await refresh(going) : outcome;
+          const exports = outcome.status === "finished" && RUN_TYPES[going.type].exports;
+          const { status, problem } = claude === parked ? stopped(claude) : exports ? await refresh(going) : outcome;
           if (claude === parked && status === "stopped") return;
           finish(going, status, problem);
         })
@@ -206,7 +216,7 @@ export function createRuns(db: Database): Runs {
     session = sessionId(request.session) ?? session;
     if (decision.verdict === "propose") {
       if (going.status !== "running") return GONE;
-      if (session !== null) return park(going, [proposalItem(decision.change)], "profile", decision.change);
+      if (session !== null) return park(going, [proposalItem(decision.change)], decisionFor(decision.change), decision.change);
       refuse(request.id, refusalFor(request.tool, request.input), "other");
       return { allow: false, message: NOT_ASKED };
     }
@@ -254,7 +264,7 @@ export function createRuns(db: Database): Runs {
   /**
    * Holds Claude's question and leaves the run waiting for the owner: saved first, so a crash from here on leaves it
    * waiting, then Claude Code is ended. The reply comes once Claude Code has gone, so it never reaches Claude. One of
-   * JobSleuth's decisions offers JobSleuth's two choices in place of Claude's, and a profile decision carries the change.
+   * JobSleuth's decisions offers JobSleuth's two choices in place of Claude's, and a profile or rule decision carries the change.
    * Any approval the ended Claude Code had goes with it.
    */
   function park(going: Run, items: QuestionItem[], decision: DecisionKind | null, proposal?: ProfileChange): Promise<Reply> {
@@ -298,8 +308,8 @@ export function createRuns(db: Database): Runs {
     const prompt = decision ? decisionPrompt(decision, declined ? "decline" : "go") : answerPrompt(items, answers);
     // The approval to write the draft, with what it doesn't hand over, saved with the run before Claude Code carries on.
     if (decision === "draft") going.drafting = draftFilesIn(jobSearchDir()!);
-    // The approval of this one profile change, for the Claude Code carrying on.
-    if (decision === "profile" && !declined) approved = { change: proposal!, use: null };
+    // The approval of this one proposed change, for the Claude Code carrying on.
+    if (proposal && !declined) approved = { change: proposal, use: null };
     const resume = session!;
     going.status = "running";
     going.question = null;
@@ -398,8 +408,13 @@ function decisionIn(run: Run, items: QuestionItem[]): DecisionKind | null {
   return header === DECISIONS.draft.header && !run.drafting ? "draft" : null;
 }
 
-/** The one question of a profile decision: which file, in JobSleuth's own words. The change itself is the proposal. */
-const proposalItem = (change: ProfileChange): QuestionItem => ({ question: `Add this to ${change.file}?`, header: null, options: [], multiSelect: false });
+/** The one question of a profile or rule decision: which file, in JobSleuth's own words. The change itself is the proposal. */
+const proposalItem = (change: ProfileChange): QuestionItem => ({
+  question: `${change.place === undefined ? "Add this to" : "Save this to"} ${change.file}?`,
+  header: null,
+  options: [],
+  multiSelect: false,
+});
 
 type Keeper = ReturnType<typeof startKeeper>;
 

@@ -3,13 +3,16 @@ import type { DocumentKind } from "./documents";
 // A run: one AI Job Search command, started from JobSleuth. The shapes GET /api/run answers with.
 
 /**
- * The one list of run types, with what each takes after its command: a focus the owner types, a posting address, or
- * nothing. The browser names one of these and nothing else; the command each stands for is the server's.
+ * The one list of run types, with what each takes after its command: a focus the owner types, a posting address, a
+ * hidden job (Remember, which has no command: JobSleuth starts it with its own words and data), or nothing; and
+ * whether AI Job Search's exporter refreshes the snapshot once the run has finished. The browser names one of these and
+ * nothing else; the command each stands for is the server's.
  */
 export const RUN_TYPES = {
-  rank: { name: "Rank", takes: null },
-  scrape: { name: "Find jobs", takes: "focus" },
-  apply: { name: "Apply", takes: "posting" },
+  rank: { name: "Rank", takes: null, exports: true },
+  scrape: { name: "Find jobs", takes: "focus", exports: true },
+  apply: { name: "Apply", takes: "posting", exports: true },
+  remember: { name: "Remember", takes: "hidden", exports: false },
 } as const;
 export type RunType = keyof typeof RUN_TYPES;
 
@@ -70,7 +73,7 @@ export interface Run {
   type: RunType;
   /**
    * What follows the command: what the owner asked the run to look for, cleaned, or for Apply the posting address
-   * (postingLink's); null for none.
+   * (postingLink's); for Remember, the hidden job's id; null for none.
    */
   focus: string | null;
   /**
@@ -154,33 +157,49 @@ export interface Question {
   id: string;
   items: QuestionItem[];
   decision?: DecisionKind;
-  /** The change a profile decision is about: present exactly when `decision` is "profile". */
+  /** The change a profile or rule decision is about: present exactly when `decision` is decisionFor(proposal). */
   proposal?: ProfileChange;
 }
 
 /**
- * A change Claude proposes to one of the profile files, as its Edit would make it. `file` is JobSleuth's own name for
- * the file (one of runPolicy.ts's PROFILE_FILES), never Claude's path; `old` and `new` are Claude's old_string and
+ * The places in AI Job Search's search rules a Remember run may read and change, one section each: the Companies to
+ * skip list and the Location Filter in search-queries.md, and the location rules and deal-breakers in
+ * 04-job-evaluation.md. Which file and heading each is, is runPolicy.ts's RULE_PLACES.
+ */
+export const RULE_PLACE_KEYS = ["skip", "locationFilter", "locationRules", "dealBreakers"] as const;
+export type RulePlace = (typeof RULE_PLACE_KEYS)[number];
+export const isRulePlace = (value: unknown): value is RulePlace => typeof value === "string" && (RULE_PLACE_KEYS as readonly string[]).includes(value);
+
+/**
+ * A change Claude proposes, as its Edit would make it: to one of the profile files in an Apply run, or to one of the
+ * rule places in a Remember run (`place`). `file` is JobSleuth's own name for the file (one of runPolicy.ts's
+ * PROFILE_FILES, or RULE_PLACES[place].file), never Claude's path; `old` and `new` are Claude's old_string and
  * new_string exactly as given, so what the owner approves is matched exactly. The page shows them through `visible`.
  */
 export interface ProfileChange {
   file: string;
+  place?: RulePlace;
   old: string;
   new: string;
 }
 
+/** Which of JobSleuth's decisions a proposed change waits at: a rule decision for a change to a rule place, else a profile one. */
+export const decisionFor = (change: ProfileChange): "profile" | "rule" => (change.place === undefined ? "profile" : "rule");
+
 /**
- * The three decisions in an Apply run that are JobSleuth's, not Claude's, each offering `go` and `decline`. Going on
- * after AI Job Search's posting check warns, and drafting once the fit check is shown: Claude asks each with
+ * The decisions that are JobSleuth's, not Claude's, each offering `go` and `decline`. Three are in an Apply run. Going
+ * on after AI Job Search's posting check warns, and drafting once the fit check is shown: Claude asks each with
  * AskUserQuestion under its `header`, JobSleuth ends the run itself on `decline` with `ended` as its summary, and only
  * `go` on the fit check lets the run write. And a change to the profile, which comes from Claude's own Edit of a
  * profile file, held by JobSleuth's policy (no header): `go` lets that one change be made, and `decline` (no `ended`)
- * carries the run on without it.
+ * carries the run on without it. The fourth is a Remember run's one suggested change to the search rules, held the
+ * same way: `go` (Save this) lets that one change be made, and `decline` (Not now) ends the run with nothing changed.
  */
-export const DECISIONS: Record<"posting" | "draft" | "profile", { header: string | null; go: string; decline: string; ended: string | null }> = {
+export const DECISIONS: Record<"posting" | "draft" | "profile" | "rule", { header: string | null; go: string; decline: string; ended: string | null }> = {
   posting: { header: "Posting check", go: "Go on", decline: "Stop here", ended: "You chose not to go on after the posting check. Nothing was drafted." },
   draft: { header: "Fit check", go: "Draft it", decline: "Not this one", ended: "You chose Not this one. Nothing was drafted." },
   profile: { header: null, go: "Approve", decline: "Decline", ended: null },
+  rule: { header: null, go: "Save this", decline: "Not now", ended: "Not now. Nothing was saved." },
 };
 export type DecisionKind = keyof typeof DECISIONS;
 

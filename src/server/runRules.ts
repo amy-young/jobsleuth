@@ -61,7 +61,8 @@ export function denyRules(drafting: boolean, approving = false): { covers: Cover
 
 /** The tools each run type has. A list of what exists, so a tool Claude Code adds later does not arrive by itself. */
 const RUN_TOOLS = ["Agent", "AskUserQuestion", "Bash", "Edit", "Glob", "Grep", "Read", "Skill", "WebFetch", "WebSearch", "Write"];
-const TOOLS: Record<RunType, string[]> = { rank: RUN_TOOLS, scrape: RUN_TOOLS, apply: RUN_TOOLS };
+/** A Remember run reads named sections and proposes one Edit; its policy (runPolicy.ts) refuses everything else anyway. */
+const TOOLS: Record<RunType, string[]> = { rank: RUN_TOOLS, scrape: RUN_TOOLS, apply: RUN_TOOLS, remember: ["Read", "Edit"] };
 
 /** Where a Rank run keeps its scores while it works. */
 export const RANK_RESULTS = "job_scraper/rank-results.json";
@@ -74,6 +75,7 @@ const ALLOW: Record<RunType, string[]> = {
   rank: ["WebFetch", "WebSearch", ...changing(RANK_RESULTS)],
   scrape: ["WebFetch", "WebSearch"],
   apply: ["WebFetch", "WebSearch"],
+  remember: [],
 };
 
 export function runTools(type: RunType): string {

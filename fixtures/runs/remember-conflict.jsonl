@@ -1,0 +1,7 @@
+{"type": "system", "subtype": "init", "session_id": "stand-in-session"}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "Reading the Location Filter"}]}}
+{"attempt": {"id": "rd1", "tool": "Read", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "offset": 33, "limit": 4}}}
+{"attempt": {"id": "pr1", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- Remote or hybrid, at most 2 office days", "new_string": "- Fully remote only"}}}
+{"resume": true}
+{"attempt": {"id": "pr2", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- Remote or hybrid, at most 2 office days", "new_string": "- Fully remote only"}}, "when": "Save this"}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Saved: Find jobs will look only for fully remote jobs.", "permission_denials": []}
