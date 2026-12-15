@@ -7,6 +7,8 @@ import { createApp } from "./app";
 import { openDb, recordEvent, saveRun, summarizeEvents } from "./db";
 import { localDate } from "../shared/localDate";
 import type { Run } from "../shared/run";
+import type { LoadedSnapshot } from "../shared/snapshot";
+import { filterAndSortJobs, NO_FILTERS } from "../web/filterAndSortJobs";
 
 let dir: string;
 let db: Database;
@@ -278,4 +280,78 @@ test("a request another website started is refused, whatever it asks for; the pa
   }
   // A change from the page's own address but started by another site is refused too.
   expect((await app.request("/api/opened", { method: "POST", headers: { Origin: "http://localhost", "Sec-Fetch-Site": "cross-site" } })).status).toBe(403);
+});
+
+// Hiding a match and putting it back. Bluefin Robotics is untracked; Northwind Analytics' match has an application.
+const BLUEFIN_JOB = "jd9f33823ec3e";
+const NORTHWIND_JOB = "j434bc92c9f58";
+const OWN = { Origin: "http://localhost", "Content-Type": "application/json" };
+const hide = (app: ReturnType<typeof createApp>, job: unknown, reason: unknown = "marked_closed", headers: Record<string, string> = OWN) =>
+  app.request("/api/hidden", { method: "POST", headers, body: JSON.stringify({ job, reason }) });
+const putBack = (app: ReturnType<typeof createApp>, job: string, headers: Record<string, string> = { Origin: "http://localhost" }) =>
+  app.request(`/api/hidden/${job}`, { method: "DELETE", headers });
+const rankOf = (answer: LoadedSnapshot, id: string) => filterAndSortJobs(answer.snapshot, NO_FILTERS).find(({ job }) => job.id === id)?.rank;
+
+test("a hidden match leaves the snapshot answer, and Undo or Put back brings it back with its rank", async () => {
+  const app = createApp(db);
+  const get = async () => (await (await app.request("/api/snapshot")).json()) as LoadedSnapshot;
+  const before = await get();
+  expect(before.hidden).toEqual([]);
+  expect(rankOf(before, BLUEFIN_JOB)).toBe(3);
+
+  const hidden = await hide(app, BLUEFIN_JOB);
+  expect(hidden.status).toBe(200);
+  const answered = (await hidden.json()) as LoadedSnapshot;
+  expect(answered).toEqual(await get());
+  expect(rankOf(answered, BLUEFIN_JOB)).toBeUndefined();
+  expect(answered.hidden).toEqual([{ job: before.snapshot.jobs.find((j) => j.id === BLUEFIN_JOB)!, reason: "marked_closed", hiddenAt: expect.any(String) }]);
+
+  const back = await putBack(app, BLUEFIN_JOB);
+  expect(back.status).toBe(200);
+  expect(await back.json()).toEqual(before);
+  expect(rankOf(await get(), BLUEFIN_JOB)).toBe(3);
+});
+
+test("hiding a match with an application leaves the application as it was", async () => {
+  const app = createApp(db);
+  const before = (await (await app.request("/api/snapshot")).json()) as LoadedSnapshot;
+  const after = (await (await hide(app, NORTHWIND_JOB)).json()) as LoadedSnapshot;
+  expect(after.snapshot.jobs.some((j) => j.id === NORTHWIND_JOB)).toBe(false);
+  expect(after.snapshot.applications).toEqual(before.snapshot.applications);
+});
+
+test("a hidden match stays hidden after a restart", async () => {
+  await hide(createApp(db), BLUEFIN_JOB);
+  db.close();
+  db = openDb(join(dir, "app.db")); // afterEach closes this one
+  const answer = (await (await createApp(db).request("/api/snapshot")).json()) as LoadedSnapshot;
+  expect(answer.hidden!.map(({ job }) => job.id)).toEqual([BLUEFIN_JOB]);
+});
+
+test("hiding refuses what isn't a match in the snapshot or a reason the page may give, and Put back what isn't hidden", async () => {
+  const app = createApp(db);
+  const said = async (res: Response | Promise<Response>) => {
+    const r = await res;
+    return { status: r.status, body: await r.json() };
+  };
+  expect(await said(hide(app, 7))).toEqual({ status: 400, body: { problem: "Name a match to hide." } });
+  expect(await said(hide(app, BLUEFIN_JOB, "later_reason"))).toEqual({ status: 400, body: { problem: "That isn't a reason to hide a match." } });
+  expect(await said(hide(app, "toString", "toString"))).toEqual({ status: 400, body: { problem: "That isn't a reason to hide a match." } });
+  expect(await said(hide(app, "jnobody"))).toEqual({ status: 404, body: { problem: "That match isn't in the snapshot." } });
+  expect(await said(putBack(app, BLUEFIN_JOB))).toEqual({ status: 404, body: { problem: "That job isn't hidden." } });
+  process.env.SNAPSHOT_PATH = join(dir, "missing.json");
+  expect((await hide(app, BLUEFIN_JOB)).status).toBe(500);
+});
+
+test("only JobSleuth's own page may hide a match or put it back", async () => {
+  const app = createApp(db);
+  for (const headers of [{ "Content-Type": "application/json" }, { ...OWN, Origin: "https://evil.example" }, { ...OWN, "Sec-Fetch-Site": "cross-site" }]) {
+    expect((await hide(app, BLUEFIN_JOB, "marked_closed", headers)).status).toBe(403);
+  }
+  expect((await hide(app, BLUEFIN_JOB)).status).toBe(200);
+  const foreign: Record<string, string>[] = [{}, { Origin: "https://evil.example" }, { Origin: "http://localhost", "Sec-Fetch-Site": "cross-site" }];
+  for (const headers of foreign) {
+    expect((await putBack(app, BLUEFIN_JOB, headers)).status).toBe(403);
+  }
+  expect((await putBack(app, BLUEFIN_JOB)).status).toBe(200);
 });

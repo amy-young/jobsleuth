@@ -3,7 +3,7 @@ import { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { countDrafted, countFinished, interruptLeftovers, openDb, recentRuns, recordEvent, runDocument, saveRun, summarizeEvents, waitingRun } from "./db";
+import { countDrafted, countFinished, hiddenRows, hideJob, interruptLeftovers, openDb, putBackJob, recentRuns, recordEvent, runDocument, saveRun, summarizeEvents, waitingRun } from "./db";
 import { localDate } from "../shared/localDate";
 import type { Run } from "../shared/run";
 import { PROFILE_FILES } from "./runPolicy";
@@ -251,4 +251,43 @@ test("a run that can't be saved, swept or read back is logged and nothing throws
   } finally {
     logged.mockRestore();
   }
+});
+
+test("a hidden job is listed with its reason and time, and put back once", () => {
+  hideJob(db, "j1", "marked_closed", at(14, 9));
+  hideJob(db, "j2", "marked_closed", at(14, 10));
+  expect(hiddenRows(db)).toEqual([
+    { jobId: "j2", reason: "marked_closed", hiddenAt: at(14, 10).toISOString() },
+    { jobId: "j1", reason: "marked_closed", hiddenAt: at(14, 9).toISOString() },
+  ]);
+  expect(putBackJob(db, "j1")).toBe(true);
+  expect(putBackJob(db, "j1")).toBe(false);
+  expect(hiddenRows(db).map((row) => row.jobId)).toEqual(["j2"]);
+});
+
+test("hiding a job again keeps when it was first hidden", () => {
+  hideJob(db, "j1", "marked_closed", at(14, 9));
+  hideJob(db, "j1", "marked_closed", at(15, 9));
+  expect(hiddenRows(db)).toEqual([{ jobId: "j1", reason: "marked_closed", hiddenAt: at(14, 9).toISOString() }]);
+});
+
+test("a hidden job saved with a reason this JobSleuth doesn't know is left out", () => {
+  db.query("INSERT INTO hidden_jobs (job_id, reason, hidden_at) VALUES ('j1', 'later_reason', ?)").run(at(14, 9).toISOString());
+  hideJob(db, "j2", "marked_closed", at(14, 10));
+  expect(hiddenRows(db).map((row) => row.jobId)).toEqual(["j2"]);
+});
+
+test("hidden jobs survive reopening the file, and the table is added to a file made before it", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hidden-db-"));
+  const path = join(dir, "app.db");
+  const old = new Database(path, { create: true });
+  old.exec("CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, at TEXT NOT NULL);");
+  old.close();
+  const first = openDb(path);
+  hideJob(first, "j1", "marked_closed", at(14, 9));
+  first.close();
+  const again = openDb(path);
+  expect(hiddenRows(again)).toEqual([{ jobId: "j1", reason: "marked_closed", hiddenAt: at(14, 9).toISOString() }]);
+  again.close(); // close before deleting: Windows refuses to delete an open file
+  rmSync(dir, { recursive: true, force: true });
 });

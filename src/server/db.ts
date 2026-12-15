@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { localDate } from "../shared/localDate";
 import { DOCUMENT_KINDS, type DocumentKind } from "../shared/documents";
+import { type HideReason, isHideReason } from "../shared/hidden";
 import { DECISIONS, HISTORY_LENGTH, isDrafted, type PastRun, type Question, REFUSAL_REASONS, type Refusal, type Run, type RunDocuments, UNENDED } from "../shared/run";
 import { sessionId } from "./claudeStream";
 import { PROFILE_FILES } from "./runPolicy";
@@ -42,7 +43,34 @@ export function openDb(path: string): Database {
   for (const [column, type] of [["session", "TEXT"], ["question", "TEXT"], ["drafting", "TEXT"], ["documents", "TEXT"], ["refused", "TEXT"]]) {
     if (!columns.has(column!)) db.exec(`ALTER TABLE runs ADD COLUMN ${column} ${type};`);
   }
+  // The jobs hidden from Job matches, by job id, with why (a key of HIDE_REASONS in src/shared/hidden.ts, kept as text
+  // so later reasons need no change here) and when, a toISOString() string. Only hideJob and putBackJob write it.
+  db.exec(`CREATE TABLE IF NOT EXISTS hidden_jobs (
+    job_id TEXT PRIMARY KEY,
+    reason TEXT NOT NULL,
+    hidden_at TEXT NOT NULL
+  );`);
   return db;
+}
+
+/** Hides a job from Job matches. A job already hidden keeps the reason and time it was first hidden with. */
+export function hideJob(db: Database, jobId: string, reason: HideReason, at = new Date()): void {
+  db.query("INSERT OR IGNORE INTO hidden_jobs (job_id, reason, hidden_at) VALUES (?, ?, ?)").run(jobId, reason, at.toISOString());
+}
+
+/** Puts a hidden job back on Job matches; false when it wasn't hidden. */
+export function putBackJob(db: Database, jobId: string): boolean {
+  return db.query("DELETE FROM hidden_jobs WHERE job_id = ?").run(jobId).changes > 0;
+}
+
+/** Every hidden job's id, reason and time, newest first; a row with a reason this JobSleuth doesn't know is left out. */
+export function hiddenRows(db: Database): { jobId: string; reason: HideReason; hiddenAt: string }[] {
+  const rows = db.query("SELECT job_id, reason, hidden_at FROM hidden_jobs ORDER BY hidden_at DESC, rowid DESC").all() as {
+    job_id: string;
+    reason: string;
+    hidden_at: string;
+  }[];
+  return rows.flatMap((row) => (isHideReason(row.reason) ? [{ jobId: row.job_id, reason: row.reason, hiddenAt: row.hidden_at }] : []));
 }
 
 export function recordEvent(db: Database, type: EventType, at = new Date()): void {

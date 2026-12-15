@@ -1,10 +1,16 @@
-import { type RefObject, useId, useRef, useState } from "react";
+import { type MutableRefObject, type RefObject, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Job, Snapshot } from "../shared/snapshot";
 import { FitChip, PayChip, PlaceLine, ScoreChip } from "./chips";
 import { FIT_HINT, fitLabel, TOP_MATCH } from "./fit";
 import type { RankedJob } from "./filterAndSortJobs";
+import { hideMatch, putBack } from "./hiddenClient";
+import { hiddenNotice, UNDO } from "./hiddenText";
 import { JobDetails } from "./JobDetails";
+import { useSnapshotChange } from "./snapshotChange";
+
+/** The match cards on screen, by job id: what focus goes back to. */
+export type Cards = MutableRefObject<Map<string, HTMLButtonElement>>;
 
 /** Where focus goes when the dialog closes: the card for the job it showed, else the fallback. */
 export function focusTarget<T>(cards: ReadonlyMap<string, T>, jobId: string | null, fallback: T | null): T | null {
@@ -23,19 +29,30 @@ export function focusTarget<T>(cards: ReadonlyMap<string, T>, jobId: string | nu
 // dialog closes, so it is the card on screen now, wherever a search or sort has moved it, else on `fallbackFocus`.
 // The closed dialog keeps the last job's content, hidden, so opening never waits on that event. With no jobs there is
 // no list, and the dialog stays.
+// The dialog's "This job is closed" hides the job: the server answers the snapshot without it, which replaces the one
+// shown (SnapshotChange), the dialog closes, and the Undo notice above the cards says which job was hidden, with focus on
+// its Undo, inside the status region, so the hide is announced. Undo puts the job back and focuses its card, else the
+// fallback. The notice stays until Undo, another hide, or leaving the screen. `cards` lets the screen above focus a card.
 export function MatchCards({
   ranked,
   targets,
   fallbackFocus,
+  cards: given,
 }: {
   ranked: RankedJob[];
   targets: Snapshot["targets"];
   fallbackFocus?: RefObject<HTMLElement>;
+  cards?: Cards;
 }) {
   const [openJob, setOpenJob] = useState<Job | null>(null);
+  const [hidden, setHidden] = useState<{ job: Job; problem: string | null } | null>(null);
+  const change = useSnapshotChange();
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const cards = useRef(new Map<string, HTMLButtonElement>());
+  const undoRef = useRef<HTMLButtonElement>(null);
+  const own = useRef(new Map<string, HTMLButtonElement>());
+  const cards = given ?? own;
   const openId = useRef<string | null>(null);
+  const toUndo = useRef(false);
   const hintId = useId();
 
   const open = (job: Job) => {
@@ -44,11 +61,46 @@ export function MatchCards({
     flushSync(() => setOpenJob(job));
     dialogRef.current?.showModal();
   };
-  const restoreFocus = () =>
-    focusTarget<HTMLElement>(cards.current, openId.current, fallbackFocus?.current ?? null)?.focus();
+  const focusCard = (jobId: string | null) => focusTarget<HTMLElement>(cards.current, jobId, fallbackFocus?.current ?? null)?.focus();
+  // The card is gone once its job is hidden, so the dialog then hands focus to Undo instead.
+  const restoreFocus = () => {
+    if (toUndo.current) undoRef.current?.focus();
+    else focusCard(openId.current);
+    toUndo.current = false;
+  };
+  const hide = async (job: Job) => {
+    const done = await hideMatch(job.id, "marked_closed");
+    if ("problem" in done) return done.problem;
+    flushSync(() => {
+      setHidden({ job, problem: null });
+      change(done.answer);
+    });
+    // Closed while the server was asked, the dialog has no close to come, so focus goes to Undo now.
+    if (dialogRef.current?.open) {
+      toUndo.current = true;
+      dialogRef.current.close();
+    } else undoRef.current?.focus();
+    return null;
+  };
+  const undo = async (job: Job) => {
+    const done = await putBack(job.id);
+    if ("problem" in done) {
+      setHidden({ job, problem: done.problem });
+      return;
+    }
+    flushSync(() => {
+      setHidden(null);
+      change(done.answer);
+    });
+    focusCard(job.id);
+  };
 
   return (
     <>
+      {/* Always on the page, so screen readers announce what is put in it. */}
+      <div className="undo" role="status">
+        {hidden && <UndoNotice job={hidden.job} problem={hidden.problem} undoRef={undoRef} onUndo={() => void undo(hidden.job)} />}
+      </div>
       {ranked.length > 0 && (
         <>
           <ol className="grid">
@@ -93,8 +145,31 @@ export function MatchCards({
         </>
       )}
       <dialog ref={dialogRef} aria-labelledby="detail-title" onClose={restoreFocus}>
-        {openJob && <JobDetails job={openJob} targets={targets} />}
+        {openJob && <JobDetails job={openJob} targets={targets} onHide={hide} />}
       </dialog>
     </>
+  );
+}
+
+/** Which job was just hidden, as text, with Undo, and why Undo failed when it did. Hook-free. */
+export function UndoNotice({
+  job,
+  problem,
+  undoRef,
+  onUndo,
+}: {
+  job: Job;
+  problem: string | null;
+  undoRef?: RefObject<HTMLButtonElement>;
+  onUndo: () => void;
+}) {
+  return (
+    <p className="notice">
+      <span>{hiddenNotice(job)}</span>{" "}
+      <button ref={undoRef} type="button" className="clear" onClick={onUndo}>
+        {UNDO}
+      </button>
+      {problem !== null && <span role="alert">{problem}</span>}
+    </p>
   );
 }

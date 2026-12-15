@@ -78,6 +78,16 @@ h2{font-size:23px;letter-spacing:-.8px}
    own at the end of the top row, so it pushes the title down and covers no card text. The reason line under the title
    clamps to two lines; the dialog keeps the full lists. */
 ol.grid{list-style:none;margin:0;padding:0}
+/* The Undo notice above the cards is a .notice with a .clear button. Under the cards, "Hidden jobs (N)" is a disclosure
+   button that looks like the .notice .clear link; its list is one bordered row per job, the name taking the free width
+   and wrapping anywhere, so Put back drops under it at 390 px. Every control keeps the browser's own focus ring. */
+.hiddenjobs{margin-top:22px}
+.hiddenjobs .toggle{padding:4px 0;color:var(--accent);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.hiddenjobs h2{margin:14px 0}
+.hiddenjobs ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.hiddenjobs li{border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:14px 18px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+.hiddenjobs .name{flex:1 1 240px;min-width:0;font-weight:600;overflow-wrap:anywhere}
+.hiddenjobs .why{color:var(--muted);font-size:14px}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .job{width:100%;height:100%;text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px;color:var(--ink)}
 .job:hover{border-color:var(--accent);filter:none}
@@ -306,8 +316,10 @@ dialog::backdrop{background:#11132a88}
 #detail h2{margin:12px 0}
 #detail h4{margin:18px 0 6px}
 #detail .posting{margin-top:18px}
-/* Apply, under the posting line: a row like .runbar, with the reason it is off in muted text beside it. */
-#detail .apply{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:18px 0 0;color:var(--muted);font-size:14px}
+/* Apply, under the posting line: a row like .runbar, with the reason it is off in muted text beside it. "This job is
+   closed" (.hidejob, a .secondary button) is the same row under it, with a refusal beside it. */
+#detail .apply,#detail .hidejob{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:18px 0 0;color:var(--muted);font-size:14px}
+#detail .hidejob{margin-top:12px}
 .fit{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 #detail .sg h4{margin-bottom:3px}
 .sg ul{margin-top:5px}
