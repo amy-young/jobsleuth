@@ -140,7 +140,7 @@ Type `/exit` to close Claude, then close PowerShell.
    ```
 
 2. Open **http://127.0.0.1:3000** in your browser. The first time, it says the snapshot file wasn't found. That's expected until your first run finishes.
-3. Choose **Find jobs**. It usually takes a few minutes. You can type a job title or topic in **Focus** first.
+3. Choose **Find jobs**, then **Start**. It usually takes a few minutes. You can type a job title or field in the box above **Start** first.
 4. When it finishes, choose **Rank**. This scores each new job against your profile.
 
 You're done when Rank finishes and your matches are on the screen.
