@@ -7,11 +7,21 @@ import { locationReason } from "./location";
 import { payNotes } from "./pay";
 import { type RunState, useRun } from "./RunContext";
 import { applyReason } from "./runText";
+import { HIDE_CLOSED } from "./hiddenText";
 
 // The content of a job's details dialog, in the order design-reference/README.md ("Details dialog") lays out.
 // Every snapshot string is React text; the only attribute that takes one is the posting link's href, through PostingLink.
-// Last, Apply, which starts an Apply run for this match.
-export function JobDetails({ job, targets }: { job: Job; targets: Snapshot["targets"] }) {
+// Then Apply, which starts an Apply run for this match, and last "This job is closed", which hides it (`onHide`, from
+// MatchCards, answers why not, or null once it is hidden).
+export function JobDetails({
+  job,
+  targets,
+  onHide,
+}: {
+  job: Job;
+  targets: Snapshot["targets"];
+  onHide: (job: Job) => Promise<string | null>;
+}) {
   const language = languageNote(job.languageFlag);
   const reason = locationReason(job);
   return (
@@ -54,6 +64,7 @@ export function JobDetails({ job, targets }: { job: Job; targets: Snapshot["targ
         <PostingLink url={job.url} />
       </p>
       <ApplyToMatch job={job} />
+      <HideMatch key={job.id} job={job} onHide={onHide} />
     </div>
   );
 }
@@ -85,6 +96,27 @@ function ApplyToMatch({ job }: { job: Job }) {
       </button>
       {reason !== null && <span id={reasonId}>{reason}</span>}
       {reason === null && refusal !== null && <span role="alert">{refusal}</span>}
+    </p>
+  );
+}
+
+/** "This job is closed": hides the match. Off while the server is asked; a refusal shows beside the button. */
+function HideMatch({ job, onHide }: { job: Job; onHide: (job: Job) => Promise<string | null> }) {
+  const [pending, setPending] = useState(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const hide = async () => {
+    setPending(true);
+    setRefusal(null);
+    const refused = await onHide(job);
+    setPending(false);
+    setRefusal(refused);
+  };
+  return (
+    <p className="hidejob">
+      <button type="button" className="secondary" disabled={pending} onClick={() => void hide()}>
+        {HIDE_CLOSED}
+      </button>
+      {refusal !== null && <span role="alert">{refusal}</span>}
     </p>
   );
 }

@@ -90,7 +90,7 @@ export function Overview({ snapshot }: { snapshot: Snapshot }) {
             {cards}
           </p>
         )}
-        <MatchCards ranked={o.cards} targets={snapshot.targets} />
+        <MatchCards ranked={o.cards} jobs={snapshot.jobs} targets={snapshot.targets} />
       </section>
       <section className="box ask">
         <h2>{ASK_HEADING}</h2>

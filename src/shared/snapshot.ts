@@ -1,6 +1,8 @@
 // The contract with the exporter: TypeScript types that mirror schema/snapshot.schema.json
 // one-to-one, nullability included. Change them only together with the schema.
 
+import type { HiddenJob } from "./hidden";
+
 /** A calendar date, YYYY-MM-DD. */
 export type IsoDate = string;
 /** An http(s) URL. Snapshot URLs are never anything else, but links still go through the link helper. */
@@ -203,11 +205,16 @@ export interface StaleAfter {
   invalid: string | null;
 }
 
-/** What GET /api/snapshot answers: the snapshot, where it came from, and the out-of-date threshold to judge it by. */
+/**
+ * What GET /api/snapshot answers: the snapshot, where it came from, and the out-of-date threshold to judge it by. The
+ * server leaves hidden jobs out of the snapshot's jobs and ranked closing items (src/server/hiddenJobs.ts) and lists
+ * them in `hidden`; absent means none.
+ */
 export interface LoadedSnapshot {
   source: SnapshotSource;
   snapshot: Snapshot;
   staleAfter: StaleAfter;
+  hidden?: HiddenJob[];
 }
 
 /** What GET /api/snapshot answers when the snapshot cannot be used: why, in one sentence, and which file. */

@@ -4,8 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { LoadedSnapshot, PayVerdict } from "../shared/snapshot";
 import { FIT_HINT, GAP_LEAD, TOP_MATCH } from "./fit";
 import { type MatchFilters, NO_FILTERS, WORK_STYLE_NOTE } from "./filterAndSortJobs";
-import { JobMatches, NoMatches, ShowRow } from "./JobMatches";
-import { focusTarget } from "./MatchCards";
+import { HiddenList, JobMatches, NoMatches, ShowRow } from "./JobMatches";
+import { focusTarget, UndoNotice } from "./MatchCards";
 import { PAY_VERDICTS } from "./pay";
 import { fixture, showsRawCode, staleAfter } from "./testHelpers";
 
@@ -37,8 +37,7 @@ test("every card is a button that opens a dialog, and the one dialog is empty un
   const buttons = html.match(/<li><button type="button" class="job" aria-haspopup="dialog" aria-describedby="[^"]+">/g) ?? [];
   expect(buttons.length).toBe(demo.jobs.length);
   expect(html).not.toContain('<li class="job"');
-  expect(html).toMatch(/<\/ol><span id="[^"]+" hidden="">[^<]*<\/span><dialog aria-labelledby="detail-title"><\/dialog>$/);
-  expect(html).toEndWith("</dialog>");
+  expect(html).toMatch(/<\/ol><span id="[^"]+" hidden="">[^<]*<\/span><dialog aria-labelledby="detail-title"><\/dialog><p class="sr-only" role="status"><\/p>$/);
 });
 
 test("each match is a card with its rank, company, score chip, title and pay chip", () => {
@@ -275,7 +274,7 @@ test("a search with no results says so, names the search and offers Clear filter
     '<div class="notice" role="status"><p>No matches for “zebra”.</p><button type="button" class="clear">Clear filters</button></div>',
   );
   expect(html).not.toContain("<ol");
-  expect(html).toEndWith('<dialog aria-labelledby="detail-title"></dialog>');
+  expect(html).toEndWith('<dialog aria-labelledby="detail-title"></dialog><p class="sr-only" role="status"></p>');
   const empty = withFilters({}, { ...demo, jobs: [] });
   expect(empty).toContain('<p class="notice" role="status">No matches in this snapshot.</p>');
   expect(empty).not.toContain('class="clear"');
@@ -360,4 +359,38 @@ test("closing the dialog focuses the card for the job it showed, wherever that c
   expect(focusTarget(cards, "gone", "search")).toBe("search");
   expect(focusTarget(cards, null, "search")).toBe("search");
   expect(focusTarget(new Map<string, string>(), "j1", null)).toBeNull();
+});
+
+const hiddenAt = "2026-12-14T16:30:00.000Z";
+const hiding = (...jobs: typeof demo.jobs) => jobs.map((job) => ({ job, reason: "marked_closed" as const, hiddenAt }));
+
+test("with nothing hidden there is no Hidden jobs link", () => {
+  const html = render({ source: "demo", staleAfter, snapshot: demo, hidden: [] });
+  expect(html).not.toContain("Hidden jobs");
+  expect(render({ source: "demo", staleAfter, snapshot: demo })).not.toContain("Hidden jobs");
+});
+
+test("with jobs hidden, Hidden jobs (N) under the cards opens the list of them, with why, when and Put back", () => {
+  const [first, second] = [demo.jobs[2]!, demo.jobs[4]!];
+  const html = render({ source: "demo", staleAfter, snapshot: demo, hidden: hiding(first, second) });
+  expect(html).toMatch(
+    /<\/dialog><p class="sr-only" role="status"><\/p><div class="hiddenjobs"><button type="button" class="toggle" aria-expanded="false" aria-controls="([^"]+)">Hidden jobs \(2\)<\/button><section id="\1" hidden=""><h2>Hidden jobs<\/h2><ul><li>/,
+  );
+  const entry = html.slice(html.indexOf("<li>", html.indexOf("hiddenjobs")), html.indexOf("</li>", html.indexOf("hiddenjobs")));
+  expect(entry).toContain(`<span class="name">${first.company} — ${first.title}</span>`);
+  expect(entry).toContain(`You marked it closed · <time dateTime="${hiddenAt}">Hidden `);
+  expect(entry).toContain('<button type="button" class="secondary">Put back</button>');
+  expect(html.match(/>Put back</g)?.length).toBe(2);
+});
+
+test("hidden jobs' and the Undo notice's markup shows as text", () => {
+  const hostile = fixture("hostile-snapshot.json");
+  const html = renderToStaticMarkup(createElement(HiddenList, { hidden: hiding(...hostile.jobs), onPutBack: () => {} }));
+  const notice = renderToStaticMarkup(createElement(UndoNotice, { job: hostile.jobs[0]!, problem: null, onUndo: () => {} }));
+  for (const markup of [html, notice]) {
+    expect(markup).not.toContain("<script");
+    expect(markup).not.toContain("<img");
+    expect(markup).toContain("&lt;");
+  }
+  expect(notice).toContain('<button type="button" class="clear">Undo</button>');
 });

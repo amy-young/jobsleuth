@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import type { SnapshotAnswer } from "../shared/snapshot";
 import { Applications } from "./Applications";
 import { fetchSnapshot } from "./fetchSnapshot";
@@ -16,6 +16,7 @@ import { RunProvider, useRun } from "./RunContext";
 import { type ScreenKey, useHashScreen } from "./screens";
 import { FILTER_KEYS, useSessionState } from "./sessionState";
 import { SnapshotNotices } from "./SnapshotNotices";
+import { SnapshotChange } from "./snapshotChange";
 import { SnapshotProblem } from "./SnapshotProblem";
 
 export type State =
@@ -103,13 +104,15 @@ export function SnapshotScreen({
   );
 }
 
-// The snapshot's side of the page: fetches it, again each time a run has refreshed it, routes between its screens by the
-// URL's hash and renders whatever the server answered. New data arrives in the same SnapshotScreen, so the screen and its
+// The snapshot's side of the page: fetches it, again each time a run has refreshed it, shows the one a change answered
+// with (SnapshotChange), routes between its screens by the URL's hash and renders whatever the server answered. New data arrives in the same SnapshotScreen, so the screen and its
 // searches and sorts stay as they were.
 function SnapshotPage() {
   const screen = useHashScreen();
   const { snapshotRefreshes } = useRun();
   const [state, setState] = useState<State>({ status: "loading" });
+  // A snapshot the server answered a change with replaces what is shown, as a fetched one does.
+  const change = useCallback((answer: SnapshotAnswer) => setState((before) => afterFetch(before, { answer })), []);
 
   useEffect(() => {
     fetchSnapshot().then(
@@ -120,7 +123,11 @@ function SnapshotPage() {
 
   if (state.status === "loading") return <Frame><p>Loading…</p></Frame>;
   if (state.status === "error") return <Frame><p role="alert">Could not load the snapshot: {state.message}</p></Frame>;
-  return <SnapshotScreen {...state.data} screen={screen} refreshProblem={state.refreshProblem} />;
+  return (
+    <SnapshotChange.Provider value={change}>
+      <SnapshotScreen {...state.data} screen={screen} refreshProblem={state.refreshProblem} />
+    </SnapshotChange.Provider>
+  );
 }
 
 // The page: follows the run whatever else happens, and shows the snapshot inside it.

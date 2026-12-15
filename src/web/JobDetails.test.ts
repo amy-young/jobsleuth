@@ -9,7 +9,7 @@ import { fixture, showsRawCode } from "./testHelpers";
 
 const demo = fixture("demo-snapshot.json");
 const render = (job: Job, targets: Snapshot["targets"] = demo.targets) =>
-  renderToStaticMarkup(createElement(JobDetails, { job, targets }));
+  renderToStaticMarkup(createElement(JobDetails, { job, targets, onHide: async () => null }));
 const top = demo.jobs.find((job) => job.title === "AI Enablement Lead")!;
 // Test jobs for the edge cases the demo snapshot does not have. Built here, never added as data.
 const job = (over: Partial<Job>): Job => ({ ...top, ...over });
@@ -114,13 +114,13 @@ const withRuns = (answer: RunAnswer | null, shown: Job = top) =>
     createElement(
       RunContext.Provider,
       { value: { answer, shown: null, start: async () => null, stop: async () => null, reply: async () => null, answerQuestion: async () => null, dismiss: () => {}, snapshotRefreshes: 0 } },
-      createElement(JobDetails, { job: shown, targets: demo.targets }),
+      createElement(JobDetails, { job: shown, targets: demo.targets, onHide: async () => null }),
     ),
   );
 const applyLine = (html: string) => html.match(/<p class="apply">(.*?)<\/p>/)![1]!;
 
-test("Apply comes last, after the posting link, and is off with its reason while a run can't start or the match has no posting link", () => {
-  expect(withRuns({ unavailable: null, run: null })).toEndWith('<p class="apply"><button type="button" class="primary">Apply</button></p></div>');
+test("Apply comes after the posting link, and is off with its reason while a run can't start or the match has no posting link", () => {
+  expect(withRuns({ unavailable: null, run: null })).toContain('<p class="apply"><button type="button" class="primary">Apply</button></p><p class="hidejob">');
   const unset = "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.";
   for (const [answer, shown, reason] of [
     [{ unavailable: unset, run: null }, top, unset],
@@ -138,4 +138,8 @@ test("Apply names the match by its id alone, and leaves its posting link for the
   const started: unknown[][] = [];
   expect(await applyToMatch(top, async (...args) => (started.push(args), null))).toBeNull();
   expect(started).toEqual([["apply", { job: top.id }]]);
+});
+
+test("last, after Apply, is the button that hides the job: This job is closed", () => {
+  expect(render(top)).toEndWith('</p><p class="hidejob"><button type="button" class="secondary">This job is closed</button></p></div>');
 });

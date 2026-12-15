@@ -1,4 +1,6 @@
-import { type RefObject, useRef } from "react";
+import { type MutableRefObject, type RefObject, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { HIDE_REASONS, type HiddenJob } from "../shared/hidden";
 import type { LoadedSnapshot } from "../shared/snapshot";
 import {
   clearMatchFilters,
@@ -15,8 +17,11 @@ import {
   WORK_STYLES,
   workStyleCounts,
 } from "./filterAndSortJobs";
-import { MatchCards } from "./MatchCards";
+import { putBack } from "./hiddenClient";
+import { afterPutBackFocus, HIDDEN_JOBS, hiddenJobsLink, hiddenName, hiddenWhen, PUT_BACK, putBackNotice } from "./hiddenText";
+import { type Cards, focusTarget, MatchCards } from "./MatchCards";
 import { NoMatchNotice } from "./NoMatchNotice";
+import { useSnapshotChange } from "./snapshotChange";
 
 /** What the list says when it is empty: with Clear filters when the search, work style or Show emptied it. Hook-free. */
 export function NoMatches({
@@ -94,12 +99,15 @@ export function ShowRow({
 // sort and focuses the search box. Every snapshot string is React text. The frame around it names the screen, sums up
 // its jobs and holds the run buttons. The cards and their details dialog are MatchCards; closing the dialog puts focus
 // back on the card for that job, or on the search box when a search has since hidden it.
+// Under the cards, when any job is hidden, "Hidden jobs (N)" opens the list of them (HiddenJobs).
 export function JobMatches({
   snapshot,
+  hidden = [],
   filters,
   onFiltersChange,
 }: LoadedSnapshot & { filters: MatchFilters; onFiltersChange: (next: MatchFilters) => void }) {
   const searchRef = useRef<HTMLInputElement>(null);
+  const cards: Cards = useRef(new Map());
   const set = (change: Partial<MatchFilters>) => onFiltersChange({ ...filters, ...change });
 
   const shown = filterAndSortJobs(snapshot, filters);
@@ -154,7 +162,91 @@ export function JobMatches({
         <ShowRow filters={filters} counts={showCounts(snapshot, filters.query, filters.workStyle)} onFiltersChange={onFiltersChange} />
       </div>
       {shown.length === 0 && <NoMatches filters={filters} arranged={arranged} onFiltersChange={onFiltersChange} searchRef={searchRef} />}
-      <MatchCards ranked={shown} targets={snapshot.targets} fallbackFocus={searchRef} />
+      <MatchCards ranked={shown} jobs={snapshot.jobs} targets={snapshot.targets} fallbackFocus={searchRef} cards={cards} />
+      <HiddenJobs hidden={hidden} cards={cards} fallbackFocus={searchRef} />
     </>
+  );
+}
+
+/**
+ * "Hidden jobs (N)", a link-styled disclosure button under the cards, shown when any job is hidden; it opens the list
+ * of them. Put back returns the job to the cards, announces it, and moves focus to the next entry's Put back, else the
+ * one before, else the job's card (or the fallback when a search hides it), and the list closes.
+ */
+function HiddenJobs({ hidden, cards, fallbackFocus }: { hidden: HiddenJob[]; cards: Cards; fallbackFocus: RefObject<HTMLElement> }) {
+  const [open, setOpen] = useState(false);
+  const [said, setSaid] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const change = useSnapshotChange();
+  const buttons = useRef(new Map<string, HTMLButtonElement>());
+  const listId = useId();
+  const back = async ({ job }: HiddenJob) => {
+    const done = await putBack(job.id);
+    if ("problem" in done) {
+      setProblem(done.problem);
+      return;
+    }
+    const next = afterPutBackFocus(hidden.map((entry) => entry.job.id), job.id);
+    flushSync(() => {
+      setProblem(null);
+      setSaid(putBackNotice(job));
+      if (next === null) setOpen(false);
+      change(done.answer);
+    });
+    (next !== null ? buttons.current.get(next) : focusTarget<HTMLElement>(cards.current, job.id, fallbackFocus.current))?.focus();
+  };
+  return (
+    <>
+      <p className="sr-only" role="status">
+        {said}
+      </p>
+      {hidden.length > 0 && (
+        <div className="hiddenjobs">
+          <button type="button" className="toggle" aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)}>
+            {hiddenJobsLink(hidden.length)}
+          </button>
+          <section id={listId} hidden={!open}>
+            <h2>{HIDDEN_JOBS}</h2>
+            {problem !== null && <p role="alert">{problem}</p>}
+            <HiddenList hidden={hidden} buttons={buttons} onPutBack={(entry) => void back(entry)} />
+          </section>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The hidden jobs, newest first: each named as text, why and when it was hidden, and Put back. Hook-free. */
+export function HiddenList({
+  hidden,
+  buttons,
+  onPutBack,
+}: {
+  hidden: HiddenJob[];
+  buttons?: MutableRefObject<Map<string, HTMLButtonElement>>;
+  onPutBack: (entry: HiddenJob) => void;
+}) {
+  return (
+    <ul>
+      {hidden.map((entry) => (
+        <li key={entry.job.id}>
+          <span className="name">{hiddenName(entry.job)}</span>
+          <span className="why">
+            {HIDE_REASONS[entry.reason].words} · <time dateTime={entry.hiddenAt}>{hiddenWhen(entry.hiddenAt)}</time>
+          </span>
+          <button
+            type="button"
+            className="secondary"
+            ref={(el) => {
+              if (el) buttons?.current.set(entry.job.id, el);
+              else buttons?.current.delete(entry.job.id);
+            }}
+            onClick={() => onPutBack(entry)}
+          >
+            {PUT_BACK}
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

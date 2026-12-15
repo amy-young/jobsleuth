@@ -1,10 +1,12 @@
 import { type Context, Hono } from "hono";
 import type { Database } from "bun:sqlite";
 import { DOCUMENT_KINDS, isDocumentKind } from "../shared/documents";
+import { HIDE_REASONS, isHideReason } from "../shared/hidden";
 import { cleanLine, isRunType, MAX_ANSWER, MAX_FOCUS, RUN_TYPES } from "../shared/run";
 import { postingLink } from "../shared/safeLink";
-import { recentRuns, recordEvent, runDocument } from "./db";
+import { hideJob, putBackJob, recentRuns, recordEvent, runDocument } from "./db";
 import { checkDocument, findDocument, type Found } from "./documents";
+import { snapshotAnswer } from "./hiddenJobs";
 import { ownPageOnly } from "./ownPage";
 import { createRuns } from "./runs";
 import { jobSearchDir, loadSnapshot } from "./snapshot";
@@ -21,10 +23,28 @@ export function createApp(db: Database, runs = createRuns(db)): Hono {
   const app = new Hono();
   app.use("/api/*", ownPageOnly);
   app.get("/health", (c) => c.text("ok"));
-  app.get("/api/snapshot", (c) => {
-    const answer = loadSnapshot();
+  // The snapshot with hidden jobs taken out and listed in `hidden` (src/server/hiddenJobs.ts).
+  const answerSnapshot = (c: Context) => {
+    const answer = snapshotAnswer(db);
     return "problem" in answer ? c.json(answer, 500) : c.json(answer);
+  };
+  app.get("/api/snapshot", answerSnapshot);
+  // Hides a match from Job matches, for a reason the owner may give, and Put back. Each answers the snapshot as GET
+  // does, so the page shows what the server now has. ownPageOnly keeps other websites out, as for every change.
+  app.post("/api/hidden", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { job?: unknown; reason?: unknown } | null;
+    if (typeof body?.job !== "string") return c.json({ problem: "Name a match to hide." }, 400);
+    if (!isHideReason(body.reason) || !HIDE_REASONS[body.reason].byOwner) return c.json({ problem: "That isn't a reason to hide a match." }, 400);
+    const answer = loadSnapshot();
+    if ("problem" in answer) return c.json(answer, 500);
+    const job = body.job;
+    if (!answer.snapshot.jobs.some(({ id }) => id === job)) return c.json({ problem: "That match isn't in the snapshot." }, 404);
+    hideJob(db, job, body.reason);
+    return answerSnapshot(c);
   });
+  app.delete("/api/hidden/:job", (c) =>
+    putBackJob(db, c.req.param("job")) ? answerSnapshot(c) : c.json({ problem: "That job isn't hidden." }, 404),
+  );
   // One page load. Only an open of the user's own, usable snapshot counts toward the bet; demo opens record nothing.
   // A failed write throws to Hono's default error handler, which logs it and answers 500; the page ignores the answer.
   app.post("/api/opened", (c) => {
