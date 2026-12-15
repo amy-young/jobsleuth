@@ -82,7 +82,8 @@ h2{font-size:23px;letter-spacing:-.8px}
 .checknow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0}
 .unchecked .checkstatus p{margin:6px 0 4px}
 .unchecked ul.checked{margin:0 0 6px;padding-left:20px;color:var(--ink);overflow-wrap:anywhere}
-.unchecked ul.checked .clear{margin:0;text-align:left}
+/* A flagged name that wraps keeps its bullet beside its first line, as the plain names below it do. */
+.unchecked ul.checked .clear{margin:0;text-align:left;vertical-align:top}
 /* Check for closed jobs (ClosedCheck), above the controls: the button, Stop and the reason the button is off in the
    run buttons' row; the caveat under it in muted text; then the status line, ink at 14 px, taking no room while empty. */
 .closedcheck{margin-bottom:18px}

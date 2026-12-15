@@ -100,6 +100,11 @@ test("each overview accent tile uses a tested token pair, never a raw colour", (
   }
 });
 
+test("a flagged job's name in Check them now's ending keeps its bullet beside its first line when it wraps at 390 px", () => {
+  // The name is an inline-block button, which would line up by its last line; the PR records a browser check.
+  expect(css).toMatch(/\.unchecked ul\.checked \.clear\{[^}]*vertical-align:top/);
+});
+
 test("at 390 px the overview's tiles sit two to a row and each bar's label sits above its bar", () => {
   // bun test has no layout engine, so this reads the rules that make it true; the PR records a browser check.
   const medium = css.match(/@media\(max-width:800px\)\{([\s\S]*?)\n\}/)?.[1];
