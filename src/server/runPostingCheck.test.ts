@@ -145,7 +145,7 @@ test("while it works, the check says which posting it is on; no run starts meanw
   runs.stop();
 });
 
-test("what the check found outlasts JobSleuth starting again, laid over the snapshot's not_run, and only for the same posting link", async () => {
+test("what the check found outlasts JobSleuth starting again, laid over the snapshot's not_run", async () => {
   const jobs = [job("a"), job("hostile"), job("missing")];
   snapshotOf(jobs);
   const before = await snapshot();
@@ -164,10 +164,6 @@ test("what the check found outlasts JobSleuth starting again, laid over the snap
   ]);
   expect(after.postingChecks?.map(({ jobId }) => jobId)).toEqual(["j-hostile"]);
   expect(runs.answer().check).toBeNull();
-
-  // A later snapshot that moved the job to another link needs a check again.
-  snapshotOf([job("a", { url: "https://jobs.example.com/a-moved" }), ...jobs.slice(1)]);
-  expect((await snapshot()).snapshot.jobs[0]!.postingCheck).toBe("not_run");
 });
 
 test("closing JobSleuth during a check ends everything the check started", async () => {

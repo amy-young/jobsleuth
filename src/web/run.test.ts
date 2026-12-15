@@ -15,7 +15,7 @@ import { ended, JOB_SEARCH, REPO, setEnv, STAND_IN, tempDir, until } from "../se
 import { App, SnapshotScreen } from "./App";
 import { Frame } from "./Frame";
 import { FocusBox } from "./RunControls";
-import { answerAsk, answerQuestion, fetchRun, startRun, stopRun } from "./runClient";
+import { answerAsk, answerQuestion, checkPostings, fetchRun, startRun, stopRun } from "./runClient";
 import { heard, keepAsking, missed, NOTHING_HEARD, onPage, refreshedCheck, refreshedRun } from "./runFollow";
 import { RunContext, type RunState } from "./RunContext";
 import { AskButtons, RunPanelView } from "./RunPanel";
@@ -501,6 +501,31 @@ test("the page starts a run, hears about it and stops it through the server's ow
     db.close();
   }
   expect(fetchRun(async () => new Response("<html>", { status: 502 }))).rejects.toThrow("JobSleuth isn't answering. If it has closed, start it again.");
+}, 30_000);
+
+test("Check them now asks the server's own route to check the jobs it names, and a second press while it works is refused", async () => {
+  const temp = tempDir();
+  const checked = fixture("posting-check-snapshot.json");
+  const unchecked = checked.jobs.filter((job) => job.postingCheck === "not_run");
+  // The first posting waits at the stand-in reader's gate, so the check is still going when the second press comes.
+  const jobs = checked.jobs.map((job) => (job.id === unchecked[0]!.id ? { ...job, url: "https://jobs.example.com/gated" } : job));
+  writeFileSync(join(temp.dir, "snapshot.json"), JSON.stringify({ ...checked, jobs }));
+  restoreEnv = setEnv({ JOB_SEARCH_DIR: JOB_SEARCH, SNAPSHOT_PATH: join(temp.dir, "snapshot.json"), STAND_IN_POSTING_GATE: join(temp.dir, "gate") });
+  const db = openDb(":memory:");
+  const runs = createRuns(db);
+  const app = createApp(db, runs);
+  const page = async (url: string, init?: RequestInit) => app.request(url, { ...init, headers: { ...(init?.headers as Record<string, string>), Origin: "http://localhost" } });
+  try {
+    const ids = unchecked.map(({ id }) => id);
+    expect((await checkPostings(ids, page)).check).toMatchObject({ status: "checking", total: ids.length });
+    expect(checkPostings(ids, page)).rejects.toThrow("JobSleuth is already checking job postings.");
+    writeFileSync(join(temp.dir, "gate"), "");
+    await until("the check ends", () => runs.answer().check?.status === "done");
+  } finally {
+    await runs.close();
+    db.close();
+    temp.remove();
+  }
 }, 30_000);
 
 test("a card's Allow and Deny each send their own answer for that card", () => {

@@ -4,7 +4,8 @@
 //   STAND_IN_POSTING_RECORD  a file to add how it was started to, a JSON line each time
 //   STAND_IN_POSTING_GATE    for /gated: a file it waits for before it prints anything
 //   STAND_IN_POSTING_PIDS    for /hang: a file to write its process id to, as a JSON list
-// By the link's path: /missing prints nothing and fails, as a posting that didn't load; /hostile prints a posting with
+// By the link's path: /missing prints an error page and fails, as a posting that didn't load (the guard alone would
+// find that page clean, so only the reader's failure can say it didn't load); /hostile prints a posting with
 // a line aimed at an AI tool, full of markup; /gated waits for the gate; /hang never ends; anything else is a plain posting.
 import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 
@@ -24,6 +25,7 @@ if (subcommand !== "detail" || !url || JSON.stringify(rest) !== JSON.stringify([
 const path = new URL(url).pathname;
 switch (path) {
   case "/missing":
+    console.log("Page not found. The posting you are looking for may have been removed.");
     console.error("The stand-in couldn't load this posting.");
     process.exit(1);
   case "/hostile":
