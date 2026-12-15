@@ -110,6 +110,11 @@ test("at 390 px the overview's tiles sit two to a row and each bar's label sits 
   expect(css).toContain(".metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))");
 });
 
+test("the overview's Top fit scores bars fill with --accent on --tint", () => {
+  expect(css).toMatch(/\n\.track\{[^}]*background:var\(--tint\)/);
+  expect(css).toMatch(/\n\.track i\{[^}]*background:var\(--accent\)/);
+});
+
 test("under 800 px the nav wraps so every screen shows, each item on one line", () => {
   // bun test has no layout engine, so this reads the rules that make it true; the PR records a browser check.
   const medium = css.match(/@media\(max-width:800px\)\{([\s\S]*?)\n\}/)?.[1];

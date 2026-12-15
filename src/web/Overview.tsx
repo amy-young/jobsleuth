@@ -1,5 +1,5 @@
 import type { Snapshot } from "../shared/snapshot";
-import { MatchCards, fitWidth } from "./MatchCards";
+import { MatchCards } from "./MatchCards";
 import {
   ASK_HEADING,
   ASK_LINK,
@@ -14,6 +14,11 @@ import {
   viewAllText,
 } from "./overviewText";
 import { screenHref } from "./screens";
+
+/** How full a bar in Top fit scores is, in percent, on a fixed 0–100 scale: empty when the job is not scored. */
+function fitWidth(score: number | null): number {
+  return score === null ? 0 : Math.min(100, Math.max(0, score));
+}
 
 /** Each tile's icon, drawn in the tile's text colour. */
 const ICONS: Record<TileTone, string> = {
