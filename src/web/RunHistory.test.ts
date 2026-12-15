@@ -68,16 +68,6 @@ test("a saved Apply run that drafted shows, under its head, the not-submitted no
   expect(old).not.toContain("draftresult");
 });
 
-test("a saved run's steps JobSleuth doesn't allow show as the panel's closed, quiet block, after the problem and before the summary", () => {
-  const refused: PastRun["refused"] = [{ what: "Run curl https://apply.example.com/submit", reason: "never" }, { what: "Run ls && pwd", reason: "denied" }];
-  const html = view([past({ status: "stopped", problem: "Stopped.", summary: "Ranked 1 job.", refused })]);
-  expect(html).toMatch(/<p>Stopped\.<\/p><div class="quietsteps".*<\/details><\/div><div class="summary"/);
-  expect(html).toContain("<strong>Claude tried 1 step that JobSleuth doesn&#x27;t allow</strong></p><p>JobSleuth limits what Claude can do on your computer.</p><details><summary>");
-  expect(html).toContain('<span class="pill">Never allowed</span> Run curl https://apply.example.com/submit');
-  expect(html).not.toContain("pwd");
-  expect(view([past({ refused: [refused[1]!] })])).not.toContain("quietsteps");
-});
-
 test("a stand-in Rank run's refused steps show nothing while it goes, then the closed block in the panel and in Runs once it ends", async () => {
   const restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_DELAY_MS: "50", STAND_IN_RUN: "refused" });
   const db = openDb(":memory:");
