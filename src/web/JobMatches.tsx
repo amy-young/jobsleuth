@@ -9,13 +9,12 @@ import {
   hasArrangements,
   type MatchFilters,
   noMatchesText,
-  seeksMissingArrangement,
   showCounts,
   SORTS,
   type SortKey,
-  WORK_STYLE_NOTE,
   WORK_STYLES,
   workStyleCounts,
+  workStyleNote,
 } from "./filterAndSortJobs";
 import { putBack } from "./hiddenClient";
 import { afterPutBackFocus, HIDDEN_JOBS, hiddenJobsLink, hiddenName, hiddenWhen, PUT_BACK, putBackNotice, whyLine } from "./hiddenText";
@@ -116,8 +115,7 @@ export function JobMatches({
   const shown = filterAndSortJobs(snapshot, filters);
   const counts = workStyleCounts(snapshot.jobs, filters.query);
   const arranged = hasArrangements(snapshot.jobs);
-  // The note shows once: under the controls, or in the empty list's notice when the work style chosen needs it.
-  const noted = !arranged && !seeksMissingArrangement(filters, arranged);
+  const note = workStyleNote(filters, arranged);
 
   return (
     <>
@@ -133,7 +131,7 @@ export function JobMatches({
             autoComplete="off"
           />
         </label>
-        <fieldset className="workstyle" aria-describedby={noted ? "workstyle-note" : undefined}>
+        <fieldset className="workstyle" aria-describedby={note ? "workstyle-note" : undefined}>
           <legend>Work style</legend>
           {WORK_STYLES.map(({ key, label }) => (
             <label key={key}>
@@ -158,9 +156,9 @@ export function JobMatches({
             ))}
           </select>
         </label>
-        {noted && (
+        {note && (
           <p id="workstyle-note" className="sub">
-            {WORK_STYLE_NOTE}
+            {note}
           </p>
         )}
         <ShowRow filters={filters} counts={showCounts(snapshot, filters.query, filters.workStyle)} onFiltersChange={onFiltersChange} />

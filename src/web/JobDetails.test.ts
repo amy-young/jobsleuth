@@ -25,7 +25,7 @@ test("the demo's top job shows its details in the README order, with a safe post
     '<span class="paychip accent">$185K–$230K · Target</span>',
     "<h4>Location</h4>",
     '</svg>United States</span><span class="flag good"><svg class="ico"',
-    "</svg>Fits your preferences</span>",
+    "</svg>Fits your location rules</span>",
     '<div class="sg"><h4>Strengths</h4><ul>',
     `<li>${top.strengths[0]!.replace(/'/g, "&#x27;")}</li>`,
     `<h4>Gaps</h4><ul><li>${top.gaps[0]}</li></ul>`,
