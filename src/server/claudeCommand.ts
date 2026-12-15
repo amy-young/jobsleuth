@@ -87,7 +87,8 @@ const ADVICE: Record<RunType, string> = {
     BUTTONS,
   apply:
     ONE_COMMAND +
-    `Read web pages, company news among them, with ${PAGE_READER} and use what it returns; never save a page to a file first, in a temporary folder or anywhere else. ` +
+    `Read the posting itself with ${READ_POSTING}, piping it straight into the posting check. ` +
+    `Read other web pages, company news among them, with ${PAGE_READER} and use what it returns; never save a page or a posting to a file first, in a temporary folder or anywhere else. ` +
     `Read only inside the job-search folder, with ${FILE_READERS.slice(0, -1).join(", ")} or ${FILE_READERS.at(-1)} and paths inside it; never read Claude's memory files or anything else outside it. ` +
     "If no salary data is set up, skip the salary lookup and carry on without it. " +
     `If the posting check warns about the posting, ask with AskUserQuestion, header "${posting.header}", with the warning in full as the question and the choices "${posting.go}" and "${posting.decline}". ` +

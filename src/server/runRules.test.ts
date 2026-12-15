@@ -130,20 +130,22 @@ test("Apply is told to read pages with WebFetch and save none, to read only insi
   const apply = claudeArgs("apply", relay);
   const advice = apply[apply.indexOf("--append-system-prompt") + 1]!;
   for (const tool of [PAGE_READER, ...FILE_READERS]) expect(advice).toContain(tool);
-  expect(advice).toContain("never save a page to a file first");
+  expect(advice).toContain(`Read the posting itself with ${READ_POSTING}`);
+  expect(advice).toContain("never save a page or a posting to a file first");
   expect(advice).toContain("Read only inside the job-search folder");
   expect(advice).toContain("never read Claude's memory files");
   expect(advice).toContain("skip the salary lookup");
 });
 
-test("every tool Apply's advice says to read with is allowed by the policy, and the forms a real run tried stay refused", () => {
+test("the posting read and every tool Apply's advice says to read with are allowed by the policy, and the forms a real run tried stay refused", () => {
   const verdict = (tool: string, input: Record<string, unknown>) => ({ tool, input, verdict: decide({ tool, input, cwd: JOB_SEARCH, id: "t" }, JOB_SEARCH, { type: "apply", drafting: null }).verdict });
   const reads: Record<(typeof FILE_READERS)[number], Record<string, unknown>> = {
     Read: { file_path: TRACKER },
     Grep: { pattern: "x", path: "job_scraper" },
     Glob: { pattern: "cv/*.pdf" },
   };
-  const named: [string, Record<string, unknown>][] = [[PAGE_READER, { url: "https://news.example.com/a" }], ...FILE_READERS.map((tool) => [tool, reads[tool]] as [string, Record<string, unknown>])];
+  const posting = READ_POSTING.replace("<portal>", "linkedin-search").replace("<url>", "'https://jobs.example.com/a'");
+  const named: [string, Record<string, unknown>][] = [["Bash", { command: posting }], [PAGE_READER, { url: "https://news.example.com/a" }], ...FILE_READERS.map((tool) => [tool, reads[tool]] as [string, Record<string, unknown>])];
   for (const [tool, input] of named) expect(verdict(tool, input)).toEqual({ tool, input, verdict: "allow" });
   const tried: [string, Record<string, unknown>][] = [
     ["Write", { file_path: join(tmpdir(), "article.md"), content: "news" }],

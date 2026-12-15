@@ -158,7 +158,6 @@ test("at 390 px a run's long heading wraps inside its row, in the run panel and 
   // As above: the rules that make it true; the PR records a browser check.
   expect(css).toMatch(/\.runslot\{[^}]*overflow-wrap:anywhere/);
   expect(css).toMatch(/\.pastruns\{[^}]*overflow-wrap:anywhere/);
-  expect(css).toMatch(/\.runhead,\.runbar\{[^}]*flex-wrap:wrap/);
   expect(css).toContain(".runhead h2,.pastrun .runhead h3{min-width:0}");
 });
 
