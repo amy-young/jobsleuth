@@ -25,9 +25,19 @@ nav button[aria-current=page]{background:var(--tint);color:var(--accent);font-we
 button:hover{filter:brightness(.94)}
 .sidefoot{margin-top:auto}
 main{margin-left:214px}
-/* Departs from the reference: min-height and wrapping, so the screen name, date and Demo chip fit at 390 px. */
-header{min-height:65px;border-bottom:1px solid var(--line);background:var(--panel);display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between;padding:0 clamp(20px,3vw,54px);font-size:14px;color:var(--muted)}
-header h1{font-size:inherit;letter-spacing:0;line-height:inherit;color:var(--ink);font-weight:550}
+/* Departs from the reference: the context header. On the left the screen name (h1) and its muted summary line, the
+   count to notice in ink; on the right the snapshot status pill (an icon and words, in the green, amber or tint pair),
+   then the run buttons (.runbuttons). It wraps: at 620 px the pill and buttons take a row of their own under the name. */
+header{min-height:65px;border-bottom:1px solid var(--line);background:var(--panel);display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:14px clamp(20px,3vw,54px);font-size:14px;color:var(--muted)}
+header h1{font-size:26px;letter-spacing:-.5px;line-height:1.2;color:var(--ink);font-weight:650}
+.headsummary{margin:2px 0 0;color:var(--muted);font-size:14px}
+.headsummary strong{color:var(--ink);font-weight:600}
+.headactions{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-left:auto}
+.statuspill{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;font-size:13px;font-weight:600}
+.statuspill svg{flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.statuspill.good{background:var(--good);color:var(--green)}
+.statuspill.warn{background:var(--warn);color:var(--amber)}
+.statuspill.demo{background:var(--tint);color:var(--accent)}
 /* Departs from the reference: long snapshot strings wrap instead of scrolling the page sideways. */
 #view{padding:26px clamp(20px,3vw,54px) 60px;max-width:1630px;margin:auto;overflow-wrap:anywhere}
 h1,h2,p{margin:0}
@@ -182,13 +192,24 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .runhead,.runbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 .runhead .primary{margin-left:auto}
 .runbar{margin:0 0 18px;color:var(--muted);font-size:14px}
-/* The run controls' focus box: the lists' .controls field, in its visible label, growing to fill the row (full width at
-   620 px); the hint under them is the row's muted text, on a line of its own. Each focus shown in the run panel's
-   heading is muted and lighter than the run's name. */
+/* A .runbar row (the applications screen's Apply form): the lists' .controls field, in its visible label, growing to
+   fill the row (full width at 620 px). Each focus shown in the run panel's heading is muted and lighter than the run's name. */
 .runbar .focus{flex:1 1 260px;display:flex;align-items:center;gap:8px;color:var(--ink);font-weight:600}
 .runbar .focus input{flex:1;min-width:0;padding:10px 12px;border-radius:8px;background:var(--panel);border:1px solid var(--muted);font-weight:400}
-.runbar .hint{flex-basis:100%;margin:0}
 .runhead h2 .focus{color:var(--muted);font-weight:400}
+/* The run buttons (RunControls): Find jobs (.primary) and Rank (.secondary), the reason they are off in muted text
+   after them. Find jobs' focus box (.focusbox) opens under them on the panel, its label above the box, the hint's two
+   paragraphs in muted text, then Start; it is never wider than the screen. In the header it lines up with the right
+   edge of the pill and buttons, or, at 620 px, where their row starts; above a snapshot problem, where they sit in
+   #view, with the buttons' left edge. */
+.runbuttons{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;color:var(--muted);font-size:14px}
+#view>.runbuttons{position:relative;margin-bottom:18px}
+#view .focusbox{left:0;right:auto}
+.focusbox{position:absolute;right:0;top:calc(100% + 6px);z-index:5;width:min(340px,calc(100vw - 32px));padding:14px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 20px #11132a26}
+.focusbox .focus{display:grid;gap:6px;color:var(--ink);font-weight:600}
+.focusbox .focus input{min-width:0;padding:9px 12px;border-radius:8px;background:var(--panel);border:1px solid var(--muted);font-weight:400}
+.focusbox .hint p{margin:6px 0 0;color:var(--muted);font-size:13px}
+.focusbox .primary{margin-top:12px}
 .refreshed{margin-top:12px}
 .elapsed{color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
 .primary{padding:9px 15px;background:var(--accent);color:var(--panel);border-radius:8px;font-weight:650;font-size:14px}
@@ -221,8 +242,8 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .askcard h3{margin:0 0 8px;font-size:15px}
 .askcard pre{margin:0;padding:10px;background:var(--bg);border-radius:8px;font-size:13px;max-height:30vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 .askbuttons{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.deny{padding:9px 15px;background:var(--tint);color:var(--accent);border-radius:8px;font-weight:650;font-size:14px}
-.deny:disabled{background:var(--plain);color:var(--muted);cursor:default;filter:none}
+.deny,.secondary{padding:9px 15px;background:var(--tint);color:var(--accent);border-radius:8px;font-weight:650;font-size:14px}
+.deny:disabled,.secondary:disabled{background:var(--plain);color:var(--muted);cursor:default;filter:none}
 /* Claude's question (.questioncard, an .askcard): each question (.questionitem) with its short label as a .pill, its
    text, its choices as the reports screen's .chip buttons in a row that wraps (pressed in the accent pair, each with its
    description in muted text beside it), and the box for an answer of the owner's own, full width under them. */
@@ -263,7 +284,7 @@ dialog::backdrop{background:#11132a88}
 #detail h2{margin:12px 0}
 #detail h4{margin:18px 0 6px}
 #detail .posting{margin-top:18px}
-/* Apply, under the posting line: the run controls' row, with the reason it is off in muted text beside it. */
+/* Apply, under the posting line: a row like .runbar, with the reason it is off in muted text beside it. */
 #detail .apply{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:18px 0 0;color:var(--muted);font-size:14px}
 .fit{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 #detail .sg h4{margin-bottom:3px}
@@ -288,6 +309,8 @@ header{min-height:44px}
 .runslot{padding:14px 14px 0}
 .controls .search{flex-basis:100%}
 .runbar .focus{flex-basis:100%}
+.headactions{flex-basis:100%;margin-left:0}
+.focusbox{left:0;right:auto}
 dialog{padding:20px}
 nav button{font-size:14px;padding:8px}
 .grid{grid-template-columns:1fr}

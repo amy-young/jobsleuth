@@ -11,15 +11,14 @@ import { createRuns } from "../server/runs";
 import { MAX_QUOTED, troubleMessage } from "../server/runTrouble";
 import { ended, JOB_SEARCH, REPO, setEnv, STAND_IN, tempDir, until } from "../server/runTestHelpers";
 import { App, SnapshotScreen } from "./App";
-import { NO_FILTERS } from "./filterAndSortJobs";
 import { Frame } from "./Frame";
-import { JobMatches } from "./JobMatches";
+import { FocusBox } from "./RunControls";
 import { answerAsk, answerQuestion, fetchRun, startRun, stopRun } from "./runClient";
 import { heard, keepAsking, missed, NOTHING_HEARD, onPage, refreshedRun } from "./runFollow";
 import { RunContext, type RunState } from "./RunContext";
 import { AskButtons, RunPanelView } from "./RunPanel";
-import { announcement, answerLabel, answerText, askHeading, elapsedText, focusHint, missingDocumentText, NOT_SUBMITTED, pick, refreshText, runButtonReason } from "./runText";
-import { SCREENS } from "./screens";
+import { announcement, answerLabel, answerText, askHeading, elapsedText, missingDocumentText, NOT_SUBMITTED, pick, refreshText, runButtonReason } from "./runText";
+import { type ScreenKey, SCREENS } from "./screens";
 import { fixture, staleAfter } from "./testHelpers";
 
 const START = "2026-11-20T10:00:00.000Z";
@@ -37,20 +36,15 @@ function inPage(answer: RunAnswer | null, children: ReactNode): string {
 }
 const demo = fixture("demo-snapshot.json");
 const loaded = { source: "demo" as const, staleAfter, snapshot: demo, now: new Date(2026, 10, 20) };
-const matches = createElement(JobMatches, { ...loaded, filters: NO_FILTERS, onFiltersChange: () => {} });
-const runControls = (html: string) => html.match(/<form class="runbar">(.*?)<\/form>/)![1]!;
-const buttons = '<button type="submit" class="primary">Find jobs</button><button type="button" class="primary">Rank</button>';
-/** The id the focus box is described by, after checking it names the hint, the form's last line. */
-function hintId(controls: string): string {
-  const id = controls.match(/<input type="text" [^>]*aria-describedby="([^"]+)"/)![1]!;
-  expect(controls).toEndWith(`<p class="hint" id="${id}">${focusHint}</p>`);
-  return id;
-}
+/** A screen of the demo snapshot, in its header. */
+const screen = (key: ScreenKey) => createElement(SnapshotScreen, { ...loaded, screen: key });
+const research = screen("research");
+/** The run buttons: in the header on a screen, above the problem when there is no snapshot. */
+const runControls = (html: string) => html.match(/<div class="runbuttons">(.*?)<\/div>/)![1]!;
+const buttons = '<button type="button" class="primary" aria-expanded="false">Find jobs</button><button type="button" class="secondary">Rank</button>';
 
-test("the matches screen has a focus box, Find jobs and Rank, on when a run can start, and off with one reason for both when it can't", () => {
-  const on = runControls(inPage({ unavailable: null, run: null }, matches));
-  const hint = hintId(on);
-  expect(on).toContain(`<label class="focus"><span>Focus (optional)</span><input type="text" maxLength="${MAX_FOCUS}" autoComplete="off" aria-describedby="${hint}" value=""/></label>${buttons}<p class="hint"`);
+test("every screen's header has Find jobs, its focus box closed, and Rank, on when a run can start, and off with one reason for both when it can't", () => {
+  for (const { key } of SCREENS) expect({ key, controls: runControls(inPage({ unavailable: null, run: null }, screen(key))) }).toEqual({ key, controls: buttons });
 
   const unset = "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.";
   for (const [answer, reason] of [
@@ -59,24 +53,65 @@ test("the matches screen has a focus box, Find jobs and Rank, on when a run can 
     [{ unavailable: null, run: run({ status: "stopping" }) }, "Rank is running."],
     [null, "Checking…"],
   ] as const) {
-    const html = runControls(inPage(answer, matches));
-    const ids = [...html.matchAll(/<button type="(?:submit|button)" class="primary" disabled="" aria-describedby="([^"]+)">/g)].map((m) => m[1]);
+    const html = runControls(inPage(answer, research));
+    const ids = [...html.matchAll(/<button type="button" class="(?:primary|secondary)" disabled="" aria-describedby="([^"]+)"/g)].map((m) => m[1]);
     expect(ids).toHaveLength(2);
     expect(ids[0]).toBe(ids[1]!);
     expect(html.match(/<span id=/g)).toHaveLength(1);
-    expect(html).toContain(`<span id="${ids[0]}">${reason}</span>`);
-    expect(hintId(html)).not.toBe(ids[0]!);
+    expect(html).toEndWith(`<span id="${ids[0]}">${reason}</span>`);
   }
-  expect(runControls(inPage({ unavailable: null, run: run({ type: "scrape", status: "stopping" }) }, matches))).toContain("<span id=\"");
-  expect(runControls(inPage({ unavailable: null, run: run({ type: "scrape" }) }, matches))).toContain(">Find jobs is running.</span>");
-  expect(runControls(inPage({ unavailable: null, run: run({ status: "finished" }) }, matches))).not.toContain("disabled");
+  expect(runControls(inPage({ unavailable: null, run: run({ type: "scrape", status: "stopping" }) }, research))).toContain("<span id=\"");
+  expect(runControls(inPage({ unavailable: null, run: run({ type: "scrape" }) }, screen("runs")))).toContain(">Find jobs is running.</span>");
+  expect(runControls(inPage({ unavailable: null, run: run({ status: "finished" }) }, research))).not.toContain("disabled");
 });
 
-test("the focus hint says what /job-scraper does with its argument, and never offers health, which finds no jobs", () => {
-  expect(focusHint).toStartWith("Optional.");
-  expect(focusHint).toContain("Leave it empty to search your top categories");
-  expect(focusHint).toContain("“broad”");
-  expect(focusHint).not.toMatch(/health/i);
+test("Find jobs' focus box asks what kind of job to look for, with the hint the box points to, and Start", () => {
+  const html = renderToStaticMarkup(
+    createElement(FocusBox, { id: "box", hintId: "hint", focus: "", onFocusChange: () => {}, onStart: () => {}, onClose: () => {}, onLeave: () => {} }),
+  );
+  expect(html).toBe(
+    '<div class="focusbox" id="box"><form>' +
+      `<label class="focus"><span>What kind of job should we look for?</span><input type="text" maxLength="${MAX_FOCUS}" autoComplete="off" aria-describedby="hint" autofocus="" value=""/></label>` +
+      '<div class="hint" id="hint"><p>Find jobs searches online for new postings. Type a job title or field, such as “market research”, to look for those first.</p>' +
+      "<p>Leave it blank to search the top 3 job types in your profile. Type “broad” to search all of them.</p></div>" +
+      '<button type="submit" class="primary">Start</button></form></div>',
+  );
+});
+
+test("Escape in Find jobs' focus box closes it, another key doesn't, and Start with a blank focus still starts", () => {
+  // bun has no DOM, so this calls the hook-free box and its handlers directly; the PR records the browser check.
+  const calls = { start: 0, close: 0 };
+  const box = FocusBox({ id: "box", hintId: "hint", focus: "", onFocusChange: () => {}, onStart: () => calls.start++, onClose: () => calls.close++, onLeave: () => {} });
+  const key = (k: string) => box.props.onKeyDown({ key: k, preventDefault() {} });
+  key("a");
+  expect(calls.close).toBe(0);
+  key("Escape");
+  expect(calls.close).toBe(1);
+  box.props.children.props.onSubmit({ preventDefault() {} });
+  expect(calls).toEqual({ start: 1, close: 1 });
+});
+
+test("focus moving from Find jobs' focus box to another element is heard, but not within the box or to nowhere", () => {
+  // bun has no DOM: a stand-in Element class, and the box's blur handler called directly. RunControls closes the box on
+  // it unless focus went to Find jobs; the PR records the browser check.
+  const globals = globalThis as { Element?: unknown };
+  const saved = globals.Element;
+  class Stub {}
+  globals.Element = Stub;
+  try {
+    const left: unknown[] = [];
+    const box = FocusBox({ id: "box", hintId: "hint", focus: "", onFocusChange: () => {}, onStart: () => {}, onClose: () => {}, onLeave: (to) => left.push(to) });
+    const [inside, outside] = [new Stub(), new Stub()];
+    const blur = (relatedTarget: unknown) => box.props.onBlur({ relatedTarget, currentTarget: { contains: (n: unknown) => n === inside } });
+    blur(inside);
+    blur(null);
+    expect(left).toEqual([]);
+    blur(outside);
+    expect(left).toEqual([outside]);
+  } finally {
+    if (saved === undefined) delete globals.Element;
+    else globals.Element = saved;
+  }
 });
 
 test("a running run's panel is on every screen, and while the snapshot loads or can't be used", () => {
@@ -423,7 +458,7 @@ test("markup in a focus, in what the exporter says and in a snapshot problem sho
 test("when the snapshot can't be used, the run controls are still there, so a run can export a new one", () => {
   const problem = createElement(SnapshotScreen, { problem: "Snapshot file not found.", path: "/nowhere/reports/jobsleuth-snapshot.json" });
   const html = inPage({ unavailable: null, run: null }, problem);
-  expect(runControls(html)).toContain(`${buttons}<p class="hint"`);
+  expect(runControls(html)).toBe(buttons);
   expect(html).toContain("Snapshot file not found.");
   expect(runControls(inPage({ unavailable: null, run: run() }, problem))).toContain(">Rank is running.</span>");
 });
@@ -472,7 +507,7 @@ test("choosing picks one choice, or toggles one of several; typing is the answer
 
 test("while a question waits, no run can start and the buttons say why; a screen reader hears the question, then the run carrying on", () => {
   expect(runButtonReason({ unavailable: null, run: asking() })).toBe("Rank is waiting for your answer.");
-  expect(runControls(inPage({ unavailable: null, run: asking() }, matches))).toContain(">Rank is waiting for your answer.</span>");
+  expect(runControls(inPage({ unavailable: null, run: asking() }, research))).toContain(">Rank is waiting for your answer.</span>");
   expect(announcement(asking())).toBe("Rank: Claude asks “Which pay floor should I use?” and 1 more question. It is waiting for your answer.");
   const three = { id: "q3", items: [QUESTION.items[0]!, QUESTION.items[1]!, QUESTION.items[1]!] };
   expect(announcement(asking({ question: three }))).toBe("Rank: Claude asks “Which pay floor should I use?” and 2 more questions. It is waiting for your answer.");

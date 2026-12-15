@@ -20,18 +20,18 @@ const THEMES = { light: tokens(":root"), dark: tokens("html\\.dark") };
 const PAIRS: [string, string, string][] = [
   ["ink", "bg", "match list, problem screen, search, toggle and sort labels, run summary inline code and code blocks"],
   ["muted", "bg", "no-matches notice under the controls, research gaps notice"],
-  ["ink", "panel", "brand name, header screen name, match card title and company, details dialog text, search and sort field text, application company and role, research cards and benefits table, overview tile numbers, bar labels and scores, ask panel text, run panel and run history text, match card score hint"],
-  ["muted", "panel", "header date, theme toggle, nav items, location line, application tracker fit and dates, follow-up details, research age, benefit basis, overview tile labels and captions, run time, run history times, search and sort field borders (3:1 needed), match card reason line"],
-  ["accent", "tint", "Demo data chip; Target, Floor and Total comp pay chips; active nav item; application stage chip; run status pill and the run history's Finished, Stopped and Failed pills; Not researched pill; overview violet tile; Strong match and Good match fit labels"],
-  ["green", "good", "score chip, Optimum pay chip, Location OK chip, overview mint tile"],
-  ["amber", "warn", "Below floor and Total comp, below floor pay chips; Follow-up due chip; research Stale and Unreadable pills; overview amber tile; run panel Refused pill; run history Interrupted pill"],
+  ["ink", "panel", "brand name, header screen name and its summary's new-today count, match card title and company, details dialog text, search and sort field text, application company and role, research cards and benefits table, overview tile numbers, bar labels and scores, ask panel text, run panel and run history text, match card score hint"],
+  ["muted", "panel", "header summary line, why a run button in the header is off, focus box hint, theme toggle, nav items, location line, application tracker fit and dates, follow-up details, research age, benefit basis, overview tile labels and captions, run time, run history times, search and sort field borders (3:1 needed), match card reason line"],
+  ["accent", "tint", "Demo data pill; Rank; Target, Floor and Total comp pay chips; active nav item; application stage chip; run status pill and the run history's Finished, Stopped and Failed pills; Not researched pill; overview violet tile; Strong match and Good match fit labels"],
+  ["green", "good", "Up to date pill, score chip, Optimum pay chip, Location OK chip, overview mint tile"],
+  ["amber", "warn", "snapshot age pill; Below floor and Total comp, below floor pay chips; Follow-up due chip; research Stale and Unreadable pills; overview amber tile; run panel Refused pill; run history Interrupted pill"],
   ["blue", "check", "location flag chip, overview blue tile"],
   ["muted", "tint", "Not scored and Location not checked chips"],
   ["muted", "plain", "No pay listed chip; a run button that is off; Possible match and Stretch fit labels"],
   ["accent", "panel", "posting link in the details dialog, research source and benefit links, overview Open Reports link, run summary links, Top match tag"],
   ["accent", "bg", "Clear search button in the applications no-match notice, overview View all link"],
-  ["muted", "bg", "overview subtitle, why a run button is off"],
-  ["panel", "accent", "run buttons, Stop and Close; the chip of the report shown"],
+  ["muted", "bg", "overview subtitle, why a run button above a snapshot problem is off"],
+  ["panel", "accent", "Find jobs and its Start, Apply, Stop and Close; the chip of the report shown"],
 ];
 
 function luminance(hex: string): number {
@@ -137,11 +137,32 @@ test("at 390 px the controls wrap, the search and focus boxes take the full widt
   const narrow = css.match(/@media\(max-width:620px\)\{([\s\S]*?)\n\}/)?.[1];
   expect(narrow).toContain(".controls .search{flex-basis:100%}");
   expect(narrow).toContain(".runbar .focus{flex-basis:100%}");
-  expect(css).toMatch(/\.runbar \.hint\{[^}]*flex-basis:100%/);
   expect(css).toMatch(/\.controls\{[^}]*flex-wrap:wrap/);
   expect(css).toMatch(/\.runhead,\.runbar\{[^}]*flex-wrap:wrap/);
   expect(css).toMatch(/\.controls input\[type=search\]\{[^}]*min-width:0/);
   expect(css).toMatch(/\.runbar \.focus input\{[^}]*min-width:0/);
+});
+
+test("at 390 px the header wraps: the name and summary first, then the pill and run buttons on a row of their own, and the focus box fits", () => {
+  // bun test has no layout engine, so this reads the rules that make it true; the PR records a browser check.
+  const narrow = css.match(/@media\(max-width:620px\)\{([\s\S]*?)\n\}/)?.[1];
+  expect(css).toMatch(/\nheader\{[^}]*flex-wrap:wrap/);
+  expect(css).toMatch(/\.headactions\{[^}]*flex-wrap:wrap/);
+  expect(css).toMatch(/\.runbuttons\{[^}]*flex-wrap:wrap/);
+  expect(narrow).toContain(".headactions{flex-basis:100%;margin-left:0}");
+  expect(narrow).toContain(".focusbox{left:0;right:auto}");
+  expect(css).toMatch(/\.focusbox\{[^}]*width:min\(340px,calc\(100vw - 32px\)\)/);
+  expect(css).toMatch(/\.focusbox \.focus input\{[^}]*min-width:0/);
+  expect(css).not.toMatch(/\.statuspill\{[^}]*nowrap/);
+});
+
+test("the header's pill takes its colours from its tone's tested pair, and Rank is the Deny button's pair", () => {
+  for (const [tone, bg, text, where] of [["good", "good", "green", "Up to date pill"], ["warn", "warn", "amber", "snapshot age pill"], ["demo", "tint", "accent", "Demo data pill"]]) {
+    expect(css).toContain(`\n.statuspill.${tone}{background:var(--${bg});color:var(--${text})}`);
+    expect(PAIRS.some(([t, b, w]) => t === text && b === bg && w.includes(where!))).toBe(true);
+  }
+  expect(css).toContain(".deny,.secondary{");
+  expect(css).toContain(".deny:disabled,.secondary:disabled{background:var(--plain);color:var(--muted)");
 });
 
 test("at 390 px the benefits table scrolls inside its box, and its cells are not squeezed to wrap anywhere", () => {

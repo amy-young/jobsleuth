@@ -91,7 +91,7 @@ export function SnapshotScreen({
       body = screen satisfies never;
   }
   return (
-    <Frame heading={{ screen, today: answer.snapshot.today, source: answer.source }}>
+    <Frame heading={{ screen, loaded: answer, now }}>
       {refreshProblem && (
         <p className="notice" role="alert">
           {refreshProblem}

@@ -163,9 +163,20 @@ function draftedNews(documents: RunDocuments): string {
   return `${NOT_SUBMITTED.title} ${opens}`;
 }
 
-/** What the focus box is for, worded from what /job-scraper does with its argument; never `health`, which finds no jobs. */
-export const focusHint =
-  "Optional. A role type or topic to search first, such as “forward deployed” or “market research”. Leave it empty to search your top categories, or type “broad” to search them all.";
+/** The label of Find jobs' focus box. */
+export const FOCUS_LABEL = "What kind of job should we look for?";
+
+/**
+ * What the focus box is for, in two short paragraphs: Find jobs searches online, unlike a screen's search box, and what
+ * /job-scraper does with its argument. Never `health`, which finds no jobs.
+ */
+export const focusHint: readonly [string, string] = [
+  "Find jobs searches online for new postings. Type a job title or field, such as “market research”, to look for those first.",
+  "Leave it blank to search the top 3 job types in your profile. Type “broad” to search all of them.",
+];
+
+/** The button in the focus box that starts Find jobs. */
+export const FOCUS_START = "Start";
 
 /** Why a run button is off, or null when it is on. The one place that decides. */
 export function runButtonReason(answer: RunAnswer | null): string | null {

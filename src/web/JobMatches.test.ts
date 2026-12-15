@@ -202,11 +202,12 @@ const withFilters = (filters: Partial<MatchFilters>, snapshot = demo) =>
   renderToStaticMarkup(createElement(JobMatches, { source: "demo", staleAfter, snapshot, filters: { ...NO_FILTERS, ...filters }, onFiltersChange: () => {} }));
 const order = (html: string) => [...html.matchAll(/<span class="title">([^<]*)<\/span>/g)].map((m) => m[1]);
 
-test("a search box, a Location OK only toggle and a sort sit under the run controls and above the cards, each in its visible label", () => {
+test("a search box, a Location OK only toggle and a sort open the screen, above the cards, each in its visible label", () => {
   const html = render({ source: "demo", staleAfter, snapshot: demo });
-  expect(html).toMatch(/^<form class="runbar">.*?<\/form><div class="controls">/);
+  // Find jobs and Rank are in the header, not here.
+  expect(html).toStartWith('<div class="controls">');
   expect(html.indexOf('<div class="controls">')).toBeLessThan(html.indexOf('<ol class="grid">'));
-  expect(html).toContain('<label class="search"><span>Search</span><input type="search" autoComplete="off" value=""/></label>');
+  expect(html).toContain('<label class="search"><span>Search the jobs below</span><input type="search" autoComplete="off" value=""/></label>');
   expect(html).toContain('<label class="toggle"><input type="checkbox"/>Location OK only</label>');
   expect(html).toContain('<label class="sort"><span>Sort by</span><select>');
   expect(html).toContain('<option value="fit" selected="">Fit</option><option value="pay">Pay</option><option value="newest">Newest</option>');
