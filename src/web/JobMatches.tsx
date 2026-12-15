@@ -8,6 +8,7 @@ import {
   type MatchFilters,
   noMatchesText,
   seeksMissingArrangement,
+  showCounts,
   SORTS,
   type SortKey,
   WORK_STYLE_NOTE,
@@ -17,7 +18,7 @@ import {
 import { MatchCards } from "./MatchCards";
 import { NoMatchNotice } from "./NoMatchNotice";
 
-/** What the list says when it is empty: with Clear filters when the search or the work style emptied it. Hook-free. */
+/** What the list says when it is empty: with Clear filters when the search, work style or Show emptied it. Hook-free. */
 export function NoMatches({
   filters,
   arranged,
@@ -47,16 +48,52 @@ export function NoMatches({
   );
 }
 
-// The job matches screen: a search box, a Work style choice and a sort above the snapshot's jobs, one card each, with
-// the location line and its chip under the title. Each card keeps its fit rank whatever the search, work style or sort.
+/**
+ * The Show row: All, New today and Top matches as toggle buttons with their counts (showCounts). New today and Top
+ * matches each toggle their own flag; All turns both off and is pressed when neither is on. Hook-free.
+ */
+export function ShowRow({
+  filters,
+  counts,
+  onFiltersChange,
+}: {
+  filters: MatchFilters;
+  counts: ReturnType<typeof showCounts>;
+  onFiltersChange: (next: MatchFilters) => void;
+}) {
+  const set = (change: Partial<MatchFilters>) => onFiltersChange({ ...filters, ...change });
+  return (
+    <div className="show" role="group" aria-label="Show">
+      <button
+        type="button"
+        aria-pressed={!filters.newToday && !filters.topOnly}
+        onClick={() => set({ newToday: false, topOnly: false })}
+      >
+        All <span className="count">{counts.all}</span>
+      </button>
+      <button type="button" aria-pressed={filters.newToday} onClick={() => set({ newToday: !filters.newToday })}>
+        New today <span className="count">{counts.newToday}</span>
+      </button>
+      <button type="button" aria-pressed={filters.topOnly} onClick={() => set({ topOnly: !filters.topOnly })}>
+        Top matches <span className="count">{counts.topOnly}</span>
+      </button>
+    </div>
+  );
+}
+
+// The job matches screen: a search box, a Work style choice, a sort and a row of Show buttons above the snapshot's jobs,
+// one card each, with the location line and its chip under the title. Each card keeps its fit rank and Top match tag
+// whatever the search, work style, Show or sort. The Show row (role=group, "Show") is All, New today and Top matches as
+// aria-pressed toggle buttons, each with how many jobs pressing only it shows under the search and work style: New today
+// and Top matches each narrow the list and combine, and All turns both off.
 // Work style is a group of native radios, so the arrow keys move through it and one option is always chosen; each option
-// shows how many jobs it would show under the search, and a snapshot where no job states its arrangement says, once,
-// where work style comes from. The search, work style and sort are one MatchFilters value owned by the screen above
-// (SnapshotScreen), so they outlive a visit to another screen. A search or work style that leaves nothing offers Clear
-// filters (NoMatchNotice), which empties the search, sets work style back to Any, keeps the sort and focuses the search
-// box. Every snapshot string is React text. The frame around it names the screen, sums up its jobs and holds the run
-// buttons. The cards and their details dialog are MatchCards; closing the dialog
-// puts focus back on the card for that job, or on the search box when a search has since hidden it.
+// shows how many jobs it would show under the search with Show on All, and a snapshot where no job states its
+// arrangement says, once, where work style comes from. The search, work style, Show and sort are one MatchFilters value owned by the screen
+// above (SnapshotScreen), so they outlive a visit to another screen. A search, work style or Show that leaves nothing
+// offers Clear filters (NoMatchNotice), which empties the search, sets work style back to Any and Show to All, keeps the
+// sort and focuses the search box. Every snapshot string is React text. The frame around it names the screen, sums up
+// its jobs and holds the run buttons. The cards and their details dialog are MatchCards; closing the dialog puts focus
+// back on the card for that job, or on the search box when a search has since hidden it.
 export function JobMatches({
   snapshot,
   filters,
@@ -65,7 +102,7 @@ export function JobMatches({
   const searchRef = useRef<HTMLInputElement>(null);
   const set = (change: Partial<MatchFilters>) => onFiltersChange({ ...filters, ...change });
 
-  const shown = filterAndSortJobs(snapshot.jobs, filters);
+  const shown = filterAndSortJobs(snapshot, filters);
   const counts = workStyleCounts(snapshot.jobs, filters.query);
   const arranged = hasArrangements(snapshot.jobs);
   // The note shows once: under the controls, or in the empty list's notice when the work style chosen needs it.
@@ -114,6 +151,7 @@ export function JobMatches({
             {WORK_STYLE_NOTE}
           </p>
         )}
+        <ShowRow filters={filters} counts={showCounts(snapshot, filters.query, filters.workStyle)} onFiltersChange={onFiltersChange} />
       </div>
       {shown.length === 0 && <NoMatches filters={filters} arranged={arranged} onFiltersChange={onFiltersChange} searchRef={searchRef} />}
       <MatchCards ranked={shown} targets={snapshot.targets} fallbackFocus={searchRef} />

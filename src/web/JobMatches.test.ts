@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { LoadedSnapshot, PayVerdict } from "../shared/snapshot";
 import { FIT_HINT, GAP_LEAD, TOP_MATCH } from "./fit";
 import { type MatchFilters, NO_FILTERS, WORK_STYLE_NOTE } from "./filterAndSortJobs";
-import { JobMatches, NoMatches } from "./JobMatches";
+import { JobMatches, NoMatches, ShowRow } from "./JobMatches";
 import { focusTarget } from "./MatchCards";
 import { PAY_VERDICTS } from "./pay";
 import { fixture, showsRawCode, staleAfter } from "./testHelpers";
@@ -240,7 +240,7 @@ test("when no job states its arrangement, missing or unstated, the note says whe
   for (const snapshot of [demo, unstated]) {
     const html = render({ source: "demo", staleAfter, snapshot });
     expect(html).toContain('<fieldset class="workstyle" aria-describedby="workstyle-note">');
-    expect(html).toContain(`<p id="workstyle-note" class="sub">${WORK_STYLE_NOTE}</p></div>`);
+    expect(html).toContain(`<p id="workstyle-note" class="sub">${WORK_STYLE_NOTE}</p><div class="show"`);
   }
   const own = render({ source: "own", staleAfter, snapshot: arranged });
   expect(own).not.toContain("workstyle-note");
@@ -298,16 +298,52 @@ test("with no job stating its arrangement, choosing Remote says where work style
   }
 });
 
-test("Clear filters on the matches screen empties the search, sets the work style back to Any and keeps the sort", () => {
-  const changes: MatchFilters[] = [];
-  const notice = NoMatches({
-    filters: { query: "zebra", workStyle: "onsite", sort: "pay" },
-    arranged: true,
-    onFiltersChange: (next) => changes.push(next),
-    searchRef: { current: null },
-  });
-  notice.props.onClear();
-  expect(changes).toEqual([{ query: "", workStyle: "any", sort: "pay" }]);
+test("Clear filters on the matches screen empties the search, sets the work style back to Any and Show to All, and keeps the sort", () => {
+  for (const show of [{ newToday: false, topOnly: false }, { newToday: true, topOnly: true }]) {
+    const changes: MatchFilters[] = [];
+    const notice = NoMatches({
+      filters: { query: "zebra", workStyle: "onsite", ...show, sort: "pay" },
+      arranged: true,
+      onFiltersChange: (next) => changes.push(next),
+      searchRef: { current: null },
+    });
+    notice.props.onClear();
+    expect(changes).toEqual([{ query: "", workStyle: "any", newToday: false, topOnly: false, sort: "pay" }]);
+  }
+});
+
+const SHOW_ROW = (all: string, newToday: string, top: string, pressed = [true, false, false]) =>
+  '<div class="show" role="group" aria-label="Show">' +
+  `<button type="button" aria-pressed="${pressed[0]}">All <span class="count">${all}</span></button>` +
+  `<button type="button" aria-pressed="${pressed[1]}">New today <span class="count">${newToday}</span></button>` +
+  `<button type="button" aria-pressed="${pressed[2]}">Top matches <span class="count">${top}</span></button></div></div>`;
+
+test("a Show row of All, New today and Top matches closes the controls, each with its count, All pressed by default", () => {
+  expect(render({ source: "demo", staleAfter, snapshot: demo })).toContain(SHOW_ROW("6", "0", "3"));
+  const today = { ...demo, jobs: demo.jobs.map((j, i) => (i < 2 ? { ...j, rankDate: demo.today } : j)) };
+  expect(withFilters({ newToday: true }, today)).toContain(SHOW_ROW("6", "2", "3", [false, true, false]));
+  expect(order(withFilters({ newToday: true }, today))).toEqual(["AI Enablement Lead", "Deployment Strategist"]);
+  expect(withFilters({ newToday: true, topOnly: true, query: "seattle" }, today)).toContain(SHOW_ROW("3", "1", "1", [false, true, true]));
+});
+
+test("the Show buttons toggle New today and Top matches, and All turns both off", () => {
+  const press = (filters: Partial<MatchFilters>, label: string) => {
+    const changes: MatchFilters[] = [];
+    const row = ShowRow({ filters: { ...NO_FILTERS, ...filters }, counts: { all: 6, newToday: 0, topOnly: 3 }, onFiltersChange: (next) => changes.push(next) });
+    const buttons = row.props.children as { props: { children: unknown[]; onClick: () => void } }[];
+    buttons.find((b) => b.props.children[0] === `${label} `)!.props.onClick();
+    return changes[0];
+  };
+  expect(press({}, "New today")).toEqual({ ...NO_FILTERS, newToday: true });
+  expect(press({ newToday: true }, "New today")).toEqual(NO_FILTERS);
+  expect(press({ newToday: true, query: "ai" }, "Top matches")).toEqual({ ...NO_FILTERS, query: "ai", newToday: true, topOnly: true });
+  expect(press({ newToday: true, topOnly: true, sort: "pay" }, "All")).toEqual({ ...NO_FILTERS, sort: "pay" });
+});
+
+test("New today with nothing new today says so, with Clear filters", () => {
+  const html = withFilters({ newToday: true });
+  expect(html).toContain('<div class="notice" role="status"><p>No matches new today.</p><button type="button" class="clear">Clear filters</button></div>');
+  expect(html).not.toContain("<ol");
 });
 
 test("markup typed into the search box finds hostile text as text", () => {

@@ -1,10 +1,10 @@
-import type { Job, Pay } from "../shared/snapshot";
+import type { IsoDate, Job, Pay } from "../shared/snapshot";
 import { descending } from "./compare";
 import { ARRANGEMENT_WORDS, arrangementOf } from "./location";
 import { rankJobs } from "./rankJobs";
 
-// The match list's search, Work style choice and sort, as one plain function the screen renders from, with the
-// choice's options, counts and wording.
+// The match list's search, Work style choice, Show buttons (New today, Top matches) and sort, as one plain function the
+// screen renders from, with the choices' options, counts and wording.
 
 export type SortKey = "fit" | "pay" | "newest";
 
@@ -59,10 +59,19 @@ export function seeksMissingArrangement(filters: MatchFilters, arranged: boolean
 export interface MatchFilters {
   query: string;
   workStyle: WorkStyle;
+  /** Show only the jobs new today (isNewToday). */
+  newToday: boolean;
+  /** Show only the Top matches (RankedJob.top). */
+  topOnly: boolean;
   sort: SortKey;
 }
 
-export const NO_FILTERS: MatchFilters = { query: "", workStyle: "any", sort: "fit" };
+export const NO_FILTERS: MatchFilters = { query: "", workStyle: "any", newToday: false, topOnly: false, sort: "fit" };
+
+/** Whether a job is new today: ranked on the snapshot's own day. The header's count and the New today button both use it. */
+export function isNewToday(job: Job, today: IsoDate): boolean {
+  return job.rankDate === today;
+}
 
 /** Any value as a plain record: an object that is not null or an array, else an empty one. */
 export function asRecord(value: unknown): Record<string, unknown> {
@@ -75,6 +84,8 @@ export function matchFiltersFrom(value: unknown): MatchFilters {
   return {
     query: typeof v.query === "string" ? v.query : NO_FILTERS.query,
     workStyle: WORK_STYLES.find((w) => w.key === v.workStyle)?.key ?? NO_FILTERS.workStyle,
+    newToday: v.newToday === true,
+    topOnly: v.topOnly === true,
     sort: SORTS.find((s) => s.key === v.sort)?.key ?? NO_FILTERS.sort,
   };
 }
@@ -82,13 +93,13 @@ export function matchFiltersFrom(value: unknown): MatchFilters {
 /** How many jobs carry the Top match tag. */
 export const TOP_MATCH_COUNT = 5;
 
-/** A job with its fit rank: its place in the whole snapshot by fit, whatever the search, work style or sort. */
+/** A job with its fit rank: its place in the whole snapshot by fit, whatever the search, work style, Show or sort. */
 export interface RankedJob {
   job: Job;
   rank: number;
   /**
    * Whether it is a Top match: one of the TOP_MATCH_COUNT highest-scored jobs not tracked as an application, in the
-   * same fit order as the rank (equal scores keep snapshot order), whatever the search, work style or sort.
+   * same fit order as the rank (equal scores keep snapshot order), whatever the search, work style, Show or sort.
    */
   top: boolean;
 }
@@ -113,28 +124,45 @@ function matches(job: Job, needle: string): boolean {
   );
 }
 
+/** What the match list is worked out from: a snapshot's jobs and its own date. */
+export type MatchSource = { jobs: readonly Job[]; today: IsoDate };
+
+/** Every job in fit order with its rank and Top match tag, worked out over the whole snapshot. */
+function rankAll(jobs: readonly Job[]): RankedJob[] {
+  let tops = 0;
+  return rankJobs(jobs).map((job, i) => {
+    const top = tops < TOP_MATCH_COUNT && job.score !== null && job.tracked === null;
+    if (top) tops++;
+    return { job, rank: i + 1, top };
+  });
+}
+
+/** The ranked jobs the search and the work style leave, in fit order. */
+function found(snapshot: MatchSource, query: string, workStyle: WorkStyle): RankedJob[] {
+  const needle = query.trim().toLowerCase();
+  return rankAll(snapshot.jobs).filter(({ job }) => matches(job, needle) && fitsWorkStyle(job, workStyle));
+}
+
 /**
  * The jobs the match list shows, in the order it shows them, each with its fit rank.
- * Search ignores case and outer spaces; the work style keeps only the jobs fitsWorkStyle allows.
+ * Search ignores case and outer spaces; the work style keeps only the jobs fitsWorkStyle allows; New today keeps only
+ * the jobs isNewToday allows and Top matches only the Top matches, each narrowing with the rest.
  * Pay sorts by the top of the posted pay, newest by posted date; in every sort, ties keep fit order.
  * The rank and the Top match tag are worked out over the whole snapshot before anything is filtered.
  */
-export function filterAndSortJobs(jobs: readonly Job[], filters: MatchFilters): RankedJob[] {
-  const needle = filters.query.trim().toLowerCase();
-  let tops = 0;
-  const shown = rankJobs(jobs)
-    .map((job, i) => {
-      const top = tops < TOP_MATCH_COUNT && job.score !== null && job.tracked === null;
-      if (top) tops++;
-      return { job, rank: i + 1, top };
-    })
-    .filter(({ job }) => matches(job, needle) && fitsWorkStyle(job, filters.workStyle));
+export function filterAndSortJobs(snapshot: MatchSource, filters: MatchFilters): RankedJob[] {
+  const shown = found(snapshot, filters.query, filters.workStyle).filter(
+    ({ job, top }) => (!filters.newToday || isNewToday(job, snapshot.today)) && (!filters.topOnly || top),
+  );
   if (filters.sort === "pay") shown.sort((a, b) => descending(payTop(a.job.pay), payTop(b.job.pay)));
   if (filters.sort === "newest") shown.sort((a, b) => descending(postedKey(a.job.postedDate), postedKey(b.job.postedDate)));
   return shown;
 }
 
-/** How many jobs each work style would show under the current search: always the number of cards choosing it shows. */
+/**
+ * How many jobs each work style would show under the current search, whatever the Show buttons: with Show on All, the
+ * number of cards choosing it shows. New today and Top matches narrow the cards further but not these counts.
+ */
 export function workStyleCounts(jobs: readonly Job[], query: string): Record<WorkStyle, number> {
   const needle = query.trim().toLowerCase();
   const found = jobs.filter((job) => matches(job, needle));
@@ -143,24 +171,47 @@ export function workStyleCounts(jobs: readonly Job[], query: string): Record<Wor
   ) as Record<WorkStyle, number>;
 }
 
-/** Whether the search or the work style is narrowing the list. */
-export function filtersActive(filters: MatchFilters): boolean {
-  return filters.query.trim() !== "" || filters.workStyle !== NO_FILTERS.workStyle;
+/**
+ * How many jobs each Show button would show under the current search and work style: New today and Top matches each
+ * on its own, and All with neither on. Always the number of cards pressing only that button shows.
+ */
+export function showCounts(
+  snapshot: MatchSource,
+  query: string,
+  workStyle: WorkStyle,
+): { all: number; newToday: number; topOnly: number } {
+  const list = found(snapshot, query, workStyle);
+  return {
+    all: list.length,
+    newToday: list.filter(({ job }) => isNewToday(job, snapshot.today)).length,
+    topOnly: list.filter(({ top }) => top).length,
+  };
 }
 
-/** What Clear filters leaves: no search, work style Any, the same sort. */
+/** Whether the search, the work style or a Show button is narrowing the list. */
+export function filtersActive(filters: MatchFilters): boolean {
+  return filters.query.trim() !== "" || filters.workStyle !== NO_FILTERS.workStyle || filters.newToday || filters.topOnly;
+}
+
+/** What Clear filters leaves: no search, work style Any, Show All, the same sort. */
 export function clearMatchFilters(filters: MatchFilters): MatchFilters {
   return { ...NO_FILTERS, sort: filters.sort };
 }
 
 /**
- * What the list says when nothing is left to show: names the search and the work style when they narrow it, or says
- * where work style comes from when the chosen one looks for an arrangement no job states (see hasArrangements).
+ * What the list says when nothing is left to show: names the Show buttons, the search and the work style when they
+ * narrow it ("No Top matches new today for “…” that are remote."), or says where work style comes from when the chosen
+ * one looks for an arrangement no job states (see hasArrangements).
  */
 export function noMatchesText(filters: MatchFilters, arranged = true): string {
   if (seeksMissingArrangement(filters, arranged)) return WORK_STYLE_NOTE;
   if (!filtersActive(filters)) return "No matches in this snapshot.";
   const query = filters.query.trim();
-  const parts = [query ? `for “${query}”` : "", WORK_STYLES.find((w) => w.key === filters.workStyle)?.phrase ?? ""].filter(Boolean);
-  return `No matches ${parts.join(" ")}.`;
+  const parts = [
+    filters.topOnly ? "Top matches" : "matches",
+    filters.newToday ? "new today" : "",
+    query ? `for “${query}”` : "",
+    WORK_STYLES.find((w) => w.key === filters.workStyle)?.phrase ?? "",
+  ];
+  return `No ${parts.filter(Boolean).join(" ")}.`;
 }

@@ -39,7 +39,7 @@ function expectReport(html: string, key: ReportKey, s: Snapshot) {
     }
     case "pay": {
       expect(shown).toContain(esc(targetsText(s.targets)));
-      const ranked = filterAndSortJobs(s.jobs, { ...NO_FILTERS, sort: "pay" });
+      const ranked = filterAndSortJobs(s, { ...NO_FILTERS, sort: "pay" });
       expect(ranked.length).toBeGreaterThan(0);
       let at = 0;
       for (const { job } of ranked) {

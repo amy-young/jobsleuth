@@ -1,6 +1,7 @@
 import type { LoadedSnapshot, Snapshot } from "../shared/snapshot";
 import { daysText } from "./applicationText";
 import { closingWithinWindow } from "./closingWindow";
+import { isNewToday } from "./filterAndSortJobs";
 import { formatExportTime, formatShortDate, formatSnapshotDate } from "./formatSnapshotDate";
 import type { ScreenKey } from "./screens";
 import { snapshotNotices } from "./staleness";
@@ -46,12 +47,12 @@ export const SUMMARY_SEPARATOR = " · ";
 
 /**
  * The muted line under a screen's name, or null for a screen that has none. Job matches: "84 ranked · 13 new today · 3
- * close this week": new today is a job ranked on the snapshot's own day, and what closes is what the applications
- * screen's closing-soon list shows, worded by its window.
+ * close this week": new today is a job ranked on the snapshot's own day (isNewToday, as the New today button counts),
+ * and what closes is what the applications screen's closing-soon list shows, worded by its window.
  */
 export function screenSummary(screen: ScreenKey, snapshot: Snapshot): SummaryPart[] | null {
   if (screen !== "jobs") return null;
-  const newToday = snapshot.jobs.filter((job) => job.rankDate === snapshot.today).length;
+  const newToday = snapshot.jobs.filter((job) => isNewToday(job, snapshot.today)).length;
   const closing = closingWithinWindow(snapshot).length;
   const windowDays = snapshot.thresholds.closingWindowDays;
   const when = windowDays === 7 ? "this week" : `within ${daysText(windowDays)}`;

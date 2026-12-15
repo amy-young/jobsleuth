@@ -5,11 +5,13 @@ import {
   filterAndSortJobs,
   filtersActive,
   hasArrangements,
+  isNewToday,
   type MatchFilters,
   matchFiltersFrom,
   NO_FILTERS,
   noMatchesText,
   payTop,
+  showCounts,
   TOP_MATCH_COUNT,
   WORK_STYLES,
   WORK_STYLE_NOTE,
@@ -19,8 +21,8 @@ import { fixture } from "./testHelpers";
 
 const demo = fixture("demo-snapshot.json");
 const arranged = fixture("work-arrangement-snapshot.json");
-const titles = (filters: Partial<MatchFilters>, jobs: readonly Job[] = demo.jobs) =>
-  filterAndSortJobs(jobs, { ...NO_FILTERS, ...filters }).map(({ job }) => job.title);
+const titles = (filters: Partial<MatchFilters>, jobs: readonly Job[] = demo.jobs, today = demo.today) =>
+  filterAndSortJobs({ jobs, today }, { ...NO_FILTERS, ...filters }).map(({ job }) => job.title);
 
 function job(id: string, over: Partial<Job> = {}): Job {
   return {
@@ -121,7 +123,7 @@ test("in every sort, ties keep fit order", () => {
 
 test("each job keeps its fit rank whatever the search, work style or sort", () => {
   const rankOf = (filters: Partial<MatchFilters>) =>
-    Object.fromEntries(filterAndSortJobs(demo.jobs, { ...NO_FILTERS, ...filters }).map(({ job, rank }) => [job.title, rank]));
+    Object.fromEntries(filterAndSortJobs(demo, { ...NO_FILTERS, ...filters }).map(({ job, rank }) => [job.title, rank]));
   const byFit = rankOf({});
   expect(byFit["AI Operations Program Manager"]).toBe(3);
   for (const filters of [{ sort: "pay" as const }, { sort: "newest" as const }, { query: "ai" }, { workStyle: "fits" as const }]) {
@@ -130,7 +132,7 @@ test("each job keeps its fit rank whatever the search, work style or sort", () =
 });
 
 const topIds = (jobs: readonly Job[], filters: Partial<MatchFilters> = {}) =>
-  filterAndSortJobs(jobs, { ...NO_FILTERS, ...filters }).filter(({ top }) => top).map(({ job }) => job.id);
+  filterAndSortJobs({ jobs, today: demo.today }, { ...NO_FILTERS, ...filters }).filter(({ top }) => top).map(({ job }) => job.id);
 
 test("the five highest-scored jobs not tracked as an application are Top matches, and only they", () => {
   expect(TOP_MATCH_COUNT).toBe(5);
@@ -159,8 +161,63 @@ test("a search, the work style or a sort never moves the Top match tag", () => {
   const all = new Set(topIds(jobs));
   expect(all.size).toBe(5);
   for (const filters of [{ sort: "pay" as const }, { sort: "newest" as const }, { query: "s6" }, { query: "Title s1" }, { workStyle: "fits" as const }]) {
-    for (const { job: j, top } of filterAndSortJobs(jobs, { ...NO_FILTERS, ...filters })) expect({ id: j.id, top }).toEqual({ id: j.id, top: all.has(j.id) });
+    for (const { job: j, top } of filterAndSortJobs({ jobs, today: demo.today }, { ...NO_FILTERS, ...filters })) expect({ id: j.id, top }).toEqual({ id: j.id, top: all.has(j.id) });
   }
+});
+
+// Seven jobs ranked by score s0 (highest) to s6; s1, s4 and s6 were ranked today, and s2 is tracked, so it is no Top match.
+const TODAY = "2026-12-01";
+const showJobs = [90, 85, 80, 75, 70, 65, 60].map((score, i) =>
+  job(`s${i}`, {
+    score,
+    rankDate: [1, 4, 6].includes(i) ? TODAY : "2026-11-28",
+    tracked: i === 2 ? "role" : null,
+    location: i < 4 ? "Seattle" : "Denver",
+    locationVerdict: i % 2 ? "FLAG" : "PASS",
+  }));
+const showIds = (filters: Partial<MatchFilters>) =>
+  filterAndSortJobs({ jobs: showJobs, today: TODAY }, { ...NO_FILTERS, ...filters }).map(({ job }) => job.id);
+
+test("a job is new today when it was ranked on the snapshot's own day", () => {
+  expect(isNewToday(job("a", { rankDate: TODAY }), TODAY)).toBe(true);
+  expect(isNewToday(job("b", { rankDate: "2026-11-28" }), TODAY)).toBe(false);
+  expect(isNewToday(job("c"), TODAY)).toBe(false);
+});
+
+test("New today and Top matches each narrow the list, together, and with the search and the work style", () => {
+  expect(showIds({})).toEqual(["s0", "s1", "s2", "s3", "s4", "s5", "s6"]);
+  expect(showIds({ newToday: true })).toEqual(["s1", "s4", "s6"]);
+  expect(showIds({ topOnly: true })).toEqual(["s0", "s1", "s3", "s4", "s5"]);
+  expect(showIds({ newToday: true, topOnly: true })).toEqual(["s1", "s4"]);
+  expect(showIds({ newToday: true, query: "denver" })).toEqual(["s4", "s6"]);
+  expect(showIds({ topOnly: true, workStyle: "fits" })).toEqual(["s0", "s4"]);
+  expect(showIds({ newToday: true, topOnly: true, query: "seattle", workStyle: "fits" })).toEqual([]);
+  expect(showIds({ newToday: true, topOnly: true, query: "seattle" })).toEqual(["s1"]);
+});
+
+test("under New today and Top matches every card keeps its fit rank and Top match tag", () => {
+  const all = new Map(filterAndSortJobs({ jobs: showJobs, today: TODAY }, NO_FILTERS).map((r) => [r.job.id, r]));
+  for (const filters of [{ newToday: true }, { topOnly: true }, { newToday: true, topOnly: true, sort: "pay" as const }]) {
+    for (const { job: j, rank, top } of filterAndSortJobs({ jobs: showJobs, today: TODAY }, { ...NO_FILTERS, ...filters })) {
+      expect({ id: j.id, rank, top }).toEqual({ id: j.id, rank: all.get(j.id)!.rank, top: all.get(j.id)!.top });
+    }
+  }
+});
+
+test("each Show count is the number of cards pressing only that button shows, under the search and the work style", () => {
+  for (const query of ["", "seattle", "denver", "zebra"]) {
+    for (const { key: workStyle } of WORK_STYLES) {
+      const counts = showCounts({ jobs: showJobs, today: TODAY }, query, workStyle);
+      expect({ query, workStyle, counts }).toEqual({ query, workStyle, counts: {
+        all: showIds({ query, workStyle }).length,
+        newToday: showIds({ query, workStyle, newToday: true }).length,
+        topOnly: showIds({ query, workStyle, topOnly: true }).length,
+      } });
+    }
+  }
+  expect(showCounts({ jobs: showJobs, today: TODAY }, "", "any")).toEqual({ all: 7, newToday: 3, topOnly: 5 });
+  // The demo was ranked days before its own date, so nothing in it is new today.
+  expect(showCounts(demo, "", "any")).toEqual({ all: 6, newToday: 0, topOnly: 3 });
 });
 
 test("payTop is the range's top or the single figure, and null with no pay", () => {
@@ -178,6 +235,14 @@ test("the no-matches text names the search and the work style in words", () => {
   expect(noMatchesText(NO_FILTERS)).toBe("No matches in this snapshot.");
 });
 
+test("the no-matches text names the Show buttons that are on", () => {
+  expect(noMatchesText({ ...NO_FILTERS, newToday: true })).toBe("No matches new today.");
+  expect(noMatchesText({ ...NO_FILTERS, topOnly: true })).toBe("No Top matches.");
+  expect(noMatchesText({ ...NO_FILTERS, newToday: true, topOnly: true })).toBe("No Top matches new today.");
+  expect(noMatchesText({ query: "zebra", workStyle: "remote", newToday: true, topOnly: true, sort: "fit" }))
+    .toBe("No Top matches new today for “zebra” that are remote.");
+});
+
 test("with no job stating its arrangement, choosing Remote, Hybrid or In office says where work style comes from", () => {
   for (const workStyle of ["remote", "hybrid", "onsite"] as const) {
     expect(noMatchesText({ ...NO_FILTERS, workStyle }, false)).toBe(WORK_STYLE_NOTE);
@@ -187,15 +252,18 @@ test("with no job stating its arrangement, choosing Remote, Hybrid or In office 
   expect(noMatchesText({ ...NO_FILTERS, workStyle: "remote" }, true)).toBe("No matches that are remote.");
 });
 
-test("the filters are active when the search has text or the work style is not Any", () => {
+test("the filters are active when the search has text, the work style is not Any or a Show button is on", () => {
   expect(filtersActive(NO_FILTERS)).toBe(false);
   expect(filtersActive({ ...NO_FILTERS, query: "   " })).toBe(false);
   expect(filtersActive({ ...NO_FILTERS, query: "zebra" })).toBe(true);
   for (const workStyle of ["fits", "remote", "hybrid", "onsite"] as const) expect(filtersActive({ ...NO_FILTERS, workStyle })).toBe(true);
+  expect(filtersActive({ ...NO_FILTERS, newToday: true })).toBe(true);
+  expect(filtersActive({ ...NO_FILTERS, topOnly: true })).toBe(true);
 });
 
-test("clearing the filters empties the search, sets the work style back to Any and keeps the sort", () => {
-  expect(clearMatchFilters({ query: "x", workStyle: "hybrid", sort: "pay" })).toEqual({ query: "", workStyle: "any", sort: "pay" });
+test("clearing the filters empties the search, sets the work style back to Any and Show to All, and keeps the sort", () => {
+  expect(clearMatchFilters({ query: "x", workStyle: "hybrid", newToday: true, topOnly: true, sort: "pay" }))
+    .toEqual({ query: "", workStyle: "any", newToday: false, topOnly: false, sort: "pay" });
 });
 
 test("a stored value that is not an object gives the default match filters", () => {
@@ -203,7 +271,7 @@ test("a stored value that is not an object gives the default match filters", () 
 });
 
 test("stored match filters keep each valid field and put back the default for each one that is not", () => {
-  const kept: MatchFilters = { query: "seattle", workStyle: "hybrid", sort: "newest" };
+  const kept: MatchFilters = { query: "seattle", workStyle: "hybrid", newToday: true, topOnly: true, sort: "newest" };
   expect(matchFiltersFrom(kept)).toEqual(kept);
   for (const { key } of WORK_STYLES) expect(matchFiltersFrom({ ...kept, workStyle: key })).toEqual({ ...kept, workStyle: key });
   expect(matchFiltersFrom({ ...kept, sort: "salary" })).toEqual({ ...kept, sort: "fit" });
@@ -212,6 +280,10 @@ test("stored match filters keep each valid field and put back the default for ea
   for (const workStyle of ["Remote", "office", 3, null, undefined]) {
     expect(matchFiltersFrom({ ...kept, workStyle })).toEqual({ ...kept, workStyle: "any" });
   }
-  // The checkbox this choice replaced stored locationOkOnly; that value is not a work style, so it opens on Any.
-  expect(matchFiltersFrom({ query: "", locationOkOnly: true, sort: "pay" })).toEqual({ query: "", workStyle: "any", sort: "pay" });
+  for (const flag of ["true", 1, null, undefined]) {
+    expect(matchFiltersFrom({ ...kept, newToday: flag, topOnly: flag })).toEqual({ ...kept, newToday: false, topOnly: false });
+  }
+  // The checkbox this choice replaced stored locationOkOnly; that value is not a work style, so it opens on Any, and a
+  // value stored before the Show buttons opens on All.
+  expect(matchFiltersFrom({ query: "", locationOkOnly: true, sort: "pay" })).toEqual({ ...NO_FILTERS, sort: "pay" });
 });

@@ -38,7 +38,7 @@ const NO_SCORE = "–";
 export function overviewFrom(s: Snapshot): OverviewData {
   // The match list's own fit order: the cards are its first three, with the same ranks. rankJobs puts unscored jobs
   // last and keeps snapshot order for equal scores, so the scored cards are exactly the three highest-scoring matches.
-  const cards = filterAndSortJobs(s.jobs, NO_FILTERS).slice(0, 3);
+  const cards = filterAndSortJobs(s, NO_FILTERS).slice(0, 3);
   const bars = cards.filter(({ job }) => job.score !== null);
   const top = bars[0]?.job;
   return {
