@@ -73,6 +73,10 @@ export interface Job {
   locationFlag: { category: string; reason: string | null } | null;
   languageFlag: { note: string | null } | null;
   tracked: "role" | "company" | null;
+  /** How the job is worked; absent in snapshots from exporters before ai-job-search#2. */
+  workArrangement?: "remote" | "hybrid" | "onsite" | "unstated";
+  /** Office days a week, when stated; absent in older snapshots. */
+  officeDays?: number | null;
 }
 
 export type Bucket = "Drafted" | "Active" | "Interview" | "Offer" | "Hired" | "Rejected/Closed";
