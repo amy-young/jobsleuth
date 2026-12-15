@@ -4,16 +4,20 @@ import {
   clearMatchFilters,
   filterAndSortJobs,
   filtersActive,
+  hasArrangements,
   type MatchFilters,
   noMatchesText,
   SORTS,
   type SortKey,
+  WORK_STYLE_NOTE,
+  WORK_STYLES,
+  workStyleCounts,
 } from "./filterAndSortJobs";
 import { MatchCards } from "./MatchCards";
 import { NoMatchNotice } from "./NoMatchNotice";
 import { RunControls } from "./RunControls";
 
-/** What the list says when it is empty: with Clear filters when the search or the toggle emptied it. Hook-free. */
+/** What the list says when it is empty: with Clear filters when the search or the work style emptied it. Hook-free. */
 export function NoMatches({
   filters,
   onFiltersChange,
@@ -40,11 +44,14 @@ export function NoMatches({
   );
 }
 
-// The job matches screen: the run controls (a focus, Find jobs and Rank), then a search box, a "Location OK only" toggle and a sort above the snapshot's jobs, one card
-// each, with the location line and its chip under the title. Each card keeps its fit rank whatever the search or sort.
-// The search, toggle and sort are one MatchFilters value owned by the screen above (SnapshotScreen), so they outlive a
-// visit to another screen. A search or toggle that leaves nothing offers Clear filters (NoMatchNotice), which turns both
-// off, keeps the sort and focuses the search box. Every snapshot string is React text. The frame around it names the
+// The job matches screen: the run controls (a focus, Find jobs and Rank), then a search box, a Work style choice and a
+// sort above the snapshot's jobs, one card each, with the location line and its chip under the title. Each card keeps its
+// fit rank whatever the search, work style or sort. Work style is a group of native radios, so the arrow keys move
+// through it and one option is always chosen; each option shows how many jobs it would show under the search, and a
+// snapshot whose jobs carry no arrangement says where work style comes from. The search, work style and sort are one
+// MatchFilters value owned by the screen above (SnapshotScreen), so they outlive a visit to another screen. A search or
+// work style that leaves nothing offers Clear filters (NoMatchNotice), which empties the search, sets work style back to
+// Any, keeps the sort and focuses the search box. Every snapshot string is React text. The frame around it names the
 // screen and says when the data is the demo. The cards and their details dialog are MatchCards; closing the dialog
 // puts focus back on the card for that job, or on the search box when a search has since hidden it.
 export function JobMatches({
@@ -56,6 +63,8 @@ export function JobMatches({
   const set = (change: Partial<MatchFilters>) => onFiltersChange({ ...filters, ...change });
 
   const shown = filterAndSortJobs(snapshot.jobs, filters);
+  const counts = workStyleCounts(snapshot.jobs, filters.query);
+  const noted = !hasArrangements(snapshot.jobs);
 
   return (
     <>
@@ -71,10 +80,21 @@ export function JobMatches({
             autoComplete="off"
           />
         </label>
-        <label className="toggle">
-          <input type="checkbox" checked={filters.locationOkOnly} onChange={(e) => set({ locationOkOnly: e.target.checked })} />
-          Location OK only
-        </label>
+        <fieldset className="workstyle" aria-describedby={noted ? "workstyle-note" : undefined}>
+          <legend>Work style</legend>
+          {WORK_STYLES.map(({ key, label }) => (
+            <label key={key}>
+              <input
+                type="radio"
+                name="workstyle"
+                value={key}
+                checked={filters.workStyle === key}
+                onChange={() => set({ workStyle: key })}
+              />
+              {label} <span className="count">({counts[key]})</span>
+            </label>
+          ))}
+        </fieldset>
         <label className="sort">
           <span>Sort by</span>
           <select value={filters.sort} onChange={(e) => set({ sort: e.target.value as SortKey })}>
@@ -85,6 +105,11 @@ export function JobMatches({
             ))}
           </select>
         </label>
+        {noted && (
+          <p id="workstyle-note" className="sub">
+            {WORK_STYLE_NOTE}
+          </p>
+        )}
       </div>
       {shown.length === 0 && <NoMatches filters={filters} onFiltersChange={onFiltersChange} searchRef={searchRef} />}
       <MatchCards ranked={shown} targets={snapshot.targets} fallbackFocus={searchRef} />

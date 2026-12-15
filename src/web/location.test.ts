@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Snapshot } from "../shared/snapshot";
-import { LOCATION_FALLBACK, locationChip, locationFlagLabel, locationReason, placeText } from "./location";
+import { arrangementOf, LOCATION_FALLBACK, locationChip, locationFlagLabel, locationReason, officeDaysText, placeText } from "./location";
+import type { ChipTone } from "./pay";
 
 const demo = JSON.parse(readFileSync(join(import.meta.dir, "../../fixtures/demo-snapshot.json"), "utf8")) as Snapshot;
 
@@ -31,13 +32,35 @@ test("an empty, unknown or missing category says Location flagged", () => {
   expect(LOCATION_FALLBACK).toBe("Location flagged");
 });
 
-test("the verdict decides the chip; the flag only supplies the words", () => {
+test("the chip says the arrangement, office days when stated and the fit; the verdict decides the tone", () => {
   const flag = { category: "heavy travel", reason: null };
-  expect(locationChip({ locationVerdict: "PASS", locationFlag: null })).toEqual({ text: "Location OK", tone: "good" });
-  expect(locationChip({ locationVerdict: "PASS", locationFlag: flag })).toEqual({ text: "Location OK", tone: "good" });
-  expect(locationChip({ locationVerdict: "FLAG", locationFlag: flag })).toEqual({ text: "Heavy travel", tone: "check" });
-  expect(locationChip({ locationVerdict: "FLAG", locationFlag: null })).toEqual({ text: "Location flagged", tone: "check" });
-  expect(locationChip({ locationVerdict: null, locationFlag: null })).toEqual({ text: "Location not checked", tone: "none" });
+  const unstatedFlag = { category: "office days unstated", reason: null };
+  const cases: [Parameters<typeof locationChip>[0], string, ChipTone][] = [
+    [{ locationVerdict: "PASS", locationFlag: null, workArrangement: "remote" }, "Remote · fits your preferences", "good"],
+    [{ locationVerdict: "PASS", locationFlag: null, workArrangement: "hybrid", officeDays: 3 }, "Hybrid · 3 office days · fits your preferences", "good"],
+    [{ locationVerdict: "PASS", locationFlag: null, workArrangement: "onsite", officeDays: 1 }, "In office · 1 office day · fits your preferences", "good"],
+    [{ locationVerdict: "PASS", locationFlag: null, workArrangement: "unstated" }, "Fits your preferences", "good"],
+    [{ locationVerdict: "PASS", locationFlag: flag }, "Fits your preferences", "good"],
+    [{ locationVerdict: "FLAG", locationFlag: unstatedFlag, workArrangement: "hybrid", officeDays: null }, "Hybrid · office days unstated", "check"],
+    [{ locationVerdict: "FLAG", locationFlag: { category: "EU only", reason: null }, workArrangement: "remote" }, "Remote · EU only", "check"],
+    [{ locationVerdict: "FLAG", locationFlag: flag }, "Heavy travel", "check"],
+    [{ locationVerdict: "FLAG", locationFlag: null }, "Location flagged", "check"],
+    [{ locationVerdict: null, locationFlag: null }, "Location not checked", "none"],
+    [{ locationVerdict: null, locationFlag: null, workArrangement: "onsite" }, "In office · location not checked", "none"],
+  ];
+  for (const [job, text, tone] of cases) expect({ job, chip: locationChip(job) }).toEqual({ job, chip: { text, tone } });
+});
+
+test("office days show from one up, as given; none, zero or a missing number leave them out", () => {
+  expect(officeDaysText(1)).toBe("1 office day");
+  expect(officeDaysText(2.5)).toBe("2.5 office days");
+  for (const days of [0, 0.5, null, undefined, Number.NaN]) expect({ days, text: officeDaysText(days) }).toEqual({ days, text: null });
+  expect(locationChip({ locationVerdict: "PASS", locationFlag: null, workArrangement: "hybrid", officeDays: 0 }).text).toBe("Hybrid · fits your preferences");
+});
+
+test("a job without the work arrangement field reads as unstated", () => {
+  expect(arrangementOf({})).toBe("unstated");
+  expect(arrangementOf({ workArrangement: "hybrid" })).toBe("hybrid");
 });
 
 test("a missing or blank location says Location not listed", () => {

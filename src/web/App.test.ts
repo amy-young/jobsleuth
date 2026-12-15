@@ -84,16 +84,20 @@ function renderStored(entries: Record<string, string>, screen: "jobs" | "applica
   }
 }
 
-test("after a reload, each screen shows its stored search and sort, and a stored search shows only as text", () => {
+test("after a reload, each screen shows its stored search, sort and work style, and a stored search shows only as text", () => {
   const stored = {
     [FILTER_KEYS.applications]: JSON.stringify({ query: "<img src=x onerror=alert(1)>", sort: "deadline" }),
-    [FILTER_KEYS.jobs]: JSON.stringify({ query: "", locationOkOnly: false, sort: "pay" }),
+    [FILTER_KEYS.jobs]: JSON.stringify({ query: "", workStyle: "hybrid", sort: "pay" }),
   };
   const apps = renderStored(stored, "applications");
   expect(apps).toContain('<option value="deadline" selected="">');
   expect(apps).toContain('value="&lt;img src=x onerror=alert(1)&gt;"');
   expect(apps).not.toContain("<img src=x");
-  expect(renderStored(stored, "jobs")).toContain('<option value="pay" selected="">');
+  const jobs = renderStored(stored, "jobs");
+  expect(jobs).toContain('<option value="pay" selected="">');
+  expect(jobs).toContain('<input type="radio" name="workstyle" checked="" value="hybrid"/>');
+  const invalid = renderStored({ [FILTER_KEYS.jobs]: JSON.stringify({ query: "", workStyle: "Hybrid", sort: "pay" }) }, "jobs");
+  expect(invalid).toContain('<input type="radio" name="workstyle" checked="" value="any"/>');
 });
 
 test("after a reload, the reports screen shows its stored question and the report it asks for, and an invalid one falls back to the empty box", () => {

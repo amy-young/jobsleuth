@@ -1,8 +1,10 @@
 import type { Job, Pay } from "../shared/snapshot";
 import { descending } from "./compare";
+import { ARRANGEMENT_WORDS, arrangementOf } from "./location";
 import { rankJobs } from "./rankJobs";
 
-// The match list's search, "Location OK only" toggle and sort, as one plain function the screen renders from.
+// The match list's search, Work style choice and sort, as one plain function the screen renders from, with the
+// choice's options, counts and wording.
 
 export type SortKey = "fit" | "pay" | "newest";
 
@@ -13,13 +15,45 @@ export const SORTS: { key: SortKey; label: string }[] = [
   { key: "newest", label: "Newest" },
 ];
 
+export type WorkStyle = "any" | "fits" | "remote" | "hybrid" | "onsite";
+
+/**
+ * The Work style options, in the order the choice lists them: each one's label, and what the no-matches notice says
+ * when it is chosen. Any, the default, shows every job and says nothing.
+ */
+export const WORK_STYLES: { key: WorkStyle; label: string; phrase: string }[] = [
+  { key: "any", label: "Any", phrase: "" },
+  { key: "fits", label: "Fits my preferences", phrase: "that fit your preferences" },
+  { key: "remote", label: ARRANGEMENT_WORDS.remote, phrase: "that are remote" },
+  { key: "hybrid", label: ARRANGEMENT_WORDS.hybrid, phrase: "that are hybrid" },
+  { key: "onsite", label: ARRANGEMENT_WORDS.onsite, phrase: "that are in office" },
+];
+
+/** What the Work style choice says when no job in the snapshot carries a work arrangement. */
+export const WORK_STYLE_NOTE = "Work style comes from your next Rank. Jobs ranked before it show under Any.";
+
+/** Whether a job shows under a work style: Fits my preferences is a passed location, the others its arrangement. */
+function fitsWorkStyle(job: Job, style: WorkStyle): boolean {
+  if (style === "any") return true;
+  if (style === "fits") return job.locationVerdict === "PASS";
+  return arrangementOf(job) === style;
+}
+
+/**
+ * Whether any job carries the work arrangement field, so the arrangement options can find something. A snapshot
+ * ranked before AI Job Search exported it has none; one where every job is unstated still has the field.
+ */
+export function hasArrangements(jobs: readonly Job[]): boolean {
+  return jobs.some((job) => job.workArrangement !== undefined);
+}
+
 export interface MatchFilters {
   query: string;
-  locationOkOnly: boolean;
+  workStyle: WorkStyle;
   sort: SortKey;
 }
 
-export const NO_FILTERS: MatchFilters = { query: "", locationOkOnly: false, sort: "fit" };
+export const NO_FILTERS: MatchFilters = { query: "", workStyle: "any", sort: "fit" };
 
 /** Any value as a plain record: an object that is not null or an array, else an empty one. */
 export function asRecord(value: unknown): Record<string, unknown> {
@@ -31,12 +65,12 @@ export function matchFiltersFrom(value: unknown): MatchFilters {
   const v = asRecord(value);
   return {
     query: typeof v.query === "string" ? v.query : NO_FILTERS.query,
-    locationOkOnly: typeof v.locationOkOnly === "boolean" ? v.locationOkOnly : NO_FILTERS.locationOkOnly,
+    workStyle: WORK_STYLES.find((w) => w.key === v.workStyle)?.key ?? NO_FILTERS.workStyle,
     sort: SORTS.find((s) => s.key === v.sort)?.key ?? NO_FILTERS.sort,
   };
 }
 
-/** A job with its fit rank: its place in the whole snapshot by fit, whatever the search, toggle or sort. */
+/** A job with its fit rank: its place in the whole snapshot by fit, whatever the search, work style or sort. */
 export interface RankedJob {
   job: Job;
   rank: number;
@@ -64,33 +98,42 @@ function matches(job: Job, needle: string): boolean {
 
 /**
  * The jobs the match list shows, in the order it shows them, each with its fit rank.
- * Search ignores case and outer spaces. The toggle hides only flagged locations; unchecked ones stay.
+ * Search ignores case and outer spaces; the work style keeps only the jobs fitsWorkStyle allows.
  * Pay sorts by the top of the posted pay, newest by posted date; in every sort, ties keep fit order.
  */
 export function filterAndSortJobs(jobs: readonly Job[], filters: MatchFilters): RankedJob[] {
   const needle = filters.query.trim().toLowerCase();
   const shown = rankJobs(jobs)
     .map((job, i) => ({ job, rank: i + 1 }))
-    .filter(({ job }) => matches(job, needle) && !(filters.locationOkOnly && job.locationVerdict === "FLAG"));
+    .filter(({ job }) => matches(job, needle) && fitsWorkStyle(job, filters.workStyle));
   if (filters.sort === "pay") shown.sort((a, b) => descending(payTop(a.job.pay), payTop(b.job.pay)));
   if (filters.sort === "newest") shown.sort((a, b) => descending(postedKey(a.job.postedDate), postedKey(b.job.postedDate)));
   return shown;
 }
 
-/** Whether the search or the toggle is narrowing the list. */
-export function filtersActive(filters: MatchFilters): boolean {
-  return filters.query.trim() !== "" || filters.locationOkOnly;
+/** How many jobs each work style would show under the current search: always the number of cards choosing it shows. */
+export function workStyleCounts(jobs: readonly Job[], query: string): Record<WorkStyle, number> {
+  const needle = query.trim().toLowerCase();
+  const found = jobs.filter((job) => matches(job, needle));
+  return Object.fromEntries(
+    WORK_STYLES.map(({ key }) => [key, found.filter((job) => fitsWorkStyle(job, key)).length]),
+  ) as Record<WorkStyle, number>;
 }
 
-/** What Clear filters leaves: no search, the toggle off, the same sort. */
+/** Whether the search or the work style is narrowing the list. */
+export function filtersActive(filters: MatchFilters): boolean {
+  return filters.query.trim() !== "" || filters.workStyle !== NO_FILTERS.workStyle;
+}
+
+/** What Clear filters leaves: no search, work style Any, the same sort. */
 export function clearMatchFilters(filters: MatchFilters): MatchFilters {
   return { ...NO_FILTERS, sort: filters.sort };
 }
 
-/** What the list says when nothing is left to show: names the search and the toggle when they are on. */
+/** What the list says when nothing is left to show: names the search and the work style when they narrow it. */
 export function noMatchesText(filters: MatchFilters): string {
   if (!filtersActive(filters)) return "No matches in this snapshot.";
   const query = filters.query.trim();
-  const parts = [query ? `for “${query}”` : "", filters.locationOkOnly ? "with Location OK only" : ""].filter(Boolean);
+  const parts = [query ? `for “${query}”` : "", WORK_STYLES.find((w) => w.key === filters.workStyle)?.phrase ?? ""].filter(Boolean);
   return `No matches ${parts.join(" ")}.`;
 }

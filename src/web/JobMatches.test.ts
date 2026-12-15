@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { LoadedSnapshot, PayVerdict } from "../shared/snapshot";
-import { type MatchFilters, NO_FILTERS } from "./filterAndSortJobs";
+import { type MatchFilters, NO_FILTERS, WORK_STYLE_NOTE } from "./filterAndSortJobs";
 import { JobMatches, NoMatches } from "./JobMatches";
 import { focusTarget } from "./MatchCards";
 import { PAY_VERDICTS } from "./pay";
@@ -11,6 +11,10 @@ import { fixture, showsRawCode, staleAfter } from "./testHelpers";
 const render = (loaded: LoadedSnapshot) =>
   renderToStaticMarkup(createElement(JobMatches, { ...loaded, filters: NO_FILTERS, onFiltersChange: () => {} }));
 const demo = fixture("demo-snapshot.json");
+const arranged = fixture("work-arrangement-snapshot.json");
+// The location chip's icons: a check mark when the location fits, an alert circle when it is flagged.
+const FITS_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>';
+const FLAG_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"></circle>';
 
 test("lists the jobs by fit, highest first, whatever the snapshot order", () => {
   // The demo file is already in fit order; reversed, the screen has to do the ranking.
@@ -48,13 +52,24 @@ test("each match is a card with its rank, company, score chip, title, fit bar an
   expect(card(html, "Senior UX Researcher, AI Products")).toContain('<span class="paychip plain">No pay listed</span>');
 });
 
-test("each card shows its location with the pin icon and a location chip in plain English", () => {
+test("each card shows its location with the pin icon and a location chip in plain English, with an icon", () => {
   const html = render({ source: "demo", staleAfter, snapshot: demo });
   const top = card(html, "AI Enablement Lead");
   expect(top).toContain('<span class="place"><span><svg class="ico"');
-  expect(top).toContain('</svg>United States</span><span class="flag good">Location OK</span></span>');
+  expect(top).toContain(`</svg>United States</span><span class="flag good">${FITS_ICON}Fits your preferences</span></span>`);
   const flagged = demo.jobs.find((job) => job.locationFlag?.category === "office days unstated")!;
-  expect(card(html, flagged.title)).toContain('<span class="flag check">Office days unstated</span>');
+  expect(card(html, flagged.title)).toContain(`<span class="flag check">${FLAG_ICON}`);
+  expect(card(html, flagged.title)).toContain("</svg>Office days unstated</span>");
+  expect(html).not.toContain("Location OK");
+});
+
+test("a card's chip leads with the work arrangement and office days when the snapshot states them", () => {
+  const html = render({ source: "own", staleAfter, snapshot: arranged });
+  expect(card(html, "AI Enablement Lead")).toContain(`<span class="flag good">${FITS_ICON}Remote · fits your preferences</span>`);
+  expect(card(html, "Product Marketing Manager, AI")).toContain(`${FITS_ICON}Hybrid · 3 office days · fits your preferences</span>`);
+  expect(card(html, "Senior UX Researcher, AI Products")).toContain(`${FITS_ICON}Fits your preferences</span>`);
+  expect(card(html, "AI Operations Program Manager")).toContain('<span class="flag check">');
+  expect(card(html, "AI Operations Program Manager")).toContain("</svg>Hybrid · office days unstated</span>");
 });
 
 test("every flagged location is a blue check chip, whatever its category", () => {
@@ -70,10 +85,11 @@ test("an unchecked location is grey, and a job with no location still renders a 
   const jobs = [{ ...first!, id: "a", title: "Unchecked", locationVerdict: null, locationFlag: null },
     { ...first!, id: "b", title: "Nowhere", location: null }];
   const html = render({ source: "demo", staleAfter, snapshot: { ...demo, jobs } });
+  // Not checked has no icon: its words and grey say it, and no fit or flag is claimed.
   expect(card(html, "Unchecked")).toContain('<span class="flag none">Location not checked</span>');
   const nowhere = card(html, "Nowhere");
   for (const part of ['<span class="title">Nowhere</span>', '<span class="paychip accent">', "</svg>Location not listed</span>",
-    '<span class="flag good">Location OK</span>']) expect(nowhere).toContain(part);
+    `<span class="flag good">${FITS_ICON}Fits your preferences</span>`]) expect(nowhere).toContain(part);
 });
 
 test("a match with no score says Not scored and has an empty fit bar", () => {
@@ -135,14 +151,39 @@ const withFilters = (filters: Partial<MatchFilters>, snapshot = demo) =>
   renderToStaticMarkup(createElement(JobMatches, { source: "demo", staleAfter, snapshot, filters: { ...NO_FILTERS, ...filters }, onFiltersChange: () => {} }));
 const order = (html: string) => [...html.matchAll(/<span class="title">([^<]*)<\/span>/g)].map((m) => m[1]);
 
-test("a search box, a Location OK only toggle and a sort sit under the run controls and above the cards, each in its visible label", () => {
+test("a search box, a Work style choice and a sort sit under the run controls and above the cards, each in its visible label", () => {
   const html = render({ source: "demo", staleAfter, snapshot: demo });
   expect(html).toMatch(/^<form class="runbar">.*?<\/form><div class="controls">/);
   expect(html.indexOf('<div class="controls">')).toBeLessThan(html.indexOf('<ol class="grid">'));
   expect(html).toContain('<label class="search"><span>Search</span><input type="search" autoComplete="off" value=""/></label>');
-  expect(html).toContain('<label class="toggle"><input type="checkbox"/>Location OK only</label>');
+  expect(html).toContain('<fieldset class="workstyle" aria-describedby="workstyle-note"><legend>Work style</legend>' +
+    '<label><input type="radio" name="workstyle" checked="" value="any"/>Any <span class="count">(6)</span></label>' +
+    '<label><input type="radio" name="workstyle" value="fits"/>Fits my preferences <span class="count">(4)</span></label>' +
+    '<label><input type="radio" name="workstyle" value="remote"/>Remote <span class="count">(0)</span></label>' +
+    '<label><input type="radio" name="workstyle" value="hybrid"/>Hybrid <span class="count">(0)</span></label>' +
+    '<label><input type="radio" name="workstyle" value="onsite"/>In office <span class="count">(0)</span></label></fieldset>');
+  expect(html).not.toContain('type="checkbox"');
   expect(html).toContain('<label class="sort"><span>Sort by</span><select>');
   expect(html).toContain('<option value="fit" selected="">Fit</option><option value="pay">Pay</option><option value="newest">Newest</option>');
+});
+
+test("on a snapshot without work arrangements, the note says where they come from; with them, there is no note", () => {
+  const html = render({ source: "demo", staleAfter, snapshot: demo });
+  expect(html).toContain(`<p id="workstyle-note" class="sub">${WORK_STYLE_NOTE}</p></div>`);
+  const own = render({ source: "own", staleAfter, snapshot: arranged });
+  expect(own).not.toContain("workstyle-note");
+  expect(own).toContain('<fieldset class="workstyle"><legend>');
+  expect(own).toContain('value="remote"/>Remote <span class="count">(1)</span>');
+  expect(own).toContain('value="hybrid"/>Hybrid <span class="count">(2)</span>');
+  expect(own).toContain('value="onsite"/>In office <span class="count">(2)</span>');
+});
+
+test("the chosen work style is the checked option, and shows only its cards, which keep their fit ranks", () => {
+  const html = withFilters({ workStyle: "hybrid" }, arranged);
+  expect(html).toContain('<input type="radio" name="workstyle" checked="" value="hybrid"/>');
+  expect(html.match(/checked=""/g)?.length).toBe(1);
+  expect(order(html)).toEqual(["AI Operations Program Manager", "Product Marketing Manager, AI"]);
+  expect(card(html, "Product Marketing Manager, AI")).toContain('<span class="rank">#4</span>');
 });
 
 test("each card keeps its fit rank under the pay and newest sorts", () => {
@@ -156,11 +197,12 @@ test("each card keeps its fit rank under the pay and newest sorts", () => {
   expect(card(newest, "AI Enablement Lead")).toContain('<span class="rank">#1</span>');
 });
 
-test("a search narrows the cards, which keep their fit ranks", () => {
-  const html = withFilters({ query: "seattle", locationOkOnly: true });
+test("a search and a work style narrow the cards together, which keep their fit ranks, and the counts follow the search", () => {
+  const html = withFilters({ query: "seattle", workStyle: "fits" });
   expect(order(html)).toEqual(["Product Marketing Manager, AI", "Consumer Insights Manager"]);
   expect(card(html, "Consumer Insights Manager")).toContain('<span class="rank">#6</span>');
-  expect(html).toContain('<input type="checkbox" checked=""/>');
+  expect(html).toContain('<input type="radio" name="workstyle" checked="" value="fits"/>Fits my preferences <span class="count">(2)</span>');
+  expect(html).toContain('value="any"/>Any <span class="count">(3)</span>');
 });
 
 test("a search with no results says so, names the search and offers Clear filters, with no empty grid, and the dialog stays", () => {
@@ -175,23 +217,21 @@ test("a search with no results says so, names the search and offers Clear filter
   expect(empty).not.toContain('class="clear"');
 });
 
-test("Clear filters shows when Location OK only alone empties the list", () => {
-  const snapshot = { ...demo, jobs: demo.jobs.filter((job) => job.locationVerdict === "FLAG") };
-  expect(snapshot.jobs.length).toBeGreaterThan(0);
-  const html = withFilters({ locationOkOnly: true }, snapshot);
-  expect(html).toContain("<p>No matches with Location OK only.</p>");
+test("Clear filters shows when the work style alone empties the list, which says so in words", () => {
+  const html = withFilters({ workStyle: "remote" });
+  expect(html).toContain("<p>No matches that are remote.</p>");
   expect(html).toContain('<button type="button" class="clear">Clear filters</button>');
 });
 
-test("Clear filters on the matches screen turns off the search and the toggle and keeps the sort", () => {
+test("Clear filters on the matches screen empties the search, sets the work style back to Any and keeps the sort", () => {
   const changes: MatchFilters[] = [];
   const notice = NoMatches({
-    filters: { query: "", locationOkOnly: true, sort: "pay" },
+    filters: { query: "zebra", workStyle: "onsite", sort: "pay" },
     onFiltersChange: (next) => changes.push(next),
     searchRef: { current: null },
   });
   notice.props.onClear();
-  expect(changes).toEqual([{ query: "", locationOkOnly: false, sort: "pay" }]);
+  expect(changes).toEqual([{ query: "", workStyle: "any", sort: "pay" }]);
 });
 
 test("markup typed into the search box finds hostile text as text", () => {
