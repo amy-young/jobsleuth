@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { hideMatch, putBack } from "./hiddenClient";
+import { hideMatch, noteWhy, putBack } from "./hiddenClient";
 
 const answering = (status: number, body: unknown) => {
   const calls: { url: string; init?: RequestInit }[] = [];
@@ -21,6 +21,15 @@ test("putting a match back deletes it by id, and a refusal is the server's own r
   const { calls, fetchFn } = answering(404, { problem: "That job isn't hidden." });
   expect(await putBack("j/1", fetchFn)).toEqual({ problem: "That job isn't hidden." });
   expect(calls[0]).toEqual({ url: "/api/hidden/j%2F1", init: { method: "DELETE" } });
+});
+
+test("saving what didn't work puts it on the hidden job by id, and answers the snapshot the server sent back", async () => {
+  const answer = { source: "demo", snapshot: {}, staleAfter: { days: 14, invalid: null }, hidden: [] };
+  const { calls, fetchFn } = answering(200, answer);
+  expect(await noteWhy("j/1", { choice: "location", words: "Five days." }, fetchFn)).toEqual({ answer } as never);
+  expect(calls).toEqual([
+    { url: "/api/hidden/j%2F1/why", init: { method: "PUT", headers: { "Content-Type": "application/json" }, body: '{"choice":"location","words":"Five days."}' } },
+  ]);
 });
 
 test("no answer says JobSleuth isn't answering", async () => {

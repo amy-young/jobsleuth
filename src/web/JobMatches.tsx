@@ -18,7 +18,7 @@ import {
   workStyleCounts,
 } from "./filterAndSortJobs";
 import { putBack } from "./hiddenClient";
-import { afterPutBackFocus, HIDDEN_JOBS, hiddenJobsLink, hiddenName, hiddenWhen, PUT_BACK, putBackNotice } from "./hiddenText";
+import { afterPutBackFocus, HIDDEN_JOBS, hiddenJobsLink, hiddenName, hiddenWhen, PUT_BACK, putBackNotice, whyLine } from "./hiddenText";
 import { type Cards, focusTarget, MatchCards } from "./MatchCards";
 import { NoMatchNotice } from "./NoMatchNotice";
 import { useSnapshotChange } from "./snapshotChange";
@@ -220,7 +220,7 @@ function HiddenJobs({ hidden, cards, fallbackFocus }: { hidden: HiddenJob[]; car
   );
 }
 
-/** The hidden jobs, newest first: each named as text, why and when it was hidden, and Put back. Hook-free. */
+/** The hidden jobs, newest first: each named as text, why and when it was hidden, what didn't work when said, and Put back. Hook-free. */
 export function HiddenList({
   hidden,
   buttons,
@@ -238,6 +238,7 @@ export function HiddenList({
           <span className="why">
             {HIDE_REASONS[entry.reason].words} · <time dateTime={entry.hiddenAt}>{hiddenWhen(entry.hiddenAt)}</time>
           </span>
+          {entry.why && <span className="said">{whyLine(entry.why)}</span>}
           <button
             type="button"
             className="secondary"

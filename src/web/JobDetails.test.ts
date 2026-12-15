@@ -140,8 +140,8 @@ test("Apply names the match by its id alone, and leaves its posting link for the
   expect(started).toEqual([["apply", { job: top.id }]]);
 });
 
-test("last, after Apply, is the button that hides the job: This job is closed", () => {
-  expect(render(top)).toEndWith('</p><p class="hidejob"><button type="button" class="secondary">This job is closed</button></p></div>');
+test("last, after Apply, are the buttons that hide the job: Not for me and This job is closed", () => {
+  expect(render(top)).toEndWith('</p><p class="hidejob"><button type="button" class="secondary">Not for me</button><button type="button" class="secondary">This job is closed</button></p></div>');
 });
 
 test("the details say how old the posting is against the snapshot's today, after the score line", () => {
