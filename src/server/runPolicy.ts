@@ -23,6 +23,8 @@ export type Covers =
 // Where AI Job Search keeps things, relative to its folder. The owner confirmed the tracker and the four profile files
 // on 2026-12-11.
 export const TRACKER = "job_search_tracker.csv";
+/** The owner's job types, in order of priority, which /job-scraper searches (jobTypes.ts reads them). */
+export const SEARCH_QUERIES = ".claude/skills/job-scraper/search-queries.md";
 /**
  * Not code, so not never: changed only by an Edit the owner approved, in an Apply run (`profileChange`). They sit
  * inside the framework's folder, and are checked before it.
@@ -31,7 +33,7 @@ export const PROFILE_FILES = [
   ".claude/skills/job-application-assistant/01-candidate-profile.md",
   ".claude/skills/job-application-assistant/02-behavioral-profile.md",
   ".claude/skills/job-application-assistant/07-interview-prep.md",
-  ".claude/skills/job-scraper/search-queries.md",
+  SEARCH_QUERIES,
 ];
 export const RECORD_FOLDERS = ["documents", "cv", "cover_letters"];
 /** AI Job Search's instructions, agents, tools and settings. */

@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { cpSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Database } from "bun:sqlite";
 import { createServer } from "vite";
 import { createApp } from "./app";
 import { openDb } from "./db";
 import { createRuns, type Runs } from "./runs";
+import { SEARCH_QUERIES } from "./runPolicy";
 import { ended, freePort, JOB_SEARCH, REPO, setEnv, STAND_IN, tempDir, until } from "./runTestHelpers";
 
 // Starting, stopping and reading a run over HTTP, and who may.
@@ -162,6 +163,19 @@ test("Find jobs takes a focus as one line of plain text, at most 80 characters; 
   await runs.close();
   expect((await post("/api/run", { type: "scrape", focus: "x".repeat(80) })).status).toBe(202);
 }, 30_000);
+
+test("the owner's job types are read from their job-search folder as asked, and none without one", async () => {
+  const jobTypes = async () => (await app.request("/api/job-types", { headers: OWN })).json();
+  expect(await jobTypes()).toEqual({ types: [] }); // the pretend folder has none
+  delete process.env.JOB_SEARCH_DIR; // afterEach puts it back
+  expect(await jobTypes()).toEqual({ types: [] });
+
+  const folder = join(temp.dir, "job-search");
+  cpSync(JOB_SEARCH, folder, { recursive: true });
+  cpSync(join(REPO, "fixtures/search-queries/four-types.md"), join(folder, SEARCH_QUERIES));
+  process.env.JOB_SEARCH_DIR = folder;
+  expect(await jobTypes()).toEqual({ types: ["Data journalism", "Museum education", "Grant writing", "Urban beekeeping"].map((name) => ({ name, focus: true })) });
+});
 
 test("only the page can answer Claude's question or end the run, with one line for each question, and only while it waits", async () => {
   restoreEnv();

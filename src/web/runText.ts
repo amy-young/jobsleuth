@@ -1,11 +1,14 @@
 import { DOCUMENT_KINDS, type DocumentKind } from "../shared/documents";
 import {
+  ALL_JOB_TYPES,
   type Ask,
   type AskKind,
+  cleanLine,
   DECISIONS,
   type DecisionKind,
   HISTORY_LENGTH,
   isGoing,
+  type JobType,
   type PastRun,
   type QuestionItem,
   type Refusal,
@@ -15,6 +18,7 @@ import {
   type RunAnswer,
   type RunDocuments,
   RUN_TYPES,
+  TOP_JOB_TYPES,
 } from "../shared/run";
 import { postingLink, safeLink } from "../shared/safeLink";
 import type { Snapshot } from "../shared/snapshot";
@@ -205,13 +209,67 @@ function draftedNews(documents: RunDocuments): string {
 export const FOCUS_LABEL = "What kind of job should we look for?";
 
 /**
- * What the focus box is for, in two short paragraphs: Find jobs searches online, unlike a screen's search box, and what
- * /job-scraper does with its argument. Never `health`, which finds no jobs.
+ * What the focus box is for when JobSleuth knows none of the owner's job types, in two short paragraphs: Find jobs
+ * searches online, unlike a screen's search box, and what /job-scraper does with its argument. Never `health`, which
+ * finds no jobs.
  */
 export const focusHint: readonly [string, string] = [
   "Find jobs searches online for new postings. Type a job title or field, such as “market research”, to look for those first.",
-  "Leave it blank to search the top 3 job types in your profile. Type “broad” to search all of them.",
+  `Leave it blank to search the top ${TOP_JOB_TYPES} job types in your profile. Type “${ALL_JOB_TYPES}” to search all of them.`,
 ];
+
+/** The hint when the box offers the owner's job types: the choices say the rest. */
+export const focusHintWithTypes: readonly [string] = ["Find jobs searches online for new postings."];
+
+/** The focus box's choices' words. */
+export const FOCUS_TOP = `My top ${TOP_JOB_TYPES} job types`;
+export const FOCUS_ALL = "All my job types";
+export const focusAllText = (count: number) => `${FOCUS_ALL} (${count})`;
+export const FOCUS_OWN = "Something else";
+/** The accessible name of Something else's text box. */
+export const FOCUS_OWN_INPUT = "Job title or field";
+export const FOCUS_OWN_EMPTY = "Type a job title or field, or choose one of your job types.";
+
+/**
+ * One choice in the focus box. `names` are the job types listed under it (the default's); `focus` is what Find jobs
+ * gets, or null for what the owner typed.
+ */
+export interface FocusChoice {
+  key: string;
+  label: string;
+  names: string[] | null;
+  focus: string | null;
+}
+
+/**
+ * The focus box's choices for the owner's job types, first the default: what /job-scraper searches with no focus, the
+ * first TOP_JOB_TYPES named under it (all of them when there are that many or fewer, so no separate All), then All,
+ * each type that can be sent as a focus, then Something else. Every type is counted and named, sendable or not. None
+ * when there are no types, and the box is a text box alone. The one place that decides what each choice sends.
+ */
+export function focusChoices(types: readonly JobType[]): FocusChoice[] {
+  if (types.length === 0) return [];
+  const more = types.length > TOP_JOB_TYPES;
+  return [
+    { key: "top", label: more ? FOCUS_TOP : FOCUS_ALL, names: types.slice(0, TOP_JOB_TYPES).map((type) => type.name), focus: "" },
+    ...(more ? [{ key: "all", label: focusAllText(types.length), names: null, focus: ALL_JOB_TYPES }] : []),
+    ...types.filter((type) => type.focus).map(({ name }) => ({ key: `type:${name}`, label: name, names: null, focus: name })),
+    { key: "own", label: FOCUS_OWN, names: null, focus: null },
+  ];
+}
+
+/** The choice in effect: the one keyed, or the default when it is no longer offered (a type gone since). */
+export function chosenKey(choices: readonly FocusChoice[], key: string): string | undefined {
+  return (choices.find((choice) => choice.key === key) ?? choices[0])?.key;
+}
+
+/** What Start sends for the choice keyed: its focus, what was typed, or why it can't start (Something else left blank). */
+export function chosenFocus(choices: readonly FocusChoice[], key: string, typed: string): { focus: string } | { problem: string } {
+  const choice = choices.find((c) => c.key === chosenKey(choices, key));
+  if (choice?.focus != null) return { focus: choice.focus };
+  if (choice && cleanLine(typed) === "") return { problem: FOCUS_OWN_EMPTY };
+  return { focus: typed };
+}
 
 /** The button in the focus box that starts Find jobs. */
 export const FOCUS_START = "Start";

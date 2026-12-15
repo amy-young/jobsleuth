@@ -1,30 +1,58 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { MAX_FOCUS, RUN_TYPES, type RunType } from "../shared/run";
+import { type JobType, MAX_FOCUS, RUN_TYPES, type RunType } from "../shared/run";
 import { useRun } from "./RunContext";
-import { FOCUS_LABEL, FOCUS_START, focusHint, runButtonReason } from "./runText";
+import { fetchJobTypes, type RunStart } from "./runClient";
+import {
+  chosenFocus,
+  chosenKey,
+  FOCUS_LABEL,
+  FOCUS_OWN_INPUT,
+  FOCUS_START,
+  type FocusChoice,
+  focusChoices,
+  focusHint,
+  focusHintWithTypes,
+  runButtonReason,
+} from "./runText";
 
 /**
- * Find jobs' focus box, open under the button: the focus in its visible label, the hint it points to, and Start (Enter
- * in the box does the same; a blank focus still starts). Escape anywhere in it closes it, and onLeave hears when focus
- * moves from it to another element. Hook-free, so a test can render it open.
+ * Find jobs' focus box, open under the button. With the owner's job types (`choices`, from focusChoices), the question
+ * is the legend of one radio choice, the default checked to begin with and focused; Something else adds a text box, and
+ * `problem` says why it didn't start. With none, it is the question as the label of a text box. Then the hint it points
+ * to, and Start (Enter does the same). Escape anywhere in it closes it, and onLeave hears when focus moves from it to
+ * another element. Hook-free, so a test can render it open.
  */
 export function FocusBox({
   id,
   hintId,
-  focus,
-  onFocusChange,
+  choices,
+  choice,
+  onChoiceChange,
+  typed,
+  onTypedChange,
+  problem,
   onStart,
   onClose,
   onLeave,
 }: {
   id: string;
   hintId: string;
-  focus: string;
-  onFocusChange: (focus: string) => void;
+  choices: readonly FocusChoice[];
+  /** The key of the choice in effect (chosenKey's). */
+  choice: string | undefined;
+  onChoiceChange: (key: string) => void;
+  typed: string;
+  onTypedChange: (typed: string) => void;
+  problem: string | null;
   onStart: () => void;
   onClose: () => void;
   onLeave: (to: Element) => void;
 }) {
+  const problemId = `${id}-problem`;
+  const textBox = (more: { "aria-label"?: string; "aria-describedby": string; autoFocus?: boolean }) => (
+    <input type="text" value={typed} maxLength={MAX_FOCUS} autoComplete="off" {...more} onChange={(e) => onTypedChange(e.target.value)} />
+  );
+  const hint = choices.length === 0 ? focusHint : focusHintWithTypes;
   return (
     <div
       className="focusbox"
@@ -45,20 +73,37 @@ export function FocusBox({
           onStart();
         }}
       >
-        <label className="focus">
-          <span>{FOCUS_LABEL}</span>
-          <input
-            type="text"
-            value={focus}
-            maxLength={MAX_FOCUS}
-            autoComplete="off"
-            aria-describedby={hintId}
-            autoFocus
-            onChange={(e) => onFocusChange(e.target.value)}
-          />
-        </label>
+        {choices.length === 0 ? (
+          <label className="focus">
+            <span>{FOCUS_LABEL}</span>
+            {textBox({ "aria-describedby": hintId, autoFocus: true })}
+          </label>
+        ) : (
+          <fieldset className="choices" aria-describedby={hintId}>
+            <legend>{FOCUS_LABEL}</legend>
+            {choices.map(({ key, label, names }) => (
+              <label className="choice" key={key}>
+                <input type="radio" name={id} value={key} checked={key === choice} autoFocus={key === choice} onChange={() => onChoiceChange(key)} />
+                <span>{label}</span>
+                {names && (
+                  <span className="names">
+                    {names.map((name, i) => (
+                      <span key={i}>{name}</span>
+                    ))}
+                  </span>
+                )}
+              </label>
+            ))}
+            {choice === "own" && textBox({ "aria-label": FOCUS_OWN_INPUT, "aria-describedby": problem === null ? hintId : `${hintId} ${problemId}` })}
+            {problem !== null && (
+              <p role="alert" id={problemId}>
+                {problem}
+              </p>
+            )}
+          </fieldset>
+        )}
         <div className="hint" id={hintId}>
-          {focusHint.map((paragraph) => (
+          {hint.map((paragraph) => (
             <p key={paragraph}>{paragraph}</p>
           ))}
         </div>
@@ -72,49 +117,80 @@ export function FocusBox({
 
 // What starts a run, in the header: Find jobs, which opens its focus box (FocusBox), then Rank, which starts at once.
 // While they are off, the one reason is beside them and describes both, and the box closes; a refusal by the server
-// shows the same way. Escape or Find jobs again closes the box and puts focus back on Find jobs. Start closes it too, but
-// the run it starts turns Find jobs off at once, so focus falls to the page. Focus moving on from the box, by Tab or a
-// click on another control, closes it where focus went, so the box never hides the control that has focus; moving back
-// to Find jobs leaves that button's own click to decide. The focus typed stays for the next time the box opens.
+// shows the same way. Find jobs reads the owner's job types each time it opens the box, and opens it once they are
+// read (with none if they can't be). Escape or Find jobs again closes the box and puts focus back on Find jobs. Start
+// closes it too, but the run it starts turns Find jobs off at once, so focus falls to the page; Something else left
+// blank keeps it open and says why. Focus moving on from the box, by Tab or a click on another control, closes it
+// where focus went, so the box never hides the control that has focus; moving back to Find jobs leaves that button's
+// own click to decide. The choice, while still offered, and the text typed stay for the next time the box opens.
 export function RunControls() {
   const { answer, start } = useRun();
-  const [focus, setFocus] = useState("");
+  const [types, setTypes] = useState<JobType[]>([]);
+  const [choice, setChoice] = useState("top");
+  const [typed, setTyped] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const findRef = useRef<HTMLButtonElement>(null);
+  const opening = useRef(false);
   const reasonId = useId();
   const boxId = useId();
   const hintId = useId();
   const reason = runButtonReason(answer);
+  const choices = focusChoices(types);
 
   useEffect(() => {
     if (reason !== null) setOpen(false);
   }, [reason]);
 
+  const openBox = () => {
+    if (opening.current) return;
+    opening.current = true;
+    void fetchJobTypes()
+      .catch(() => [])
+      .then((read) => {
+        opening.current = false;
+        setTypes(read);
+        setProblem(null);
+        setOpen(true);
+      });
+  };
   const close = () => {
     setOpen(false);
     findRef.current?.focus();
   };
-  const run = (type: RunType) => {
+  const run = (type: RunType, what: RunStart = {}) => {
     if (reason !== null) return;
     setRefusal(null);
-    void start(type, RUN_TYPES[type].takes === "focus" ? { focus } : {}).then(setRefusal);
+    void start(type, what).then(setRefusal);
   };
   const off = { disabled: reason !== null, "aria-describedby": reason === null ? undefined : reasonId };
 
   return (
     <div className="runbuttons">
-      <button ref={findRef} type="button" className="primary" {...off} aria-expanded={open} aria-controls={open ? boxId : undefined} onClick={() => (open ? close() : setOpen(true))}>
+      <button ref={findRef} type="button" className="primary" {...off} aria-expanded={open} aria-controls={open ? boxId : undefined} onClick={() => (open ? close() : openBox())}>
         {RUN_TYPES.scrape.name}
       </button>
       {open && (
         <FocusBox
           id={boxId}
           hintId={hintId}
-          focus={focus}
-          onFocusChange={setFocus}
+          choices={choices}
+          choice={chosenKey(choices, choice)}
+          onChoiceChange={(key) => {
+            setChoice(key);
+            setProblem(null);
+          }}
+          typed={typed}
+          onTypedChange={(text) => {
+            setTyped(text);
+            setProblem(null);
+          }}
+          problem={problem}
           onStart={() => {
-            run("scrape");
+            const chosen = chosenFocus(choices, choice, typed);
+            if ("problem" in chosen) return setProblem(chosen.problem);
+            run("scrape", chosen);
             close();
           }}
           onClose={close}

@@ -20,6 +20,27 @@ export function isRunType(value: unknown): value is RunType {
 /** The longest focus, in characters, once cleaned. */
 export const MAX_FOCUS = 80;
 
+/** The focus that makes /job-scraper search every one of the owner's job types. */
+export const ALL_JOB_TYPES = "broad";
+
+/** How many of the owner's job types /job-scraper searches, the first in priority order, when given no focus. */
+export const TOP_JOB_TYPES = 3;
+
+/**
+ * One of the owner's job types, by name. `focus` is whether it can also be sent as a focus on its own: false for a
+ * name longer than MAX_FOCUS (never cut) and for a repeat of one already offered. Every type counts toward what
+ * /job-scraper searches, so each is listed and counted either way.
+ */
+export interface JobType {
+  name: string;
+  focus: boolean;
+}
+
+/** What GET /api/job-types answers: the owner's job types in priority order (none when unknown). */
+export interface JobTypesAnswer {
+  types: JobType[];
+}
+
 /** The longest answer to one question, in characters, once cleaned. */
 export const MAX_ANSWER = 500;
 

@@ -1,4 +1,4 @@
-import type { PastRun, RunAnswer, RunType } from "../shared/run";
+import type { JobTypesAnswer, PastRun, RunAnswer, RunType } from "../shared/run";
 
 // The page's side of the run API. Each call answers with the run (or the run history) as the server has it, or
 // throws: an error whose message is the server's own reason when it gave one, or says JobSleuth isn't answering, and
@@ -39,3 +39,6 @@ export const stopRun = (fetchFn: Fetch = fetch) => ask(fetchFn, "/api/run/stop",
 
 /** The runs that have ended, newest first. */
 export const fetchHistory = async (fetchFn: Fetch = fetch) => (await ask<{ runs: PastRun[] }>(fetchFn, "/api/run/history")).runs;
+
+/** The owner's job types, in priority order, as the server reads them now. */
+export const fetchJobTypes = async (fetchFn: Fetch = fetch) => (await ask<JobTypesAnswer>(fetchFn, "/api/job-types")).types;
