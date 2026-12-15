@@ -16,7 +16,6 @@ import {
 } from "./filterAndSortJobs";
 import { MatchCards } from "./MatchCards";
 import { NoMatchNotice } from "./NoMatchNotice";
-import { RunControls } from "./RunControls";
 
 /** What the list says when it is empty: with Clear filters when the search or the work style emptied it. Hook-free. */
 export function NoMatches({
@@ -48,15 +47,15 @@ export function NoMatches({
   );
 }
 
-// The job matches screen: the run controls (a focus, Find jobs and Rank), then a search box, a Work style choice and a
-// sort above the snapshot's jobs, one card each, with the location line and its chip under the title. Each card keeps its
-// fit rank whatever the search, work style or sort. Work style is a group of native radios, so the arrow keys move
-// through it and one option is always chosen; each option shows how many jobs it would show under the search, and a
-// snapshot where no job states its arrangement says, once, where work style comes from. The search, work style and sort are one
-// MatchFilters value owned by the screen above (SnapshotScreen), so they outlive a visit to another screen. A search or
-// work style that leaves nothing offers Clear filters (NoMatchNotice), which empties the search, sets work style back to
-// Any, keeps the sort and focuses the search box. Every snapshot string is React text. The frame around it names the
-// screen and says when the data is the demo. The cards and their details dialog are MatchCards; closing the dialog
+// The job matches screen: a search box, a Work style choice and a sort above the snapshot's jobs, one card each, with
+// the location line and its chip under the title. Each card keeps its fit rank whatever the search, work style or sort.
+// Work style is a group of native radios, so the arrow keys move through it and one option is always chosen; each option
+// shows how many jobs it would show under the search, and a snapshot where no job states its arrangement says, once,
+// where work style comes from. The search, work style and sort are one MatchFilters value owned by the screen above
+// (SnapshotScreen), so they outlive a visit to another screen. A search or work style that leaves nothing offers Clear
+// filters (NoMatchNotice), which empties the search, sets work style back to Any, keeps the sort and focuses the search
+// box. Every snapshot string is React text. The frame around it names the screen, sums up its jobs and holds the run
+// buttons. The cards and their details dialog are MatchCards; closing the dialog
 // puts focus back on the card for that job, or on the search box when a search has since hidden it.
 export function JobMatches({
   snapshot,
@@ -74,10 +73,9 @@ export function JobMatches({
 
   return (
     <>
-      <RunControls />
       <div className="controls">
         <label className="search">
-          <span>Search</span>
+          <span>Search the jobs below</span>
           <input
             ref={searchRef}
             type="search"

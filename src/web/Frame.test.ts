@@ -11,30 +11,61 @@ import { fixture, staleAfter } from "./testHelpers";
 const render = (answer: SnapshotAnswer, screen?: ScreenKey) =>
   renderToStaticMarkup(createElement(SnapshotScreen, { ...answer, screen, now: new Date(2026, 10, 20) }));
 
-test("the job matches show in the JobSleuth frame: mark, name, toggle, screen name, snapshot date, demo label", () => {
+// The header: everything between <header> and </header>.
+const header = (html: string) => html.match(/<header>(.*?)<\/header>/)?.[1] ?? "";
+const demoPill = '<span class="statuspill demo"><span>Demo data</span></span>';
+
+test("the job matches show in the JobSleuth frame: mark, name, toggle, and a header with the screen name, its summary, the Demo data pill and the run buttons", () => {
   const html = render({ source: "demo", staleAfter, snapshot: fixture("demo-snapshot.json") });
   expect(html).toContain('class="mark"');
   expect(html).toContain("JobSleuth");
   expect(html).toContain('<button id="theme" type="button" aria-pressed="false">');
-  expect(html).toContain("<h1>Job matches</h1>");
-  expect(html).toContain('<time dateTime="2026-11-20">Nov 20, 2026</time>');
-  expect(html).toContain("Demo data");
   expect(html).toContain("Northwind Analytics");
+  const head = header(html);
+  expect(head).toStartWith(
+    '<div class="headtitle"><h1>Job matches</h1><p class="headsummary"><span>6 ranked</span><span> · <strong>0 new today</strong></span><span> · 3 close within 30 days</span></p></div>',
+  );
+  // Name, pill, Find jobs, Rank: the order they are read and tabbed through.
+  expect(head).toMatch(new RegExp(`<div class="headactions">${demoPill}<div class="runbuttons"><button [^>]*>Find jobs</button><button [^>]*>Rank</button>`));
+  // The run panel and the screen come after the header.
+  expect(html.indexOf("</header>")).toBeLessThan(html.indexOf('<div id="view">'));
 });
 
-test("an own snapshot shows no demo label, and markup in its date shows as text", () => {
+test("an own snapshot's pill says it is up to date, with its export time, or how old it is, each with its icon", () => {
+  const demo = fixture("demo-snapshot.json");
+  // The export time is local: pin the zone, since another test file may have left one set.
+  const saved = process.env.TZ;
+  process.env.TZ = "UTC";
+  let fresh: string;
+  try {
+    fresh = header(render({ source: "own", staleAfter, snapshot: { ...demo, generatedAt: "2026-11-20T16:30:00Z" } }));
+  } finally {
+    process.env.TZ = saved ?? "UTC";
+  }
+  expect(fresh).toMatch(/<span class="statuspill good"><svg [^>]*aria-hidden="true">.*?<\/svg><span>Up to date · <time dateTime="2026-11-20T16:30:00Z">Nov 20, 4:30 PM<\/time><\/span><\/span>/);
+  const stale = header(renderToStaticMarkup(createElement(SnapshotScreen, { source: "own", staleAfter, snapshot: demo, now: new Date(2026, 11, 12) })));
+  expect(stale).toMatch(/<span class="statuspill warn"><svg [^>]*aria-hidden="true">.*?<\/svg><span>22 days old · <time dateTime="2026-11-20">Nov 20<\/time><\/span><\/span>/);
+  for (const head of [fresh, stale]) expect(head).not.toContain("Demo data");
+});
+
+test("markup in an own snapshot's dates shows as text in the header", () => {
   // The list's own hostile check is in JobMatches.test.ts; this covers what the frame renders.
-  const html = render({ source: "own", staleAfter, snapshot: { ...fixture("demo-snapshot.json"), today: "<img src=x onerror=alert(1)>" } });
-  expect(html).not.toContain("Demo data");
-  expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
+  const hostile = "<img src=x onerror=alert(1)>";
+  // An export time that is not a time falls back to the snapshot's today, which is shown as given when it is not a date.
+  const html = render({ source: "own", staleAfter, snapshot: { ...fixture("demo-snapshot.json"), today: hostile, generatedAt: hostile } });
+  expect(header(html)).toContain(`<span>Up to date · <time dateTime="${hostile.replaceAll("<", "&lt;").replaceAll(">", "&gt;")}">&lt;img src=x onerror=alert(1)&gt;</time>`);
   expect(html).not.toContain("<img");
-  expect(html).not.toContain("<script");
+  const own = render({ source: "own", staleAfter, snapshot: fixture("hostile-snapshot.json") });
+  expect(header(own)).toContain("<h1>Job matches</h1>");
+  expect(own).not.toContain("<img");
+  expect(own).not.toContain("<script");
 });
 
-test("a problem shows in the frame with no screen header", () => {
+test("a problem shows in the frame with no screen header, and the run buttons above it", () => {
   const html = render({ problem: "Snapshot file not found.", path: "/home/someone/snapshot.json" });
   expect(html).toContain("JobSleuth");
   expect(html).not.toContain("<header>");
+  expect(html).toMatch(/<div id="view"><div class="runbuttons"><button [^>]*>Find jobs<\/button><button [^>]*>Rank<\/button>/);
 });
 
 test("the snapshot's today shows as the same calendar day whatever the local zone, and as given when it is not a date", () => {
@@ -49,7 +80,7 @@ test("the snapshot's today shows as the same calendar day whatever the local zon
   expect(formatSnapshotDate("not a date")).toBe("not a date");
 });
 
-test("the header and the out-of-date notice show the same date when generatedAt is on the next UTC day", () => {
+test("the header's pill and the out-of-date notice show the same day when generatedAt is on the next UTC day", () => {
   // Exported at 7 pm Pacific on Nov 20: generatedAt is already Nov 21 in UTC, but the snapshot's today is Nov 20.
   const snapshot = { ...fixture("demo-snapshot.json"), generatedAt: "2026-11-21T03:00:00Z", today: "2026-11-20" };
   const saved = process.env.TZ;
@@ -58,7 +89,7 @@ test("the header and the out-of-date notice show the same date when generatedAt 
     const html = renderToStaticMarkup(
       createElement(SnapshotScreen, { source: "own", staleAfter, snapshot, now: new Date(2026, 11, 5, 12) }),
     );
-    expect(html).toContain('Snapshot <time dateTime="2026-11-20">Nov 20, 2026</time>');
+    expect(html).toContain('15 days old · <time dateTime="2026-11-20">Nov 20</time>');
     expect(html).toContain('This snapshot is from <time dateTime="2026-11-20">Nov 20, 2026</time>');
     expect(html).not.toContain("Nov 21");
   } finally {
@@ -98,8 +129,8 @@ test("the sidebar's nav lists every screen and marks the current one, which the 
     { name: "Runs", current: false },
   ]);
   expect(apps).toContain("<h1>Applications</h1>");
-  expect(apps).toContain('Snapshot <time dateTime="2026-11-20">Nov 20, 2026</time>');
-  expect(apps).toContain("Demo data");
+  expect(header(apps)).toContain(demoPill);
+  expect(apps).not.toContain("headsummary");
   expect(apps).toContain("This snapshot is from");
 
   const research = render({ source: "demo", staleAfter, snapshot: demo }, "research");
