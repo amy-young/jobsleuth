@@ -166,7 +166,7 @@ export function JobMatches({
         <ShowRow filters={filters} counts={showCounts(snapshot, filters.query, filters.workStyle)} onFiltersChange={onFiltersChange} />
       </div>
       {shown.length === 0 && <NoMatches filters={filters} arranged={arranged} onFiltersChange={onFiltersChange} searchRef={searchRef} />}
-      <MatchCards ranked={shown} jobs={snapshot.jobs} targets={snapshot.targets} fallbackFocus={searchRef} cards={cards} />
+      <MatchCards ranked={shown} jobs={snapshot.jobs} targets={snapshot.targets} today={snapshot.today} fallbackFocus={searchRef} cards={cards} />
       <HiddenJobs hidden={hidden} cards={cards} fallbackFocus={searchRef} />
     </>
   );

@@ -1,10 +1,11 @@
 import { useId, useRef, useState } from "react";
 import { RUN_TYPES } from "../shared/run";
-import type { Job, Snapshot } from "../shared/snapshot";
+import type { IsoDate, Job, Snapshot } from "../shared/snapshot";
 import { PayChip, PlaceLine, PostingLink, ScoreChip } from "./chips";
 import { languageNote } from "./language";
 import { locationReason } from "./location";
 import { payNotes } from "./pay";
+import { postedAgeText } from "./postedAge";
 import { type RunState, useRun } from "./RunContext";
 import { applyReason } from "./runText";
 import { HIDE_CLOSED } from "./hiddenText";
@@ -16,12 +17,15 @@ import { HIDE_CLOSED } from "./hiddenText";
 export function JobDetails({
   job,
   targets,
+  today,
   onHide,
 }: {
   job: Job;
   targets: Snapshot["targets"];
+  today: IsoDate;
   onHide: (job: Job) => Promise<string | null>;
 }) {
+  const age = postedAgeText(job.postedDate, today);
   const language = languageNote(job.languageFlag);
   const reason = locationReason(job);
   return (
@@ -38,6 +42,7 @@ export function JobDetails({
         <ScoreChip score={job.score} />
         {job.verdict && <span>{job.verdict}</span>}
       </p>
+      {age && <p className="posted">{age}</p>}
       <section>
         <h4>Pay</h4>
         <PayChip pay={job.pay} targets={targets} />
