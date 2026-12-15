@@ -126,10 +126,11 @@ export function JobMatches({
       <ClosedCheck jobs={snapshot.jobs} onOpen={(job, from) => opener.current?.(job, from)} />
       <div className="controls">
         <label className="search">
-          <span>Search the jobs below</span>
+          <span>Filter this list</span>
           <input
             ref={searchRef}
             type="search"
+            placeholder="Title, company or location"
             value={filters.query}
             onChange={(e) => set({ query: e.target.value })}
             autoComplete="off"

@@ -226,7 +226,7 @@ test("a search box, a Work style choice and a sort open the screen after Check f
   expect(html).toStartWith('<div class="closedcheck">');
   expect(html).toContain('</p></div><div class="controls">');
   expect(html.indexOf('<div class="controls">')).toBeLessThan(html.indexOf('<ol class="grid">'));
-  expect(html).toContain('<label class="search"><span>Search the jobs below</span><input type="search" autoComplete="off" value=""/></label>');
+  expect(html).toContain('<label class="search"><span>Filter this list</span><input type="search" placeholder="Title, company or location" autoComplete="off" value=""/></label>');
   expect(html).toContain('<fieldset class="workstyle" aria-describedby="workstyle-note"><legend>Work style</legend>' +
     '<label><input type="radio" name="workstyle" checked="" value="any"/>Any <span class="count">(6)</span></label>' +
     '<label><input type="radio" name="workstyle" value="fits"/>Fits my location rules <span class="count">(4)</span></label>' +
