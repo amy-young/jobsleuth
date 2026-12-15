@@ -100,8 +100,25 @@ ol.grid{list-style:none;margin:0;padding:0}
 .hiddenjobs li{border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:14px 18px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
 .hiddenjobs .name{flex:1 1 240px;min-width:0;font-weight:600;overflow-wrap:anywhere}
 .hiddenjobs .why{color:var(--muted);font-size:14px}
+/* What didn't work, when the owner said, takes a full-width line of its own under the name and wraps anywhere. */
+.hiddenjobs .said{order:1;flex-basis:100%;min-width:0;font-size:14px;overflow-wrap:anywhere}
+/* Not for me under the Undo notice: "What didn't work? (optional)" as a panel card, the choices a wrapping row of native
+   radios like Work style's, the owner's words a full-width textarea, then Done (.primary) and Skip (.secondary) in a
+   row with a refusal beside them. Every control keeps the browser's own focus ring. */
+.whyform{border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:14px 18px;margin:0 0 14px}
+.whyform fieldset{border:0;margin:0;padding:0;min-width:0;display:grid;gap:10px}
+.whyform legend{padding:0;margin-bottom:10px;font-weight:650}
+.whyform .choices{display:flex;flex-wrap:wrap;gap:6px 16px}
+.whyform .choices label{display:flex;align-items:center;gap:6px}
+.whyform input[type=radio]{width:18px;height:18px;margin:0;accent-color:var(--accent)}
+.whyform .words{display:grid;gap:6px;font-size:14px;color:var(--muted)}
+.whyform textarea{width:100%;box-sizing:border-box;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;resize:vertical}
+.whyform .whyactions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:12px 0 0;color:var(--muted);font-size:14px}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-.job{width:100%;height:100%;text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px;color:var(--ink)}
+/* Each card's list item is a column: the card, filling the height the row gives, then Not for me under it. */
+ol.grid>li{display:flex;flex-direction:column;gap:8px}
+.notforme{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0;color:var(--muted);font-size:14px}
+.job{width:100%;flex:1 1 auto;text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px;color:var(--ink)}
 .job:hover{border-color:var(--accent);filter:none}
 @media(prefers-reduced-motion:no-preference){.job{transition:border-color .15s,transform .15s}
 .job:hover{transform:translateY(-2px)}
@@ -124,6 +141,8 @@ ol.grid{list-style:none;margin:0;padding:0}
    and the pin sits inline at the start of the location text, so a long location wraps beside it rather than below it. */
 .place{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:14px;color:var(--muted)}
 .place .ico{width:16px;height:16px;margin-right:5px;vertical-align:-3px}
+/* The posted line (under the place line on a card, under the score line in the details): the reason line's muted pair. */
+.posted{display:block;color:var(--muted);font-size:14px;line-height:1.4}
 .flag .ico{width:14px;height:14px;margin-right:4px;vertical-align:-2px;stroke-width:2}
 /* Departs from the reference: the app owns this rule, so the background is not forced with !important,
    and each chip takes its colours from its tone (src/web/pay.ts for pay, src/web/location.ts for location). */
@@ -341,8 +360,8 @@ dialog::backdrop{background:#11132a88}
 #detail h2{margin:12px 0}
 #detail h4{margin:18px 0 6px}
 #detail .posting{margin-top:18px}
-/* Apply, under the posting line: a row like .runbar, with the reason it is off in muted text beside it. "This job is
-   closed" (.hidejob, a .secondary button) is the same row under it, with a refusal beside it. */
+/* Apply, under the posting line: a row like .runbar, with the reason it is off in muted text beside it. "Not for me"
+   and "This job is closed" (.hidejob, .secondary buttons) are the same row under it, each with a refusal beside it. */
 #detail .apply,#detail .hidejob{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:18px 0 0;color:var(--muted);font-size:14px}
 #detail .hidejob{margin-top:12px}
 .fit{display:flex;flex-wrap:wrap;align-items:center;gap:10px}

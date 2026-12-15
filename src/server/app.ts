@@ -1,11 +1,11 @@
 import { type Context, Hono } from "hono";
 import type { Database } from "bun:sqlite";
 import { DOCUMENT_KINDS, isDocumentKind } from "../shared/documents";
-import { HIDE_REASONS, isHideReason } from "../shared/hidden";
+import { HIDE_REASONS, isHideReason, isWhyChoice, WHY_WORDS_MAX } from "../shared/hidden";
 import { cleanLine, isRunType, type JobTypesAnswer, MAX_ANSWER, MAX_FOCUS, RUN_TYPES } from "../shared/run";
 import { postingLink } from "../shared/safeLink";
 import { type Job, uncheckedJobs } from "../shared/snapshot";
-import { hideJob, putBackJob, recentRuns, recordEvent, runDocument } from "./db";
+import { hideJob, noteWhy, putBackJob, recentRuns, recordEvent, runDocument } from "./db";
 import { checkDocument, findDocument, type Found } from "./documents";
 import { snapshotAnswer } from "./hiddenJobs";
 import { readJobTypes } from "./jobTypes";
@@ -47,6 +47,18 @@ export function createApp(db: Database, runs = createRuns(db)): Hono {
   app.delete("/api/hidden/:job", (c) =>
     putBackJob(db, c.req.param("job")) ? answerSnapshot(c) : c.json({ problem: "That job isn't hidden." }, 404),
   );
+  // What didn't work, saved on a job already hidden for a reason that asks it (HIDE_REASONS' asksWhy): a choice, the
+  // owner's own words, or both. The job stays hidden whatever is said, and whether anything is.
+  app.put("/api/hidden/:job/why", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { choice?: unknown; words?: unknown } | null;
+    const choice = body?.choice ?? null;
+    if (choice !== null && !isWhyChoice(choice)) return c.json({ problem: "That isn't one of the choices." }, 400);
+    if (body?.words !== undefined && typeof body.words !== "string") return c.json({ problem: "Say it in your own words, as text." }, 400);
+    const words = body?.words?.trim() || null;
+    if (words !== null && words.length > WHY_WORDS_MAX) return c.json({ problem: `That's more than ${WHY_WORDS_MAX} characters.` }, 400);
+    if (choice === null && words === null) return c.json({ problem: "Pick what didn't work, or say it in your own words." }, 400);
+    return noteWhy(db, c.req.param("job"), { choice, words }) ? answerSnapshot(c) : c.json({ problem: "That job isn't hidden as Not for me." }, 404);
+  });
   // One page load. Only an open of the user's own, usable snapshot counts toward the bet; demo opens record nothing.
   // A failed write throws to Hono's default error handler, which logs it and answers 500; the page ignores the answer.
   app.post("/api/opened", (c) => {

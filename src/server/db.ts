@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { localDate } from "../shared/localDate";
 import { DOCUMENT_KINDS, type DocumentKind } from "../shared/documents";
-import { type HideReason, isHideReason } from "../shared/hidden";
+import { HIDE_REASONS, type HideReason, type HideWhy, isHideReason, isWhyChoice } from "../shared/hidden";
 import { DECISIONS, HISTORY_LENGTH, isDrafted, type PastRun, type Question, REFUSAL_REASONS, type Refusal, type Run, type RunDocuments, UNENDED } from "../shared/run";
 import { sessionId } from "./claudeStream";
 import type { StoredCheck } from "./postingChecks";
@@ -45,12 +45,17 @@ export function openDb(path: string): Database {
     if (!columns.has(column!)) db.exec(`ALTER TABLE runs ADD COLUMN ${column} ${type};`);
   }
   // The jobs hidden from Job matches, by job id, with why (a key of HIDE_REASONS in src/shared/hidden.ts, kept as text
-  // so later reasons need no change here) and when, a toISOString() string. Only hideJob and putBackJob write it.
+  // so later reasons need no change here) and when, a toISOString() string. Only hideJob, noteWhy and putBackJob write it.
   db.exec(`CREATE TABLE IF NOT EXISTS hidden_jobs (
     job_id TEXT PRIMARY KEY,
     reason TEXT NOT NULL,
     hidden_at TEXT NOT NULL
   );`);
+  // Added later, for a reason that asks "What didn't work?": the choice (a key of NOT_FOR_ME_WHYS) and the owner's words.
+  const hiddenColumns = new Set((db.query("PRAGMA table_info(hidden_jobs)").all() as { name: string }[]).map((column) => column.name));
+  for (const column of ["why_choice", "why_words"]) {
+    if (!hiddenColumns.has(column)) db.exec(`ALTER TABLE hidden_jobs ADD COLUMN ${column} TEXT;`);
+  }
   // JobSleuth's own checks of job postings (Check them now), by job id, for the posting link checked: clean or flagged,
   // with the guard's verdict and what it found as a JSON list of strings when flagged, and when. Only savePostingCheck
   // writes it; a posting that couldn't be checked is never saved, so its job still needs a check.
@@ -116,14 +121,33 @@ export function putBackJob(db: Database, jobId: string): boolean {
   return db.query("DELETE FROM hidden_jobs WHERE job_id = ?").run(jobId).changes > 0;
 }
 
-/** Every hidden job's id, reason and time, newest first; a row with a reason this JobSleuth doesn't know is left out. */
-export function hiddenRows(db: Database): { jobId: string; reason: HideReason; hiddenAt: string }[] {
-  const rows = db.query("SELECT job_id, reason, hidden_at FROM hidden_jobs ORDER BY hidden_at DESC, rowid DESC").all() as {
+/** The reasons that ask "What didn't work?", and so the only ones noteWhy saves an answer on. */
+const ASKS_WHY = Object.entries(HIDE_REASONS).flatMap(([reason, { asksWhy }]) => (asksWhy ? [reason] : []));
+
+/** Saves what didn't work on a job hidden for a reason that asks it; false when the job isn't hidden for one. */
+export function noteWhy(db: Database, jobId: string, why: HideWhy): boolean {
+  const asks = ASKS_WHY.map(() => "?").join(", ");
+  return db.query(`UPDATE hidden_jobs SET why_choice = ?, why_words = ? WHERE job_id = ? AND reason IN (${asks})`).run(why.choice, why.words, jobId, ...ASKS_WHY).changes > 0;
+}
+
+/**
+ * Every hidden job's id, reason and time, newest first, and what didn't work when the owner said; a row with a reason
+ * this JobSleuth doesn't know is left out, and a choice it doesn't know reads as none.
+ */
+export function hiddenRows(db: Database): { jobId: string; reason: HideReason; hiddenAt: string; why?: HideWhy }[] {
+  const rows = db.query("SELECT job_id, reason, hidden_at, why_choice, why_words FROM hidden_jobs ORDER BY hidden_at DESC, rowid DESC").all() as {
     job_id: string;
     reason: string;
     hidden_at: string;
+    why_choice: string | null;
+    why_words: string | null;
   }[];
-  return rows.flatMap((row) => (isHideReason(row.reason) ? [{ jobId: row.job_id, reason: row.reason, hiddenAt: row.hidden_at }] : []));
+  return rows.flatMap((row) => {
+    if (!isHideReason(row.reason)) return [];
+    const found = { jobId: row.job_id, reason: row.reason, hiddenAt: row.hidden_at };
+    const why = { choice: isWhyChoice(row.why_choice) ? row.why_choice : null, words: row.why_words };
+    return [why.choice === null && why.words === null ? found : { ...found, why }];
+  });
 }
 
 export function recordEvent(db: Database, type: EventType, at = new Date()): void {

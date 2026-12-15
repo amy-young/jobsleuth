@@ -6,7 +6,7 @@ import type { LoadedSnapshot, PayVerdict } from "../shared/snapshot";
 import { FIT_HINT, GAP_LEAD, TOP_MATCH } from "./fit";
 import { type MatchFilters, NO_FILTERS, WORK_STYLE_NOTE } from "./filterAndSortJobs";
 import { HiddenList, JobMatches, NoMatches, ShowRow } from "./JobMatches";
-import { focusTarget, UndoNotice } from "./MatchCards";
+import { focusTarget, UndoNotice, WhyForm } from "./MatchCards";
 import { PAY_VERDICTS } from "./pay";
 import { RunContext, type RunState } from "./RunContext";
 import { fixture, showsRawCode, staleAfter } from "./testHelpers";
@@ -39,6 +39,9 @@ test("every card is a button that opens a dialog, and the one dialog is empty un
   const buttons = html.match(/<li><button type="button" class="job" aria-haspopup="dialog" aria-describedby="[^"]+">/g) ?? [];
   expect(buttons.length).toBe(demo.jobs.length);
   expect(html).not.toContain('<li class="job"');
+  // Not for me is the card's sibling, never inside it: each card's button closes before it.
+  const notForMe = html.match(/<\/button><p class="notforme"><button type="button" class="secondary" aria-label="Not for me: [^"]+">Not for me<\/button><\/p><\/li>/g) ?? [];
+  expect(notForMe.length).toBe(demo.jobs.length);
   expect(html).toMatch(/<\/ol><span id="[^"]+" hidden="">[^<]*<\/span><dialog aria-labelledby="detail-title"><\/dialog><p class="sr-only" role="status"><\/p>$/);
 });
 
@@ -385,11 +388,58 @@ test("with jobs hidden, Hidden jobs (N) under the cards opens the list of them, 
   expect(html.match(/>Put back</g)?.length).toBe(2);
 });
 
+test("a job marked Not for me shows so in Hidden jobs, with what didn't work when it was said", () => {
+  const [first, second] = demo.jobs;
+  const html = renderToStaticMarkup(
+    createElement(HiddenList, {
+      hidden: [
+        { job: first!, reason: "not_for_me", hiddenAt, why: { choice: "location", words: "Five days in the office." } },
+        { job: second!, reason: "not_for_me", hiddenAt },
+      ],
+      onPutBack: () => {},
+    }),
+  );
+  const [said, plain] = html.split("</li>");
+  expect(said).toContain("You marked it Not for me · <time");
+  expect(said).toContain('<span class="said">Location or office days: “Five days in the office.”</span><button type="button" class="secondary">Put back</button>');
+  expect(plain).toContain("You marked it Not for me · <time");
+  expect(plain).not.toContain('class="said"');
+});
+
+test("What didn't work? is an optional form: the five choices, none picked, the owner's words, Done and Skip", () => {
+  const html = renderToStaticMarkup(createElement(WhyForm, { problem: null, onDone: () => {}, onSkip: () => {} }));
+  expect(html).toStartWith('<form class="whyform"><fieldset><legend>What didn&#x27;t work? (optional)</legend>');
+  const choices = [...html.matchAll(/<label><input type="radio" name="choice" value="(\w+)"\/> ([^<]+)<\/label>/g)].map((m) => [m[1], m[2]]);
+  expect(choices).toEqual([
+    ["company", "The company"],
+    ["location", "Location or office days"],
+    ["pay", "Pay"],
+    ["role", "The role"],
+    ["other", "Something else"],
+  ]);
+  expect(html).not.toContain("checked");
+  expect(html).toContain('<label class="words">Tell Claude more, in your own words<textarea name="words" rows="3" maxLength="1000"></textarea></label>');
+  expect(html).toContain('<button type="submit" class="primary">Done</button><button type="button" class="secondary">Skip</button></p></form>');
+  const refused = renderToStaticMarkup(createElement(WhyForm, { problem: "Nope.", onDone: () => {}, onSkip: () => {} }));
+  expect(refused).toContain('<span role="alert">Nope.</span></p></form>');
+});
+
+test("once what didn't work is saved, the Undo notice says so", () => {
+  const job = demo.jobs[0]!;
+  const notice = (saved: boolean) => renderToStaticMarkup(createElement(UndoNotice, { job, problem: null, saved, onUndo: () => {} }));
+  expect(notice(true)).toContain('Undo</button><span> Saved what didn&#x27;t work.</span></p>');
+  expect(notice(false)).not.toContain("Saved");
+});
+
 test("hidden jobs' and the Undo notice's markup shows as text", () => {
   const hostile = fixture("hostile-snapshot.json");
-  const html = renderToStaticMarkup(createElement(HiddenList, { hidden: hiding(...hostile.jobs), onPutBack: () => {} }));
-  const notice = renderToStaticMarkup(createElement(UndoNotice, { job: hostile.jobs[0]!, problem: null, onUndo: () => {} }));
-  for (const markup of [html, notice]) {
+  const words = hostile.jobs[0]!.title;
+  const hidden = hiding(...hostile.jobs).map((entry) => ({ ...entry, reason: "not_for_me" as const, why: { choice: "other" as const, words } }));
+  const html = renderToStaticMarkup(createElement(HiddenList, { hidden, onPutBack: () => {} }));
+  const notice = renderToStaticMarkup(createElement(UndoNotice, { job: hostile.jobs[0]!, problem: null, saved: true, onUndo: () => {} }));
+  const form = renderToStaticMarkup(createElement(WhyForm, { problem: words, onDone: () => {}, onSkip: () => {} }));
+  expect(html).toContain("Something else: “&lt;img");
+  for (const markup of [html, notice, form]) {
     expect(markup).not.toContain("<script");
     expect(markup).not.toContain("<img");
     expect(markup).toContain("&lt;");
@@ -492,4 +542,11 @@ test("the names a check ends with are text, whatever the snapshot put in them", 
   expect(html).not.toContain("<img");
   expect(html).not.toContain("<script");
   expect(html).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt; — &lt;script&gt;alert(1)&lt;/script&gt;");
+});
+
+test("each card says how old its posting is against the snapshot's today, under the location line", () => {
+  const [first] = demo.jobs;
+  const snapshot = { ...demo, jobs: [{ ...first!, postedDate: "2026-10-09" }, ...demo.jobs.slice(1)] };
+  const html = render({ source: "demo", staleAfter, snapshot });
+  expect(card(html, first!.title)).toMatch(/<\/span><\/span><span class="posted">Posted 6 weeks ago<\/span><span class="paychip/);
 });

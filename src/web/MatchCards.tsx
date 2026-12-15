@@ -1,12 +1,14 @@
-import { type MutableRefObject, type RefObject, useId, useRef, useState } from "react";
+import { type FormEvent, type MutableRefObject, type RefObject, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { Job, PostingFinding, Snapshot } from "../shared/snapshot";
+import { HIDE_REASONS, type HideReason, isWhyChoice, NOT_FOR_ME_WHYS, WHY_WORDS_MAX } from "../shared/hidden";
+import type { IsoDate, Job, PostingFinding, Snapshot } from "../shared/snapshot";
 import { FitChip, PayChip, PlaceLine, ScoreChip } from "./chips";
 import { FIT_HINT, fitLabel, TOP_MATCH } from "./fit";
 import type { RankedJob } from "./filterAndSortJobs";
-import { hideMatch, putBack } from "./hiddenClient";
-import { hiddenNotice, UNDO, undoStands } from "./hiddenText";
+import { hideMatch, noteWhy, putBack } from "./hiddenClient";
+import { DONE, hiddenNotice, NOT_FOR_ME, notForMeLabel, SKIP, UNDO, undoStands, WHY_QUESTION, WHY_SAVED, WHY_WORDS_LABEL, whyToSave } from "./hiddenText";
 import { JobDetails } from "./JobDetails";
+import { postedAgeText } from "./postedAge";
 import { useSnapshotChange } from "./snapshotChange";
 
 /** The match cards on screen, by job id: what focus goes back to. */
@@ -22,25 +24,32 @@ export function focusTarget<T>(cards: ReadonlyMap<string, T>, jobId: string | nu
 // The match cards, one per ranked job, in the order given, and the one details dialog they open. The match list and
 // the overview both render these, so a card looks and behaves the same on both. Each card shows its fit rank, the
 // company, the fit label (fit.ts: none without a known verdict and a score), the score chip, the Top match tag, the
-// title, the reason line under it, the location line and the pay chip; every snapshot string is React text.
+// title, the reason line under it, the location line, the posted line (how old the posting is against the snapshot's
+// `today`, postedAge.ts; none when unknown) and the pay chip; every snapshot string is React text.
 // The score's hint (FIT_HINT) shows on hover of the score and on keyboard focus of the card, and is every card's
 // description for screen readers through one hidden copy; the icon and the visible hint are hidden from them, so the
-// card's name reads rank, company, label, score, Top match, title, reason. Nothing inside the button is focusable.
+// card's name reads rank, company, label, score, Top match, title, reason, location, posted. Nothing inside the button is focusable.
 // Each card is a button that opens the job's details in the one modal dialog. Escape and the close button both close
 // it through the dialog's close event, which puts focus back on the card for that job: looked up by job id when the
 // dialog closes, so it is the card on screen now, wherever a search or sort has moved it, else on `fallbackFocus`.
 // The closed dialog keeps the last job's content, hidden, so opening never waits on that event. With no jobs there is
 // no list, and the dialog stays.
-// The dialog's "This job is closed" hides the job: the server answers the snapshot without it, which replaces the one
-// shown (SnapshotChange), the dialog closes, and the Undo notice above the cards says which job was hidden, with focus on
-// its Undo, inside the status region, so the hide is announced. Undo puts the job back and focuses its card, else the
-// fallback. The notice stays until another hide or leaving the screen, and only while its job isn't among the snapshot's
-// visible `jobs` again (undoStands), however it came back. `cards` lets the screen above focus a card, and `opener`
-// open a job's details in the same dialog. A job JobSleuth's own posting check flagged shows what it found (`findings`).
+// "Not for me", a button under each card (in its list item, outside the card's button) and in the dialog, and the
+// dialog's "This job is closed" hide the job, for that reason: the server answers the snapshot without it, which replaces the one shown (SnapshotChange), the dialog
+// closes, and the Undo notice above the cards says which job was hidden, inside the status region, so the hide is
+// announced. Focus goes to its Undo, or, for a reason that asks (HIDE_REASONS' asksWhy), to the first choice of the
+// "What didn't work?" form (WhyForm) under the notice, outside the status region so its labels aren't read out as one.
+// Done saves what was said on the hidden job and adds "Saved what didn't work." to the notice; Skip, Escape or Done with
+// nothing said just close the form. Either way the job stays hidden and focus goes to Undo. Undo puts the job back,
+// the form going with the notice, and focuses its card, else the fallback. The notice stays until another hide or
+// leaving the screen, and only while its job isn't among the snapshot's visible `jobs` again (undoStands), however it
+// came back. `cards` lets the screen above focus a card, and `opener` open a job's details in the same dialog. A job
+// JobSleuth's own posting check flagged shows what it found (`findings`).
 export function MatchCards({
   ranked,
   jobs,
   targets,
+  today,
   findings = [],
   fallbackFocus,
   cards: given,
@@ -50,20 +59,25 @@ export function MatchCards({
   /** The snapshot's visible jobs, whatever is shown. */
   jobs: readonly Job[];
   targets: Snapshot["targets"];
+  today: IsoDate;
   findings?: readonly PostingFinding[];
   fallbackFocus?: RefObject<HTMLElement>;
   cards?: Cards;
   opener?: Opener;
 }) {
   const [openJob, setOpenJob] = useState<Job | null>(null);
-  const [hidden, setHidden] = useState<{ job: Job; problem: string | null } | null>(null);
+  const [hidden, setHidden] = useState<Hidden | null>(null);
+  // A card's own Not for me refused, beside that card's button.
+  const [refused, setRefused] = useState<{ jobId: string; problem: string } | null>(null);
   const change = useSnapshotChange();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const undoRef = useRef<HTMLButtonElement>(null);
   const own = useRef(new Map<string, HTMLButtonElement>());
   const cards = given ?? own;
   const openId = useRef<string | null>(null);
-  const toUndo = useRef(false);
+  const firstWhy = useRef<HTMLInputElement>(null);
+  // Where focus goes once the dialog closes on a hide: Undo, or the form's first choice. Null when it closed otherwise.
+  const afterHide = useRef<RefObject<HTMLElement> | null>(null);
   const hintId = useId();
 
   const open = (job: Job) => {
@@ -74,30 +88,55 @@ export function MatchCards({
   };
   if (opener) opener.current = open;
   const focusCard = (jobId: string | null) => focusTarget<HTMLElement>(cards.current, jobId, fallbackFocus?.current ?? null)?.focus();
-  // The card is gone once its job is hidden, so the dialog then hands focus to Undo instead.
+  // The card is gone once its job is hidden, so the dialog then hands focus to Undo or the form instead.
   const restoreFocus = () => {
-    if (toUndo.current) undoRef.current?.focus();
+    if (afterHide.current) afterHide.current.current?.focus();
     else focusCard(openId.current);
-    toUndo.current = false;
+    afterHide.current = null;
   };
-  const hide = async (job: Job) => {
-    const done = await hideMatch(job.id, "marked_closed");
+  const hide = async (job: Job, reason: HideReason) => {
+    const done = await hideMatch(job.id, reason);
     if ("problem" in done) return done.problem;
+    const { asksWhy } = HIDE_REASONS[reason];
     flushSync(() => {
-      setHidden({ job, problem: null });
+      setHidden({ job, problem: null, asking: asksWhy, whyProblem: null, saved: false });
+      setRefused(null);
       change(done.answer);
     });
-    // Closed while the server was asked, the dialog has no close to come, so focus goes to Undo now.
+    const next = asksWhy ? firstWhy : undoRef;
+    // Closed while the server was asked, or hidden from its card, there is no close to come, so focus moves now.
     if (dialogRef.current?.open) {
-      toUndo.current = true;
+      afterHide.current = next;
       dialogRef.current.close();
-    } else undoRef.current?.focus();
+    } else next.current?.focus();
     return null;
+  };
+  const hideFromCard = async (job: Job) => {
+    const problem = await hide(job, "not_for_me");
+    if (problem !== null) setRefused({ jobId: job.id, problem });
+  };
+  // The form closes, by Skip or once Done is saved; focus goes to Undo, still on screen.
+  const closeWhy = (saved: boolean) => {
+    flushSync(() => setHidden((h) => h && { ...h, asking: false, whyProblem: null, saved }));
+    undoRef.current?.focus();
+  };
+  const saveWhy = async (job: Job, form: HTMLFormElement) => {
+    const data = new FormData(form);
+    const choice = data.get("choice");
+    const why = whyToSave(isWhyChoice(choice) ? choice : null, String(data.get("words") ?? ""));
+    if (why === null) return closeWhy(false);
+    const done = await noteWhy(job.id, why);
+    if ("problem" in done) {
+      setHidden((h) => h && { ...h, whyProblem: done.problem });
+      return;
+    }
+    flushSync(() => change(done.answer));
+    closeWhy(true);
   };
   const undo = async (job: Job) => {
     const done = await putBack(job.id);
     if ("problem" in done) {
-      setHidden({ job, problem: done.problem });
+      setHidden((h) => h && { ...h, problem: done.problem });
       return;
     }
     flushSync(() => {
@@ -106,18 +145,23 @@ export function MatchCards({
     });
     focusCard(job.id);
   };
+  const stands = hidden !== null && undoStands(hidden.job.id, jobs);
 
   return (
     <>
       {/* Always on the page, so screen readers announce what is put in it. */}
       <div className="undo" role="status">
-        {hidden && undoStands(hidden.job.id, jobs) && <UndoNotice job={hidden.job} problem={hidden.problem} undoRef={undoRef} onUndo={() => void undo(hidden.job)} />}
+        {stands && <UndoNotice job={hidden.job} problem={hidden.problem} saved={hidden.saved} undoRef={undoRef} onUndo={() => void undo(hidden.job)} />}
       </div>
+      {stands && hidden.asking && (
+        <WhyForm key={hidden.job.id} problem={hidden.whyProblem} firstRef={firstWhy} onDone={(form) => void saveWhy(hidden.job, form)} onSkip={() => closeWhy(false)} />
+      )}
       {ranked.length > 0 && (
         <>
           <ol className="grid">
             {ranked.map(({ job, rank, top }) => {
               const fit = fitLabel(job);
+              const age = postedAgeText(job.postedDate, today);
               return (
                 <li key={job.id}>
                   <button
@@ -145,8 +189,24 @@ export function MatchCards({
                     <span className="title">{job.title}</span>
                     {fit?.line && <span className="reason">{fit.line}</span>}
                     <PlaceLine job={job} />
+                    {age && <span className="posted">{age}</span>}
                     <PayChip pay={job.pay} targets={targets} />
                   </button>
+                  <p className="notforme">
+                    <button
+                      type="button"
+                      className="secondary"
+                      aria-label={notForMeLabel(job)}
+                      // Pressing it leaves focus where it is. A card with keyboard focus shows its score hint, which
+                      // takes room; were the press to take focus, the hint would close and move this button out from
+                      // under the pointer before the release, and the click would be lost.
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => void hideFromCard(job)}
+                    >
+                      {NOT_FOR_ME}
+                    </button>
+                    {refused?.jobId === job.id && <span role="alert">{refused.problem}</span>}
+                  </p>
                 </li>
               );
             })}
@@ -157,21 +217,35 @@ export function MatchCards({
         </>
       )}
       <dialog ref={dialogRef} aria-labelledby="detail-title" onClose={restoreFocus}>
-        {openJob && <JobDetails job={openJob} targets={targets} finding={findings.find(({ jobId }) => jobId === openJob.id)} onHide={hide} />}
+        {openJob && <JobDetails job={openJob} targets={targets} today={today} finding={findings.find(({ jobId }) => jobId === openJob.id)} onHide={hide} />}
       </dialog>
     </>
   );
 }
 
-/** Which job was just hidden, as text, with Undo, and why Undo failed when it did. Hook-free. */
+/** The job just hidden, with whether its Undo failed, and, for a reason that asks, the "What didn't work?" form's state. */
+interface Hidden {
+  job: Job;
+  problem: string | null;
+  asking: boolean;
+  whyProblem: string | null;
+  saved: boolean;
+}
+
+/**
+ * Which job was just hidden, as text, with Undo, and why Undo failed when it did; once what didn't work is saved, that
+ * it was. Hook-free.
+ */
 export function UndoNotice({
   job,
   problem,
+  saved = false,
   undoRef,
   onUndo,
 }: {
   job: Job;
   problem: string | null;
+  saved?: boolean;
   undoRef?: RefObject<HTMLButtonElement>;
   onUndo: () => void;
 }) {
@@ -181,7 +255,57 @@ export function UndoNotice({
       <button ref={undoRef} type="button" className="clear" onClick={onUndo}>
         {UNDO}
       </button>
+      {saved && <span> {WHY_SAVED}</span>}
       {problem !== null && <span role="alert">{problem}</span>}
     </p>
+  );
+}
+
+/**
+ * "What didn't work? (optional)": the choices as radios, none picked, and the owner's own words. Done hands over the
+ * form, Skip and Escape close it; a refusal of Done shows in an alert line and the form stays. The fields are the
+ * browser's own, read once on Done, so it is hook-free.
+ */
+export function WhyForm({
+  problem,
+  firstRef,
+  onDone,
+  onSkip,
+}: {
+  problem: string | null;
+  firstRef?: RefObject<HTMLInputElement>;
+  onDone: (form: HTMLFormElement) => void;
+  onSkip: () => void;
+}) {
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    onDone(event.currentTarget);
+  };
+  return (
+    <form className="whyform" onSubmit={submit} onKeyDown={(event) => event.key === "Escape" && onSkip()}>
+      <fieldset>
+        <legend>{WHY_QUESTION}</legend>
+        <span className="choices">
+          {Object.entries(NOT_FOR_ME_WHYS).map(([key, words], i) => (
+            <label key={key}>
+              <input ref={i === 0 ? firstRef : undefined} type="radio" name="choice" value={key} /> {words}
+            </label>
+          ))}
+        </span>
+        <label className="words">
+          {WHY_WORDS_LABEL}
+          <textarea name="words" rows={3} maxLength={WHY_WORDS_MAX} />
+        </label>
+      </fieldset>
+      <p className="whyactions">
+        <button type="submit" className="primary">
+          {DONE}
+        </button>
+        <button type="button" className="secondary" onClick={onSkip}>
+          {SKIP}
+        </button>
+        {problem !== null && <span role="alert">{problem}</span>}
+      </p>
+    </form>
   );
 }

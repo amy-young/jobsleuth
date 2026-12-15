@@ -3,7 +3,7 @@ import { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { countDrafted, countFinished, hiddenRows, hideJob, interruptLeftovers, openDb, postingCheckRows, putBackJob, recentRuns, recordEvent, runDocument, savePostingCheck, saveRun, summarizeEvents, waitingRun } from "./db";
+import { countDrafted, countFinished, hiddenRows, hideJob, interruptLeftovers, noteWhy, openDb, postingCheckRows, putBackJob, recentRuns, recordEvent, runDocument, savePostingCheck, saveRun, summarizeEvents, waitingRun } from "./db";
 import { localDate } from "../shared/localDate";
 import type { Run } from "../shared/run";
 import { PROFILE_FILES } from "./runPolicy";
@@ -275,6 +275,53 @@ test("a hidden job saved with a reason this JobSleuth doesn't know is left out",
   db.query("INSERT INTO hidden_jobs (job_id, reason, hidden_at) VALUES ('j1', 'later_reason', ?)").run(at(14, 9).toISOString());
   hideJob(db, "j2", "marked_closed", at(14, 10));
   expect(hiddenRows(db).map((row) => row.jobId)).toEqual(["j2"]);
+});
+
+test("what didn't work is saved on a job hidden as Not for me, and goes with it on Put back", () => {
+  hideJob(db, "j1", "not_for_me", at(14, 9));
+  hideJob(db, "j2", "marked_closed", at(14, 10));
+  const why = { choice: "location" as const, words: "Five days in the office." };
+  expect(noteWhy(db, "j1", why)).toBe(true);
+  expect(noteWhy(db, "j2", why)).toBe(false);
+  expect(noteWhy(db, "jnobody", why)).toBe(false);
+  expect(hiddenRows(db)).toEqual([
+    { jobId: "j2", reason: "marked_closed", hiddenAt: at(14, 10).toISOString() },
+    { jobId: "j1", reason: "not_for_me", hiddenAt: at(14, 9).toISOString(), why },
+  ]);
+  expect(putBackJob(db, "j1")).toBe(true);
+  hideJob(db, "j1", "not_for_me", at(15, 9));
+  expect(hiddenRows(db).find((row) => row.jobId === "j1")).toEqual({ jobId: "j1", reason: "not_for_me", hiddenAt: at(15, 9).toISOString() });
+});
+
+test("a saved choice this JobSleuth doesn't know reads as none", () => {
+  hideJob(db, "j1", "not_for_me", at(14, 9));
+  hideJob(db, "j2", "not_for_me", at(14, 10));
+  db.query("UPDATE hidden_jobs SET why_choice = 'later_choice', why_words = ? WHERE job_id = 'j1'").run("Too far.");
+  db.query("UPDATE hidden_jobs SET why_choice = 'later_choice' WHERE job_id = 'j2'").run();
+  expect(hiddenRows(db)).toEqual([
+    { jobId: "j2", reason: "not_for_me", hiddenAt: at(14, 10).toISOString() },
+    { jobId: "j1", reason: "not_for_me", hiddenAt: at(14, 9).toISOString(), why: { choice: null, words: "Too far." } },
+  ]);
+});
+
+test("hidden jobs made before what didn't work was kept gain its columns, keep their rows, and keep a why across reopening", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hidden-why-db-"));
+  const path = join(dir, "app.db");
+  const old = new Database(path, { create: true });
+  old.exec("CREATE TABLE hidden_jobs (job_id TEXT PRIMARY KEY, reason TEXT NOT NULL, hidden_at TEXT NOT NULL);");
+  old.query("INSERT INTO hidden_jobs (job_id, reason, hidden_at) VALUES ('j1', 'marked_closed', ?)").run(at(14, 9).toISOString());
+  old.close();
+  const first = openDb(path);
+  hideJob(first, "j2", "not_for_me", at(14, 10));
+  expect(noteWhy(first, "j2", { choice: "company", words: null })).toBe(true);
+  first.close();
+  const again = openDb(path);
+  expect(hiddenRows(again)).toEqual([
+    { jobId: "j2", reason: "not_for_me", hiddenAt: at(14, 10).toISOString(), why: { choice: "company", words: null } },
+    { jobId: "j1", reason: "marked_closed", hiddenAt: at(14, 9).toISOString() },
+  ]);
+  again.close(); // close before deleting: Windows refuses to delete an open file
+  rmSync(dir, { recursive: true, force: true });
 });
 
 test("hidden jobs survive reopening the file, and the table is added to a file made before it", () => {

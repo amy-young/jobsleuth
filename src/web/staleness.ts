@@ -1,16 +1,14 @@
-import { localDate } from "../shared/localDate";
+import { daysBetween, localDate } from "../shared/localDate";
 import type { LoadedSnapshot } from "../shared/snapshot";
 import { formatSnapshotDate } from "./formatSnapshotDate";
 
-const DAY_MS = 86_400_000;
-
 /**
  * Whole local calendar days from the snapshot's `today` (YYYY-MM-DD) to the local date of `now`.
- * Both are bare dates, which Date.parse reads as UTC midnight, so daylight saving cannot shift the count.
+ * Counted as daysBetween does, so daylight saving cannot shift it.
  * NaN when `today` is not a date.
  */
 export function snapshotAgeDays(today: string, now: Date): number {
-  return Math.round((Date.parse(localDate(now)) - Date.parse(today)) / DAY_MS);
+  return daysBetween(today, localDate(now));
 }
 
 /** What the page says about the snapshot's age and the threshold the server used. */
