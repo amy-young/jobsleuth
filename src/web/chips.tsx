@@ -1,17 +1,27 @@
 import type { ReactNode } from "react";
 import type { Job, Snapshot, Url } from "../shared/snapshot";
+import type { FitLabel } from "./fit";
 import { locationChip, placeText } from "./location";
 import { payChip } from "./pay";
 import { safeLink } from "../shared/safeLink";
 
 // The markup of each chip, of the place line and of a posting link, shared by the screens that show them.
-// The words and tones come from pay.ts and location.ts; every snapshot string is React text.
+// The words and tones come from pay.ts, location.ts and fit.ts; every snapshot string is React text.
 
 /** What a job without a fit score is called, on its chip and wherever else its score would show. */
 export const NOT_SCORED = "Not scored";
 
 export function ScoreChip({ score }: { score: number | null }) {
   return score === null ? <span className="score none">{NOT_SCORED}</span> : <span className="score">{score} fit</span>;
+}
+
+/** A match card's fit label: the decorative icon, hidden from screen readers, and the words. */
+export function FitChip({ label }: { label: FitLabel }) {
+  return (
+    <span className={`fitlabel ${label.tone}`}>
+      <span aria-hidden="true">{label.icon}</span> {label.text}
+    </span>
+  );
 }
 
 export function PayChip({ pay, targets }: { pay: Job["pay"]; targets: Snapshot["targets"] }) {
