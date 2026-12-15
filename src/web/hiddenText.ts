@@ -26,6 +26,9 @@ export function hiddenWhen(hiddenAt: string): string {
   return time === null ? "Hidden" : `Hidden ${time}`;
 }
 
+/** Whether the Undo notice for this job still stands: only while the job isn't among the visible ones again. */
+export const undoStands = (jobId: string, visible: readonly Job[]) => !visible.some((job) => job.id === jobId);
+
 /**
  * Which entry's Put back takes focus once this one is put back: the next entry's, else the one before; null when it was
  * the last, and focus goes to the job's card instead.

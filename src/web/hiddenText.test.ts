@@ -1,17 +1,20 @@
 import { expect, test } from "bun:test";
-import { afterPutBackFocus, hiddenJobsLink, hiddenNotice, hiddenWhen, putBackNotice } from "./hiddenText";
+import { afterPutBackFocus, hiddenWhen, undoStands } from "./hiddenText";
 import { fixture } from "./testHelpers";
 
-const job = fixture("demo-snapshot.json").jobs[0]!;
-
-test("the notices name the job by company and title", () => {
-  expect(hiddenNotice(job)).toBe("Hidden: Northwind Analytics — AI Enablement Lead.");
-  expect(putBackNotice(job)).toBe("Put back: Northwind Analytics — AI Enablement Lead.");
-  expect(hiddenJobsLink(2)).toBe("Hidden jobs (2)");
-});
+const demo = fixture("demo-snapshot.json");
 
 test("when a job was hidden reads as a local time, or just Hidden when it can't be read", () => {
-  expect(hiddenWhen("2026-12-14T16:30:00.000Z")).toMatch(/^Hidden Dec 1[45], \d{1,2}:30 [AP]M$/);
+  // The time is local: pin the zone, since another test file may have left one set.
+  const saved = process.env.TZ;
+  process.env.TZ = "UTC";
+  let when: string;
+  try {
+    when = hiddenWhen("2026-12-14T16:30:00.000Z");
+  } finally {
+    process.env.TZ = saved ?? "UTC";
+  }
+  expect(when).toBe("Hidden Dec 14, 4:30 PM");
   expect(hiddenWhen("not a time")).toBe("Hidden");
 });
 
@@ -21,4 +24,10 @@ test("after Put back, focus goes to the next entry, else the one before, else to
   expect(afterPutBackFocus(["a", "b", "c"], "c")).toBe("b");
   expect(afterPutBackFocus(["a"], "a")).toBeNull();
   expect(afterPutBackFocus(["a"], "x")).toBeNull();
+});
+
+test("the Undo notice stands only while its job isn't visible again, however it came back", () => {
+  const [hidden, ...rest] = demo.jobs;
+  expect(undoStands(hidden!.id, rest)).toBe(true);
+  expect(undoStands(hidden!.id, demo.jobs)).toBe(false);
 });

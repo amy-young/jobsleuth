@@ -5,7 +5,7 @@ import { FitChip, PayChip, PlaceLine, ScoreChip } from "./chips";
 import { FIT_HINT, fitLabel, TOP_MATCH } from "./fit";
 import type { RankedJob } from "./filterAndSortJobs";
 import { hideMatch, putBack } from "./hiddenClient";
-import { hiddenNotice, UNDO } from "./hiddenText";
+import { hiddenNotice, UNDO, undoStands } from "./hiddenText";
 import { JobDetails } from "./JobDetails";
 import { useSnapshotChange } from "./snapshotChange";
 
@@ -32,14 +32,18 @@ export function focusTarget<T>(cards: ReadonlyMap<string, T>, jobId: string | nu
 // The dialog's "This job is closed" hides the job: the server answers the snapshot without it, which replaces the one
 // shown (SnapshotChange), the dialog closes, and the Undo notice above the cards says which job was hidden, with focus on
 // its Undo, inside the status region, so the hide is announced. Undo puts the job back and focuses its card, else the
-// fallback. The notice stays until Undo, another hide, or leaving the screen. `cards` lets the screen above focus a card.
+// fallback. The notice stays until another hide or leaving the screen, and only while its job isn't among the snapshot's
+// visible `jobs` again (undoStands), however it came back. `cards` lets the screen above focus a card.
 export function MatchCards({
   ranked,
+  jobs,
   targets,
   fallbackFocus,
   cards: given,
 }: {
   ranked: RankedJob[];
+  /** The snapshot's visible jobs, whatever is shown. */
+  jobs: readonly Job[];
   targets: Snapshot["targets"];
   fallbackFocus?: RefObject<HTMLElement>;
   cards?: Cards;
@@ -99,7 +103,7 @@ export function MatchCards({
     <>
       {/* Always on the page, so screen readers announce what is put in it. */}
       <div className="undo" role="status">
-        {hidden && <UndoNotice job={hidden.job} problem={hidden.problem} undoRef={undoRef} onUndo={() => void undo(hidden.job)} />}
+        {hidden && undoStands(hidden.job.id, jobs) && <UndoNotice job={hidden.job} problem={hidden.problem} undoRef={undoRef} onUndo={() => void undo(hidden.job)} />}
       </div>
       {ranked.length > 0 && (
         <>

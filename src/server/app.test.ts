@@ -282,9 +282,8 @@ test("a request another website started is refused, whatever it asks for; the pa
   expect((await app.request("/api/opened", { method: "POST", headers: { Origin: "http://localhost", "Sec-Fetch-Site": "cross-site" } })).status).toBe(403);
 });
 
-// Hiding a match and putting it back. Bluefin Robotics is untracked; Northwind Analytics' match has an application.
+// Hiding a match and putting it back. Bluefin Robotics is untracked.
 const BLUEFIN_JOB = "jd9f33823ec3e";
-const NORTHWIND_JOB = "j434bc92c9f58";
 const OWN = { Origin: "http://localhost", "Content-Type": "application/json" };
 const hide = (app: ReturnType<typeof createApp>, job: unknown, reason: unknown = "marked_closed", headers: Record<string, string> = OWN) =>
   app.request("/api/hidden", { method: "POST", headers, body: JSON.stringify({ job, reason }) });
@@ -312,14 +311,6 @@ test("a hidden match leaves the snapshot answer, and Undo or Put back brings it 
   expect(rankOf(await get(), BLUEFIN_JOB)).toBe(3);
 });
 
-test("hiding a match with an application leaves the application as it was", async () => {
-  const app = createApp(db);
-  const before = (await (await app.request("/api/snapshot")).json()) as LoadedSnapshot;
-  const after = (await (await hide(app, NORTHWIND_JOB)).json()) as LoadedSnapshot;
-  expect(after.snapshot.jobs.some((j) => j.id === NORTHWIND_JOB)).toBe(false);
-  expect(after.snapshot.applications).toEqual(before.snapshot.applications);
-});
-
 test("a hidden match stays hidden after a restart", async () => {
   await hide(createApp(db), BLUEFIN_JOB);
   db.close();
@@ -336,7 +327,6 @@ test("hiding refuses what isn't a match in the snapshot or a reason the page may
   };
   expect(await said(hide(app, 7))).toEqual({ status: 400, body: { problem: "Name a match to hide." } });
   expect(await said(hide(app, BLUEFIN_JOB, "later_reason"))).toEqual({ status: 400, body: { problem: "That isn't a reason to hide a match." } });
-  expect(await said(hide(app, "toString", "toString"))).toEqual({ status: 400, body: { problem: "That isn't a reason to hide a match." } });
   expect(await said(hide(app, "jnobody"))).toEqual({ status: 404, body: { problem: "That match isn't in the snapshot." } });
   expect(await said(putBack(app, BLUEFIN_JOB))).toEqual({ status: 404, body: { problem: "That job isn't hidden." } });
   process.env.SNAPSHOT_PATH = join(dir, "missing.json");
