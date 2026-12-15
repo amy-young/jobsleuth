@@ -22,7 +22,7 @@ test("the reader is started in exactly the form JobSleuth's policy lets a run st
 
 test("each kind of posting comes to closed, open, on a site that doesn't say, or couldn't be checked, and only the closed banner is closed", async () => {
   const outcomes = await Promise.all(
-    ["/closed/a", "/open/a", "/signin/a", "/likely/a", "/missing/a", "/error/a", "/no-status/a"].map(async (path) => [path, closedOutcome(await readPosting(JOB_SEARCH, at(path)))]),
+    ["/closed/a", "/open/a", "/signin/a", "/likely/a", "/missing/a", "/error/a", "/no-status/a", "/open/nodescription/a", "/nodescription/a", "/closed/nodescription/a"].map(async (path) => [path, closedOutcome(await readPosting(JOB_SEARCH, at(path)))]),
   );
   expect(Object.fromEntries(outcomes)).toEqual({
     "/closed/a": "closed",
@@ -32,6 +32,11 @@ test("each kind of posting comes to closed, open, on a site that doesn't say, or
     "/missing/a": "unchecked",
     "/error/a": "unchecked",
     "/no-status/a": "silent", // read whole, on a site that doesn't say
+    // The reader's "(no description)": a sign-in page, not a posting that was read, whatever its Status says...
+    "/open/nodescription/a": "unchecked",
+    "/nodescription/a": "unchecked",
+    // ...except the closed banner, which still hides the job.
+    "/closed/nodescription/a": "closed",
   });
 });
 

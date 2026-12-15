@@ -35,5 +35,13 @@ export function endingText({ total, clear, flagged, unloaded }: { total: number;
   };
 }
 
+/**
+ * What the details of a job the check flagged say first, in plain words that fit any of what the guard looks for:
+ * text that reads like instructions to an AI tool, hidden or invisible text, hidden links. Calm, as the notice is.
+ */
+export const FLAGGED_POSTING =
+  "This posting has text that reads like instructions to an AI tool, or text or links hidden from view. Its score could be wrong, so read the posting yourself.";
+export const FOUND_HEADING = "What the check found:";
+
 /** A job the check names, as text: "Company — Title". */
 export const checkedName = ({ company, title }: { company: string; title: string }) => `${company} — ${title}`;

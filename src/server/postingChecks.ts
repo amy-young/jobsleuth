@@ -3,7 +3,7 @@ import type { PostingCheck, PostingCheckAnswer } from "../shared/postingCheck";
 import type { Job, LoadedSnapshot, PostingFinding } from "../shared/snapshot";
 import { pythonProgram } from "./claudeCommand";
 import { savePostingCheck } from "./db";
-import { type PostingRead, readPosting } from "./postingReader";
+import { type PostingRead, postingWasRead, readPosting } from "./postingReader";
 import { pythonProblem } from "./runTrouble";
 import { jobSearchDir, needsFolder } from "./snapshot";
 import type { Work } from "./work";
@@ -16,7 +16,7 @@ import type { Work } from "./work";
 // still needs a check. The posting's text is never kept. The check itself is held in memory only.
 
 /** What one posting's check came to: clean, flagged with what the guard found, or the posting couldn't be checked. */
-export type CheckOutcome = { result: "clean" } | { result: "flagged"; verdict: string; found: string[] } | { result: "unloaded" };
+export type CheckOutcome = { result: "clean" } | { result: "flagged"; found: string[] } | { result: "unloaded" };
 
 /** The guard's lists of what it found, as AI Job Search's posting_guard.py names them in its findings JSON. */
 const FINDINGS = ["instruction_like", "invisible_text", "homoglyph_runs", "hidden_urls", "hidden_blocks"] as const;
@@ -29,12 +29,13 @@ const cut = (text: string) => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEX
 /**
  * What a read means for the hidden-text check. The guard's warning verdict is flagged, as AI Job Search's own Rank
  * treats it. Its clean verdict is clean: the guard says clean only of text it judged, and says refused when it had none.
- * Anything else couldn't be checked: a posting that didn't load, a timeout, a slow-down, no reader, a refusal.
+ * Anything else couldn't be checked: a posting that didn't load or wasn't read (postingWasRead), a timeout, a
+ * slow-down, no reader, a refusal.
  */
 export function guardOutcome(read: PostingRead): CheckOutcome {
-  if (read.kind !== "read") return { result: "unloaded" };
+  if (!postingWasRead(read)) return { result: "unloaded" };
   const verdict = read.verdict.split("\n")[0]!.trim();
-  if (verdict.startsWith("posting_guard: ⚠")) return { result: "flagged", verdict: cut(verdict), found: foundIn(read.findings) };
+  if (verdict.startsWith("posting_guard: ⚠")) return { result: "flagged", found: foundIn(read.findings) };
   return verdict.startsWith("posting_guard: clean") ? { result: "clean" } : { result: "unloaded" };
 }
 
@@ -66,7 +67,7 @@ export function withChecks(loaded: LoadedSnapshot, rows: StoredCheck[]): LoadedS
   const jobs = loaded.snapshot.jobs.map((job) => {
     const row = byId.get(job.id);
     if (job.postingCheck !== "not_run" || !row || row.url !== job.url) return job;
-    if (row.outcome.result === "flagged") postingChecks.push({ jobId: job.id, verdict: row.outcome.verdict, found: row.outcome.found, checkedAt: row.checkedAt });
+    if (row.outcome.result === "flagged") postingChecks.push({ jobId: job.id, found: row.outcome.found, checkedAt: row.checkedAt });
     return { ...job, postingCheck: row.outcome.result };
   });
   return { ...loaded, snapshot: { ...loaded.snapshot, jobs }, postingChecks };

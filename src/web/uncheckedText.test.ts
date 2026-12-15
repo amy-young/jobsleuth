@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { checkedName, checkingText, endingText, uncheckedBody, uncheckedHeading } from "./uncheckedText";
+import { checkedName, checkingText, endingText, FLAGGED_POSTING, FOUND_HEADING, uncheckedBody, uncheckedHeading } from "./uncheckedText";
 
 test("the notice is worded for one posting and for several", () => {
   expect(uncheckedHeading(1)).toBe("1 job posting still needs a check");
@@ -11,7 +11,7 @@ test("the notice is worded for one posting and for several", () => {
 
 test("it stays calm: none of the alarming words", () => {
   for (const n of [1, 2]) {
-    const words = `${uncheckedHeading(n)} ${uncheckedBody(n)}`.toLowerCase();
+    const words = `${uncheckedHeading(n)} ${uncheckedBody(n)} ${FLAGGED_POSTING} ${FOUND_HEADING}`.toLowerCase();
     for (const banned of ["blocked", "refused", "never allowed", "for safety"]) expect({ n, banned, found: words.includes(banned) }).toEqual({ n, banned, found: false });
   }
 });

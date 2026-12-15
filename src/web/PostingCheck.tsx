@@ -1,4 +1,5 @@
 import { type RefObject, useCallback, useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { CheckedJob, PostingCheck as Check, PostingCheckAnswer } from "../shared/postingCheck";
 import { isGoing } from "../shared/run";
 import { type Job, uncheckedJobs } from "../shared/snapshot";
@@ -31,6 +32,8 @@ export function PostingCheckView({
   onCheck,
   onOpen,
   onClose,
+  checkRef,
+  closeRef,
 }: {
   /** The snapshot's visible jobs: the notice counts those that need a check, and a flagged name opens one of them. */
   jobs: readonly Job[];
@@ -42,6 +45,8 @@ export function PostingCheckView({
   onCheck: (jobIds: string[]) => void;
   onOpen: (job: Job, from: HTMLElement) => void;
   onClose: () => void;
+  checkRef?: RefObject<HTMLButtonElement>;
+  closeRef?: RefObject<HTMLButtonElement>;
 }) {
   const reasonId = useId();
   const statusId = useId();
@@ -54,6 +59,7 @@ export function PostingCheckView({
           {unchecked.length > 0 && (
             <p className="checknow">
               <button
+                ref={checkRef}
                 type="button"
                 className="secondary"
                 disabled={!checking && reason !== null}
@@ -69,7 +75,7 @@ export function PostingCheckView({
           {problem !== null && <p role="alert">{problem}</p>}
           <div id={statusId} className="checkstatus" role="status">
             {check?.status === "checking" && <p>{checkingText(check.at, check.total)}</p>}
-            {check?.status === "done" && <CheckEnding check={check} jobs={jobs} onOpen={onOpen} onClose={onClose} />}
+            {check?.status === "done" && <CheckEnding check={check} jobs={jobs} onOpen={onOpen} onClose={onClose} closeRef={closeRef} />}
           </div>
         </>
       )}
@@ -78,7 +84,19 @@ export function PostingCheckView({
 }
 
 /** How a posting check ended, in its words (endingText), with the jobs it names and Close. Hook-free. */
-export function CheckEnding({ check, jobs, onOpen, onClose }: { check: Check; jobs: readonly Job[]; onOpen: (job: Job, from: HTMLElement) => void; onClose: () => void }) {
+export function CheckEnding({
+  check,
+  jobs,
+  onOpen,
+  onClose,
+  closeRef,
+}: {
+  check: Check;
+  jobs: readonly Job[];
+  onOpen: (job: Job, from: HTMLElement) => void;
+  onClose: () => void;
+  closeRef?: RefObject<HTMLButtonElement>;
+}) {
   const words = endingText(check);
   const byId = new Map(jobs.map((job) => [job.id, job]));
   const opener = (named: CheckedJob) => {
@@ -98,7 +116,7 @@ export function CheckEnding({ check, jobs, onOpen, onClose }: { check: Check; jo
       {words.unloaded && <p>{words.unloaded}</p>}
       {check.unloaded.length > 0 && <CheckedList named={check.unloaded} show={(named) => <span>{checkedName(named)}</span>} />}
       <p>
-        <button type="button" className="secondary" onClick={onClose}>
+        <button ref={closeRef} type="button" className="secondary" onClick={onClose}>
           {CHECK_CLOSE}
         </button>
       </p>
@@ -118,8 +136,9 @@ function CheckedList({ named, show }: { named: CheckedJob[]; show: (named: Check
 
 // Follows the check on the server: once when shown and whenever the page is looked at, so a reload picks up a check in
 // progress, and every second while one goes. When one this page watched ends, the snapshot is fetched again and shown
-// as hide and Put back show theirs, so the count and the details follow what was kept. A closed ending stays closed
-// for the tab (sessionStorage), and Close moves focus to `fallbackFocus`.
+// as hide and Put back show theirs, so the count and the details follow what was kept; when focus was on Check them
+// now, which goes once every posting is clear, it moves to the ending's Close, so it never falls to the page. A closed
+// ending stays closed for the tab (sessionStorage), and Close moves focus to `fallbackFocus`.
 export function PostingCheck({
   jobs,
   onOpen,
@@ -135,13 +154,22 @@ export function PostingCheck({
   const [problem, setProblem] = useState<string | null>(null);
   const [dismissed, setDismissed] = useSessionState<string | null>("jobsleuth.check.dismissed", (value) => (typeof value === "string" ? value : null));
   const watched = useRef(false);
+  const checkRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
 
   const hear = useCallback(
     (next: PostingCheckAnswer) => {
       const going = next.check?.status === "checking";
-      if (!going && watched.current) void fetchSnapshot().then((loaded) => "snapshot" in loaded && change(loaded), () => {});
+      const ended = !going && watched.current;
       watched.current = going;
-      setAnswer(next);
+      if (!ended) {
+        setAnswer(next);
+        return;
+      }
+      const refocus = checkRef.current !== null && document.activeElement === checkRef.current;
+      flushSync(() => setAnswer(next));
+      if (refocus) closeRef.current?.focus();
+      void fetchSnapshot().then((loaded) => "snapshot" in loaded && change(loaded), () => {});
     },
     [change],
   );
@@ -185,6 +213,8 @@ export function PostingCheck({
         setDismissed(check?.id ?? null);
         fallbackFocus.current?.focus();
       }}
+      checkRef={checkRef}
+      closeRef={closeRef}
     />
   );
 }

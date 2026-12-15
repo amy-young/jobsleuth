@@ -220,12 +220,11 @@ export interface LoadedSnapshot {
 }
 
 /**
- * What JobSleuth's own posting check found in one job's posting: AI Job Search's posting guard's verdict line and the
- * lines it found, as it wrote them, never markup.
+ * What JobSleuth's own posting check found in one job's posting it flagged: the lines AI Job Search's posting guard
+ * found, as it wrote them, never markup.
  */
 export interface PostingFinding {
   jobId: Id;
-  verdict: string;
   found: string[];
   checkedAt: string;
 }

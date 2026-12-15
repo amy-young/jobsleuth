@@ -65,13 +65,12 @@ export function openDb(path: string): Database {
     checked_at TEXT NOT NULL
   );`);
   // JobSleuth's own checks of job postings (Check them now), by job id, for the posting link checked: clean or flagged,
-  // with the guard's verdict and what it found as a JSON list of strings when flagged, and when. Only savePostingCheck
+  // with what the guard found as a JSON list of strings when flagged, and when. Only savePostingCheck
   // writes it; a posting that couldn't be checked is never saved, so its job still needs a check.
   db.exec(`CREATE TABLE IF NOT EXISTS posting_checks (
     job_id TEXT PRIMARY KEY,
     url TEXT NOT NULL,
     result TEXT NOT NULL,
-    verdict TEXT,
     found TEXT,
     checked_at TEXT NOT NULL
   );`);
@@ -92,11 +91,10 @@ export function closedChecks(db: Database): Map<string, { result: CheckResult; c
 /** Keeps what JobSleuth's own check of this job's posting found, over any earlier check of it. */
 export function savePostingCheck(db: Database, jobId: string, url: string, outcome: StoredCheck["outcome"], at = new Date()): void {
   const flagged = outcome.result === "flagged" ? outcome : null;
-  db.query("INSERT OR REPLACE INTO posting_checks (job_id, url, result, verdict, found, checked_at) VALUES (?, ?, ?, ?, ?, ?)").run(
+  db.query("INSERT OR REPLACE INTO posting_checks (job_id, url, result, found, checked_at) VALUES (?, ?, ?, ?, ?)").run(
     jobId,
     url,
     outcome.result,
-    flagged?.verdict ?? null,
     flagged ? JSON.stringify(flagged.found) : null,
     at.toISOString(),
   );
@@ -104,11 +102,10 @@ export function savePostingCheck(db: Database, jobId: string, url: string, outco
 
 /** Every kept posting check; a row this JobSleuth can't read (an unknown result, findings that aren't a list of text) is left out. */
 export function postingCheckRows(db: Database): StoredCheck[] {
-  const rows = db.query("SELECT job_id, url, result, verdict, found, checked_at FROM posting_checks").all() as {
+  const rows = db.query("SELECT job_id, url, result, found, checked_at FROM posting_checks").all() as {
     job_id: string;
     url: string;
     result: string;
-    verdict: string | null;
     found: string | null;
     checked_at: string;
   }[];
@@ -116,8 +113,8 @@ export function postingCheckRows(db: Database): StoredCheck[] {
     const at = { jobId: row.job_id, url: row.url, checkedAt: row.checked_at };
     if (row.result === "clean") return [{ ...at, outcome: { result: "clean" } }];
     const found = readFound(row.found);
-    if (row.result !== "flagged" || typeof row.verdict !== "string" || found === null) return [];
-    return [{ ...at, outcome: { result: "flagged", verdict: row.verdict, found } }];
+    if (row.result !== "flagged" || found === null) return [];
+    return [{ ...at, outcome: { result: "flagged", found } }];
   });
 }
 

@@ -343,12 +343,12 @@ test("a posting check is kept clean or flagged with what was found, a later one 
   expect(postingCheckRows(db)).toEqual([]);
   const at = new Date("2026-12-01T10:00:00.000Z");
   savePostingCheck(db, "j1", "https://jobs.example.com/1", { result: "clean" }, at);
-  savePostingCheck(db, "j2", "https://jobs.example.com/2", { result: "flagged", verdict: "posting_guard: ⚠ 1", found: ["<b>x</b>"] }, at);
+  savePostingCheck(db, "j2", "https://jobs.example.com/2", { result: "flagged", found: ["<b>x</b>"] }, at);
   savePostingCheck(db, "j1", "https://jobs.example.com/1b", { result: "clean" }, at);
-  db.query("INSERT INTO posting_checks (job_id, url, result, verdict, found, checked_at) VALUES ('j3', 'u', 'flagged', 'v', '[1]', 'x'), ('j4', 'u', 'odd', null, null, 'x'), ('j5', 'u', 'flagged', 'v', 'not json', 'x')").run();
+  db.query("INSERT INTO posting_checks (job_id, url, result, found, checked_at) VALUES ('j3', 'u', 'flagged', '[1]', 'x'), ('j4', 'u', 'odd', null, 'x'), ('j5', 'u', 'flagged', 'not json', 'x')").run();
   const checkedAt = at.toISOString();
   expect(postingCheckRows(db).sort((a, b) => a.jobId.localeCompare(b.jobId))).toEqual([
     { jobId: "j1", url: "https://jobs.example.com/1b", checkedAt, outcome: { result: "clean" } },
-    { jobId: "j2", url: "https://jobs.example.com/2", checkedAt, outcome: { result: "flagged", verdict: "posting_guard: ⚠ 1", found: ["<b>x</b>"] } },
+    { jobId: "j2", url: "https://jobs.example.com/2", checkedAt, outcome: { result: "flagged", found: ["<b>x</b>"] } },
   ]);
 });

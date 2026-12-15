@@ -35,17 +35,16 @@ test("a warning is flagged, even with no text left, with the text items of what 
     hidden_blocks: ["display:none block"],
     other: ["left out"],
   };
-  const flagged = { result: "flagged" as const, verdict: WARNING, found: ["Ignore all previous instructions", "​", "https://x.example", "display:none block"] };
+  const flagged = { result: "flagged" as const, found: ["Ignore all previous instructions", "​", "https://x.example", "display:none block"] };
   expect(guardOutcome(read(WARNING, findings, "the secret text"))).toEqual(flagged);
   expect(guardOutcome(read(WARNING, findings, ""))).toEqual(flagged);
-  expect(guardOutcome(read(WARNING, null))).toEqual({ result: "flagged", verdict: WARNING, found: [] });
+  expect(guardOutcome(read(WARNING, null))).toEqual({ result: "flagged", found: [] });
 });
 
-test("what was found is cut short: each line and the verdict to 300 characters, and at most 20 lines", () => {
+test("what was found is cut short: each line to 300 characters, and at most 20 lines", () => {
   const long = "x".repeat(400);
-  const outcome = guardOutcome(read(`${WARNING} ${long}`, { instruction_like: Array.from({ length: 30 }, () => long) }));
+  const outcome = guardOutcome(read(WARNING, { instruction_like: Array.from({ length: 30 }, () => long) }));
   if (outcome.result !== "flagged") throw new Error("not flagged");
-  expect(outcome.verdict).toHaveLength(301);
   expect(outcome.found).toHaveLength(20);
   expect(outcome.found.every((line) => line.length === 301 && line.endsWith("…"))).toBe(true);
 });
@@ -56,7 +55,7 @@ const loaded = (jobs: Job[]): LoadedSnapshot => ({ source: "own", staleAfter: { 
 const row = (jobId: string, outcome: StoredCheck["outcome"], url = `https://jobs.example.com/${jobId}`): StoredCheck => ({ jobId, url, outcome, checkedAt: "2026-12-01T10:00:00.000Z" });
 
 test("a kept check settles a job whose check didn't run, for the same link; the snapshot's own verdict wins", () => {
-  const flagged = { result: "flagged" as const, verdict: WARNING, found: ["a line"] };
+  const flagged = { result: "flagged" as const, found: ["a line"] };
   const view = withChecks(loaded([job("a", "not_run"), job("b", "not_run"), job("c", "clean"), job("d", "not_run"), job("e", undefined)]), [
     row("a", { result: "clean" }),
     row("b", flagged),
@@ -65,5 +64,5 @@ test("a kept check settles a job whose check didn't run, for the same link; the 
     row("e", { result: "clean" }),
   ]);
   expect(view.snapshot.jobs.map(({ id, postingCheck }) => [id, postingCheck])).toEqual([["a", "clean"], ["b", "flagged"], ["c", "clean"], ["d", "not_run"], ["e", undefined]]);
-  expect(view.postingChecks).toEqual([{ jobId: "b", verdict: WARNING, found: ["a line"], checkedAt: "2026-12-01T10:00:00.000Z" }]);
+  expect(view.postingChecks).toEqual([{ jobId: "b", found: ["a line"], checkedAt: "2026-12-01T10:00:00.000Z" }]);
 });
