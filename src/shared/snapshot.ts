@@ -225,3 +225,10 @@ export interface SnapshotProblem {
 
 /** Either answer of GET /api/snapshot; tell them apart with `"problem" in answer`. */
 export type SnapshotAnswer = LoadedSnapshot | SnapshotProblem;
+
+/**
+ * How many jobs still need Rank's hidden-text check on their posting: those whose check didn't run. The one place that
+ * rule lives. A job with no `postingCheck` is unknown (an older snapshot) and doesn't count; `clean` and `flagged` were
+ * checked and don't count either.
+ */
+export const uncheckedPostings = (jobs: Pick<Job, "postingCheck">[]) => jobs.filter((job) => job.postingCheck === "not_run").length;

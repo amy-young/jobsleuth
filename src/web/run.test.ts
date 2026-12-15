@@ -289,14 +289,14 @@ test("a screen reader is told each step and how the run ended, and nothing when 
   expect(announcement(run({ status: "failed", problem: "It broke." }))).toBe("Rank: Failed. It broke.");
   // The arriving data, and how many found jobs wait, once the run has ended; never while it goes on.
   expect(announcement(run({ type: "scrape", refresh: { status: "refreshing" } }))).toBe("Find jobs: Refreshing the snapshot…");
-  expect(announcement(run({ type: "scrape", status: "finished", refresh: { status: "done", waiting: 12 } }))).toBe(
+  expect(announcement(run({ type: "scrape", status: "finished", refresh: { status: "done", waiting: 12, unchecked: 0 } }))).toBe(
     "Find jobs: Finished. The screens show the new results. 12 jobs are waiting to be ranked.",
   );
   expect(announcement(run({ status: "stopped", refresh: { status: "failed", message: "Stopped before." } }))).toBe("Rank: Stopped. Stopped before.");
 });
 
 test("what became of the snapshot is worded from the run's refresh alone, with the number from the snapshot", () => {
-  expect([0, 1, 7].map((waiting) => refreshText({ status: "done", waiting }))).toEqual([
+  expect([0, 1, 7].map((waiting) => refreshText({ status: "done", waiting, unchecked: 0 }))).toEqual([
     "The screens show the new results. No jobs are waiting to be ranked.",
     "The screens show the new results. 1 job is waiting to be ranked.",
     "The screens show the new results. 7 jobs are waiting to be ranked.",
@@ -310,13 +310,29 @@ test("what became of the snapshot is worded from the run's refresh alone, with t
   expect(going).toContain('<h2>Find jobs<span class="focus"> “product manager”</span></h2>');
   expect(going).toContain('<p class="step">Refreshing the snapshot…</p>');
   expect(going).not.toContain("refreshed");
-  const done = panel({ type: "scrape", status: "finished", endedAt: at(20).toISOString(), summary: "Found 3. Would you like me to rank them now?", refresh: { status: "done", waiting: 3 } });
+  const done = panel({ type: "scrape", status: "finished", endedAt: at(20).toISOString(), summary: "Found 3. Would you like me to rank them now?", refresh: { status: "done", waiting: 3, unchecked: 0 } });
   // Claude's summary stays, with the outcome after it.
   expect(done).toContain("<p>Found 3. Would you like me to rank them now?</p></div><p class=\"refreshed\">The screens show the new results. 3 jobs are waiting to be ranked.</p>");
 });
 
+test("a finished Rank run says how many postings in its snapshot still need the hidden-text check; other runs, and none, say nothing", () => {
+  const ranked = (unchecked: number, change: Partial<Run> = {}) =>
+    run({ status: "finished", endedAt: at(20).toISOString(), refresh: { status: "done", waiting: 0, unchecked }, ...change });
+  const several = panel(ranked(10));
+  // After the refresh line, a note labelled by its heading.
+  const label = several.match(/<p class="refreshed">[^<]*<\/p><div class="notice unchecked" role="note" aria-labelledby="([^"]+)">/)?.[1];
+  expect(several).toContain(`<p id="${label}"><strong>10 job postings still need a check</strong></p>`);
+  expect(several).toContain("the check didn&#x27;t run on these 10. Their scores are probably fine.</p></div></section>");
+  for (const quiet of [ranked(0), ranked(3, { type: "scrape" }), ranked(3, { type: "apply" }), ranked(3, { status: "running", endedAt: null })]) {
+    expect(panel(quiet)).not.toContain("unchecked");
+  }
+  expect(announcement(ranked(10))).toBe("Rank: Finished. The screens show the new results. No jobs are waiting to be ranked. 10 job postings still need a check.");
+  expect(announcement(ranked(0))).toBe("Rank: Finished. The screens show the new results. No jobs are waiting to be ranked.");
+  expect(announcement(ranked(3, { type: "scrape" }))).not.toContain("check");
+});
+
 test("the page fetches the snapshot again once for each run that has ended with the snapshot refreshed", () => {
-  const done = run({ type: "scrape", status: "finished", refresh: { status: "done", waiting: 2 } });
+  const done = run({ type: "scrape", status: "finished", refresh: { status: "done", waiting: 2, unchecked: 0 } });
   expect(refreshedRun(null, done)).toBe(true);
   // Heard of only once it had ended, as by a tab that was idle while it ran, after an earlier run.
   expect(refreshedRun("r0", done)).toBe(true);

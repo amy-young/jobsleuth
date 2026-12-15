@@ -2,13 +2,15 @@ import type { Database } from "bun:sqlite";
 import { statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DECISIONS, type DecisionKind, isGoing, type ProfileChange, type Question, type QuestionItem, type RefusalReason, type Refresh, type Run, type RunAnswer, type RunType, RUN_TYPES } from "../shared/run";
-import { interruptLeftovers, saveRun, waitingRun } from "./db";
+import { hiddenRows, interruptLeftovers, saveRun, waitingRun } from "./db";
+import { withHidden } from "./hiddenJobs";
 import { answerPrompt, claudeArgs, claudeProgram, decisionPrompt, EXPORTER, pythonProgram } from "./claudeCommand";
 import { type ClaudeTrouble, claudeReader, questionFrom, refusalFor, sessionId, wanted } from "./claudeStream";
 import { type Judge, openPermissions, type Reply } from "./permissionPrompt";
 import { draftedDocuments } from "./documents";
 import { type Approval, decide, draftFilesIn, type ToolRequest } from "./runPolicy";
 import { claudeProblem, EXPORT_STOPPED, exportedElsewhere, exportFailed, exportUnusable, pythonProblem, troubleMessage } from "./runTrouble";
+import { uncheckedPostings } from "../shared/snapshot";
 import { EXPORTED_SNAPSHOT, jobSearchDir, readSnapshot, snapshotPath } from "./snapshot";
 
 // The one run: what is going on, starting it and stopping it. It lives here in the server, so the page can be
@@ -358,7 +360,7 @@ export function createRuns(db: Database): Runs {
     if ("problem" in answer) return { status: "failed", message: exportUnusable(path, answer.problem) };
     const read = snapshotPath().path;
     if (resolve(read) !== resolve(path)) return { status: "elsewhere", message: exportedElsewhere(path, read) };
-    return { status: "done", waiting: answer.snapshot.ranking.new };
+    return { status: "done", waiting: answer.snapshot.ranking.new, unchecked: uncheckedPostings(withHidden(answer, hiddenRows(db)).snapshot.jobs) };
   }
 
   function stop(): boolean {

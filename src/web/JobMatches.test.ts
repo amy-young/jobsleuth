@@ -394,3 +394,17 @@ test("hidden jobs' and the Undo notice's markup shows as text", () => {
   }
   expect(notice).toContain('<button type="button" class="clear">Undo</button>');
 });
+
+test("a notice heads the screen when some postings still need the hidden-text check, counted over every job; none otherwise", () => {
+  const checked = fixture("posting-check-snapshot.json");
+  const several = render({ source: "own", staleAfter, snapshot: checked });
+  expect(several).toStartWith('<div class="notice unchecked" role="note" aria-labelledby="');
+  expect(several).toContain("<strong>2 job postings still need a check</strong>");
+  expect(several).toContain("the check didn&#x27;t run on these 2. Their scores are probably fine.</p></div><div class=\"controls\">");
+  // A search that hides every job leaves the count as it is.
+  expect(renderToStaticMarkup(createElement(JobMatches, { source: "own", staleAfter, snapshot: checked, filters: { ...NO_FILTERS, query: "zzzz" }, onFiltersChange: () => {} }))).toContain(
+    "2 job postings still need a check",
+  );
+  // An older snapshot, with no postingCheck, stays quiet.
+  expect(render({ source: "demo", staleAfter, snapshot: demo })).not.toContain("unchecked");
+});
