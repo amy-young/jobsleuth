@@ -14,9 +14,10 @@ import { HIDE_CLOSED, NOT_FOR_ME } from "./hiddenText";
 // The content of a job's details dialog, in the order design-reference/README.md ("Details dialog") lays out.
 // Every snapshot string is React text; the only attribute that takes one is the posting link's href, through PostingLink.
 // Then Apply, which starts an Apply run for this match, and last "Not for me" and "This job is closed", each of which
-// hides it for that reason (`onHide`, from MatchCards, answers why not, or null once it is hidden). What JobSleuth's own posting check found, when it flagged
-// this job (`finding`), shows after Location and Language, each line through `visible` so hidden and direction
-// characters show as their codes; never markup, and a web address in it is never a link.
+// hides it for that reason (`onHide`, from MatchCards, answers why not, or null once it is hidden).
+// What JobSleuth's own posting check found, when it flagged this job (`finding`), shows after Location and Language,
+// each line through `visible` so hidden and direction characters show as their codes; never markup, and a web address
+// in it is never a link.
 export function JobDetails({
   job,
   targets,

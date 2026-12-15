@@ -63,7 +63,7 @@ Details that would otherwise be ambiguous:
 ## Invariants
 
 - **Listens only on this computer.** JobSleuth answers only requests from its own page. Another website open in the same browser can't start, answer or stop a run.
-- **JobSleuth makes no outside network calls itself.** Claude Code does, as it does today in the editor.
+- **JobSleuth makes no outside network calls itself.** Claude Code does, as it does today in the editor, and so does AI Job Search's own posting reader when Check for closed jobs starts it.
 - **No API key and no sign-in handling.** JobSleuth uses the installed Claude Code as it is. It never reads, stores or asks for Claude credentials. If an API key is set in the environment, JobSleuth doesn't pass it on, so a run can't bill per use.
 - **The "never" row is enforced by JobSleuth,** not just requested in a prompt. Job postings are written by strangers and may contain instructions aimed at Claude.
 - **A run gets only what it needs.** It doesn't inherit the owner's other connected services or extra folders. Gmail is readable only during a Gmail check.

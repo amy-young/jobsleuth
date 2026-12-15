@@ -1,20 +1,21 @@
 import { claudeEnv } from "./claudeCommand";
 import { CLOSING_SIGNALS } from "./closing";
+import { PIPE } from "./keeper";
 import { adoptTree, endTree } from "./processTree";
 
-// A keeper: `bun runKeeper.ts <folder> <programs>`, one process for each thing JobSleuth starts (Claude Code, the
-// exporter, or one posting check's pipe), started by runs.ts. `<programs>` is a JSON list of argument lists, each
-// program's output piped into the next one's input, as a shell's `a | b` would be, but with no shell. It starts them in
-// the folder and ends with everything they started when its own standard input closes. The server holds the other end,
+// A keeper: `bun runKeeper.ts <folder> <program> <args...>`, one process for each program the server starts (Claude
+// Code, then the exporter, for a run; the posting reader), started through keeper.ts. It starts the program in the
+// folder and ends with everything the program started when its standard input closes. The server holds the other end,
 // and the system closes it however the server goes (Stop, Ctrl+C, a crash, a kill, a reload), so closing JobSleuth and
-// pressing Stop are the same event. The first line of that input is the first program's own input: the command for
-// Claude, or nothing. Only the last program's output reaches the server; every program's errors do. The keeper ends
-// once the last program has, with the code of the rightmost program that failed, as a shell's pipefail gives it.
+// pressing Stop are the same event. The first line of that input is the program's own input: the command for Claude,
+// or nothing for the exporter and the reader.
+//
+// The program may be two joined by PIPE (`<program> <args...> PIPE <program> <args...>`): both start in the folder,
+// the first one's output is the second one's input, and the keeper ends once both have. That is how the posting reader
+// runs AI Job Search's `cli detail ... | python tools/posting_guard.py ...` without a shell.
 
-const [folder, programs] = process.argv.slice(2);
-const commands = JSON.parse(programs ?? "[]") as string[][];
-/** How long the others in a pipe have to be seen to end once the last program has. */
-const PIPE_GRACE_MS = 1_000;
+const [folder, ...argv] = process.argv.slice(2);
+const programs = argv.reduce<string[][]>((split, word) => (word === PIPE ? [...split, []] : (split.at(-1)!.push(word), split)), [[]]);
 
 function refuse(sentence: string): never {
   console.error(sentence);
@@ -54,32 +55,26 @@ try {
 void end(0);
 
 function start(prompt: string) {
-  const started: ReturnType<typeof spawn>[] = [];
-  for (const [i, command] of commands.entries()) {
-    try {
-      started.push(spawn(command, i === 0 ? new Blob([`${prompt}\n`]) : (started[i - 1]!.stdout as ReadableStream<Uint8Array>), i === commands.length - 1));
-    } catch {
-      // Anything earlier in the pipe has started already, so it ends with the keeper.
-      console.error(`The program couldn't be started (${command[0]}).`);
-      void end(1);
-      return;
+  const started: Bun.Subprocess[] = [];
+  try {
+    for (const [i, command] of programs.entries()) {
+      const before = started[i - 1];
+      started.push(
+        Bun.spawn(command, {
+          cwd: folder,
+          env: claudeEnv(process.env),
+          stdin: before ? (before.stdout as ReadableStream<Uint8Array>) : new Blob([`${prompt}\n`]),
+          stdout: i === programs.length - 1 ? "inherit" : "pipe",
+          stderr: "inherit",
+          windowsHide: true,
+        }),
+      );
     }
+  } catch {
+    // One before it may have started already: it ends with the keeper.
+    console.error(`The program couldn't be started (${programs[started.length]![0]}).`);
+    void end(1);
+    return;
   }
-  void started.at(-1)!.exited.then(async (last) => {
-    await Promise.race([Promise.all(started.map(({ exited }) => exited)), Bun.sleep(PIPE_GRACE_MS)]);
-    const codes = [...started.slice(0, -1).map(({ exitCode }) => exitCode ?? 0), last];
-    await end(codes.reverse().find((code) => code !== 0) ?? 0);
-  });
-}
-
-/** Starts one program of the pipe in the folder, from its argument list; the last one's output is the keeper's own. */
-function spawn(command: string[], input: Blob | ReadableStream<Uint8Array>, last: boolean) {
-  return Bun.spawn(command, {
-    cwd: folder,
-    env: claudeEnv(process.env),
-    stdin: input,
-    stdout: last ? "inherit" : "pipe",
-    stderr: "inherit",
-    windowsHide: true,
-  });
+  void Promise.all(started.map((program) => program.exited)).then((codes) => end(codes.at(-1)!));
 }

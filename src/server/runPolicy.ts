@@ -136,18 +136,6 @@ const PORTAL_CLI = /^\.agents\/skills\/[^/]+\/cli\/src\/cli\.ts$/;
 const POSTING_GUARD = "tools/posting_guard.py";
 /** How a run reads a posting without a question (readsPosting): its portal CLI's detail, piped straight into the posting guard. */
 export const READ_POSTING = `bun run .agents/skills/<portal>/cli/src/cli.ts detail <url> --format plain | python ${POSTING_GUARD} --text --json`;
-
-/**
- * READ_POSTING as two argument lists, for JobSleuth's own posting check to pipe one into the other without a shell:
- * what follows `bun` (the portal CLI's path in the folder, then `detail <url> --format plain`) and what follows
- * `python`. Null when the portal's name could step out of `.agents/skills/` or isn't a plain folder name.
- */
-export function postingRead(portal: string | null, url: string): { cli: string; reader: string[]; guard: string[] } | null {
-  if (portal === null || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(portal) || portal.includes("..")) return null;
-  const cli = `.agents/skills/${portal}/cli/src/cli.ts`;
-  if (!PORTAL_CLI.test(cli)) return null;
-  return { cli, reader: ["run", cli, "detail", url, "--format", "plain"], guard: [POSTING_GUARD, "--text", "--json"] };
-}
 /** Programs that run the script named first, so that `python tools/x.py` is known as one of AI Job Search's own. */
 const INTERPRETERS = ["python", "node", "bun"];
 

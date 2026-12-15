@@ -1,0 +1,872 @@
+{
+  "schemaVersion": "1.0.0",
+  "generatedAt": "2026-11-20T00:00:00Z",
+  "today": "2026-11-20",
+  "candidate": {
+    "name": "Jordan Rivera"
+  },
+  "targets": {
+    "currency": "USD",
+    "unit": "thousands",
+    "floor": 160,
+    "target": 200,
+    "optimum": 240
+  },
+  "thresholds": {
+    "followupDays": 10,
+    "maxFollowups": 2,
+    "draftStaleDays": 7,
+    "closingWindowDays": 30,
+    "researchTtlDays": 30
+  },
+  "ranking": {
+    "eligible": 12,
+    "vetoed": 1,
+    "new": 1,
+    "unreachable": 1,
+    "expired": 0,
+    "scraped": true
+  },
+  "jobs": [
+    {
+      "id": "jc1closed",
+      "title": "AI Enablement Lead",
+      "company": "Northwind Analytics",
+      "location": "United States",
+      "url": "https://jobs.example.com/demo/closed/northwind",
+      "score": 84,
+      "verdict": "Strong Fit",
+      "postedDate": "2026-10-01",
+      "deadline": null,
+      "rankDate": "2026-11-16",
+      "portal": "demo",
+      "strengths": [
+        "Runs an AI champions network and internal training, which matches the candidate's enablement work",
+        "Base pay is $185K to $230K, remote across the US"
+      ],
+      "gaps": [
+        "Wants 8+ years at a SaaS company"
+      ],
+      "pay": {
+        "min": 185,
+        "max": 230,
+        "single": false,
+        "totalComp": false,
+        "basis": null,
+        "verdict": "target",
+        "minBelowFloor": false
+      },
+      "locationVerdict": "PASS",
+      "locationFlag": null,
+      "languageFlag": null,
+      "tracked": "role",
+      "postingCheck": "clean"
+    },
+    {
+      "id": "jc2slowopen",
+      "title": "Learning Programs Lead",
+      "company": "Kestrel Works",
+      "location": "United States",
+      "url": "https://slow.example.com/demo/open/kestrel",
+      "score": 82,
+      "verdict": "Strong Fit",
+      "postedDate": "2026-10-02",
+      "deadline": null,
+      "rankDate": "2026-11-16",
+      "portal": "demo",
+      "strengths": [
+        "Runs an AI champions network and internal training, which matches the candidate's enablement work",
+        "Base pay is $185K to $230K, remote across the US"
+      ],
+      "gaps": [
+        "Wants 8+ years at a SaaS company"
+      ],
+      "pay": {
+        "min": 185,
+        "max": 230,
+        "single": false,
+        "totalComp": false,
+        "basis": null,
+        "verdict": "target",
+        "minBelowFloor": false
+      },
+      "locationVerdict": "PASS",
+      "locationFlag": null,
+      "languageFlag": null,
+      "tracked": "role",
+      "postingCheck": "clean"
+    },
+    {
+      "id": "jc3open",
+      "title": "Deployment Strategist",
+      "company": "Larkspur Health AI",
+      "location": "United States",
+      "url": "https://jobs.example.com/demo/open/larkspur",
+      "score": 80,
+      "verdict": "Strong Fit",
+      "postedDate": "2026-10-20",
+      "deadline": null,
+      "rankDate": "2026-11-16",
+      "portal": "demo",
+      "strengths": [
+        "Runs an AI champions network and internal training, which matches the candidate's enablement work",
+        "Base pay is $185K to $230K, remote across the US"
+      ],
+      "gaps": [
+        "Wants 8+ years at a SaaS company"
+      ],
+      "pay": {
+        "min": 185,
+        "max": 230,
+        "single": false,
+        "totalComp": false,
+        "basis": null,
+        "verdict": "target",
+        "minBelowFloor": false
+      },
+      "locationVerdict": "PASS",
+      "locationFlag": null,
+      "languageFlag": null,
+      "tracked": "role",
+      "postingCheck": "clean"
+    },
+    {
+      "id": "jc4missing",
+      "title": "AI Operations Program Manager",
+      "company": "Bluefin Robotics",
+      "location": "United States",
+      "url": "https://jobs.example.com/demo/missing/bluefin",
+      "score": 78,
+      "verdict": "Strong Fit",
+      "postedDate": "2026-10-05",
+      "deadline": null,
+      "rankDate": "2026-11-16",
+      "portal": "demo",
+      "strengths": [
+        "Runs an AI champions network and internal training, which matches the candidate's enablement work",
+        "Base pay is $185K to $230K, remote across the US"
+      ],
+      "gaps": [
+        "Wants 8+ years at a SaaS company"
+      ],
+      "pay": {
+        "min": 185,
+        "max": 230,
+        "single": false,
+        "totalComp": false,
+        "basis": null,
+        "verdict": "target",
+        "minBelowFloor": false
+      },
+      "locationVerdict": "PASS",
+      "locationFlag": null,
+      "languageFlag": null,
+      "tracked": "role",
+      "postingCheck": "clean"
+    },
+    {
+      "id": "jc5signin",
+      "title": "Product Marketing Manager, AI",
+      "company": "Quillmark",
+      "location": "United States",
+      "url": "https://jobs.example.com/demo/signin/quillmark",
+      "score": 76,
+      "verdict": "Strong Fit",
+      "postedDate": "2026-10-06",
+      "deadline": null,
+      "rankDate": "2026-11-16",
+      "portal": "demo",
+      "strengths": [
+        "Runs an AI champions network and internal training, which matches the candidate's enablement work",
+        "Base pay is $185K to $230K, remote across the US"
+      ],
+      "gaps": [
+        "Wants 8+ years at a SaaS company"
+      ],
+      "pay": {
+        "min": 185,
+        "max": 230,
+        "single": false,
+        "totalComp": false,
+        "basis": null,
+        "verdict": "target",
+        "minBelowFloor": false
+      },
+      "locationVerdict": "PASS",
+      "locationFlag": null,
+      "languageFlag": null,
+      "tracked": "role",
+      "postingCheck": "clean"
+    },
+    {
+      "id": "jc6slowclosed",
+      "title": "Enablement Analyst",
+      "company": "Kestrel Works",
+      "location": "United States",
+      "url": "https://slow.example.com/demo/closed/kestrel",
+      "score": 74,
+      "verdict": "Strong Fit",
+      "postedDate": "2026-10-07",
+      "deadline": null,
+      "rankDate": "2026-11-16",
+      "portal": "demo",
+      "strengths": [
+        "Runs an AI champions network and internal training, which matches the candidate's enablement work",
+        "Base pay is $185K to $230K, remote across the US"
+      ],
+      "gaps": [
+        "Wants 8+ years at a SaaS company"
+      ],
+      "pay": {
+        "min": 185,
+        "max": 230,
+        "single": false,
+        "totalComp": false,
+        "basis": null,
+        "verdict": "target",
+        "minBelowFloor": false
+      },
+      "locationVerdict": "PASS",
+      "locationFlag": null,
+      "languageFlag": null,
+      "tracked": "role",
+      "postingCheck": "clean"
+    },
+    {
+      "id": "jc7likely",
+      "title": "Senior UX Researcher, AI Products",
+      "company": "Orchard Labs",
+      "location": "United States",
+      "url": "https://jobs.example.com/demo/likely/orchard",
+      "score": 72,
+      "verdict": "Strong Fit",
+      "postedDate": "2026-10-08",
+      "deadline": null,
+      "rankDate": "2026-11-16",
+      "portal": "demo",
+      "strengths": [
+        "Runs an AI champions network and internal training, which matches the candidate's enablement work",
+        "Base pay is $185K to $230K, remote across the US"
+      ],
+      "gaps": [
+        "Wants 8+ years at a SaaS company"
+      ],
+      "pay": {
+        "min": 185,
+        "max": 230,
+        "single": false,
+        "totalComp": false,
+        "basis": null,
+        "verdict": "target",
+        "minBelowFloor": false
+      },
+      "locationVerdict": "PASS",
+      "locationFlag": null,
+      "languageFlag": null,
+      "tracked": "role",
+      "postingCheck": "clean"
+    },
+    {
+      "id": "jc8error",
+      "title": "Consumer Insights Manager",
+      "company": "Tidewater Systems",
+      "location": "United States",
+      "url": "https://jobs.example.com/demo/error/tidewater",
+      "score": 70,
+      "verdict": "Strong Fit",
+      "postedDate": "2026-10-09",
+      "deadline": null,
+      "rankDate": "2026-11-16",
+      "portal": "demo",
+      "strengths": [
+        "Runs an AI champions network and internal training, which matches the candidate's enablement work",
+        "Base pay is $185K to $230K, remote across the US"
+      ],
+      "gaps": [
+        "Wants 8+ years at a SaaS company"
+      ],
+      "pay": {
+        "min": 185,
+        "max": 230,
+        "single": false,
+        "totalComp": false,
+        "basis": null,
+        "verdict": "target",
+        "minBelowFloor": false
+      },
+      "locationVerdict": "PASS",
+      "locationFlag": null,
+      "languageFlag": null,
+      "tracked": "role",
+      "postingCheck": "clean"
+    },
+    {
+      "id": "jc9closed",
+      "title": "Training Operations Manager",
+      "company": "Marigold Learning",
+      "location": "United States",
+      "url": "https://jobs.example.com/demo/closed/marigold",
+      "score": 68,
+      "verdict": "Strong Fit",
+      "postedDate": "2026-11-15",
+      "deadline": null,
+      "rankDate": "2026-11-16",
+      "portal": "demo",
+      "strengths": [
+        "Runs an AI champions network and internal training, which matches the candidate's enablement work",
+        "Base pay is $185K to $230K, remote across the US"
+      ],
+      "gaps": [
+        "Wants 8+ years at a SaaS company"
+      ],
+      "pay": {
+        "min": 185,
+        "max": 230,
+        "single": false,
+        "totalComp": false,
+        "basis": null,
+        "verdict": "target",
+        "minBelowFloor": false
+      },
+      "locationVerdict": "PASS",
+      "locationFlag": null,
+      "languageFlag": null,
+      "tracked": "role",
+      "postingCheck": "clean"
+    },
+    {
+      "id": "jc10noportal",
+      "title": "Program Coordinator",
+      "company": "Fernway Studio",
+      "location": "United States",
+      "url": "https://jobs.example.com/demo/closed/fernway",
+      "score": 66,
+      "verdict": "Strong Fit",
+      "postedDate": "2026-10-11",
+      "deadline": null,
+      "rankDate": "2026-11-16",
+      "portal": null,
+      "strengths": [
+        "Runs an AI champions network and internal training, which matches the candidate's enablement work",
+        "Base pay is $185K to $230K, remote across the US"
+      ],
+      "gaps": [
+        "Wants 8+ years at a SaaS company"
+      ],
+      "pay": {
+        "min": 185,
+        "max": 230,
+        "single": false,
+        "totalComp": false,
+        "basis": null,
+        "verdict": "target",
+        "minBelowFloor": false
+      },
+      "locationVerdict": "PASS",
+      "locationFlag": null,
+      "languageFlag": null,
+      "tracked": "role",
+      "postingCheck": "clean"
+    },
+    {
+      "id": "jc11new",
+      "title": "AI Adoption Specialist",
+      "company": "Juniper Labs",
+      "location": "United States",
+      "url": "https://jobs.example.com/demo/open/juniper",
+      "score": 64,
+      "verdict": "Strong Fit",
+      "postedDate": "2026-11-18",
+      "deadline": null,
+      "rankDate": "2026-11-16",
+      "portal": "demo",
+      "strengths": [
+        "Runs an AI champions network and internal training, which matches the candidate's enablement work",
+        "Base pay is $185K to $230K, remote across the US"
+      ],
+      "gaps": [
+        "Wants 8+ years at a SaaS company"
+      ],
+      "pay": {
+        "min": 185,
+        "max": 230,
+        "single": false,
+        "totalComp": false,
+        "basis": null,
+        "verdict": "target",
+        "minBelowFloor": false
+      },
+      "locationVerdict": "PASS",
+      "locationFlag": null,
+      "languageFlag": null,
+      "tracked": "role",
+      "postingCheck": "clean"
+    },
+    {
+      "id": "jc12quiet",
+      "title": "Customer Education Manager",
+      "company": "Ashgrove Learning",
+      "location": "United States",
+      "url": "https://jobs.example.com/demo/board/ashgrove",
+      "score": 60,
+      "verdict": "Strong Fit",
+      "postedDate": "2026-10-12",
+      "deadline": null,
+      "rankDate": "2026-11-16",
+      "portal": "demo",
+      "strengths": [
+        "Runs an AI champions network and internal training, which matches the candidate's enablement work",
+        "Base pay is $185K to $230K, remote across the US"
+      ],
+      "gaps": [
+        "Wants 8+ years at a SaaS company"
+      ],
+      "pay": {
+        "min": 185,
+        "max": 230,
+        "single": false,
+        "totalComp": false,
+        "basis": null,
+        "verdict": "target",
+        "minBelowFloor": false
+      },
+      "locationVerdict": "PASS",
+      "locationFlag": null,
+      "languageFlag": null,
+      "tracked": "role",
+      "postingCheck": "clean"
+    }
+  ],
+  "applications": [
+    {
+      "id": "a2b4ca8da4ec3",
+      "date": "2026-11-02",
+      "company": "Northwind Analytics",
+      "role": "AI Enablement Lead",
+      "sector": "AI",
+      "roleType": "AI enablement",
+      "channel": "Company site",
+      "status": "applied",
+      "bucket": "Active",
+      "unknownStatus": false,
+      "contact": null,
+      "fit": 82,
+      "notes": "Remote US; $185K-$230K; followed up 2026-11-12",
+      "source": "https://jobs.example.com/northwind/ai-enablement-lead",
+      "deadline": null,
+      "cv": {
+        "path": "cv/main_northwind_ai_enablement_lead.pdf",
+        "compiled": true
+      },
+      "coverLetter": {
+        "path": "cover_letters/cover_northwind_ai_enablement_lead.pdf",
+        "compiled": true
+      },
+      "pay": {
+        "min": 185,
+        "max": 230,
+        "single": false,
+        "totalComp": false,
+        "basis": null,
+        "verdict": "target",
+        "minBelowFloor": false
+      },
+      "stageReached": 1,
+      "outcomeStages": []
+    },
+    {
+      "id": "aca0d79efefc0",
+      "date": "2026-10-28",
+      "company": "Larkspur Health AI",
+      "role": "Deployment Strategist",
+      "sector": "Health",
+      "roleType": "Deployment",
+      "channel": "Referral",
+      "status": "interview",
+      "bucket": "Interview",
+      "unknownStatus": false,
+      "contact": "Recruiter (Larkspur)",
+      "fit": 76,
+      "notes": "Hybrid Seattle 2 days; $170K-$210K",
+      "source": "https://jobs.example.com/larkspur/deployment-strategist",
+      "deadline": null,
+      "cv": {
+        "path": "cv/main_larkspur_deployment_strategist.pdf",
+        "compiled": true
+      },
+      "coverLetter": null,
+      "pay": {
+        "min": 170,
+        "max": 210,
+        "single": false,
+        "totalComp": false,
+        "basis": null,
+        "verdict": "target",
+        "minBelowFloor": false
+      },
+      "stageReached": 2,
+      "outcomeStages": [
+        "Applied",
+        "Recruiter screen"
+      ]
+    },
+    {
+      "id": "aedac3526d261",
+      "date": "2026-11-15",
+      "company": "Quillmark",
+      "role": "Product Marketing Manager, AI",
+      "sector": "Software",
+      "roleType": "Marketing",
+      "channel": null,
+      "status": "drafted",
+      "bucket": "Drafted",
+      "unknownStatus": false,
+      "contact": null,
+      "fit": 68,
+      "notes": "Seattle hybrid; $140K-$185K",
+      "source": "https://jobs.example.com/quillmark/pmm-ai",
+      "deadline": "2026-11-27",
+      "cv": {
+        "path": "cv/main_quillmark_pmm_ai.pdf",
+        "compiled": true
+      },
+      "coverLetter": {
+        "path": "cover_letters/cover_quillmark_pmm_ai.pdf",
+        "compiled": false
+      },
+      "pay": {
+        "min": 140,
+        "max": 185,
+        "single": false,
+        "totalComp": false,
+        "basis": null,
+        "verdict": "floor",
+        "minBelowFloor": true
+      },
+      "stageReached": 0,
+      "outcomeStages": []
+    },
+    {
+      "id": "aed4cce444dbb",
+      "date": "2026-11-13",
+      "company": "Cedar & Pine Research",
+      "role": "Research Program Manager",
+      "sector": "Research",
+      "roleType": "Program management",
+      "channel": null,
+      "status": "drafted",
+      "bucket": "Drafted",
+      "unknownStatus": false,
+      "contact": null,
+      "fit": 71,
+      "notes": "Remote; OTE $150K-$190K",
+      "source": "https://jobs.example.com/cedar-pine/rpm",
+      "deadline": null,
+      "cv": {
+        "path": "cv/main_cedar_pine_rpm.pdf",
+        "compiled": false
+      },
+      "coverLetter": null,
+      "pay": {
+        "min": 150,
+        "max": 190,
+        "single": false,
+        "totalComp": true,
+        "basis": "OTE",
+        "verdict": "total_comp",
+        "minBelowFloor": true
+      },
+      "stageReached": 0,
+      "outcomeStages": []
+    },
+    {
+      "id": "a802ae95cd41d",
+      "date": "2026-09-30",
+      "company": "Halcyon Data",
+      "role": "Solutions Consultant",
+      "sector": "AI",
+      "roleType": "Solutions",
+      "channel": "LinkedIn",
+      "status": "rejected",
+      "bucket": "Rejected/Closed",
+      "unknownStatus": false,
+      "contact": null,
+      "fit": 64,
+      "notes": "$160K-$200K",
+      "source": "https://jobs.example.com/halcyon/solutions",
+      "deadline": null,
+      "cv": null,
+      "coverLetter": null,
+      "pay": {
+        "min": 160,
+        "max": 200,
+        "single": false,
+        "totalComp": false,
+        "basis": null,
+        "verdict": "target",
+        "minBelowFloor": false
+      },
+      "stageReached": 1,
+      "outcomeStages": []
+    }
+  ],
+  "followups": [
+    {
+      "applicationId": "aca0d79efefc0",
+      "sent": "2026-10-28",
+      "daysSent": 23,
+      "daysQuiet": 23,
+      "followupsSent": 0,
+      "due": false,
+      "action": "in interviews"
+    },
+    {
+      "applicationId": "a2b4ca8da4ec3",
+      "sent": "2026-11-02",
+      "daysSent": 18,
+      "daysQuiet": 8,
+      "followupsSent": 1,
+      "due": false,
+      "action": "awaiting reply"
+    }
+  ],
+  "drafts": [
+    {
+      "applicationId": "aedac3526d261",
+      "ageDays": 5,
+      "deadlineDays": 7,
+      "stale": false
+    },
+    {
+      "applicationId": "aed4cce444dbb",
+      "ageDays": 7,
+      "deadlineDays": null,
+      "stale": true
+    }
+  ],
+  "closingSoon": {
+    "items": [
+      {
+        "deadline": "2026-11-27",
+        "where": "tracker",
+        "applicationId": "aedac3526d261",
+        "jobId": null,
+        "company": "Quillmark",
+        "title": "Product Marketing Manager, AI",
+        "url": "https://jobs.example.com/quillmark/pmm-ai",
+        "status": "Drafted",
+        "score": 68,
+        "days": 7
+      }
+    ],
+    "coverage": {
+      "trackerWithDeadline": 1,
+      "trackerOpen": 4,
+      "rankedWithDeadline": 0,
+      "rankedTotal": 11
+    }
+  },
+  "research": [
+    {
+      "company": "Larkspur Health AI",
+      "fetchedDate": "2026-10-01",
+      "ageDays": 50,
+      "stale": true,
+      "unreadable": false,
+      "applicationIds": [
+        "aca0d79efefc0"
+      ],
+      "openApplicationIds": [
+        "aca0d79efefc0"
+      ],
+      "sources": [
+        {
+          "name": "Website",
+          "notes": "Fictional healthcare AI startup.",
+          "urls": [
+            "https://larkspur.example.com"
+          ]
+        }
+      ],
+      "networkNote": "",
+      "benefits": {
+        "checkedDate": "2026-10-01",
+        "region": "US",
+        "notes": "",
+        "items": {
+          "pto": {
+            "value": "Unlimited PTO",
+            "basis": "posting",
+            "url": null
+          },
+          "health": {
+            "value": "Comprehensive health coverage",
+            "basis": "posting",
+            "url": null
+          },
+          "retirement": {
+            "value": "",
+            "basis": "unknown",
+            "url": null
+          },
+          "parental_leave": {
+            "value": "Paid parental leave (length not published)",
+            "basis": "third_party",
+            "url": null
+          },
+          "equity": {
+            "value": "Equity",
+            "basis": "posting",
+            "url": null
+          },
+          "other": {
+            "value": "",
+            "basis": "unknown",
+            "url": null
+          }
+        },
+        "askRecruiter": [
+          "Retirement match",
+          "Parental leave length"
+        ]
+      }
+    },
+    {
+      "company": "Northwind Analytics",
+      "fetchedDate": "2026-11-10",
+      "ageDays": 10,
+      "stale": false,
+      "unreadable": false,
+      "applicationIds": [
+        "a2b4ca8da4ec3"
+      ],
+      "openApplicationIds": [
+        "a2b4ca8da4ec3"
+      ],
+      "sources": [
+        {
+          "name": "Website",
+          "notes": "Fictional analytics company. Mission: make data useful for small teams.",
+          "urls": [
+            "https://northwind.example.com/about",
+            "https://northwind.example.com/careers"
+          ]
+        },
+        {
+          "name": "Reviews",
+          "notes": "Not checked.",
+          "urls": []
+        }
+      ],
+      "networkNote": "None identified.",
+      "benefits": {
+        "checkedDate": "2026-11-10",
+        "region": "US",
+        "notes": "From the careers page.",
+        "items": {
+          "pto": {
+            "value": "Flexible PTO plus two company recharge days",
+            "basis": "company_page",
+            "url": "https://northwind.example.com/careers"
+          },
+          "health": {
+            "value": "Medical, dental, vision; mental health support",
+            "basis": "posting",
+            "url": null
+          },
+          "retirement": {
+            "value": "401(k) with 4% matching",
+            "basis": "company_page",
+            "url": null
+          },
+          "parental_leave": {
+            "value": "16 weeks paid parental leave",
+            "basis": "company_page",
+            "url": null
+          },
+          "equity": {
+            "value": "Stock options",
+            "basis": "posting",
+            "url": null
+          },
+          "other": {
+            "value": "Home office stipend",
+            "basis": "company_page",
+            "url": null
+          }
+        },
+        "askRecruiter": [
+          "Vesting schedule",
+          "Health plan premiums"
+        ]
+      }
+    }
+  ],
+  "researchAlerts": [
+    {
+      "company": "Larkspur Health AI",
+      "reason": "stale",
+      "ageDays": 50,
+      "openApplicationIds": [
+        "aca0d79efefc0"
+      ]
+    },
+    {
+      "company": "Quillmark",
+      "reason": "missing",
+      "ageDays": null,
+      "openApplicationIds": [
+        "aedac3526d261"
+      ]
+    },
+    {
+      "company": "Cedar & Pine Research",
+      "reason": "missing",
+      "ageDays": null,
+      "openApplicationIds": [
+        "aed4cce444dbb"
+      ]
+    }
+  ],
+  "stats": {
+    "buckets": {
+      "Drafted": 2,
+      "Active": 1,
+      "Interview": 1,
+      "Offer": 0,
+      "Hired": 0,
+      "Rejected/Closed": 1
+    },
+    "sent": 3,
+    "funnel": [
+      {
+        "stage": "Applied",
+        "count": 3
+      },
+      {
+        "stage": "Interview",
+        "count": 1
+      },
+      {
+        "stage": "Offer",
+        "count": 0
+      },
+      {
+        "stage": "Hired",
+        "count": 0
+      }
+    ],
+    "pastScreenPct": 33,
+    "rejectionPct": 100,
+    "bySector": {
+      "AI": 2,
+      "Health": 1
+    },
+    "byChannel": {
+      "Company site": 1,
+      "Referral": 1,
+      "LinkedIn": 1
+    }
+  },
+  "warnings": []
+}

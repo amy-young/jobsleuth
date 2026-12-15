@@ -46,7 +46,7 @@ export function locationChip(
   const arrangement = arrangementOf(job);
   const prefix = [arrangement === "unstated" ? null : ARRANGEMENT_WORDS[arrangement], officeDaysText(job.officeDays)];
   const [verdict, tone]: [string, ChipTone] =
-    job.locationVerdict === "PASS" ? ["Fits your preferences", "good"]
+    job.locationVerdict === "PASS" ? ["Fits your location rules", "good"]
     : job.locationVerdict === "FLAG" ? [locationFlagLabel(job.locationFlag?.category), "check"]
     : ["Location not checked", "none"];
   const parts = prefix.filter((part): part is string => part !== null);

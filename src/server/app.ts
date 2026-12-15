@@ -10,8 +10,11 @@ import { checkDocument, findDocument, type Found } from "./documents";
 import { snapshotAnswer } from "./hiddenJobs";
 import { readJobTypes } from "./jobTypes";
 import { ownPageOnly } from "./ownPage";
+import { createClosedCheck } from "./closedCheck";
+import { createPostingChecks } from "./postingChecks";
 import { createRuns } from "./runs";
 import { jobSearchDir, loadSnapshot } from "./snapshot";
+import { createWork } from "./work";
 
 /** Every document answer: a PDF only ever shows as one, and only JobSleuth's own page may embed it. */
 const DOCUMENT_HEADERS = { "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin", "Cache-Control": "no-store" };
@@ -20,8 +23,18 @@ const NOT_A_KIND = "That isn't a kind of document.";
 const NO_FOLDER =
   "Documents open only from your own job-search folder. JobSleuth is showing demo data or a snapshot without one: set JOB_SEARCH_DIR to your AI Job Search folder, then start JobSleuth again.";
 
-// The API. Every route the UI calls lives under /api. /health answers once the app can serve.
-export function createApp(db: Database, runs = createRuns(db)): Hono {
+/** What a check for closed jobs may not be given: it reads only the snapshot's own posting links. */
+const NAMED_POSTINGS = ["url", "posting", "link", "jobs"];
+
+// The API. Every route the UI calls lives under /api. /health answers once the app can serve. A run, a check for
+// closed jobs and a posting check share `work`, so only one of them goes at a time.
+export function createApp(
+  db: Database,
+  work = createWork(),
+  runs = createRuns(db, work),
+  checks = createClosedCheck(db, work),
+  postingChecks = createPostingChecks(db, work),
+): Hono {
   const app = new Hono();
   app.use("/api/*", ownPageOnly);
   app.get("/health", (c) => c.text("ok"));
@@ -129,10 +142,31 @@ export function createApp(db: Database, runs = createRuns(db)): Hono {
       ? c.json(runs.answer())
       : c.json({ problem: "That request isn't waiting for an answer any more." }, 409);
   });
-  // Check them now: JobSleuth's own check of the postings of these jobs, named by id. Each must be one of the jobs the
-  // page's view of the snapshot says still needs a check; the server takes each posting link from the snapshot itself,
-  // so the browser never names a link. Not while a run is going, and no run starts while it checks (runs.ts).
-  app.post("/api/posting-checks", async (c) => {
+  // The runs that have ended, newest first. A failed read goes to Hono's default error handler, which logs it and answers 500.
+  app.get("/api/run/history", (c) => c.json({ runs: recentRuns(db) }));
+  // Stop, and End run for a run waiting at a question.
+  app.post("/api/run/stop", (c) =>
+    runs.stop() ? c.json(runs.answer(), 202) : c.json({ problem: "Nothing is running." }, 409),
+  );
+  // Check for closed jobs (src/server/closedCheck.ts). The page names nothing to read: the server reads the snapshot's
+  // own posting links. Every refusal is `{ problem }`.
+  app.get("/api/closed-check", (c) => c.json(checks.answer()));
+  app.post("/api/closed-check", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as unknown;
+    if (typeof body === "object" && body !== null && NAMED_POSTINGS.some((key) => Object.hasOwn(body, key))) {
+      return c.json({ problem: "Check for closed jobs reads only the snapshot's own posting links." }, 400);
+    }
+    const problem = checks.start();
+    return problem === null ? c.json(checks.answer(), 202) : c.json({ problem }, 409);
+  });
+  app.post("/api/closed-check/stop", (c) =>
+    checks.stop() ? c.json(checks.answer(), 202) : c.json({ problem: "No check for closed jobs is going." }, 409),
+  );
+  // Check them now (src/server/postingChecks.ts): the page names the jobs by id, and each must be one the page's view
+  // of the snapshot says still needs a check; the server reads the snapshot's own posting link for each, so the page
+  // never names a link. Every refusal is `{ problem }`.
+  app.get("/api/posting-check", (c) => c.json(postingChecks.answer()));
+  app.post("/api/posting-check", async (c) => {
     const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
     if (body && typeof body === "object" && ("url" in body || "posting" in body)) return c.json({ problem: "Name jobs, not links." }, 400);
     const ids = body && typeof body === "object" && Object.keys(body).length === 1 ? body.jobs : null;
@@ -142,15 +176,9 @@ export function createApp(db: Database, runs = createRuns(db)): Hono {
     const unchecked = new Map(uncheckedJobs(view.snapshot.jobs).map((job) => [job.id, job]));
     const jobs = [...new Set(ids as string[])].map((id) => unchecked.get(id));
     if (jobs.includes(undefined)) return c.json({ problem: "That job isn't in the snapshot or doesn't need a check." }, 400);
-    const problem = runs.checkPostings(jobs as Job[]);
-    return problem === null ? c.json(runs.answer(), 202) : c.json({ problem }, 409);
+    const problem = postingChecks.start(jobs as Job[]);
+    return problem === null ? c.json(postingChecks.answer(), 202) : c.json({ problem }, 409);
   });
-  // The runs that have ended, newest first. A failed read goes to Hono's default error handler, which logs it and answers 500.
-  app.get("/api/run/history", (c) => c.json({ runs: recentRuns(db) }));
-  // Stop, and End run for a run waiting at a question.
-  app.post("/api/run/stop", (c) =>
-    runs.stop() ? c.json(runs.answer(), 202) : c.json({ problem: "Nothing is running." }, 409),
-  );
   return app;
 }
 

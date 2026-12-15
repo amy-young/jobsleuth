@@ -18,12 +18,18 @@ export const SORTS: { key: SortKey; label: string }[] = [
 export type WorkStyle = "any" | "fits" | "remote" | "hybrid" | "onsite";
 
 /**
- * The Work style options, in the order the choice lists them: each one's label, and what the no-matches notice says
- * when it is chosen. Any, the default, shows every job and says nothing.
+ * The Work style options, in the order the choice lists them: each one's label, what the no-matches notice says when it
+ * is chosen, and the note under the row while it is chosen, when it has one. Any, the default, shows every job and says
+ * nothing. The keys are what a saved choice stores, so they stay as they are when the words change.
  */
-export const WORK_STYLES: { key: WorkStyle; label: string; phrase: string }[] = [
+export const WORK_STYLES: { key: WorkStyle; label: string; phrase: string; note?: string }[] = [
   { key: "any", label: "Any", phrase: "" },
-  { key: "fits", label: "Fits my preferences", phrase: "that fit your preferences" },
+  {
+    key: "fits",
+    label: "Fits my location rules",
+    phrase: "that fit your location rules",
+    note: "Jobs that pass your location, office-day and travel rules.",
+  },
   { key: "remote", label: ARRANGEMENT_WORDS.remote, phrase: "that are remote" },
   { key: "hybrid", label: ARRANGEMENT_WORDS.hybrid, phrase: "that are hybrid" },
   { key: "onsite", label: ARRANGEMENT_WORDS.onsite, phrase: "that are in office" },
@@ -32,7 +38,7 @@ export const WORK_STYLES: { key: WorkStyle; label: string; phrase: string }[] = 
 /** What the Work style choice says when no job in the snapshot states its work arrangement. */
 export const WORK_STYLE_NOTE = "Work style comes from your next Rank. Jobs ranked before it show under Any.";
 
-/** Whether a job shows under a work style: Fits my preferences is a passed location, the others its arrangement. */
+/** Whether a job shows under a work style: Fits my location rules is a passed location, the others its arrangement. */
 function fitsWorkStyle(job: Job, style: WorkStyle): boolean {
   if (style === "any") return true;
   if (style === "fits") return job.locationVerdict === "PASS";
@@ -54,6 +60,19 @@ export function hasArrangements(jobs: readonly Job[]): boolean {
  */
 export function seeksMissingArrangement(filters: MatchFilters, arranged: boolean): boolean {
   return !arranged && filters.workStyle !== "any" && filters.workStyle !== "fits";
+}
+
+/**
+ * What the muted note under the Work style row says, or null when there is none: the chosen option's note, then
+ * WORK_STYLE_NOTE when no job states its arrangement. Each shows once: when the chosen arrangement is one no job
+ * states, its sentence moves into the empty list's notice instead (noMatchesText).
+ */
+export function workStyleNote(filters: MatchFilters, arranged: boolean): string | null {
+  const parts = [
+    WORK_STYLES.find((w) => w.key === filters.workStyle)?.note,
+    !arranged && !seeksMissingArrangement(filters, arranged) ? WORK_STYLE_NOTE : undefined,
+  ];
+  return parts.filter(Boolean).join(" ") || null;
 }
 
 export interface MatchFilters {
@@ -124,6 +143,11 @@ function matches(job: Job, needle: string): boolean {
   );
 }
 
+/** Whether the job states it is worked remotely. */
+function isRemote(job: Job): boolean {
+  return arrangementOf(job) === "remote";
+}
+
 /** What the match list is worked out from: a snapshot's jobs and its own date. */
 export type MatchSource = { jobs: readonly Job[]; today: IsoDate };
 
@@ -147,7 +171,8 @@ function found(snapshot: MatchSource, query: string, workStyle: WorkStyle): Rank
  * The jobs the match list shows, in the order it shows them, each with its fit rank.
  * Search ignores case and outer spaces; the work style keeps only the jobs fitsWorkStyle allows; New today keeps only
  * the jobs isNewToday allows and Top matches only the Top matches, each narrowing with the rest.
- * Pay sorts by the top of the posted pay, newest by posted date; in every sort, ties keep fit order.
+ * Pay sorts by the top of the posted pay, newest by posted date; in every sort, ties keep fit order. Under Fits my
+ * location rules with the Fit sort, remote jobs come first, then the rest, each in fit order.
  * The rank and the Top match tag are worked out over the whole snapshot before anything is filtered.
  */
 export function filterAndSortJobs(snapshot: MatchSource, filters: MatchFilters): RankedJob[] {
@@ -156,6 +181,7 @@ export function filterAndSortJobs(snapshot: MatchSource, filters: MatchFilters):
   );
   if (filters.sort === "pay") shown.sort((a, b) => descending(payTop(a.job.pay), payTop(b.job.pay)));
   if (filters.sort === "newest") shown.sort((a, b) => descending(postedKey(a.job.postedDate), postedKey(b.job.postedDate)));
+  if (filters.sort === "fit" && filters.workStyle === "fits") shown.sort((a, b) => Number(isRemote(b.job)) - Number(isRemote(a.job)));
   return shown;
 }
 

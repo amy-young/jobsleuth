@@ -25,7 +25,7 @@ test("the demo's top job shows its details in the README order, with a safe post
     '<span class="paychip accent">$185K–$230K · Target</span>',
     "<h4>Location</h4>",
     '</svg>United States</span><span class="flag good"><svg class="ico"',
-    "</svg>Fits your preferences</span>",
+    "</svg>Fits your location rules</span>",
     '<div class="sg"><h4>Strengths</h4><ul>',
     `<li>${top.strengths[0]!.replace(/'/g, "&#x27;")}</li>`,
     `<h4>Gaps</h4><ul><li>${top.gaps[0]}</li></ul>`,
@@ -113,20 +113,20 @@ const withRuns = (answer: RunAnswer | null, shown: Job = top) =>
   renderToStaticMarkup(
     createElement(
       RunContext.Provider,
-      { value: { answer, shown: null, start: async () => null, stop: async () => null, reply: async () => null, answerQuestion: async () => null, dismiss: () => {}, checkPostings: async () => null, shownCheck: null, dismissCheck: () => {}, snapshotRefreshes: 0 } },
+      { value: { answer, shown: null, start: async () => null, stop: async () => null, reply: async () => null, answerQuestion: async () => null, dismiss: () => {}, snapshotRefreshes: 0 } },
       createElement(JobDetails, { job: shown, targets: demo.targets, today: demo.today, onHide: async () => null }),
     ),
   );
 const applyLine = (html: string) => html.match(/<p class="apply">(.*?)<\/p>/)![1]!;
 
 test("Apply comes after the posting link, and is off with its reason while a run can't start or the match has no posting link", () => {
-  expect(withRuns({ unavailable: null, run: null, check: null })).toContain('<p class="apply"><button type="button" class="primary">Apply</button></p><p class="hidejob">');
+  expect(withRuns({ unavailable: null, run: null })).toContain('<p class="apply"><button type="button" class="primary">Apply</button></p><p class="hidejob">');
   const unset = "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.";
   for (const [answer, shown, reason] of [
-    [{ unavailable: unset, run: null, check: null }, top, unset],
+    [{ unavailable: unset, run: null }, top, unset],
     [null, top, "Checking…"],
-    [{ unavailable: null, run: null, check: null }, job({ url: null }), "This match has no posting link."],
-    [{ unavailable: null, run: null, check: null }, job({ url: "javascript:alert(1)" }), "This match has no posting link."],
+    [{ unavailable: null, run: null }, job({ url: null }), "This match has no posting link."],
+    [{ unavailable: null, run: null }, job({ url: "javascript:alert(1)" }), "This match has no posting link."],
   ] as const) {
     const line = applyLine(withRuns(answer, shown));
     const id = line.match(/<button type="button" class="primary" disabled="" aria-describedby="([^"]+)">Apply<\/button>/)?.[1];

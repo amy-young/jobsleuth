@@ -10,13 +10,14 @@ import { parseJobTypes } from "../server/jobTypes";
 import { createApp } from "../server/app";
 import { openDb } from "../server/db";
 import { createRuns } from "../server/runs";
+import { createWork } from "../server/work";
 import { MAX_QUOTED, troubleMessage } from "../server/runTrouble";
 import { ended, JOB_SEARCH, REPO, setEnv, STAND_IN, tempDir, until } from "../server/runTestHelpers";
 import { App, SnapshotScreen } from "./App";
 import { Frame } from "./Frame";
 import { FocusBox } from "./RunControls";
-import { answerAsk, answerQuestion, checkPostings, fetchRun, startRun, stopRun } from "./runClient";
-import { heard, keepAsking, missed, NOTHING_HEARD, onPage, refreshedCheck, refreshedRun } from "./runFollow";
+import { answerAsk, answerQuestion, fetchRun, startRun, stopRun } from "./runClient";
+import { heard, keepAsking, missed, NOTHING_HEARD, onPage, refreshedRun } from "./runFollow";
 import { RunContext, type RunState } from "./RunContext";
 import { AskButtons, RunPanelView } from "./RunPanel";
 import { RunHistoryView } from "./RunHistory";
@@ -55,7 +56,7 @@ const panel = (change: Partial<Run> = {}, snapshot: Snapshot | null = null) =>
 
 /** What these children look like in a page that has heard this from the server. */
 function inPage(answer: RunAnswer | null, children: ReactNode): string {
-  const value: RunState = { answer, shown: answer?.run ?? null, start: async () => null, stop: async () => null, reply: async () => null, answerQuestion: async () => null, dismiss: () => {}, checkPostings: async () => null, shownCheck: null, dismissCheck: () => {}, snapshotRefreshes: 0 };
+  const value: RunState = { answer, shown: answer?.run ?? null, start: async () => null, stop: async () => null, reply: async () => null, answerQuestion: async () => null, dismiss: () => {}, snapshotRefreshes: 0 };
   return renderToStaticMarkup(createElement(RunContext.Provider, { value }, children));
 }
 const demo = fixture("demo-snapshot.json");
@@ -68,13 +69,13 @@ const runControls = (html: string) => html.match(/<div class="runbuttons">(.*?)<
 const buttons = '<button type="button" class="primary" aria-expanded="false">Find jobs</button><button type="button" class="secondary">Rank</button>';
 
 test("every screen's header has Find jobs, its focus box closed, and Rank, on when a run can start, and off with one reason for both when it can't", () => {
-  for (const { key } of SCREENS) expect({ key, controls: runControls(inPage({ unavailable: null, run: null, check: null }, screen(key))) }).toEqual({ key, controls: buttons });
+  for (const { key } of SCREENS) expect({ key, controls: runControls(inPage({ unavailable: null, run: null }, screen(key))) }).toEqual({ key, controls: buttons });
 
   const unset = "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.";
   for (const [answer, reason] of [
-    [{ unavailable: unset, run: null, check: null }, unset],
-    [{ unavailable: null, run: run(), check: null }, "Rank is running."],
-    [{ unavailable: null, run: run({ status: "stopping" }), check: null }, "Rank is running."],
+    [{ unavailable: unset, run: null }, unset],
+    [{ unavailable: null, run: run() }, "Rank is running."],
+    [{ unavailable: null, run: run({ status: "stopping" }) }, "Rank is running."],
     [null, "Checking…"],
   ] as const) {
     const html = runControls(inPage(answer, research));
@@ -84,9 +85,9 @@ test("every screen's header has Find jobs, its focus box closed, and Rank, on wh
     expect(html.match(/<span id=/g)).toHaveLength(1);
     expect(html).toEndWith(`<span id="${ids[0]}">${reason}</span>`);
   }
-  expect(runControls(inPage({ unavailable: null, run: run({ type: "scrape", status: "stopping" }), check: null }, research))).toContain("<span id=\"");
-  expect(runControls(inPage({ unavailable: null, run: run({ type: "scrape" }), check: null }, screen("runs")))).toContain(">Find jobs is running.</span>");
-  expect(runControls(inPage({ unavailable: null, run: run({ status: "finished" }), check: null }, research))).not.toContain("disabled");
+  expect(runControls(inPage({ unavailable: null, run: run({ type: "scrape", status: "stopping" }) }, research))).toContain("<span id=\"");
+  expect(runControls(inPage({ unavailable: null, run: run({ type: "scrape" }) }, screen("runs")))).toContain(">Find jobs is running.</span>");
+  expect(runControls(inPage({ unavailable: null, run: run({ status: "finished" }) }, research))).not.toContain("disabled");
 });
 
 const FOUR = ["Data journalism", "Museum education", "Grant writing", "Urban beekeeping"];
@@ -231,7 +232,7 @@ test("focus moving from Find jobs' focus box to another element is heard, but no
 
 test("a running run's panel is on every screen, and while the snapshot loads or can't be used", () => {
   // The time is the real clock's here, so the run started just now.
-  const answer = { unavailable: null, run: run({ startedAt: new Date().toISOString() }), check: null };
+  const answer = { unavailable: null, run: run({ startedAt: new Date().toISOString() }) };
   const pages: [string, ReactNode][] = [
     ...SCREENS.map(({ key }): [string, ReactNode] => [key, createElement(SnapshotScreen, { ...loaded, screen: key })]),
     ["loading", createElement(Frame, { children: "Loading…" })],
@@ -243,7 +244,7 @@ test("a running run's panel is on every screen, and while the snapshot loads or 
     for (const part of ["<h2>Rank</h2>", "Running", "Reading seen_jobs.json", '<span class="elapsed">0s</span>', ">Stop</button>"]) {
       expect({ page, part, shown: shown.includes(part) }).toEqual({ page, part, shown: true });
     }
-    expect(inPage({ unavailable: null, run: null, check: null }, element)).not.toContain("runpanel");
+    expect(inPage({ unavailable: null, run: null }, element)).not.toContain("runpanel");
   }
 });
 
@@ -316,7 +317,7 @@ test("a waiting request shows as a card with its exact text, and Allow and Deny 
 });
 
 test("a waiting card is on every screen", () => {
-  const answer = { unavailable: null, run: run({ startedAt: new Date().toISOString(), asks: ASKS }), check: null };
+  const answer = { unavailable: null, run: run({ startedAt: new Date().toISOString(), asks: ASKS }) };
   for (const { key } of SCREENS) {
     expect({ key, card: inPage(answer, createElement(SnapshotScreen, { ...loaded, screen: key })).includes(">Claude wants to run a command</h3>") }).toEqual({ key, card: true });
   }
@@ -442,7 +443,7 @@ test("the page fetches the snapshot again once for each run that has ended with 
 });
 
 test("once JobSleuth has closed, the run shows as stopped until it answers again", () => {
-  const before = heard(NOTHING_HEARD, { unavailable: null, run: run(), check: null }, at(20));
+  const before = heard(NOTHING_HEARD, { unavailable: null, run: run() }, at(20));
   const hiccup = missed(missed(before));
   expect(onPage(hiccup)).toEqual(before.answer);
   const closed = missed(hiccup);
@@ -462,14 +463,14 @@ test("once JobSleuth has closed, the run shows as stopped until it answers again
 });
 
 test("a run that JobSleuth comes back without shows as stopped, and stays until it is closed or another starts", () => {
-  const none = { unavailable: null, run: null, check: null };
-  const back = heard(heard(NOTHING_HEARD, { unavailable: null, run: run(), check: null }, at(20)), none, at(40));
+  const none = { unavailable: null, run: null };
+  const back = heard(heard(NOTHING_HEARD, { unavailable: null, run: run() }, at(20)), none, at(40));
   const stopped = run({ status: "stopped", endedAt: at(20).toISOString(), problem: "JobSleuth closed, which stopped the run." });
-  expect(onPage(back)).toEqual({ unavailable: null, run: stopped, check: null });
+  expect(onPage(back)).toEqual({ unavailable: null, run: stopped });
   expect(keepAsking(back)).toBe(false);
   expect(runButtonReason(onPage(back))).toBeNull();
   expect(onPage(heard(back, none, at(60)))!.run).toEqual(stopped);
-  expect(onPage(heard(back, { unavailable: null, run: run({ id: "r2" }), check: null }, at(60)))!.run!.id).toBe("r2");
+  expect(onPage(heard(back, { unavailable: null, run: run({ id: "r2" }) }, at(60)))!.run!.id).toBe("r2");
 });
 
 test("the app follows the run and has the region a screen reader is told about it in", () => {
@@ -482,8 +483,9 @@ afterEach(() => restoreEnv());
 test("the page starts a run, hears about it and stops it through the server's own routes", async () => {
   restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_RUN: "hang" });
   const db = openDb(":memory:");
-  const runs = createRuns(db);
-  const app = createApp(db, runs);
+  const work = createWork();
+  const runs = createRuns(db, work);
+  const app = createApp(db, work, runs);
   // A browser adds the Origin itself.
   const page = async (url: string, init?: RequestInit) => app.request(url, { ...init, headers: { ...(init?.headers as Record<string, string>), Origin: "http://localhost" } });
   try {
@@ -503,31 +505,6 @@ test("the page starts a run, hears about it and stops it through the server's ow
   expect(fetchRun(async () => new Response("<html>", { status: 502 }))).rejects.toThrow("JobSleuth isn't answering. If it has closed, start it again.");
 }, 30_000);
 
-test("Check them now asks the server's own route to check the jobs it names, and a second press while it works is refused", async () => {
-  const temp = tempDir();
-  const checked = fixture("posting-check-snapshot.json");
-  const unchecked = checked.jobs.filter((job) => job.postingCheck === "not_run");
-  // The first posting waits at the stand-in reader's gate, so the check is still going when the second press comes.
-  const jobs = checked.jobs.map((job) => (job.id === unchecked[0]!.id ? { ...job, url: "https://jobs.example.com/gated" } : job));
-  writeFileSync(join(temp.dir, "snapshot.json"), JSON.stringify({ ...checked, jobs }));
-  restoreEnv = setEnv({ JOB_SEARCH_DIR: JOB_SEARCH, SNAPSHOT_PATH: join(temp.dir, "snapshot.json"), STAND_IN_POSTING_GATE: join(temp.dir, "gate") });
-  const db = openDb(":memory:");
-  const runs = createRuns(db);
-  const app = createApp(db, runs);
-  const page = async (url: string, init?: RequestInit) => app.request(url, { ...init, headers: { ...(init?.headers as Record<string, string>), Origin: "http://localhost" } });
-  try {
-    const ids = unchecked.map(({ id }) => id);
-    expect((await checkPostings(ids, page)).check).toMatchObject({ status: "checking", total: ids.length });
-    expect(checkPostings(ids, page)).rejects.toThrow("JobSleuth is already checking job postings.");
-    writeFileSync(join(temp.dir, "gate"), "");
-    await until("the check ends", () => runs.answer().check?.status === "done");
-  } finally {
-    await runs.close();
-    db.close();
-    temp.remove();
-  }
-}, 30_000);
-
 test("a card's Allow and Deny each send their own answer for that card", () => {
   const sent: [string, boolean][] = [];
   // The buttons, from AskButtons called as a plain function (it has no hooks).
@@ -541,8 +518,9 @@ test("the page's Allow lets the request happen and its Deny refuses it, through 
   const temp = tempDir();
   const outcomes = join(temp.dir, "outcomes.jsonl");
   const db = openDb(":memory:");
-  const runs = createRuns(db);
-  const app = createApp(db, runs);
+  const work = createWork();
+  const runs = createRuns(db, work);
+  const app = createApp(db, work, runs);
   const page = async (url: string, init?: RequestInit) => app.request(url, { ...init, headers: { ...(init?.headers as Record<string, string>), Origin: "http://localhost" } });
   restoreEnv = setEnv({
     CLAUDE_PATH: STAND_IN,
@@ -649,10 +627,10 @@ test("markup in a focus, in what the exporter says and in a snapshot problem sho
 
 test("when the snapshot can't be used, the run controls are still there, so a run can export a new one", () => {
   const problem = createElement(SnapshotScreen, { problem: "Snapshot file not found.", path: "/nowhere/reports/jobsleuth-snapshot.json" });
-  const html = inPage({ unavailable: null, run: null, check: null }, problem);
+  const html = inPage({ unavailable: null, run: null }, problem);
   expect(runControls(html)).toBe(buttons);
   expect(html).toContain("Snapshot file not found.");
-  expect(runControls(inPage({ unavailable: null, run: run(), check: null }, problem))).toContain(">Rank is running.</span>");
+  expect(runControls(inPage({ unavailable: null, run: run() }, problem))).toContain(">Rank is running.</span>");
 });
 
 const QUESTION: NonNullable<Run["question"]> = {
@@ -698,8 +676,8 @@ test("choosing picks one choice, or toggles one of several; typing is the answer
 });
 
 test("while a question waits, no run can start and the buttons say why; a screen reader hears the question, then the run carrying on", () => {
-  expect(runButtonReason({ unavailable: null, run: asking(), check: null })).toBe("Rank is waiting for your answer.");
-  expect(runControls(inPage({ unavailable: null, run: asking(), check: null }, research))).toContain(">Rank is waiting for your answer.</span>");
+  expect(runButtonReason({ unavailable: null, run: asking() })).toBe("Rank is waiting for your answer.");
+  expect(runControls(inPage({ unavailable: null, run: asking() }, research))).toContain(">Rank is waiting for your answer.</span>");
   expect(announcement(asking())).toBe("Rank: Claude asks “Which pay floor should I use?” and 1 more question. It is waiting for your answer.");
   const three = { id: "q3", items: [QUESTION.items[0]!, QUESTION.items[1]!, QUESTION.items[1]!] };
   expect(announcement(asking({ question: three }))).toBe("Rank: Claude asks “Which pay floor should I use?” and 2 more questions. It is waiting for your answer.");
@@ -708,7 +686,7 @@ test("while a question waits, no run can start and the buttons say why; a screen
 });
 
 test("once JobSleuth has closed, a waiting question still shows as waiting, and what the owner sends meanwhile says to start it again", async () => {
-  const before = heard(NOTHING_HEARD, { unavailable: null, run: asking(), check: null }, at(20));
+  const before = heard(NOTHING_HEARD, { unavailable: null, run: asking() }, at(20));
   const closed = onPage(missed(missed(missed(before))))!;
   expect(closed.run).toEqual(asking());
   expect(closed.unavailable).toBe("JobSleuth has closed. Start it again to use this.");
@@ -724,8 +702,9 @@ test("once JobSleuth has closed, a waiting question still shows as waiting, and 
 test("the page answers Claude's question through the server's own route, and the run carries on with that answer", async () => {
   restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_RUN: "question", STAND_IN_DELAY_MS: "0" });
   const db = openDb(":memory:");
-  const runs = createRuns(db);
-  const app = createApp(db, runs);
+  const work = createWork();
+  const runs = createRuns(db, work);
+  const app = createApp(db, work, runs);
   const page = async (url: string, init?: RequestInit) => app.request(url, { ...init, headers: { ...(init?.headers as Record<string, string>), Origin: "http://localhost" } });
   try {
     await startRun("rank", {}, page);
@@ -875,7 +854,7 @@ test("an Apply run is about the snapshot job or application at its posting, else
 
 test("the run panel on a screen names its Apply run's job from the snapshot on that screen", () => {
   const applying = run({ type: "apply", focus: "https://jobs.example.com/northwind/ai-enablement-lead" });
-  expect(inPage({ unavailable: null, run: applying, check: null }, research)).toContain('<h2>Apply<span class="focus"> · AI Enablement Lead at Northwind Analytics</span></h2>');
+  expect(inPage({ unavailable: null, run: applying }, research)).toContain('<h2>Apply<span class="focus"> · AI Enablement Lead at Northwind Analytics</span></h2>');
 });
 
 test("markup in the job an Apply run is about shows as text in the run panel and in Runs, and only the posting is a link", () => {
@@ -958,18 +937,3 @@ test("markup, instructions, hidden characters and a long passage in a proposed p
     db.close();
   }
 }, 60_000);
-
-test("while JobSleuth checks job postings, the page keeps asking, every run button is off with why, and the snapshot is fetched once it ends", () => {
-  const checking = { id: "c1", status: "checking" as const, total: 3, at: 1, clear: 0, flagged: [], unloaded: [] };
-  const answer = { unavailable: null, run: null, check: checking };
-  expect(runButtonReason(answer)).toBe("JobSleuth is checking job postings.");
-  expect(runControls(inPage(answer, research))).toContain(">JobSleuth is checking job postings.</span>");
-  expect(keepAsking(heard(NOTHING_HEARD, answer, at(20)))).toBe(true);
-  const done = { ...checking, status: "done" as const, at: 3, clear: 3 };
-  expect(keepAsking(heard(NOTHING_HEARD, { ...answer, check: done }, at(20)))).toBe(false);
-  expect(runButtonReason({ ...answer, check: done })).toBeNull();
-  expect([refreshedCheck(null, checking), refreshedCheck(null, done), refreshedCheck("c1", done), refreshedCheck(null, null)]).toEqual([false, true, false, false]);
-  // Once JobSleuth has closed, a check it was making shows no more; one that had ended stays.
-  const gone = (check: typeof checking | typeof done) => onPage({ ...missed(missed(missed(heard(NOTHING_HEARD, { ...answer, check }, at(20))))) })!.check;
-  expect([gone(checking), gone(done)]).toEqual([null, done]);
-});

@@ -2,13 +2,13 @@ import type { JobTypesAnswer, PastRun, RunAnswer, RunType } from "../shared/run"
 
 // The page's side of the run API. Each call answers with the run (or the run history) as the server has it, or
 // throws: an error whose message is the server's own reason when it gave one, or says JobSleuth isn't answering, and
-// what to do, when it gave none or couldn't be reached.
+// what to do, when it gave none or couldn't be reached. closedCheckClient.ts asks the same way.
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 const NOT_ANSWERING = "JobSleuth isn't answering. If it has closed, start it again.";
 
-async function ask<T = RunAnswer>(fetchFn: Fetch, url: string, init?: RequestInit): Promise<T> {
+export async function ask<T = RunAnswer>(fetchFn: Fetch, url: string, init?: RequestInit): Promise<T> {
   const res = await fetchFn(url, init).catch(() => null);
   const body = (await res?.json().catch(() => null)) as (T & { problem?: unknown }) | null;
   if (res?.ok && body) return body;
@@ -33,10 +33,6 @@ export const answerAsk = (id: string, allow: boolean, fetchFn: Fetch = fetch) =>
 /** The owner's answers to Claude's waiting question, one for each of its questions. */
 export const answerQuestion = (id: string, answers: string[], fetchFn: Fetch = fetch) =>
   ask(fetchFn, "/api/run/answer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, answers }) });
-
-/** Check them now: JobSleuth's own check of these jobs' postings, named by id; the server looks up their links. */
-export const checkPostings = (jobs: string[], fetchFn: Fetch = fetch) =>
-  ask(fetchFn, "/api/posting-checks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jobs }) });
 
 /** Stops the run, or ends one waiting at a question. */
 export const stopRun = (fetchFn: Fetch = fetch) => ask(fetchFn, "/api/run/stop", { method: "POST" });
