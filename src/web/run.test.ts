@@ -67,7 +67,7 @@ test("every screen's header has Find jobs, its focus box closed, and Rank, on wh
 
 test("Find jobs' focus box asks what kind of job to look for, with the hint the box points to, and Start", () => {
   const html = renderToStaticMarkup(
-    createElement(FocusBox, { id: "box", hintId: "hint", focus: "", onFocusChange: () => {}, onStart: () => {}, onClose: () => {} }),
+    createElement(FocusBox, { id: "box", hintId: "hint", focus: "", onFocusChange: () => {}, onStart: () => {}, onClose: () => {}, onLeave: () => {} }),
   );
   expect(html).toBe(
     '<div class="focusbox" id="box"><form>' +
@@ -81,7 +81,7 @@ test("Find jobs' focus box asks what kind of job to look for, with the hint the 
 test("Escape in Find jobs' focus box closes it, another key doesn't, and Start with a blank focus still starts", () => {
   // bun has no DOM, so this calls the hook-free box and its handlers directly; the PR records the browser check.
   const calls = { start: 0, close: 0 };
-  const box = FocusBox({ id: "box", hintId: "hint", focus: "", onFocusChange: () => {}, onStart: () => calls.start++, onClose: () => calls.close++ });
+  const box = FocusBox({ id: "box", hintId: "hint", focus: "", onFocusChange: () => {}, onStart: () => calls.start++, onClose: () => calls.close++, onLeave: () => {} });
   const key = (k: string) => box.props.onKeyDown({ key: k, preventDefault() {} });
   key("a");
   expect(calls.close).toBe(0);
@@ -89,6 +89,28 @@ test("Escape in Find jobs' focus box closes it, another key doesn't, and Start w
   expect(calls.close).toBe(1);
   box.props.children.props.onSubmit({ preventDefault() {} });
   expect(calls).toEqual({ start: 1, close: 1 });
+});
+
+test("focus moving from Find jobs' focus box to another element is heard, but not within the box or to nowhere", () => {
+  // bun has no DOM: a stand-in Element class, and the box's blur handler called directly. RunControls closes the box on
+  // it unless focus went to Find jobs; the PR records the browser check.
+  const globals = globalThis as { Element?: unknown };
+  const saved = globals.Element;
+  class Stub {}
+  globals.Element = Stub;
+  try {
+    const left: unknown[] = [];
+    const box = FocusBox({ id: "box", hintId: "hint", focus: "", onFocusChange: () => {}, onStart: () => {}, onClose: () => {}, onLeave: (to) => left.push(to) });
+    const [inside, outside] = [new Stub(), new Stub()];
+    const blur = (relatedTarget: unknown) => box.props.onBlur({ relatedTarget, currentTarget: { contains: (n: unknown) => n === inside } });
+    blur(inside);
+    blur(null);
+    expect(left).toEqual([]);
+    blur(outside);
+    expect(left).toEqual([outside]);
+  } finally {
+    globals.Element = saved;
+  }
 });
 
 test("a running run's panel is on every screen, and while the snapshot loads or can't be used", () => {

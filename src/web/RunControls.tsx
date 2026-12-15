@@ -5,8 +5,8 @@ import { FOCUS_LABEL, FOCUS_START, focusHint, runButtonReason } from "./runText"
 
 /**
  * Find jobs' focus box, open under the button: the focus in its visible label, the hint it points to, and Start (Enter
- * in the box does the same; a blank focus still starts). Escape anywhere in it closes it. Hook-free, so a test can
- * render it open.
+ * in the box does the same; a blank focus still starts). Escape anywhere in it closes it, and onLeave hears when focus
+ * moves from it to another element. Hook-free, so a test can render it open.
  */
 export function FocusBox({
   id,
@@ -15,6 +15,7 @@ export function FocusBox({
   onFocusChange,
   onStart,
   onClose,
+  onLeave,
 }: {
   id: string;
   hintId: string;
@@ -22,11 +23,16 @@ export function FocusBox({
   onFocusChange: (focus: string) => void;
   onStart: () => void;
   onClose: () => void;
+  onLeave: (to: Element) => void;
 }) {
   return (
     <div
       className="focusbox"
       id={id}
+      onBlur={(e) => {
+        const to = e.relatedTarget;
+        if (to instanceof Element && !e.currentTarget.contains(to)) onLeave(to);
+      }}
       onKeyDown={(e) => {
         if (e.key !== "Escape") return;
         e.preventDefault();
@@ -67,8 +73,9 @@ export function FocusBox({
 // What starts a run, in the header: Find jobs, which opens its focus box (FocusBox), then Rank, which starts at once.
 // While they are off, the one reason is beside them and describes both, and the box closes; a refusal by the server
 // shows the same way. Escape or Find jobs again closes the box and puts focus back on Find jobs. Start closes it too, but
-// the run it starts turns Find jobs off at once, so focus falls to the page. The focus typed stays for the next time
-// the box opens.
+// the run it starts turns Find jobs off at once, so focus falls to the page. Focus moving on from the box, by Tab or a
+// click on another control, closes it where focus went, so the box never hides the control that has focus; moving back
+// to Find jobs leaves that button's own click to decide. The focus typed stays for the next time the box opens.
 export function RunControls() {
   const { answer, start } = useRun();
   const [focus, setFocus] = useState("");
@@ -111,6 +118,7 @@ export function RunControls() {
             close();
           }}
           onClose={close}
+          onLeave={(to) => to !== findRef.current && setOpen(false)}
         />
       )}
       <button type="button" className="secondary" {...off} onClick={() => run("rank")}>
