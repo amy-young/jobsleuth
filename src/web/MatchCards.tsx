@@ -1,12 +1,13 @@
 import { type MutableRefObject, type RefObject, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { Job, Snapshot } from "../shared/snapshot";
+import type { IsoDate, Job, Snapshot } from "../shared/snapshot";
 import { FitChip, PayChip, PlaceLine, ScoreChip } from "./chips";
 import { FIT_HINT, fitLabel, TOP_MATCH } from "./fit";
 import type { RankedJob } from "./filterAndSortJobs";
 import { hideMatch, putBack } from "./hiddenClient";
 import { hiddenNotice, UNDO, undoStands } from "./hiddenText";
 import { JobDetails } from "./JobDetails";
+import { postedAgeText } from "./postedAge";
 import { useSnapshotChange } from "./snapshotChange";
 
 /** The match cards on screen, by job id: what focus goes back to. */
@@ -20,10 +21,11 @@ export function focusTarget<T>(cards: ReadonlyMap<string, T>, jobId: string | nu
 // The match cards, one per ranked job, in the order given, and the one details dialog they open. The match list and
 // the overview both render these, so a card looks and behaves the same on both. Each card shows its fit rank, the
 // company, the fit label (fit.ts: none without a known verdict and a score), the score chip, the Top match tag, the
-// title, the reason line under it, the location line and the pay chip; every snapshot string is React text.
+// title, the reason line under it, the location line, the posted line (how old the posting is against the snapshot's
+// `today`, postedAge.ts; none when unknown) and the pay chip; every snapshot string is React text.
 // The score's hint (FIT_HINT) shows on hover of the score and on keyboard focus of the card, and is every card's
 // description for screen readers through one hidden copy; the icon and the visible hint are hidden from them, so the
-// card's name reads rank, company, label, score, Top match, title, reason. Nothing inside the button is focusable.
+// card's name reads rank, company, label, score, Top match, title, reason, location, posted. Nothing inside the button is focusable.
 // Each card is a button that opens the job's details in the one modal dialog. Escape and the close button both close
 // it through the dialog's close event, which puts focus back on the card for that job: looked up by job id when the
 // dialog closes, so it is the card on screen now, wherever a search or sort has moved it, else on `fallbackFocus`.
@@ -38,6 +40,7 @@ export function MatchCards({
   ranked,
   jobs,
   targets,
+  today,
   fallbackFocus,
   cards: given,
 }: {
@@ -45,6 +48,7 @@ export function MatchCards({
   /** The snapshot's visible jobs, whatever is shown. */
   jobs: readonly Job[];
   targets: Snapshot["targets"];
+  today: IsoDate;
   fallbackFocus?: RefObject<HTMLElement>;
   cards?: Cards;
 }) {
@@ -110,6 +114,7 @@ export function MatchCards({
           <ol className="grid">
             {ranked.map(({ job, rank, top }) => {
               const fit = fitLabel(job);
+              const age = postedAgeText(job.postedDate, today);
               return (
                 <li key={job.id}>
                   <button
@@ -137,6 +142,7 @@ export function MatchCards({
                     <span className="title">{job.title}</span>
                     {fit?.line && <span className="reason">{fit.line}</span>}
                     <PlaceLine job={job} />
+                    {age && <span className="posted">{age}</span>}
                     <PayChip pay={job.pay} targets={targets} />
                   </button>
                 </li>
@@ -149,7 +155,7 @@ export function MatchCards({
         </>
       )}
       <dialog ref={dialogRef} aria-labelledby="detail-title" onClose={restoreFocus}>
-        {openJob && <JobDetails job={openJob} targets={targets} onHide={hide} />}
+        {openJob && <JobDetails job={openJob} targets={targets} today={today} onHide={hide} />}
       </dialog>
     </>
   );

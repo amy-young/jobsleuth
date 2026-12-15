@@ -9,7 +9,7 @@ import { fixture, showsRawCode } from "./testHelpers";
 
 const demo = fixture("demo-snapshot.json");
 const render = (job: Job, targets: Snapshot["targets"] = demo.targets) =>
-  renderToStaticMarkup(createElement(JobDetails, { job, targets, onHide: async () => null }));
+  renderToStaticMarkup(createElement(JobDetails, { job, targets, today: demo.today, onHide: async () => null }));
 const top = demo.jobs.find((job) => job.title === "AI Enablement Lead")!;
 // Test jobs for the edge cases the demo snapshot does not have. Built here, never added as data.
 const job = (over: Partial<Job>): Job => ({ ...top, ...over });
@@ -114,7 +114,7 @@ const withRuns = (answer: RunAnswer | null, shown: Job = top) =>
     createElement(
       RunContext.Provider,
       { value: { answer, shown: null, start: async () => null, stop: async () => null, reply: async () => null, answerQuestion: async () => null, dismiss: () => {}, snapshotRefreshes: 0 } },
-      createElement(JobDetails, { job: shown, targets: demo.targets, onHide: async () => null }),
+      createElement(JobDetails, { job: shown, targets: demo.targets, today: demo.today, onHide: async () => null }),
     ),
   );
 const applyLine = (html: string) => html.match(/<p class="apply">(.*?)<\/p>/)![1]!;
@@ -142,4 +142,8 @@ test("Apply names the match by its id alone, and leaves its posting link for the
 
 test("last, after Apply, is the button that hides the job: This job is closed", () => {
   expect(render(top)).toEndWith('</p><p class="hidejob"><button type="button" class="secondary">This job is closed</button></p></div>');
+});
+
+test("the details say how old the posting is against the snapshot's today, after the score line", () => {
+  expect(render(job({ postedDate: "2026-11-16" }))).toContain('</p><p class="posted">Posted 4 days ago</p><section><h4>Pay</h4>');
 });
