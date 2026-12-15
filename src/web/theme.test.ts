@@ -21,7 +21,7 @@ const PAIRS: [string, string, string][] = [
   ["ink", "bg", "unchecked postings notice heading on Job matches, match list, problem screen, search, Work style and sort labels, run summary inline code and code blocks"],
   ["muted", "bg", "unchecked postings notice on Job matches, no-matches notice under the controls, Work style counts and note, research gaps notice"],
   ["ink", "panel", "brand name, header screen name and its summary's new-today count, match card title and company, details dialog text, search and sort field text, application company and role, research cards and benefits table, overview tile numbers, bar labels and scores, ask panel text, run panel and run history text, unchecked postings notice heading in the run panel, match card score hint, Show buttons"],
-  ["muted", "panel", "header summary line, why a run button in the header is off, focus box hint, theme toggle, nav items, location line, application tracker fit and dates, follow-up details, research age, benefit basis, overview tile labels and captions, run time, run history times, unchecked postings notice in the run panel, search and sort field borders (3:1 needed), match card reason line"],
+  ["muted", "panel", "header summary line, why a run button in the header is off, focus box hint, theme toggle, nav items, location line, application tracker fit and dates, follow-up details, research age, benefit basis, overview tile labels and captions, run time, run history times, unchecked postings notice in the run panel, search and sort field borders (3:1 needed), search box hint, match card reason line"],
   ["accent", "tint", "Demo data pill; Rank; Target, Floor and Total comp pay chips; active nav item; application stage chip; run status pill and the run history's Finished, Stopped and Failed pills; Not researched pill; overview violet tile; Strong match and Good match fit labels"],
   ["green", "good", "Up to date pill, score chip, Optimum pay chip, fits-your-location-rules location chip, overview mint tile"],
   ["amber", "warn", "snapshot age pill; Below floor and Total comp, below floor pay chips; Follow-up due chip; research Stale and Unreadable pills; overview amber tile; run panel Refused pill; run history Interrupted pill"],
@@ -85,6 +85,10 @@ test("the Show buttons use tested pairs: --ink on --panel, and --panel on --acce
   expect(css).toContain(".show button{padding:5px 10px;border-radius:7px;border:1px solid var(--line);background:var(--panel);color:var(--ink);");
   expect(css).toContain(".show button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--panel)}");
   expect(css).toContain(".controls .show .count{color:inherit;");
+});
+
+test("a search box hint is --muted at full opacity, the tested pair on --panel", () => {
+  expect(css).toContain(".controls input[type=search]::placeholder{color:var(--muted);opacity:1}");
 });
 
 test("the score's hint shows on hover of the score and on keyboard focus of the card, in a row of its own that covers no card text", () => {
