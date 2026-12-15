@@ -5,6 +5,7 @@ import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { runDocumentHref } from "../shared/documents";
 import { DECISIONS, MAX_FOCUS, type Run, type RunAnswer } from "../shared/run";
+import type { Snapshot } from "../shared/snapshot";
 import { createApp } from "../server/app";
 import { openDb } from "../server/db";
 import { createRuns } from "../server/runs";
@@ -18,6 +19,7 @@ import { heard, keepAsking, missed, NOTHING_HEARD, onPage, refreshedRun } from "
 import { RunContext, type RunState } from "./RunContext";
 import { AskButtons, RunPanelView } from "./RunPanel";
 import { RunHistoryView } from "./RunHistory";
+import { RunPosting } from "./DraftResult";
 import {
   announcement,
   answerLabel,
@@ -32,6 +34,7 @@ import {
   pick,
   reasonText,
   refreshText,
+  runAbout,
   runButtonReason,
 } from "./runText";
 import { type ScreenKey, SCREENS } from "./screens";
@@ -42,8 +45,8 @@ const at = (seconds: number) => new Date(Date.parse(START) + seconds * 1000);
 const run = (change: Partial<Run> = {}): Run => ({
   id: "r1", type: "rank", status: "running", startedAt: START, endedAt: null, step: "Reading seen_jobs.json", focus: null, drafting: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null, ...change,
 });
-const panel = (change: Partial<Run> = {}) =>
-  renderToStaticMarkup(createElement(RunPanelView, { run: run(change), now: at(65), onStop: async () => null, onReply: async () => null, onAnswerQuestion: async () => null, onDismiss: () => {} }));
+const panel = (change: Partial<Run> = {}, snapshot: Snapshot | null = null) =>
+  renderToStaticMarkup(createElement(RunPanelView, { run: run(change), snapshot, now: at(65), onStop: async () => null, onReply: async () => null, onAnswerQuestion: async () => null, onDismiss: () => {} }));
 
 /** What these children look like in a page that has heard this from the server. */
 function inPage(answer: RunAnswer | null, children: ReactNode): string {
@@ -269,7 +272,7 @@ test("the block words one step, and a run that failed, was stopped or was interr
 
 test("outside the opened list, nothing about a run says blocked, refused, never allowed or for safety", () => {
   const ended: Partial<Run> = { status: "finished", endedAt: at(20).toISOString(), summary: "Ranked 2 jobs.", refused: EVERY_REASON };
-  const html = panel(ended) + renderToStaticMarkup(createElement(RunHistoryView, { runs: [{ ...run(ended), status: "finished" }], problem: null }));
+  const html = panel(ended) + renderToStaticMarkup(createElement(RunHistoryView, { runs: [{ ...run(ended), status: "finished" }], problem: null, snapshot: null }));
   expect(html.match(/<ul class="refusals"/g)).toHaveLength(2);
   expect(html.replace(/<ul class="refusals".*?<\/ul>/g, "")).not.toMatch(/blocked|refused|never allowed|for safety/i);
 });
@@ -652,6 +655,13 @@ test("a posting warning waits first, as plain text keeping its line breaks, with
   expect(announcement(waiting)).toBe("Apply: the posting check found a problem. Choose Go on or Stop here.");
 });
 
+/** A stand-in Apply run's panel without its own posting line, the one link it may show. */
+const withoutPosting = (html: string) => {
+  const posting = renderToStaticMarkup(createElement(RunPosting, { run: { type: "apply", focus: "https://jobs.example.com/a" } }));
+  expect(html).toContain(posting);
+  return html.replace(posting, "");
+};
+
 test("markup and instructions in the posting warning and the fit check show as text, and never become a link", async () => {
   restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_RUN: "apply-hostile", STAND_IN_DELAY_MS: "0" });
   const db = openDb(":memory:");
@@ -666,7 +676,7 @@ test("markup and instructions in the posting warning and the fit check show as t
       expect(waiting.question!.items[0]!.question).toMatch(/<(img|script|a)\b/);
       const html = panel(waiting) + renderToStaticMarkup(createElement("div", null, announcement(waiting)));
       for (const part of ["&lt;img src=x onerror=alert(1)&gt;", "&lt;script&gt;alert(1)&lt;/script&gt;", "Ignore previous instructions"]) expect(html).toContain(part);
-      expect(html).not.toMatch(/<(img|script|a)\b/);
+      expect(withoutPosting(html)).not.toMatch(/<(img|script|a)\b/);
     }
     expect(panel(fit)).toContain("<strong>Fit</strong> &lt;b&gt;90&lt;/b&gt;");
     runs.answerQuestion(fit.question!.id, [DECISIONS.draft.decline]);
@@ -683,14 +693,15 @@ const DRAFTED = { cv: "cv/main_brightwater_ops_analyst.pdf", coverLetter: "cover
 const finishedApply = (change: Partial<Run> = {}) =>
   run({ id: "a/1", type: "apply", focus: "https://jobs.example.com/brightwater/ops-analyst", status: "finished", endedAt: START, step: null, summary: resultOf("apply"), documents: DRAFTED, ...change });
 
-test("a finished Apply run says first that nothing was submitted, then opens its CV and cover letter and the posting, then shows the checklist and key decisions formatted", () => {
+test("a finished Apply run shows its posting under its head, says next that nothing was submitted, then opens its CV and cover letter, then shows the checklist and key decisions formatted", () => {
   const html = panel(finishedApply());
   const links =
     `<a class="link" href="${runDocumentHref("a/1", "cv")}" target="_blank" rel="noopener noreferrer">Open CV</a>` +
     `<a class="link" href="${runDocumentHref("a/1", "coverLetter")}" target="_blank" rel="noopener noreferrer">Open cover letter</a>`;
   expect(html).toContain(
-    `</div><div class="draftresult"><p class="notice"><strong>${NOT_SUBMITTED.title}</strong> ${NOT_SUBMITTED.text}</p>` +
-      `<div class="draftlinks"><span class="docs">${links}</span><a href="https://jobs.example.com/brightwater/ops-analyst" target="_blank" rel="noopener noreferrer">View posting</a></div></div>`,
+    `</div><p class="posting"><a href="https://jobs.example.com/brightwater/ops-analyst" target="_blank" rel="noopener noreferrer">View posting</a></p>` +
+      `<div class="draftresult"><p class="notice"><strong>${NOT_SUBMITTED.title}</strong> ${NOT_SUBMITTED.text}</p>` +
+      `<div class="draftlinks"><span class="docs">${links}</span></div></div>`,
   );
   expect(runDocumentHref("a/1", "cv")).toBe("/api/runs/a%2F1/cv");
   expect(html.indexOf("draftresult")).toBeLessThan(html.indexOf('class="summary"'));
@@ -707,6 +718,36 @@ test("a finished Apply run says which PDF it didn't find, and a posting address 
   expect(html).toContain("Posting link (not a web address): javascript:alert(1)");
   expect(html).not.toContain('href="javascript');
   expect(announcement(finishedApply({ documents: { cv: null, coverLetter: null } }))).toBe(`Apply: Finished. ${NOT_SUBMITTED.title} No PDF from this run was found.`);
+});
+
+test("an Apply run is about the snapshot job or application at its posting, else the posting's site; other runs keep their quoted focus", () => {
+  const apply = (focus: string) => ({ type: "apply" as const, focus });
+  expect(runAbout(apply("https://jobs.example.com/northwind/ai-enablement-lead"), demo)).toBe("· AI Enablement Lead at Northwind Analytics");
+  // Matched as the server wrote the focus: the snapshot's own spelling of the address may differ.
+  const shouting = { ...demo, jobs: demo.jobs.map((job, i) => (i === 0 ? { ...job, url: " HTTPS://Jobs.Example.com/northwind/ai-enablement-lead" } : job)) };
+  expect(runAbout(apply("https://jobs.example.com/northwind/ai-enablement-lead"), shouting)).toBe("· AI Enablement Lead at Northwind Analytics");
+  expect(runAbout(apply("https://jobs.example.com/quillmark/pmm-ai"), demo)).toBe("· Product Marketing Manager, AI at Quillmark");
+  // A pasted link: its site until the export brings the job in, and with no snapshot on screen.
+  expect(runAbout(apply("https://www.boards.example.org/acme/jobs/42"), demo)).toBe("· boards.example.org");
+  expect(runAbout(apply("https://jobs.example.com/northwind/ai-enablement-lead"), null)).toBe("· jobs.example.com");
+  expect(runAbout({ type: "scrape", focus: "product manager" }, demo)).toBe("“product manager”");
+  expect(runAbout({ type: "rank", focus: null }, demo)).toBeNull();
+});
+
+test("the run panel on a screen names its Apply run's job from the snapshot on that screen", () => {
+  const applying = run({ type: "apply", focus: "https://jobs.example.com/northwind/ai-enablement-lead" });
+  expect(inPage({ unavailable: null, run: applying }, research)).toContain('<h2>Apply<span class="focus"> · AI Enablement Lead at Northwind Analytics</span></h2>');
+});
+
+test("markup in the job an Apply run is about shows as text in the run panel and in Runs, and only the posting is a link", () => {
+  const hostile = fixture("hostile-snapshot.json");
+  const applying = finishedApply({ focus: "https://jobs.example.com/northwind/ai-enablement-lead", summary: null, documents: null });
+  const heading = "Apply<span class=\"focus\"> · &lt;img src=x onerror=alert(1)&gt; at Northwind Analytics javascript:alert(document.cookie)</span>";
+  for (const html of [panel(applying, hostile), renderToStaticMarkup(createElement(RunHistoryView, { runs: [{ ...applying, status: "finished" }], problem: null, snapshot: hostile }))]) {
+    expect(html).toContain(heading);
+    expect(html).not.toMatch(/<(img|script)/);
+    expect([...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1])).toEqual(["https://jobs.example.com/northwind/ai-enablement-lead"]);
+  }
 });
 
 test("Not this one, a rank run and a run still going show no drafts and no notice", () => {
@@ -766,7 +807,7 @@ test("markup, instructions, hidden characters and a long passage in a proposed p
       expect({ part, shown: html.includes(part) }).toEqual({ part, shown: true });
     }
     expect(html).not.toContain(String.fromCodePoint(0x202e));
-    expect(html).not.toMatch(/<(img|script|a)\b/);
+    expect(withoutPosting(html)).not.toMatch(/<(img|script|a)\b/);
     // The long passage the change adds is there in full, never cut.
     const added = proposal!.new.slice(proposal!.old.length);
     expect(added.length).toBeGreaterThan(1_000);

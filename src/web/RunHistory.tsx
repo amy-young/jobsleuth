@@ -1,20 +1,24 @@
 import { useEffect, useState } from "react";
 import { isGoing, type PastRun } from "../shared/run";
+import type { Snapshot } from "../shared/snapshot";
 import { useRun } from "./RunContext";
 import { DisallowedSteps } from "./DisallowedSteps";
-import { DraftResult } from "./DraftResult";
+import { DraftResult, RunPosting } from "./DraftResult";
 import { SummaryText } from "./SummaryText";
 import { fetchHistory } from "./runClient";
-import { historyEmptyText, historyHeading, pastRunTimeText, runName, statusText } from "./runText";
+import { historyEmptyText, historyHeading, pastRunTimeText, runAbout, runName, statusText } from "./runText";
 
 /** What the history screen has heard: nothing yet, the runs, or why it couldn't read them. */
 type History = { runs: PastRun[] | null; problem: string | null };
+/** The snapshot on screen, which names an Apply run's job (runAbout). */
+type Shown = { snapshot: Snapshot | null };
 
-// The run history: the latest runs to have ended, newest first, each with its name and focus, how it ended, when and
-// for how long, what a finished Apply run drafted (DraftResult), why it failed, the steps JobSleuth doesn't allow
-// (DisallowedSteps, as in the run panel) and Claude's closing summary. The summary is built from its Markdown (SummaryText), as in
+// The run history: the latest runs to have ended, newest first, each with its name and what it was about (runAbout),
+// how it ended, when and for how long, an Apply run's posting (RunPosting), what a finished Apply run drafted
+// (DraftResult), why it failed, the steps JobSleuth doesn't allow (DisallowedSteps, as in the run panel) and Claude's
+// closing summary. The summary is built from its Markdown (SummaryText), as in
 // the run panel; everything else saved from a run is React text. Nothing is ever parsed as HTML.
-export function RunHistoryView({ runs, problem }: History) {
+export function RunHistoryView({ runs, problem, snapshot }: History & Shown) {
   return (
     <section className="history">
       <h2>{historyHeading}</h2>
@@ -26,26 +30,30 @@ export function RunHistoryView({ runs, problem }: History) {
       {runs && runs.length === 0 && <p className="notice">{historyEmptyText}</p>}
       {runs && runs.length > 0 && (
         <ol className="pastruns">
-          {runs.map((run) => (
-            <li key={run.id} className="box pastrun">
-              <div className="runhead">
-                <h3>
-                  {runName(run)}
-                  {run.focus !== null && <span className="focus"> “{run.focus}”</span>}
-                </h3>
-                <span className={run.status === "interrupted" ? "pill interrupted" : "pill"}>{statusText(run)}</span>
-                <span className="elapsed">{pastRunTimeText(run)}</span>
-              </div>
-              <DraftResult run={run} />
-              {run.problem && <p>{run.problem}</p>}
-              <DisallowedSteps run={run} />
-              {run.summary && (
-                <div className="summary" role="region" aria-label={`Claude's summary: ${runName(run)}, ${pastRunTimeText(run)}`} tabIndex={0}>
-                  <SummaryText text={run.summary} />
+          {runs.map((run) => {
+            const about = runAbout(run, snapshot);
+            return (
+              <li key={run.id} className="box pastrun">
+                <div className="runhead">
+                  <h3>
+                    {runName(run)}
+                    {about !== null && <span className="focus"> {about}</span>}
+                  </h3>
+                  <span className={run.status === "interrupted" ? "pill interrupted" : "pill"}>{statusText(run)}</span>
+                  <span className="elapsed">{pastRunTimeText(run)}</span>
                 </div>
-              )}
-            </li>
-          ))}
+                <RunPosting run={run} />
+                <DraftResult run={run} />
+                {run.problem && <p>{run.problem}</p>}
+                <DisallowedSteps run={run} />
+                {run.summary && (
+                  <div className="summary" role="region" aria-label={`Claude's summary: ${runName(run)}, ${pastRunTimeText(run)}`} tabIndex={0}>
+                    <SummaryText text={run.summary} />
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ol>
       )}
     </section>
@@ -53,7 +61,7 @@ export function RunHistoryView({ runs, problem }: History) {
 }
 
 /** The history as the server has it, read again each time a run this page follows ends, so it shows without a reload. */
-export function RunHistory() {
+export function RunHistory({ snapshot }: Shown) {
   const { answer } = useRun();
   const run = answer?.run ?? null;
   const ended = run && !isGoing(run) ? run.id : null;
@@ -68,5 +76,5 @@ export function RunHistory() {
       current = false;
     };
   }, [ended]);
-  return <RunHistoryView {...history} />;
+  return <RunHistoryView {...history} snapshot={snapshot} />;
 }

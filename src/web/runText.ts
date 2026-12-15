@@ -16,7 +16,8 @@ import {
   type RunDocuments,
   RUN_TYPES,
 } from "../shared/run";
-import { safeLink } from "../shared/safeLink";
+import { postingLink, safeLink } from "../shared/safeLink";
+import type { Snapshot } from "../shared/snapshot";
 
 // The words about a run.
 
@@ -31,6 +32,27 @@ const STATUS_TEXT: Record<Run["status"], string> = {
 };
 
 export const runName = (run: Pick<Run, "type">) => RUN_TYPES[run.type].name;
+/**
+ * What follows a run's name in its heading. For Apply, "· <title> at <company>" from the snapshot job whose posting is
+ * the run's, else from the application whose source is, else "· <site>" (the posting's host without "www."), so a pasted
+ * link shows its site until the export brings the job in. For any other focus, the focus in quotes; null for none.
+ * Links are compared as postingLink writes them, as the server did when it made the focus. Every part is shown as text.
+ */
+export function runAbout(run: Pick<Run, "type" | "focus">, snapshot: Snapshot | null): string | null {
+  const { focus } = run;
+  if (focus === null) return null;
+  if (run.type !== "apply") return `“${focus}”`;
+  const isRun = (url: string | null) => {
+    const link = postingLink(url);
+    return "url" in link && link.url === focus;
+  };
+  const job = snapshot?.jobs.find((j) => isRun(j.url));
+  if (job) return `· ${job.title} at ${job.company}`;
+  const application = snapshot?.applications.find((a) => isRun(a.source));
+  if (application) return `· ${application.role} at ${application.company}`;
+  return `· ${URL.canParse(focus) ? new URL(focus).hostname.replace(/^www\./, "") : focus}`;
+}
+
 export const statusText = (run: Pick<Run, "status">) => STATUS_TEXT[run.status];
 
 /** How long the run has taken: up to now while it goes, in all once it has ended. "42s", "3m 05s", "1h 02m". */

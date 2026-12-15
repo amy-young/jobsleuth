@@ -208,6 +208,10 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .runslot{padding:20px clamp(20px,3vw,54px) 0;max-width:1630px;margin:auto;overflow-wrap:anywhere}
 .runhead,.runbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 .runhead .primary{margin-left:auto}
+/* The run's name and what it is about (the job, the site or the focus) can be long: it shrinks and wraps, never
+   pushing Stop or Close off a 390 px screen. An Apply run's posting (.posting) is a line of its own under it. */
+.runhead h2,.pastrun .runhead h3{min-width:0}
+.posting{font-size:14px}
 .runbar{margin:0 0 18px;color:var(--muted);font-size:14px}
 /* A .runbar row (the applications screen's Apply form): the lists' .controls field, in its visible label, growing to
    fill the row (full width at 620 px). Each focus shown in the run panel's heading is muted and lighter than the run's name. */
@@ -239,9 +243,9 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .quietsteps strong{font-weight:600}
 .quietsteps summary{margin-top:6px;color:var(--ink)}
 .quietsteps .pill{background:var(--plain);color:var(--muted)}
-/* A finished Apply run's drafts (.draftresult), first under the run's head: the not-submitted .notice, its first words
-   in bold ink; then the document links (.docs) and the posting in one row that wraps, like the applications screen's; then a muted
-   line for each PDF not found. */
+/* A finished Apply run's drafts (.draftresult), under the run's head and its posting: the not-submitted .notice, its
+   first words in bold ink; then the document links (.docs) in one row that wraps, like the applications screen's; then
+   a muted line for each PDF not found. */
 .draftresult .notice{padding:10px 0 4px}
 .draftresult .notice strong{color:var(--ink)}
 .draftlinks,.draftresult .docs{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:14px}

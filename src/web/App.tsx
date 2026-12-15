@@ -85,7 +85,7 @@ export function SnapshotScreen({
       body = <Reports snapshot={answer.snapshot} box={reportsBox} onBoxChange={setReportsBox} />;
       break;
     case "runs":
-      body = <RunHistory />;
+      body = <RunHistory snapshot={answer.snapshot} />;
       break;
     default:
       body = screen satisfies never;

@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { runDocumentHref } from "../shared/documents";
 import type { PastRun, Run } from "../shared/run";
+import type { Snapshot } from "../shared/snapshot";
 import { createApp } from "../server/app";
 import { openDb, recentRuns } from "../server/db";
 import { createRuns } from "../server/runs";
@@ -26,7 +27,7 @@ afterAll(() => {
 const past = (change: Partial<PastRun> = {}): PastRun => ({
   id: "r1", type: "rank", focus: null, status: "finished", startedAt: "2026-11-20T10:00:00.000Z", endedAt: "2026-11-20T10:03:05.000Z", summary: null, problem: null, documents: null, refused: [], ...change,
 });
-const view = (runs: PastRun[] | null, problem: string | null = null) => renderToStaticMarkup(createElement(RunHistoryView, { runs, problem }));
+const view = (runs: PastRun[] | null, problem: string | null = null, snapshot: Snapshot | null = null) => renderToStaticMarkup(createElement(RunHistoryView, { runs, problem, snapshot }));
 
 test("with no runs saved, the history says so plainly", () => {
   const html = view([]);
@@ -56,15 +57,17 @@ test("a past run's summary shows formatted from its Markdown, as in the run pane
   for (const raw of ["##", "**", "|"]) expect(html).not.toContain(raw);
 });
 
-test("a saved Apply run that drafted shows, under its head, the not-submitted notice, its documents and the posting; an older run shows none", () => {
+test("a saved Apply run shows its posting under its head; one that drafted then shows the not-submitted notice and its documents, and an older run none", () => {
   const documents = { cv: "cv/a.pdf", coverLetter: null };
   const html = view([past({ id: "d", type: "apply", focus: "https://jobs.example.com/a", documents }), past({ id: "old", type: "apply", focus: "https://jobs.example.com/b" })]);
   const [drafted, old] = html.split("</li>");
-  expect(drafted).toContain(`</div>${renderToStaticMarkup(createElement(DraftResult, { run: { id: "d", focus: "https://jobs.example.com/a", documents } }))}`);
+  const posting = (url: string) => `</div><p class="posting"><a href="${url}" target="_blank" rel="noopener noreferrer">View posting</a></p>`;
+  expect(drafted).toContain(posting("https://jobs.example.com/a") + renderToStaticMarkup(createElement(DraftResult, { run: { id: "d", documents } })));
   expect(drafted).toContain(`<strong>${NOT_SUBMITTED.title}</strong>`);
   expect(drafted).toContain(`href="${runDocumentHref("d", "cv")}" target="_blank" rel="noopener noreferrer">Open CV</a>`);
-  expect(drafted).toContain('<a href="https://jobs.example.com/a" target="_blank" rel="noopener noreferrer">View posting</a>');
   expect(drafted).toContain(missingDocumentText("coverLetter"));
+  expect(drafted!.match(/View posting/g)).toHaveLength(1);
+  expect(old).toContain(posting("https://jobs.example.com/b"));
   expect(old).not.toContain("draftresult");
 });
 
@@ -72,7 +75,7 @@ test("a stand-in Rank run's refused steps show nothing while it goes, then the c
   const restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_DELAY_MS: "50", STAND_IN_RUN: "refused" });
   const db = openDb(":memory:");
   const runs = createRuns(db);
-  const panel = (run: Run) => renderToStaticMarkup(createElement(RunPanelView, { run, now: new Date(), onStop: async () => null, onReply: async () => null, onAnswerQuestion: async () => null, onDismiss: () => {} }));
+  const panel = (run: Run) => renderToStaticMarkup(createElement(RunPanelView, { run, snapshot: null, now: new Date(), onStop: async () => null, onReply: async () => null, onAnswerQuestion: async () => null, onDismiss: () => {} }));
   try {
     runs.start("rank");
     const going = structuredClone(await until("a refusal while it goes", () => (runs.answer().run?.refused.length && runs.answer().run?.status === "running" ? runs.answer().run : null)));

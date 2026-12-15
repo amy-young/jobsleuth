@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { ruleMatches } from "../../fixtures/permissionRules";
-import { answerPrompt, BUTTONS, claudeArgs, claudeEnv, decisionPrompt } from "./claudeCommand";
+import { answerPrompt, BUTTONS, claudeArgs, claudeEnv, decisionPrompt, FILE_READERS, PAGE_READER } from "./claudeCommand";
 import { PROMPT_TOOL } from "./permissionPrompt";
-import { CLEANUP_PROGRAM, PROFILE_FILES, READ_POSTING, RECORD_FOLDERS, TRACKER } from "./runPolicy";
+import { CLEANUP_PROGRAM, decide, PROFILE_FILES, READ_POSTING, RECORD_FOLDERS, TRACKER } from "./runPolicy";
 import { type Covers, denyRules } from "./runRules";
+import { JOB_SEARCH } from "./runTestHelpers";
 
 // What every run is started with: the first of the three layers. runs.test.ts shows that the arguments reach the
 // program as they are here; runPolicy.test.ts and runAsk.test.ts cover the other two.
@@ -122,6 +124,32 @@ test("Rank is told to pipe each posting straight into the posting check, in the 
   expect(advice).toContain("never save a posting to a file first");
   expect(advice).toContain("write no other file");
   expect(advice).not.toContain("temporary");
+});
+
+test("Apply is told to read pages with WebFetch and save none, to read only inside the folder, and to skip the salary lookup when none is set up", () => {
+  const apply = claudeArgs("apply", relay);
+  const advice = apply[apply.indexOf("--append-system-prompt") + 1]!;
+  for (const tool of [PAGE_READER, ...FILE_READERS]) expect(advice).toContain(tool);
+  expect(advice).toContain("never save a page to a file first");
+  expect(advice).toContain("Read only inside the job-search folder");
+  expect(advice).toContain("never read Claude's memory files");
+  expect(advice).toContain("skip the salary lookup");
+});
+
+test("every tool Apply's advice says to read with is allowed by the policy, and the forms a real run tried stay refused", () => {
+  const verdict = (tool: string, input: Record<string, unknown>) => ({ tool, input, verdict: decide({ tool, input, cwd: JOB_SEARCH, id: "t" }, JOB_SEARCH, { type: "apply", drafting: null }).verdict });
+  const reads: Record<(typeof FILE_READERS)[number], Record<string, unknown>> = {
+    Read: { file_path: TRACKER },
+    Grep: { pattern: "x", path: "job_scraper" },
+    Glob: { pattern: "cv/*.pdf" },
+  };
+  const named: [string, Record<string, unknown>][] = [[PAGE_READER, { url: "https://news.example.com/a" }], ...FILE_READERS.map((tool) => [tool, reads[tool]] as [string, Record<string, unknown>])];
+  for (const [tool, input] of named) expect(verdict(tool, input)).toEqual({ tool, input, verdict: "allow" });
+  const tried: [string, Record<string, unknown>][] = [
+    ["Write", { file_path: join(tmpdir(), "article.md"), content: "news" }],
+    ["Read", { file_path: join(homedir(), ".claude", "projects", "x", "memory", "MEMORY.md") }],
+  ];
+  for (const [tool, input] of tried) expect(verdict(tool, input)).toEqual({ tool, input, verdict: "deny" });
 });
 
 test("nothing is allowed unasked but reading the web and saving the scores; no shell command is, and none is denied outright", () => {
