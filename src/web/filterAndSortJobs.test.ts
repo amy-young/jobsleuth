@@ -10,6 +10,7 @@ import {
   NO_FILTERS,
   noMatchesText,
   payTop,
+  TOP_MATCH_COUNT,
   WORK_STYLES,
   workStyleCounts,
 } from "./filterAndSortJobs";
@@ -121,6 +122,40 @@ test("each job keeps its fit rank whatever the search, work style or sort", () =
   expect(byFit["AI Operations Program Manager"]).toBe(3);
   for (const filters of [{ sort: "pay" as const }, { sort: "newest" as const }, { query: "ai" }, { workStyle: "fits" as const }]) {
     for (const [title, rank] of Object.entries(rankOf(filters))) expect({ title, rank }).toEqual({ title, rank: byFit[title]! });
+  }
+});
+
+const topIds = (jobs: readonly Job[], filters: Partial<MatchFilters> = {}) =>
+  filterAndSortJobs(jobs, { ...NO_FILTERS, ...filters }).filter(({ top }) => top).map(({ job }) => job.id);
+
+test("the five highest-scored jobs not tracked as an application are Top matches, and only they", () => {
+  expect(TOP_MATCH_COUNT).toBe(5);
+  const seven = [40, 90, 60, 80, 50, 70, 30].map((score, i) => job(`u${i}`, { score }));
+  expect(topIds(seven)).toEqual(["u1", "u3", "u5", "u2", "u4"]);
+  const tracked = [...seven, job("t1", { score: 99, tracked: "role" }), job("t2", { score: 95, tracked: "company" })];
+  expect(topIds(tracked)).toEqual(["u1", "u3", "u5", "u2", "u4"]);
+  const trackedAmong = seven.map((j) => (j.id === "u1" ? { ...j, tracked: "role" as const } : j));
+  expect(topIds(trackedAmong)).toEqual(["u3", "u5", "u2", "u4", "u0"]);
+});
+
+test("fewer scored, untracked jobs give fewer Top matches, and an unscored job is never one", () => {
+  expect(topIds([job("a", { score: 70 }), job("b", { score: 60 }), job("c", { score: 50 }), job("n1"), job("n2"), job("n3")]))
+    .toEqual(["a", "b", "c"]);
+  expect(topIds([job("n")])).toEqual([]);
+});
+
+test("on equal scores the earlier job in the snapshot is the Top match, as it is the higher rank", () => {
+  const jobs = [90, 80, 80, 80, 80, 80].map((score, i) => job(`e${i}`, { score }));
+  expect(topIds(jobs)).toEqual(["e0", "e1", "e2", "e3", "e4"]);
+});
+
+test("a search, the work style or a sort never moves the Top match tag", () => {
+  const jobs = [90, 85, 80, 75, 70, 65, 60].map((score, i) =>
+    job(`s${i}`, { score, pay: pay(100 + i * 10, 200 + i * 10), locationVerdict: i % 2 ? "FLAG" : "PASS" }));
+  const all = new Set(topIds(jobs));
+  expect(all.size).toBe(5);
+  for (const filters of [{ sort: "pay" as const }, { sort: "newest" as const }, { query: "s6" }, { query: "Title s1" }, { workStyle: "fits" as const }]) {
+    for (const { job: j, top } of filterAndSortJobs(jobs, { ...NO_FILTERS, ...filters })) expect({ id: j.id, top }).toEqual({ id: j.id, top: all.has(j.id) });
   }
 });
 

@@ -20,15 +20,15 @@ const THEMES = { light: tokens(":root"), dark: tokens("html\\.dark") };
 const PAIRS: [string, string, string][] = [
   ["ink", "bg", "match list, problem screen, search, Work style and sort labels, run summary inline code and code blocks"],
   ["muted", "bg", "no-matches notice under the controls, Work style counts and note, research gaps notice"],
-  ["ink", "panel", "brand name, header screen name, match card title and company, details dialog text, search and sort field text, application company and role, research cards and benefits table, overview tile numbers, bar labels and scores, ask panel text, run panel and run history text"],
-  ["muted", "panel", "header date, theme toggle, nav items, location line, application tracker fit and dates, follow-up details, research age, benefit basis, overview tile labels and captions, run time, run history times, search and sort field borders (3:1 needed)"],
-  ["accent", "tint", "Demo data chip; Target, Floor and Total comp pay chips; active nav item; application stage chip; run status pill and the run history's Finished, Stopped and Failed pills; Not researched pill; overview violet tile"],
+  ["ink", "panel", "brand name, header screen name, match card title and company, details dialog text, search and sort field text, application company and role, research cards and benefits table, overview tile numbers, bar labels and scores, ask panel text, run panel and run history text, match card score hint"],
+  ["muted", "panel", "header date, theme toggle, nav items, location line, application tracker fit and dates, follow-up details, research age, benefit basis, overview tile labels and captions, run time, run history times, search and sort field borders (3:1 needed), match card reason line"],
+  ["accent", "tint", "Demo data chip; Target, Floor and Total comp pay chips; active nav item; application stage chip; run status pill and the run history's Finished, Stopped and Failed pills; Not researched pill; overview violet tile; Strong match and Good match fit labels"],
   ["green", "good", "score chip, Optimum pay chip, fits-your-preferences location chip, overview mint tile"],
   ["amber", "warn", "Below floor and Total comp, below floor pay chips; Follow-up due chip; research Stale and Unreadable pills; overview amber tile; run panel Refused pill; run history Interrupted pill"],
   ["blue", "check", "location flag chip, overview blue tile"],
   ["muted", "tint", "Not scored and Location not checked chips"],
-  ["muted", "plain", "No pay listed chip; a run button that is off"],
-  ["accent", "panel", "posting link in the details dialog, research source and benefit links, overview Open Reports link, run summary links"],
+  ["muted", "plain", "No pay listed chip; a run button that is off; Possible match and Stretch fit labels"],
+  ["accent", "panel", "posting link in the details dialog, research source and benefit links, overview Open Reports link, run summary links, Top match tag"],
   ["accent", "bg", "Clear search button in the applications no-match notice, overview View all link"],
   ["muted", "bg", "overview subtitle, why a run button is off"],
   ["panel", "accent", "run buttons, Stop and Close; the chip of the report shown"],
@@ -70,6 +70,23 @@ test("a location flag chip uses the blue check pair, never a pay tone", () => {
   expect(css).not.toMatch(/\.flag\.(warn|plain)/);
 });
 
+test("a fit label and the Top match tag use tested pairs, never a warning colour, and the reason line clamps to two lines", () => {
+  expect(css).toContain(".fitlabel{white-space:nowrap;padding:4px 8px;border-radius:6px;font-size:13px;font-weight:650;background:var(--tint);color:var(--accent)}");
+  expect(css).toContain(".fitlabel.plain{background:var(--plain);color:var(--muted)}");
+  expect(css).toMatch(/\.toptag\{[^}]*border:1px solid var\(--accent\);background:var\(--panel\);color:var\(--accent\)\}/);
+  expect(css).toMatch(/\.job \.reason\{[^}]*-webkit-line-clamp:2;line-clamp:2;overflow:hidden;color:var\(--muted\)/);
+  expect(css).toMatch(/\.scorehint\{[^}]*background:var\(--panel\);color:var\(--ink\)/);
+  const fitRules = [...css.matchAll(/\n(\.fitlabel[^{]*|\.toptag[^{]*)\{([^}]*)\}/g)].map((m) => m[2]!);
+  expect(fitRules.length).toBe(3);
+  for (const rule of fitRules) expect(rule).not.toMatch(/--warn|--amber|red|#/);
+});
+
+test("the score's hint shows on hover of the score and on keyboard focus of the card, in a row of its own that covers no card text", () => {
+  expect(css).toContain(".score:hover~.scorehint,.job:focus-visible .scorehint{display:block}");
+  expect(css).toMatch(/\.scorehint\{display:none;order:1;flex-basis:100%;/);
+  expect(css).not.toMatch(/\.scorehint\{[^}]*position:absolute/);
+});
+
 test("each overview accent tile uses a tested token pair, never a raw colour", () => {
   for (const [tile, bg, text] of [["violet", "tint", "accent"], ["mint", "good", "green"], ["amber", "warn", "amber"], ["blue", "check", "blue"]]) {
     expect(css).toContain(`\n.${tile}{background:var(--${bg});color:var(--${text})}`);
@@ -101,6 +118,7 @@ test("at 390 px the cards stack in one column, nothing in them can widen the pag
   expect(narrow).toContain(".grid{grid-template-columns:1fr}");
   expect(css).toContain(".grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))");
   expect(css).toMatch(/\.cardtop\{[^}]*flex-wrap:wrap/);
+  for (const chip of ["score", "fitlabel", "toptag"]) expect(css).toMatch(new RegExp(`\\n\\.${chip}\\{white-space:nowrap`));
   expect(css).toMatch(/\.rank\{[^}]*flex:none/);
   expect(css).toMatch(/\.place\{[^}]*flex-wrap:wrap/);
   expect(css).not.toMatch(/\.flag[^{]*\{[^}]*nowrap/);

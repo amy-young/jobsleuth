@@ -2,8 +2,10 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Snapshot } from "../shared/snapshot";
+import { NO_FILTERS } from "./filterAndSortJobs";
+import { JobMatches } from "./JobMatches";
 import { Overview } from "./Overview";
-import { fixture } from "./testHelpers";
+import { fixture, staleAfter } from "./testHelpers";
 
 const render = (snapshot: Snapshot) => renderToStaticMarkup(createElement(Overview, { snapshot }));
 const demo = fixture("demo-snapshot.json");
@@ -96,11 +98,20 @@ test("every number and name comes from the snapshot, and the fixed text stays th
 
 test("the top matches are the match list's cards, with their chips and the one details dialog", () => {
   const html = render(demo);
-  expect(html.match(/<li><button type="button" class="job" aria-haspopup="dialog">/g)?.length).toBe(3);
+  expect(html.match(/<li><button type="button" class="job" aria-haspopup="dialog" aria-describedby="[^"]+">/g)?.length).toBe(3);
   const top = between(html, '<button type="button" class="job"', "</button>")[0]!;
   for (const part of ['<span class="score">84 fit</span>', '<span class="place">', '</svg>Fits your preferences</span>',
     '<span class="paychip accent">$185K–$230K · Target</span>', 'style="width:84%"']) expect(top).toContain(part);
-  expect(html).toContain('</ol><dialog aria-labelledby="detail-title"></dialog>');
+  expect(html).toMatch(/<\/ol><span id="[^"]+" hidden="">[^<]*<\/span><dialog aria-labelledby="detail-title"><\/dialog>/);
+});
+
+test("the top matches carry the match list's fit label, reason line and Top match tag for the same jobs", () => {
+  const cards = (html: string) => between(html, '<button type="button" class="job"', "</button>").map((c) => c.replace(/aria-describedby="[^"]*"/, ""));
+  const list = renderToStaticMarkup(createElement(JobMatches, { source: "demo", staleAfter, snapshot: demo, filters: NO_FILTERS, onFiltersChange: () => {} }));
+  const overview = cards(render(demo));
+  expect(overview.length).toBe(3);
+  expect(overview).toEqual(cards(list).slice(0, 3));
+  for (const part of ["fitlabel", 'class="reason"', 'class="toptag"']) expect(overview.some((c) => c.includes(part))).toBe(true);
 });
 
 test("View all goes to the match list, and the ask panel is only a link to the reports", () => {

@@ -70,10 +70,18 @@ export function matchFiltersFrom(value: unknown): MatchFilters {
   };
 }
 
+/** How many jobs carry the Top match tag. */
+export const TOP_MATCH_COUNT = 5;
+
 /** A job with its fit rank: its place in the whole snapshot by fit, whatever the search, work style or sort. */
 export interface RankedJob {
   job: Job;
   rank: number;
+  /**
+   * Whether it is a Top match: one of the TOP_MATCH_COUNT highest-scored jobs not tracked as an application, in the
+   * same fit order as the rank (equal scores keep snapshot order), whatever the search, work style or sort.
+   */
+  top: boolean;
 }
 
 /** The top of the posted pay: the range's maximum, or the single figure. Null when no pay is listed. */
@@ -100,11 +108,17 @@ function matches(job: Job, needle: string): boolean {
  * The jobs the match list shows, in the order it shows them, each with its fit rank.
  * Search ignores case and outer spaces; the work style keeps only the jobs fitsWorkStyle allows.
  * Pay sorts by the top of the posted pay, newest by posted date; in every sort, ties keep fit order.
+ * The rank and the Top match tag are worked out over the whole snapshot before anything is filtered.
  */
 export function filterAndSortJobs(jobs: readonly Job[], filters: MatchFilters): RankedJob[] {
   const needle = filters.query.trim().toLowerCase();
+  let tops = 0;
   const shown = rankJobs(jobs)
-    .map((job, i) => ({ job, rank: i + 1 }))
+    .map((job, i) => {
+      const top = tops < TOP_MATCH_COUNT && job.score !== null && job.tracked === null;
+      if (top) tops++;
+      return { job, rank: i + 1, top };
+    })
     .filter(({ job }) => matches(job, needle) && fitsWorkStyle(job, filters.workStyle));
   if (filters.sort === "pay") shown.sort((a, b) => descending(payTop(a.job.pay), payTop(b.job.pay)));
   if (filters.sort === "newest") shown.sort((a, b) => descending(postedKey(a.job.postedDate), postedKey(b.job.postedDate)));
