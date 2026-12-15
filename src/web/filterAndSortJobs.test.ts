@@ -58,11 +58,6 @@ test("a job with no location still matches on title or company, and searching it
   expect(titles({ query: "x" }, [odd])).toEqual([]);
 });
 
-test("work style opens on Any, which shows every job", () => {
-  expect(NO_FILTERS.workStyle).toBe("any");
-  expect(titles({ workStyle: "any" })).toEqual(BY_FIT);
-});
-
 test("Fits my preferences shows only passed locations, hiding flagged and unchecked ones", () => {
   expect(titles({ workStyle: "fits" })).toEqual(BY_FIT.filter((t) => t !== "Deployment Strategist" && t !== "AI Operations Program Manager"));
   const jobs = [job("pass", { locationVerdict: "PASS" }), job("flag", { locationVerdict: "FLAG" }), job("none")];

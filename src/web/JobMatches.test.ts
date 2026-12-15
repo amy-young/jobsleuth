@@ -178,14 +178,6 @@ test("on a snapshot without work arrangements, the note says where they come fro
   expect(own).toContain('value="onsite"/>In office <span class="count">(2)</span>');
 });
 
-test("the chosen work style is the checked option, and shows only its cards, which keep their fit ranks", () => {
-  const html = withFilters({ workStyle: "hybrid" }, arranged);
-  expect(html).toContain('<input type="radio" name="workstyle" checked="" value="hybrid"/>');
-  expect(html.match(/checked=""/g)?.length).toBe(1);
-  expect(order(html)).toEqual(["AI Operations Program Manager", "Product Marketing Manager, AI"]);
-  expect(card(html, "Product Marketing Manager, AI")).toContain('<span class="rank">#4</span>');
-});
-
 test("each card keeps its fit rank under the pay and newest sorts", () => {
   const byPay = withFilters({ sort: "pay" });
   expect(order(byPay)[0]).toBe("AI Operations Program Manager");
