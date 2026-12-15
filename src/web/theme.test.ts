@@ -180,7 +180,7 @@ test("the header's pill takes its colours from its tone's tested pair, and Rank 
     expect(PAIRS.some(([t, b, w]) => t === text && b === bg && w.includes(where!))).toBe(true);
   }
   expect(css).toContain(".deny,.secondary{");
-  expect(css).toContain(".deny:disabled,.secondary:disabled{background:var(--plain);color:var(--muted)");
+  expect(css).toContain(".deny:disabled,.secondary:disabled,.secondary[aria-disabled=true]{background:var(--plain);color:var(--muted)");
 });
 
 test("at 390 px the benefits table scrolls inside its box, and its cells are not squeezed to wrap anywhere", () => {

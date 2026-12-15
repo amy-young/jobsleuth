@@ -1,7 +1,7 @@
 import { type MutableRefObject, type RefObject, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { HIDE_REASONS, type HiddenJob } from "../shared/hidden";
-import { type LoadedSnapshot, uncheckedPostings } from "../shared/snapshot";
+import { type Job, type LoadedSnapshot, uncheckedJobs } from "../shared/snapshot";
 import {
   clearMatchFilters,
   filterAndSortJobs,
@@ -19,8 +19,10 @@ import {
 } from "./filterAndSortJobs";
 import { putBack } from "./hiddenClient";
 import { afterPutBackFocus, HIDDEN_JOBS, hiddenJobsLink, hiddenName, hiddenWhen, PUT_BACK, putBackNotice } from "./hiddenText";
-import { type Cards, focusTarget, MatchCards } from "./MatchCards";
+import { type Cards, focusTarget, MatchCards, type Opener } from "./MatchCards";
 import { NoMatchNotice } from "./NoMatchNotice";
+import { PostingCheck } from "./PostingCheck";
+import { useRun } from "./RunContext";
 import { useSnapshotChange } from "./snapshotChange";
 import { UncheckedPostings } from "./UncheckedPostings";
 
@@ -88,7 +90,9 @@ export function ShowRow({
 }
 
 // The job matches screen: first, when some postings still need the hidden-text check, a notice saying how many
-// (UncheckedPostings, counted over every visible job so a search never changes it); then a search box, a Work style
+// (UncheckedPostings, counted over every visible job so a search never changes it), with Check them now under it
+// (PostingCheck), whose ending stays until it is closed, even once none need a check; a flagged job it names opens the
+// cards' own details dialog. Then a search box, a Work style
 // choice, a sort and a row of Show buttons above the snapshot's jobs, one card each, with the location line and its chip
 // under the title. Each card keeps its fit rank and Top match tag
 // whatever the search, work style, Show or sort. The Show row (role=group, "Show") is All, New today and Top matches as
@@ -106,11 +110,15 @@ export function ShowRow({
 export function JobMatches({
   snapshot,
   hidden = [],
+  postingChecks = [],
   filters,
   onFiltersChange,
 }: LoadedSnapshot & { filters: MatchFilters; onFiltersChange: (next: MatchFilters) => void }) {
   const searchRef = useRef<HTMLInputElement>(null);
   const cards: Cards = useRef(new Map());
+  const opener: Opener = useRef(null);
+  const { shownCheck } = useRun();
+  const unchecked = uncheckedJobs(snapshot.jobs);
   const set = (change: Partial<MatchFilters>) => onFiltersChange({ ...filters, ...change });
 
   const shown = filterAndSortJobs(snapshot, filters);
@@ -121,7 +129,11 @@ export function JobMatches({
 
   return (
     <>
-      <UncheckedPostings count={uncheckedPostings(snapshot.jobs)} />
+      <UncheckedPostings count={unchecked.length}>
+        {(unchecked.length > 0 || shownCheck !== null) && (
+          <PostingCheck unchecked={unchecked} jobs={snapshot.jobs} onOpen={(job: Job) => opener.current?.(job)} fallbackFocus={searchRef} />
+        )}
+      </UncheckedPostings>
       <div className="controls">
         <label className="search">
           <span>Search the jobs below</span>
@@ -166,7 +178,7 @@ export function JobMatches({
         <ShowRow filters={filters} counts={showCounts(snapshot, filters.query, filters.workStyle)} onFiltersChange={onFiltersChange} />
       </div>
       {shown.length === 0 && <NoMatches filters={filters} arranged={arranged} onFiltersChange={onFiltersChange} searchRef={searchRef} />}
-      <MatchCards ranked={shown} jobs={snapshot.jobs} targets={snapshot.targets} fallbackFocus={searchRef} cards={cards} />
+      <MatchCards ranked={shown} jobs={snapshot.jobs} targets={snapshot.targets} findings={postingChecks} fallbackFocus={searchRef} cards={cards} opener={opener} />
       <HiddenJobs hidden={hidden} cards={cards} fallbackFocus={searchRef} />
     </>
   );

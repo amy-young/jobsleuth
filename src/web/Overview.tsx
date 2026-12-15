@@ -1,4 +1,4 @@
-import type { Snapshot } from "../shared/snapshot";
+import type { PostingFinding, Snapshot } from "../shared/snapshot";
 import { MatchCards } from "./MatchCards";
 import {
   ASK_HEADING,
@@ -32,7 +32,7 @@ const ICONS: Record<TileTone, string> = {
 // scale, the top three matches as the match list's own cards (MatchCards, with the same details dialog) and a link
 // to the reports. Every number and name comes from the snapshot through overviewFrom; every snapshot string is React
 // text. The links go to the app's own hash routes (screenHref), never to a snapshot URL, so safeLink has no part here.
-export function Overview({ snapshot }: { snapshot: Snapshot }) {
+export function Overview({ snapshot, postingChecks = [] }: { snapshot: Snapshot; postingChecks?: PostingFinding[] }) {
   const o = overviewFrom(snapshot);
   const bars = barsNote(o);
   const cards = cardsNote(o);
@@ -90,7 +90,7 @@ export function Overview({ snapshot }: { snapshot: Snapshot }) {
             {cards}
           </p>
         )}
-        <MatchCards ranked={o.cards} jobs={snapshot.jobs} targets={snapshot.targets} />
+        <MatchCards ranked={o.cards} jobs={snapshot.jobs} targets={snapshot.targets} findings={postingChecks} />
       </section>
       <section className="box ask">
         <h2>{ASK_HEADING}</h2>

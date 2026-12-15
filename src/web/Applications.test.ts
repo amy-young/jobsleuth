@@ -338,17 +338,17 @@ const withRuns = (answer: RunAnswer | null) =>
   renderToStaticMarkup(
     createElement(
       RunContext.Provider,
-      { value: { answer, shown: null, start: async () => null, stop: async () => null, reply: async () => null, answerQuestion: async () => null, dismiss: () => {}, snapshotRefreshes: 0 } },
+      { value: { answer, shown: null, start: async () => null, stop: async () => null, reply: async () => null, answerQuestion: async () => null, dismiss: () => {}, checkPostings: async () => null, shownCheck: null, dismissCheck: () => {}, snapshotRefreshes: 0 } },
       createElement(Applications, { snapshot: demo, filters: NO_APP_FILTERS, onFiltersChange: () => {} }),
     ),
   );
 
 test("Apply to another job comes first: a labelled posting link box and Apply, off with the one reason while a run can't start", () => {
-  const on = withRuns({ unavailable: null, run: null });
+  const on = withRuns({ unavailable: null, run: null, check: null });
   expect(on).toStartWith(
     '<section aria-labelledby="apply-heading"><h2 id="apply-heading">Apply to another job</h2><form class="runbar"><label class="focus"><span>Posting link</span><input type="text" inputMode="url" autoComplete="off" spellcheck="false" value=""/></label><button type="submit" class="primary">Apply</button></form></section>',
   );
-  const off = withRuns({ unavailable: "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.", run: null });
+  const off = withRuns({ unavailable: "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.", run: null, check: null });
   const id = off.match(/<button type="submit" class="primary" disabled="" aria-describedby="([^"]+)">Apply<\/button>/)![1];
   expect(off).toContain(`<span id="${id}">Set JOB_SEARCH_DIR to your AI Job Search folder to use this.</span>`);
 });

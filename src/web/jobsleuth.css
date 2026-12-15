@@ -76,6 +76,13 @@ h2{font-size:23px;letter-spacing:-.8px}
 .unchecked p{margin:0 0 4px}
 .unchecked strong{color:var(--ink)}
 .uncheckedactions{margin-top:6px}
+/* Check them now (PostingCheck) in .uncheckedactions: the .secondary button with its reason beside it, wrapping under
+   it at 390 px; the status line and endings are the notice's muted text, the job names in them ink, flagged ones the
+   .notice .clear link button. An aria-disabled button looks like a disabled .secondary (--muted on --plain). */
+.checknow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.checkstatus p{margin:6px 0 4px}
+.unchecked ul.checked{margin:0 0 6px;padding-left:20px;color:var(--ink);overflow-wrap:anywhere}
+.unchecked ul.checked .clear{margin:0;text-align:left}
 /* Match cards. Departs from the reference: the card is a button inside each list item, filling it, so a row's cards
    match in height; its parts are spans, since a button holds no heading or div; the hover lift moves only when motion is allowed;
    .cardtop wraps so a long company name pushes the fit label, score chip and Top match tag under it at 390 px, each chip
@@ -293,7 +300,7 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .askcard pre{margin:0;padding:10px;background:var(--bg);border-radius:8px;font-size:13px;max-height:30vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 .askbuttons{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .deny,.secondary{padding:9px 15px;background:var(--tint);color:var(--accent);border-radius:8px;font-weight:650;font-size:14px}
-.deny:disabled,.secondary:disabled{background:var(--plain);color:var(--muted);cursor:default;filter:none}
+.deny:disabled,.secondary:disabled,.secondary[aria-disabled=true]{background:var(--plain);color:var(--muted);cursor:default;filter:none}
 /* Claude's question (.questioncard, an .askcard): each question (.questionitem) with its short label as a .pill, its
    text, its choices as the reports screen's .chip buttons in a row that wraps (pressed in the accent pair, each with its
    description in muted text beside it), and the box for an answer of the owner's own, full width under them. */

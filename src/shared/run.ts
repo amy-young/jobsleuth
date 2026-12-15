@@ -217,6 +217,31 @@ export interface RunAnswer {
   unavailable: string | null;
   /** The run going on now, or the last one to end since the server started. */
   run: Run | null;
+  /** JobSleuth's own posting check going on now, or the last one to end since the server started. */
+  check: PostingCheck | null;
+}
+
+/** A job a posting check named, as the snapshot had it when the check started. */
+export interface CheckedJob {
+  id: string;
+  company: string;
+  title: string;
+}
+
+/**
+ * JobSleuth's own check of job postings (Check them now), which isn't a run: it reads each posting again with AI Job
+ * Search's portal reader and runs its posting guard, with no Claude. `at` is the posting being checked, from 1, of
+ * `total`; `clear` counts the clean ones, and the others are flagged or couldn't be checked because the posting didn't
+ * load (`unloaded`).
+ */
+export interface PostingCheck {
+  id: string;
+  status: "checking" | "done";
+  total: number;
+  at: number;
+  clear: number;
+  flagged: CheckedJob[];
+  unloaded: CheckedJob[];
 }
 
 /** Whether the run has yet to end. */

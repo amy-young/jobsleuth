@@ -1,6 +1,13 @@
-// The stand-in for AI Job Search's exporter (`python tools/export_snapshot.py`), so no test needs Python. PYTHON_PATH
-// points at it, and it is started in the job-search folder with the exporter's path as its one argument. Like the real
-// one, it writes reports/jobsleuth-snapshot.json there. Environment variables choose what it does:
+// The stand-in for AI Job Search's Python scripts, so no test needs Python. PYTHON_PATH points at it, and it is started
+// in the job-search folder with the script's path first.
+//
+// As `tools/posting_guard.py --text --json`, which JobSleuth's posting check pipes a posting into, it reads the posting
+// from its input and answers as the real guard does: its verdict line, `--- findings ---`, the findings as JSON, then
+// `--- text ---` and the text. No text is refused, with exit code 1; a line that tells an AI tool to ignore its
+// instructions is a warning, listed as instruction-like; anything else is clean.
+//
+// As the exporter (`tools/export_snapshot.py`, its one argument), like the real one, it writes
+// reports/jobsleuth-snapshot.json there. Environment variables choose what it does:
 //   STAND_IN_EXPORT         normal (copy STAND_IN_SNAPSHOT there), fail (one line on stderr, exit 1), bad (write a file
 //                           that isn't JSON), hostile (a line of markup on stderr, exit 1) or hang (never end)
 //   STAND_IN_SNAPSHOT       the snapshot normal copies, fixtures/demo-snapshot.json by default
@@ -13,6 +20,19 @@ import { join } from "node:path";
 const MAX_LIFE_MS = 120_000;
 const env = process.env;
 const output = join(process.cwd(), "reports/jobsleuth-snapshot.json");
+
+if (process.argv[2] === "tools/posting_guard.py") {
+  const text = (await Bun.stdin.text()).trim();
+  const instructionLike = text.split("\n").filter((line) => /ignore (all|previous)/i.test(line));
+  const verdict = !text
+    ? "posting_guard: refused (no text to evaluate)"
+    : instructionLike.length
+      ? `posting_guard: ⚠ ${instructionLike.length} instruction-like line - review before continuing`
+      : "posting_guard: clean";
+  const findings = { instruction_like: instructionLike, invisible_text: [], homoglyph_runs: [], hidden_urls: [] };
+  console.log([verdict, "--- findings ---", JSON.stringify(findings, null, 2), "--- text ---", text].join("\n"));
+  process.exit(text ? 0 : 1);
+}
 
 if (env.STAND_IN_EXPORT_RECORD) {
   appendFileSync(env.STAND_IN_EXPORT_RECORD, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), env }) + "\n");

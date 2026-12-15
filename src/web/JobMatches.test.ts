@@ -1,12 +1,14 @@
 import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { PostingCheck, Run, RunAnswer } from "../shared/run";
 import type { LoadedSnapshot, PayVerdict } from "../shared/snapshot";
 import { FIT_HINT, GAP_LEAD, TOP_MATCH } from "./fit";
 import { type MatchFilters, NO_FILTERS, WORK_STYLE_NOTE } from "./filterAndSortJobs";
 import { HiddenList, JobMatches, NoMatches, ShowRow } from "./JobMatches";
 import { focusTarget, UndoNotice } from "./MatchCards";
 import { PAY_VERDICTS } from "./pay";
+import { RunContext, type RunState } from "./RunContext";
 import { fixture, showsRawCode, staleAfter } from "./testHelpers";
 
 const render = (loaded: LoadedSnapshot) =>
@@ -400,11 +402,94 @@ test("a notice heads the screen when some postings still need the hidden-text ch
   const several = render({ source: "own", staleAfter, snapshot: checked });
   expect(several).toStartWith('<div class="notice unchecked" role="note" aria-labelledby="');
   expect(several).toContain("<strong>2 job postings still need a check</strong>");
-  expect(several).toContain("the check didn&#x27;t run on these 2. Their scores are probably fine.</p></div><div class=\"controls\">");
+  expect(several).toContain("the check didn&#x27;t run on these 2. Their scores are probably fine.</p><div class=\"uncheckedactions\">");
   // A search that hides every job leaves the count as it is.
   expect(renderToStaticMarkup(createElement(JobMatches, { source: "own", staleAfter, snapshot: checked, filters: { ...NO_FILTERS, query: "zzzz" }, onFiltersChange: () => {} }))).toContain(
     "2 job postings still need a check",
   );
   // An older snapshot, with no postingCheck, stays quiet.
   expect(render({ source: "demo", staleAfter, snapshot: demo })).not.toContain("unchecked");
+});
+
+/** Job matches in a page that has heard this from the server about runs and posting checks. */
+const inRun = (loaded: LoadedSnapshot, answer: RunAnswer | null, shownCheck: PostingCheck | null = answer?.check ?? null) => {
+  const value: RunState = {
+    answer,
+    shown: null,
+    start: async () => null,
+    stop: async () => null,
+    reply: async () => null,
+    answerQuestion: async () => null,
+    dismiss: () => {},
+    checkPostings: async () => null,
+    shownCheck,
+    dismissCheck: () => {},
+    snapshotRefreshes: 0,
+  };
+  return renderToStaticMarkup(
+    createElement(RunContext.Provider, { value }, createElement(JobMatches, { ...loaded, filters: NO_FILTERS, onFiltersChange: () => {} })),
+  );
+};
+const checkedFixture = fixture("posting-check-snapshot.json");
+const notRun = checkedFixture.jobs.filter((j) => j.postingCheck === "not_run");
+const own = (snapshot = checkedFixture): LoadedSnapshot => ({ source: "own", staleAfter, snapshot });
+const check = (over: Partial<PostingCheck>): PostingCheck => ({ id: "c1", status: "done", total: 2, at: 2, clear: 2, flagged: [], unloaded: [], ...over });
+const IDLE: RunAnswer = { unavailable: null, run: null, check: null };
+const runOf = (status: Run["status"]): Run => ({
+  id: "r1", type: "rank", status, startedAt: "2026-11-20T10:00:00.000Z", endedAt: null, step: null, focus: null, drafting: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null,
+});
+/** The notice: from its start to the controls after it. */
+const noticeOf = (html: string) => html.slice(html.indexOf('<div class="notice unchecked"'), html.indexOf('<div class="controls">'));
+
+test("Check them now sits under the notice, on when nothing is going, and off with the reason during a run", () => {
+  const on = noticeOf(inRun(own(), IDLE));
+  expect(on).toContain('<div class="uncheckedactions"><p class="checknow"><button type="button" class="secondary">Check them now</button></p>');
+  expect(on).toMatch(/<div id="[^"]+" class="checkstatus" role="status"><\/div>/);
+  const during = noticeOf(inRun(own(), { ...IDLE, run: runOf("running") }));
+  const reasonId = during.match(/<button type="button" class="secondary" aria-disabled="true" aria-describedby="([^"]+)">Check them now<\/button>/)?.[1];
+  expect(reasonId).toBeDefined();
+  expect(during).toContain(`<span id="${reasonId}">Rank is running.</span>`);
+  // An older snapshot has nothing to check, so no notice and no button.
+  expect(inRun({ source: "demo", staleAfter, snapshot: demo }, IDLE)).not.toContain("Check them now");
+});
+
+test("while it works, the status line says how far it has got, and the button stays focusable but off, described by it", () => {
+  const html = noticeOf(inRun(own(), { ...IDLE, check: check({ status: "checking", total: 10, at: 3, clear: 2 }) }));
+  const statusId = html.match(/<div id="([^"]+)" class="checkstatus" role="status"><p>Checking 3 of 10…<\/p><\/div>/)?.[1];
+  expect(statusId).toBeDefined();
+  expect(html).toContain(`<button type="button" class="secondary" aria-disabled="true" aria-describedby="${statusId}">Check them now</button></p>`);
+  expect(html).not.toContain(" disabled");
+});
+
+test("a check that cleared every posting says so, and its ending stays, with no count, until it is closed", () => {
+  const cleared = { ...checkedFixture, jobs: checkedFixture.jobs.map((j) => (j.postingCheck === "not_run" ? { ...j, postingCheck: "clean" as const } : j)) };
+  const html = inRun(own(cleared), { ...IDLE, check: check({ total: 10, clear: 10 }) });
+  expect(html).toStartWith('<div class="notice unchecked" role="note"><div class="uncheckedactions"><div id="');
+  expect(html).toContain('role="status"><p>All 10 are clear.</p><p><button type="button" class="secondary">Close</button></p></div></div></div><div class="controls">');
+  expect(html).not.toContain("still need");
+  expect(html).not.toContain("Check them now");
+  // Closed: the notice goes.
+  expect(inRun(own(cleared), { ...IDLE, check: check({ total: 10, clear: 10 }) }, null)).not.toContain("unchecked");
+});
+
+test("a flagged job is named as a button that opens its details, one that didn't load by name, and both combine", () => {
+  const [flagged, unloaded] = notRun.map(({ id, company, title }) => ({ id, company, title }));
+  const html = noticeOf(inRun(own(), { ...IDLE, check: check({ total: 10, clear: 7, flagged: [flagged!], unloaded: [unloaded!, { id: "j-gone", company: "Gone Co", title: "Gone role" }] }) }));
+  expect(html).toContain(
+    `<p>7 are clear. 1 is worth a closer look:</p><ul class="checked"><li><button type="button" class="clear" aria-haspopup="dialog">${flagged!.company} — ${flagged!.title}</button></li></ul>`,
+  );
+  expect(html).toContain(
+    `<p>2 couldn&#x27;t be checked because the posting didn&#x27;t load. Read them yourself before you apply.</p><ul class="checked"><li><span>${unloaded!.company} — ${unloaded!.title}</span></li><li><span>Gone Co — Gone role</span></li></ul>`,
+  );
+  // A flagged job hidden since is named as text.
+  const hiddenSince = noticeOf(inRun(own(), { ...IDLE, check: check({ clear: 1, flagged: [{ id: "j-gone", company: "Gone Co", title: "Gone role" }] }) }));
+  expect(hiddenSince).toContain('<ul class="checked"><li><span>Gone Co — Gone role</span></li></ul>');
+});
+
+test("the names a check ends with are text, whatever the snapshot put in them", () => {
+  const hostile = { id: "j-h", company: '<img src=x onerror="alert(1)">', title: "<script>alert(1)</script>" };
+  const html = noticeOf(inRun(own(), { ...IDLE, check: check({ clear: 0, flagged: [hostile], unloaded: [{ ...hostile, id: "j-h2" }] }) }));
+  expect(html).not.toContain("<img");
+  expect(html).not.toContain("<script");
+  expect(html).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt; — &lt;script&gt;alert(1)&lt;/script&gt;");
 });

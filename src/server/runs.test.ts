@@ -70,7 +70,7 @@ function ownFolder(): string {
 test("with JOB_SEARCH_DIR unset, a run can't start and the reason is given", () => {
   set({ JOB_SEARCH_DIR: undefined });
   const reason = "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.";
-  expect(runs.answer()).toEqual({ unavailable: reason, run: null });
+  expect(runs.answer()).toEqual({ unavailable: reason, run: null, check: null });
   expect(runs.start("rank")).toBe(reason);
   expect(runs.answer().run).toBeNull();
   expect(runs.stop()).toBe(false);
@@ -98,7 +98,7 @@ async function failedRun(): Promise<Run> {
   const run = await ended(runs);
   expect(run).toMatchObject({ status: "failed", summary: null, refresh: null });
   expect(run.endedAt).not.toBeNull();
-  expect(runs.answer()).toEqual({ unavailable: null, run });
+  expect(runs.answer()).toEqual({ unavailable: null, run, check: null });
   return run;
 }
 

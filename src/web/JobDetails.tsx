@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
-import { RUN_TYPES } from "../shared/run";
-import type { Job, Snapshot } from "../shared/snapshot";
+import { RUN_TYPES, visible } from "../shared/run";
+import type { Job, PostingFinding, Snapshot } from "../shared/snapshot";
 import { PayChip, PlaceLine, PostingLink, ScoreChip } from "./chips";
 import { languageNote } from "./language";
 import { locationReason } from "./location";
@@ -12,14 +12,18 @@ import { HIDE_CLOSED } from "./hiddenText";
 // The content of a job's details dialog, in the order design-reference/README.md ("Details dialog") lays out.
 // Every snapshot string is React text; the only attribute that takes one is the posting link's href, through PostingLink.
 // Then Apply, which starts an Apply run for this match, and last "This job is closed", which hides it (`onHide`, from
-// MatchCards, answers why not, or null once it is hidden).
+// MatchCards, answers why not, or null once it is hidden). What JobSleuth's own posting check found, when it flagged
+// this job (`finding`), shows after Location and Language, each line through `visible` so hidden and direction
+// characters show as their codes; never markup, and a web address in it is never a link.
 export function JobDetails({
   job,
   targets,
+  finding,
   onHide,
 }: {
   job: Job;
   targets: Snapshot["targets"];
+  finding?: PostingFinding;
   onHide: (job: Job) => Promise<string | null>;
 }) {
   const language = languageNote(job.languageFlag);
@@ -54,6 +58,19 @@ export function JobDetails({
         <section>
           <h4>Language</h4>
           <p>{language}</p>
+        </section>
+      )}
+      {finding && (
+        <section className="postingcheck">
+          <h4>Posting check</h4>
+          <p>{visible(finding.verdict)}</p>
+          {finding.found.length > 0 && (
+            <ul>
+              {finding.found.map((line, i) => (
+                <li key={i}>{visible(line)}</li>
+              ))}
+            </ul>
+          )}
         </section>
       )}
       <div className="sg">

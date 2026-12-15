@@ -1,16 +1,18 @@
 import type { Database } from "bun:sqlite";
 import { statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { DECISIONS, type DecisionKind, isGoing, type ProfileChange, type Question, type QuestionItem, type RefusalReason, type Refresh, type Run, type RunAnswer, type RunType, RUN_TYPES } from "../shared/run";
-import { hiddenRows, interruptLeftovers, saveRun, waitingRun } from "./db";
-import { withHidden } from "./hiddenJobs";
+import { DECISIONS, type DecisionKind, isGoing, type PostingCheck, type ProfileChange, type Question, type QuestionItem, type RefusalReason, type Refresh, type Run, type RunAnswer, type RunType, RUN_TYPES } from "../shared/run";
+import { postingLink } from "../shared/safeLink";
+import { interruptLeftovers, savePostingCheck, saveRun, waitingRun } from "./db";
+import { pageSnapshot } from "./hiddenJobs";
+import { type CheckOutcome, readGuard } from "./postingChecks";
 import { answerPrompt, claudeArgs, claudeProgram, decisionPrompt, EXPORTER, pythonProgram } from "./claudeCommand";
 import { type ClaudeTrouble, claudeReader, questionFrom, refusalFor, sessionId, wanted } from "./claudeStream";
 import { type Judge, openPermissions, type Reply } from "./permissionPrompt";
 import { draftedDocuments } from "./documents";
-import { type Approval, decide, draftFilesIn, type ToolRequest } from "./runPolicy";
+import { type Approval, decide, draftFilesIn, postingRead, type ToolRequest } from "./runPolicy";
 import { claudeProblem, EXPORT_STOPPED, exportedElsewhere, exportFailed, exportUnusable, pythonProblem, troubleMessage } from "./runTrouble";
-import { uncheckedPostings } from "../shared/snapshot";
+import { type Job, uncheckedPostings } from "../shared/snapshot";
 import { EXPORTED_SNAPSHOT, jobSearchDir, readSnapshot, snapshotPath } from "./snapshot";
 
 // The one run: what is going on, starting it and stopping it. It lives here in the server, so the page can be
@@ -30,6 +32,12 @@ import { EXPORTED_SNAPSHOT, jobSearchDir, readSnapshot, snapshotPath } from "./s
 // decision comes from Claude's Edit of a profile file, which the policy holds as a proposal: the same wait, with the
 // exact change. Approve carries the run on with the approval of that one change (`approved`); Decline carries it on
 // without.
+//
+// JobSleuth's own posting check (Check them now) isn't a run, but only one thing goes at a time, so it is held here
+// too: no run starts while it checks, and it doesn't start while a run is going or waiting. It checks one job's posting
+// at a time with AI Job Search's own pipe (postingRead), under a keeper, so closing JobSleuth ends it as it ends a run.
+// What it finds is kept in posting_checks, which the page's view of the snapshot lays over it (pageSnapshot); it is
+// never saved in `runs`, and it doesn't start Claude Code.
 
 /** The command each run type gives Claude Code; a focus, or Apply's posting address, follows it after a space. */
 const COMMANDS: Record<RunType, string> = { rank: "/rank", scrape: "/job-scraper", apply: "/apply" };
@@ -45,6 +53,11 @@ const KEEPER = join(import.meta.dir, "runKeeper.ts");
 const STOP_GRACE_MS = 8_000;
 /** How long to wait for the last of the output once the keeper has gone. */
 const DRAIN_MS = 1_000;
+/** How long one posting's check may take before it counts as not loaded. */
+const CHECK_MS = 60_000;
+/** How much of the posting guard's output is read; its verdict and findings come first. */
+const MAX_GUARD_OUTPUT = 2 * 1024 * 1024;
+const UNLOADED: CheckOutcome = { result: "unloaded" };
 
 export interface Runs {
   answer(): RunAnswer;
@@ -62,7 +75,12 @@ export interface Runs {
   answerQuestion(id: string, answers: string[]): string | null;
   /** Asks the run to stop, or ends a waiting one; false when none is going. */
   stop(): boolean;
-  /** Stops a running run and waits for it to end. A waiting run stays waiting. */
+  /**
+   * Starts JobSleuth's own check of these jobs' postings, the snapshot's jobs that still need one; or says why it
+   * can't, when a run or a check is going or runs are unavailable.
+   */
+  checkPostings(jobs: Job[]): string | null;
+  /** Stops a running run and waits for it to end. A waiting run stays waiting. Ends a posting check. */
   close(): Promise<void>;
 }
 
@@ -102,11 +120,18 @@ export function createRuns(db: Database): Runs {
   const waiting = new Map<string, { request: ToolRequest; settle: (reply: Reply) => void }>();
   /** The run's refusals by tool use id, so one reported again, by Claude Code or JobSleuth, shows once. */
   const refusals = new Map<string, Run["refused"][number]>();
+  /** The posting check going on now, or the last one to end; its keeper while one posting is being checked. */
+  let check: PostingCheck | null = null;
+  let checker: Keeper | null = null;
+  let checked: Promise<void> = Promise.resolve();
+  let closing = false;
 
   const unavailable = () => (jobSearchDir() ? null : "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.");
+  const busy = (going: Run) => `${RUN_TYPES[going.type].name} ${going.status === "waiting" ? "is waiting for your answer" : "is running"}.`;
 
   function start(type: RunType, focus: string | null = null): string | null {
-    if (run && isGoing(run)) return `${RUN_TYPES[run.type].name} ${run.status === "waiting" ? "is waiting for your answer" : "is running"}.`;
+    if (run && isGoing(run)) return busy(run);
+    if (check?.status === "checking") return "JobSleuth is checking job postings. It can start a run once that's done.";
     const reason = unavailable();
     if (reason !== null) return reason;
     // From here on there is a run, so whatever goes wrong shows in the one place a run shows.
@@ -147,7 +172,7 @@ export function createRuns(db: Database): Runs {
       permissions = openPermissions(judge);
       const program = claudeProgram(process.env.CLAUDE_PATH);
       if (!Array.isArray(program)) throw new Error(claudeProblem(program));
-      const claude = (keeper = startKeeper(folder, [...program, ...claudeArgs(going.type, permissions.relay, resume, going.drafting !== null, approved !== null)], input, process.env));
+      const claude = (keeper = startKeeper(folder, [[...program, ...claudeArgs(going.type, permissions.relay, resume, going.drafting !== null, approved !== null)]], input, process.env));
       const closing = permissions;
       return follow(going, claude, refuse, (id) => (session = id))
         .then(async (outcome) => {
@@ -334,7 +359,7 @@ export function createRuns(db: Database): Runs {
       return FINISHED;
     }
     const { SNAPSHOT_PATH: _, ...env } = process.env;
-    const exporter = (keeper = startKeeper(folder, [...program, EXPORTER], "", env));
+    const exporter = (keeper = startKeeper(folder, [[...program, EXPORTER]], "", env));
     let lastError = "";
     const output = Promise.all([
       eachLine(exporter.stdout, () => {}),
@@ -360,7 +385,75 @@ export function createRuns(db: Database): Runs {
     if ("problem" in answer) return { status: "failed", message: exportUnusable(path, answer.problem) };
     const read = snapshotPath().path;
     if (resolve(read) !== resolve(path)) return { status: "elsewhere", message: exportedElsewhere(path, read) };
-    return { status: "done", waiting: answer.snapshot.ranking.new, unchecked: uncheckedPostings(withHidden(answer, hiddenRows(db)).snapshot.jobs) };
+    return { status: "done", waiting: answer.snapshot.ranking.new, unchecked: uncheckedPostings(pageSnapshot(answer, db).snapshot.jobs) };
+  }
+
+  function checkPostings(jobs: Job[]): string | null {
+    if (run && isGoing(run)) return busy(run);
+    if (check?.status === "checking") return "JobSleuth is already checking job postings.";
+    const reason = unavailable();
+    if (reason !== null) return reason;
+    let where: string;
+    try {
+      where = jobSearchFolder();
+    } catch (err) {
+      return (err as Error).message;
+    }
+    const going: PostingCheck = { id: crypto.randomUUID(), status: "checking", total: jobs.length, at: 0, clear: 0, flagged: [], unloaded: [] };
+    check = going;
+    // A check that can't go on is logged and ends, as a run that can't be saved is: the notice still counts what's left.
+    checked = checkEach(going, jobs, where).catch((err) => console.error("JobSleuth's posting check stopped:", err));
+    return null;
+  }
+
+  /** Checks each job's posting in turn and keeps what was found; one that couldn't be checked is only counted. */
+  async function checkEach(going: PostingCheck, jobs: Job[], where: string): Promise<void> {
+    try {
+      for (const [i, job] of jobs.entries()) {
+        if (closing) break;
+        going.at = i + 1;
+        const outcome = await checkOne(job, where);
+        const named = { id: job.id, company: job.company, title: job.title };
+        if (outcome.result === "unloaded") going.unloaded.push(named);
+        else {
+          savePostingCheck(db, job.id, job.url!, outcome);
+          if (outcome.result === "clean") going.clear++;
+          else going.flagged.push(named);
+        }
+      }
+    } finally {
+      going.status = "done";
+    }
+  }
+
+  /**
+   * One posting's check: its portal's reader piped into the posting guard, in the folder, under a keeper. Nothing is
+   * started for a job with no usable posting link, or a portal whose reader isn't in the folder.
+   */
+  async function checkOne(job: Job, where: string): Promise<CheckOutcome> {
+    const link = job.url === null ? null : postingLink(job.url);
+    const read = link && "url" in link ? postingRead(job.portal, link.url) : null;
+    if (!read || !statSync(join(where, read.cli), { throwIfNoEntry: false })?.isFile()) return UNLOADED;
+    const python = pythonProgram(process.env.PYTHON_PATH);
+    if (!Array.isArray(python)) return UNLOADED;
+    const keeper = (checker = startKeeper(where, [[process.execPath, ...read.reader], [...python, ...read.guard]], "", process.env));
+    let output = "";
+    const reading = Promise.all([
+      eachLine(keeper.stdout, (line) => {
+        if (output.length < MAX_GUARD_OUTPUT) output += `${line}\n`;
+      }),
+      eachLine(keeper.stderr, () => {}),
+    ]);
+    let late = false;
+    const overdue = setTimeout(() => {
+      late = true;
+      end(keeper);
+    }, CHECK_MS);
+    await keeper.exited;
+    clearTimeout(overdue);
+    await Promise.race([reading, Bun.sleep(DRAIN_MS)]);
+    checker = null;
+    return late ? UNLOADED : readGuard(output, keeper.exitCode);
   }
 
   function stop(): boolean {
@@ -381,10 +474,12 @@ export function createRuns(db: Database): Runs {
 
   async function close(): Promise<void> {
     if (run?.status === "running") stop();
-    await ended;
+    closing = true;
+    if (checker) end(checker);
+    await Promise.all([ended, checked]);
   }
 
-  return { answer: () => ({ unavailable: unavailable(), run }), start, answerAsk, answerQuestion, stop, close };
+  return { answer: () => ({ unavailable: unavailable(), run, check }), start, answerAsk, answerQuestion, stop, checkPostings, close };
 }
 
 /**
@@ -419,9 +514,12 @@ function jobSearchFolder(): string {
   return folder;
 }
 
-/** Starts a keeper that starts this program in the folder, with `input` as the first line of its standard input. */
-function startKeeper(folder: string, program: string[], input: string, env: Record<string, string | undefined>) {
-  const keeper = Bun.spawn([process.execPath, KEEPER, folder, ...program], {
+/**
+ * Starts a keeper that starts these programs in the folder, each piped into the next, with `input` as the first line of
+ * the first one's standard input.
+ */
+function startKeeper(folder: string, programs: string[][], input: string, env: Record<string, string | undefined>) {
+  const keeper = Bun.spawn([process.execPath, KEEPER, folder, JSON.stringify(programs)], {
     cwd: ROOT,
     env,
     stdin: "pipe",

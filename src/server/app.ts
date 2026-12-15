@@ -4,6 +4,7 @@ import { DOCUMENT_KINDS, isDocumentKind } from "../shared/documents";
 import { HIDE_REASONS, isHideReason } from "../shared/hidden";
 import { cleanLine, isRunType, type JobTypesAnswer, MAX_ANSWER, MAX_FOCUS, RUN_TYPES } from "../shared/run";
 import { postingLink } from "../shared/safeLink";
+import { type Job, uncheckedJobs } from "../shared/snapshot";
 import { hideJob, putBackJob, recentRuns, recordEvent, runDocument } from "./db";
 import { checkDocument, findDocument, type Found } from "./documents";
 import { snapshotAnswer } from "./hiddenJobs";
@@ -115,6 +116,22 @@ export function createApp(db: Database, runs = createRuns(db)): Hono {
     return runs.answerAsk(body.id, body.allow)
       ? c.json(runs.answer())
       : c.json({ problem: "That request isn't waiting for an answer any more." }, 409);
+  });
+  // Check them now: JobSleuth's own check of the postings of these jobs, named by id. Each must be one of the jobs the
+  // page's view of the snapshot says still needs a check; the server takes each posting link from the snapshot itself,
+  // so the browser never names a link. Not while a run is going, and no run starts while it checks (runs.ts).
+  app.post("/api/posting-checks", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+    if (body && typeof body === "object" && ("url" in body || "posting" in body)) return c.json({ problem: "Name jobs, not links." }, 400);
+    const ids = body && typeof body === "object" && Object.keys(body).length === 1 ? body.jobs : null;
+    if (!Array.isArray(ids) || ids.length === 0 || ids.some((id) => typeof id !== "string")) return c.json({ problem: "Name the jobs to check." }, 400);
+    const view = snapshotAnswer(db);
+    if ("problem" in view) return c.json(view, 500);
+    const unchecked = new Map(uncheckedJobs(view.snapshot.jobs).map((job) => [job.id, job]));
+    const jobs = [...new Set(ids as string[])].map((id) => unchecked.get(id));
+    if (jobs.includes(undefined)) return c.json({ problem: "That job isn't in the snapshot or doesn't need a check." }, 400);
+    const problem = runs.checkPostings(jobs as Job[]);
+    return problem === null ? c.json(runs.answer(), 202) : c.json({ problem }, 409);
   });
   // The runs that have ended, newest first. A failed read goes to Hono's default error handler, which logs it and answers 500.
   app.get("/api/run/history", (c) => c.json({ runs: recentRuns(db) }));

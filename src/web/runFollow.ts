@@ -1,4 +1,4 @@
-import { isGoing, type Run, type RunAnswer } from "../shared/run";
+import { isGoing, type PostingCheck, type Run, type RunAnswer } from "../shared/run";
 
 // What the page knows of the run from what the server has answered, and what it makes of the server not answering.
 // Closing JobSleuth stops its run, and a run it no longer knows ended when it closed, so a run is never left looking
@@ -34,9 +34,9 @@ export function heard(before: Followed, next: RunAnswer, now: Date): Followed {
 /** What is known once the server has failed to answer. */
 export const missed = (before: Followed): Followed => ({ ...before, misses: before.misses + 1 });
 
-/** Whether to keep asking: while a run goes on, and until a server that has stopped answering is back. */
+/** Whether to keep asking: while a run or a posting check goes on, and until a server that has stopped answering is back. */
 export function keepAsking({ answer, misses }: Followed): boolean {
-  return misses > 0 || (answer?.run ? isGoing(answer.run) : false);
+  return misses > 0 || (answer?.run ? isGoing(answer.run) : false) || answer?.check?.status === "checking";
 }
 
 /**
@@ -48,12 +48,24 @@ export function refreshedRun(fetchedFor: string | null, run: Run | null): boolea
   return !!run && run.id !== fetchedFor && !isGoing(run) && run.refresh?.status === "done";
 }
 
-/** What the page shows: the last answer, until JobSleuth has closed. Null before there is either. */
+/**
+ * Whether the page should fetch the snapshot again for this posting check: it has ended, so its results are in the
+ * snapshot the server answers, and the page has not fetched for it yet (`fetchedFor` is the last check it fetched for).
+ */
+export function refreshedCheck(fetchedFor: string | null, check: PostingCheck | null): boolean {
+  return !!check && check.id !== fetchedFor && check.status === "done";
+}
+
+/**
+ * What the page shows: the last answer, until JobSleuth has closed. Null before there is either. Closing JobSleuth ends
+ * a posting check, which then shows no more.
+ */
 export function onPage({ answer, heardAt, misses }: Followed): RunAnswer | null {
   if (misses < MISSES_MEAN_CLOSED) return answer;
   const run = answer?.run ?? null;
   return {
     unavailable: "JobSleuth has closed. Start it again to use this.",
     run: run && (run.status === "waiting" ? run : cutOff(run, heardAt, "JobSleuth has closed, which stops the run. Start JobSleuth again.")),
+    check: answer?.check?.status === "done" ? answer.check : null,
   };
 }

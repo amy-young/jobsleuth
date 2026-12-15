@@ -22,7 +22,7 @@ import {
 } from "../shared/run";
 import { postingLink, safeLink } from "../shared/safeLink";
 import type { Snapshot } from "../shared/snapshot";
-import { uncheckedHeading } from "./uncheckedText";
+import { CHECKING_REASON, uncheckedHeading } from "./uncheckedText";
 
 // The words about a run.
 
@@ -287,13 +287,14 @@ export function chosenFocus(choices: readonly FocusChoice[], key: string, typed:
 /** The button in the focus box that starts Find jobs. */
 export const FOCUS_START = "Start";
 
-/** Why a run button is off, or null when it is on. The one place that decides. */
+/** Why a run button is off, or null when it is on: also while JobSleuth checks job postings. The one place that decides. */
 export function runButtonReason(answer: RunAnswer | null): string | null {
   if (!answer) return "Checking…";
   // JobSleuth having closed comes first: a run waiting at a question still shows, but nothing can be done until it's back.
   if (answer.unavailable !== null) return answer.unavailable;
   if (answer.run?.status === "waiting") return `${runName(answer.run)} is waiting for your answer.`;
   if (answer.run && isGoing(answer.run)) return `${runName(answer.run)} is running.`;
+  if (answer.check?.status === "checking") return CHECKING_REASON;
   return null;
 }
 

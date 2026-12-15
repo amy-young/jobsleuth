@@ -34,6 +34,10 @@ export const answerAsk = (id: string, allow: boolean, fetchFn: Fetch = fetch) =>
 export const answerQuestion = (id: string, answers: string[], fetchFn: Fetch = fetch) =>
   ask(fetchFn, "/api/run/answer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, answers }) });
 
+/** Check them now: JobSleuth's own check of these jobs' postings, named by id; the server looks up their links. */
+export const checkPostings = (jobs: string[], fetchFn: Fetch = fetch) =>
+  ask(fetchFn, "/api/posting-checks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jobs }) });
+
 /** Stops the run, or ends one waiting at a question. */
 export const stopRun = (fetchFn: Fetch = fetch) => ask(fetchFn, "/api/run/stop", { method: "POST" });
 

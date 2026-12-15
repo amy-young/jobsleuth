@@ -1,7 +1,8 @@
 import type { Database } from "bun:sqlite";
 import type { HiddenJob } from "../shared/hidden";
 import type { LoadedSnapshot, SnapshotAnswer } from "../shared/snapshot";
-import { hiddenRows } from "./db";
+import { hiddenRows, postingCheckRows } from "./db";
+import { withChecks } from "./postingChecks";
 import { loadSnapshot } from "./snapshot";
 
 /**
@@ -33,8 +34,15 @@ export function withHidden(loaded: LoadedSnapshot, rows: ReturnType<typeof hidde
   };
 }
 
-/** What GET /api/snapshot answers: the snapshot with hidden jobs taken out (withHidden), or why it can't be used. */
+/**
+ * The snapshot as the page sees it, from JobSleuth's own data: JobSleuth's posting checks laid over it (withChecks),
+ * then hidden jobs taken out (withHidden). The one place that builds this view; every answer that shows or counts jobs
+ * starts from it.
+ */
+export const pageSnapshot = (loaded: LoadedSnapshot, db: Database) => withHidden(withChecks(loaded, postingCheckRows(db)), hiddenRows(db));
+
+/** What GET /api/snapshot answers: the snapshot as the page sees it (pageSnapshot), or why it can't be used. */
 export function snapshotAnswer(db: Database): SnapshotAnswer {
   const answer = loadSnapshot();
-  return "problem" in answer ? answer : withHidden(answer, hiddenRows(db));
+  return "problem" in answer ? answer : pageSnapshot(answer, db);
 }
