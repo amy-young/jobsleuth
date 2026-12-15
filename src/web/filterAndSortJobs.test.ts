@@ -12,6 +12,7 @@ import {
   payTop,
   TOP_MATCH_COUNT,
   WORK_STYLES,
+  WORK_STYLE_NOTE,
   workStyleCounts,
 } from "./filterAndSortJobs";
 import { fixture } from "./testHelpers";
@@ -78,11 +79,14 @@ test("Remote, Hybrid and In office each show exactly the jobs with that arrangem
   expect(workStyleCounts(arranged.jobs, "seattle")).toEqual({ any: 3, fits: 2, remote: 0, hybrid: 1, onsite: 2 });
 });
 
-test("a snapshot whose jobs carry no arrangement shows none under Remote, Hybrid or In office", () => {
-  expect(workStyleCounts(demo.jobs, "")).toEqual({ any: 6, fits: 4, remote: 0, hybrid: 0, onsite: 0 });
-  expect(hasArrangements(demo.jobs)).toBe(false);
+test("a snapshot where no job states its arrangement, missing or unstated, shows none under Remote, Hybrid or In office", () => {
+  const unstated = demo.jobs.map((j) => ({ ...j, workArrangement: "unstated" as const }));
+  for (const jobs of [demo.jobs, unstated]) {
+    expect(workStyleCounts(jobs, "")).toEqual({ any: 6, fits: 4, remote: 0, hybrid: 0, onsite: 0 });
+    expect(hasArrangements(jobs)).toBe(false);
+  }
   expect(hasArrangements(arranged.jobs)).toBe(true);
-  expect(hasArrangements([job("a", { workArrangement: "unstated" })])).toBe(true);
+  expect(hasArrangements([...unstated, job("a", { workArrangement: "onsite" })])).toBe(true);
 });
 
 test("search and the work style narrow together", () => {
@@ -172,6 +176,15 @@ test("the no-matches text names the search and the work style in words", () => {
   expect(noMatchesText({ ...NO_FILTERS, workStyle: "onsite" })).toBe("No matches that are in office.");
   expect(noMatchesText({ ...NO_FILTERS, query: "zebra", workStyle: "fits" })).toBe("No matches for “zebra” that fit your preferences.");
   expect(noMatchesText(NO_FILTERS)).toBe("No matches in this snapshot.");
+});
+
+test("with no job stating its arrangement, choosing Remote, Hybrid or In office says where work style comes from", () => {
+  for (const workStyle of ["remote", "hybrid", "onsite"] as const) {
+    expect(noMatchesText({ ...NO_FILTERS, workStyle }, false)).toBe(WORK_STYLE_NOTE);
+    expect(noMatchesText({ ...NO_FILTERS, query: "zebra", workStyle }, false)).toBe(WORK_STYLE_NOTE);
+  }
+  expect(noMatchesText({ ...NO_FILTERS, query: "zebra", workStyle: "fits" }, false)).toBe("No matches for “zebra” that fit your preferences.");
+  expect(noMatchesText({ ...NO_FILTERS, workStyle: "remote" }, true)).toBe("No matches that are remote.");
 });
 
 test("the filters are active when the search has text or the work style is not Any", () => {

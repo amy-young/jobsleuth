@@ -234,9 +234,13 @@ test("a search box, a Work style choice and a sort sit under the run controls an
   expect(html).toContain('<option value="fit" selected="">Fit</option><option value="pay">Pay</option><option value="newest">Newest</option>');
 });
 
-test("on a snapshot without work arrangements, the note says where they come from; with them, there is no note", () => {
-  const html = render({ source: "demo", staleAfter, snapshot: demo });
-  expect(html).toContain(`<p id="workstyle-note" class="sub">${WORK_STYLE_NOTE}</p></div>`);
+test("when no job states its arrangement, missing or unstated, the note says where it comes from; with one, there is no note", () => {
+  const unstated = { ...demo, jobs: demo.jobs.map((j) => ({ ...j, workArrangement: "unstated" as const })) };
+  for (const snapshot of [demo, unstated]) {
+    const html = render({ source: "demo", staleAfter, snapshot });
+    expect(html).toContain('<fieldset class="workstyle" aria-describedby="workstyle-note">');
+    expect(html).toContain(`<p id="workstyle-note" class="sub">${WORK_STYLE_NOTE}</p></div>`);
+  }
   const own = render({ source: "own", staleAfter, snapshot: arranged });
   expect(own).not.toContain("workstyle-note");
   expect(own).toContain('<fieldset class="workstyle"><legend>');
@@ -276,16 +280,28 @@ test("a search with no results says so, names the search and offers Clear filter
   expect(empty).not.toContain('class="clear"');
 });
 
-test("Clear filters shows when the work style alone empties the list, which says so in words", () => {
-  const html = withFilters({ workStyle: "remote" });
-  expect(html).toContain("<p>No matches that are remote.</p>");
+test("Clear filters shows when the work style empties the list, which says so in words", () => {
+  const html = withFilters({ query: "seattle", workStyle: "remote" }, arranged);
+  expect(html).toContain("<p>No matches for “seattle” that are remote.</p>");
   expect(html).toContain('<button type="button" class="clear">Clear filters</button>');
+});
+
+test("with no job stating its arrangement, choosing Remote says where work style comes from, once, in the notice with Clear filters", () => {
+  const unstated = { ...demo, jobs: demo.jobs.map((j) => ({ ...j, workArrangement: "unstated" as const })) };
+  for (const snapshot of [demo, unstated]) {
+    const html = withFilters({ workStyle: "remote" }, snapshot);
+    expect(html).toContain(`<div class="notice" role="status"><p>${WORK_STYLE_NOTE}</p><button type="button" class="clear">Clear filters</button></div>`);
+    expect(html.split(WORK_STYLE_NOTE).length).toBe(2);
+    expect(html).not.toContain("workstyle-note");
+    expect(html).not.toContain("No matches that are remote");
+  }
 });
 
 test("Clear filters on the matches screen empties the search, sets the work style back to Any and keeps the sort", () => {
   const changes: MatchFilters[] = [];
   const notice = NoMatches({
     filters: { query: "zebra", workStyle: "onsite", sort: "pay" },
+    arranged: true,
     onFiltersChange: (next) => changes.push(next),
     searchRef: { current: null },
   });

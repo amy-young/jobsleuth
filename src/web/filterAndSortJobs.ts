@@ -29,7 +29,7 @@ export const WORK_STYLES: { key: WorkStyle; label: string; phrase: string }[] = 
   { key: "onsite", label: ARRANGEMENT_WORDS.onsite, phrase: "that are in office" },
 ];
 
-/** What the Work style choice says when no job in the snapshot carries a work arrangement. */
+/** What the Work style choice says when no job in the snapshot states its work arrangement. */
 export const WORK_STYLE_NOTE = "Work style comes from your next Rank. Jobs ranked before it show under Any.";
 
 /** Whether a job shows under a work style: Fits my preferences is a passed location, the others its arrangement. */
@@ -40,11 +40,20 @@ function fitsWorkStyle(job: Job, style: WorkStyle): boolean {
 }
 
 /**
- * Whether any job carries the work arrangement field, so the arrangement options can find something. A snapshot
- * ranked before AI Job Search exported it has none; one where every job is unstated still has the field.
+ * Whether any job states its work arrangement (remote, hybrid or onsite), so the arrangement options can find
+ * something. A snapshot ranked before AI Job Search exported the field has none, and neither does one where AI Job
+ * Search wrote "unstated" on every job.
  */
 export function hasArrangements(jobs: readonly Job[]): boolean {
-  return jobs.some((job) => job.workArrangement !== undefined);
+  return jobs.some((job) => arrangementOf(job) !== "unstated");
+}
+
+/**
+ * Whether the work style looks for an arrangement that no job states (Remote, Hybrid or In office, when hasArrangements
+ * is false). The list is then empty, and its notice gives WORK_STYLE_NOTE in place of the note under the controls.
+ */
+export function seeksMissingArrangement(filters: MatchFilters, arranged: boolean): boolean {
+  return !arranged && filters.workStyle !== "any" && filters.workStyle !== "fits";
 }
 
 export interface MatchFilters {
@@ -144,8 +153,12 @@ export function clearMatchFilters(filters: MatchFilters): MatchFilters {
   return { ...NO_FILTERS, sort: filters.sort };
 }
 
-/** What the list says when nothing is left to show: names the search and the work style when they narrow it. */
-export function noMatchesText(filters: MatchFilters): string {
+/**
+ * What the list says when nothing is left to show: names the search and the work style when they narrow it, or says
+ * where work style comes from when the chosen one looks for an arrangement no job states (see hasArrangements).
+ */
+export function noMatchesText(filters: MatchFilters, arranged = true): string {
+  if (seeksMissingArrangement(filters, arranged)) return WORK_STYLE_NOTE;
   if (!filtersActive(filters)) return "No matches in this snapshot.";
   const query = filters.query.trim();
   const parts = [query ? `for “${query}”` : "", WORK_STYLES.find((w) => w.key === filters.workStyle)?.phrase ?? ""].filter(Boolean);

@@ -21,6 +21,14 @@ test("a snake_case category reads with spaces", () => {
   expect(locationFlagLabel("onsite_4_plus_days")).toBe("Onsite 4 plus days");
 });
 
+test("a category of just location says to check the location, in lower case after a prefix", () => {
+  for (const category of ["location", "Location", " LOCATION "]) expect(locationFlagLabel(category)).toBe("Check the location");
+  const flag = { category: "location", reason: null };
+  expect(locationChip({ locationVerdict: "FLAG", locationFlag: flag, workArrangement: "hybrid" }).text).toBe("Hybrid · check the location");
+  expect(locationReason({ locationVerdict: "FLAG", locationFlag: flag })).toBe("Check the location");
+  expect(locationFlagLabel("location unclear")).toBe("Location unclear");
+});
+
 test("only the first letter is capitalised, so acronyms survive", () => {
   expect(locationFlagLabel("EU only")).toBe("EU only");
 });

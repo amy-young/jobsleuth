@@ -24,11 +24,15 @@ export function officeDaysText(days: number | null | undefined): string | null {
 
 export const LOCATION_FALLBACK = "Location flagged";
 
-/** A flag's category in words: underscores become spaces, the first letter is capitalised, the rest is kept as given. */
+/**
+ * A flag's category in words: underscores become spaces, the first letter is capitalised, the rest is kept as given.
+ * "Location" alone reads "Check the location".
+ */
 export function locationFlagLabel(category: string | null | undefined): string {
   if (typeof category !== "string") return LOCATION_FALLBACK;
   const words = category.replace(/_/g, " ").replace(/\s+/g, " ").trim();
   if (!words || words.toLowerCase() === "unknown") return LOCATION_FALLBACK;
+  if (words.toLowerCase() === "location") return "Check the location";
   return words[0]!.toUpperCase() + words.slice(1);
 }
 

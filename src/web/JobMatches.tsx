@@ -7,6 +7,7 @@ import {
   hasArrangements,
   type MatchFilters,
   noMatchesText,
+  seeksMissingArrangement,
   SORTS,
   type SortKey,
   WORK_STYLE_NOTE,
@@ -20,23 +21,26 @@ import { RunControls } from "./RunControls";
 /** What the list says when it is empty: with Clear filters when the search or the work style emptied it. Hook-free. */
 export function NoMatches({
   filters,
+  arranged,
   onFiltersChange,
   searchRef,
 }: {
   filters: MatchFilters;
+  /** Whether any job states its work arrangement (hasArrangements). */
+  arranged: boolean;
   onFiltersChange: (next: MatchFilters) => void;
   searchRef: RefObject<HTMLInputElement>;
 }) {
   if (!filtersActive(filters)) {
     return (
       <p className="notice" role="status">
-        {noMatchesText(filters)}
+        {noMatchesText(filters, arranged)}
       </p>
     );
   }
   return (
     <NoMatchNotice
-      text={noMatchesText(filters)}
+      text={noMatchesText(filters, arranged)}
       label="Clear filters"
       onClear={() => onFiltersChange(clearMatchFilters(filters))}
       searchRef={searchRef}
@@ -48,7 +52,7 @@ export function NoMatches({
 // sort above the snapshot's jobs, one card each, with the location line and its chip under the title. Each card keeps its
 // fit rank whatever the search, work style or sort. Work style is a group of native radios, so the arrow keys move
 // through it and one option is always chosen; each option shows how many jobs it would show under the search, and a
-// snapshot whose jobs carry no arrangement says where work style comes from. The search, work style and sort are one
+// snapshot where no job states its arrangement says, once, where work style comes from. The search, work style and sort are one
 // MatchFilters value owned by the screen above (SnapshotScreen), so they outlive a visit to another screen. A search or
 // work style that leaves nothing offers Clear filters (NoMatchNotice), which empties the search, sets work style back to
 // Any, keeps the sort and focuses the search box. Every snapshot string is React text. The frame around it names the
@@ -64,7 +68,9 @@ export function JobMatches({
 
   const shown = filterAndSortJobs(snapshot.jobs, filters);
   const counts = workStyleCounts(snapshot.jobs, filters.query);
-  const noted = !hasArrangements(snapshot.jobs);
+  const arranged = hasArrangements(snapshot.jobs);
+  // The note shows once: under the controls, or in the empty list's notice when the work style chosen needs it.
+  const noted = !arranged && !seeksMissingArrangement(filters, arranged);
 
   return (
     <>
@@ -111,7 +117,7 @@ export function JobMatches({
           </p>
         )}
       </div>
-      {shown.length === 0 && <NoMatches filters={filters} onFiltersChange={onFiltersChange} searchRef={searchRef} />}
+      {shown.length === 0 && <NoMatches filters={filters} arranged={arranged} onFiltersChange={onFiltersChange} searchRef={searchRef} />}
       <MatchCards ranked={shown} targets={snapshot.targets} fallbackFocus={searchRef} />
     </>
   );
