@@ -6,11 +6,6 @@ import { FIT_HINT, fitLabel, TOP_MATCH } from "./fit";
 import type { RankedJob } from "./filterAndSortJobs";
 import { JobDetails } from "./JobDetails";
 
-/** How full the fit bar is, in percent: empty when the job is not scored. */
-export function fitWidth(score: number | null): number {
-  return score === null ? 0 : Math.min(100, Math.max(0, score));
-}
-
 /** Where focus goes when the dialog closes: the card for the job it showed, else the fallback. */
 export function focusTarget<T>(cards: ReadonlyMap<string, T>, jobId: string | null, fallback: T | null): T | null {
   return (jobId !== null ? cards.get(jobId) : undefined) ?? fallback;
@@ -19,7 +14,7 @@ export function focusTarget<T>(cards: ReadonlyMap<string, T>, jobId: string | nu
 // The match cards, one per ranked job, in the order given, and the one details dialog they open. The match list and
 // the overview both render these, so a card looks and behaves the same on both. Each card shows its fit rank, the
 // company, the fit label (fit.ts: none without a known verdict and a score), the score chip, the Top match tag, the
-// title, the reason line under it, the location line, a fit bar and the pay chip; every snapshot string is React text.
+// title, the reason line under it, the location line and the pay chip; every snapshot string is React text.
 // The score's hint (FIT_HINT) shows on hover of the score and on keyboard focus of the card, and is every card's
 // description for screen readers through one hidden copy; the icon and the visible hint are hidden from them, so the
 // card's name reads rank, company, label, score, Top match, title, reason. Nothing inside the button is focusable.
@@ -86,9 +81,6 @@ export function MatchCards({
                     <span className="title">{job.title}</span>
                     {fit?.line && <span className="reason">{fit.line}</span>}
                     <PlaceLine job={job} />
-                    <span className="track" aria-hidden="true">
-                      <i style={{ width: `${fitWidth(job.score)}%` }} />
-                    </span>
                     <PayChip pay={job.pay} targets={targets} />
                   </button>
                 </li>

@@ -41,12 +41,13 @@ test("every card is a button that opens a dialog, and the one dialog is empty un
   expect(html).toEndWith("</dialog>");
 });
 
-test("each match is a card with its rank, company, score chip, title, fit bar and pay chip", () => {
+test("each match is a card with its rank, company, score chip, title and pay chip", () => {
   const html = render({ source: "demo", staleAfter, snapshot: demo });
+  expect(html).not.toContain('class="track"');
   expect(html).toContain('</div><ol class="grid">');
   const top = card(html, "AI Enablement Lead");
   for (const part of ["#1", "Northwind Analytics", '<span class="score">84 fit</span>', '<span class="title">AI Enablement Lead</span>',
-    'style="width:84%"', '<span class="paychip accent">$185K–$230K · Target</span>']) expect(top).toContain(part);
+    '<span class="paychip accent">$185K–$230K · Target</span>']) expect(top).toContain(part);
   expect(card(html, "AI Operations Program Manager")).toContain('<span class="paychip good">');
   expect(card(html, "Consumer Insights Manager")).toContain("#6");
   expect(card(html, "Consumer Insights Manager")).toContain('<span class="paychip warn">$110K–$150K · Total comp, below floor</span>');
@@ -93,11 +94,11 @@ test("an unchecked location is grey, and a job with no location still renders a 
     `<span class="flag good">${FITS_ICON}Fits your preferences</span>`]) expect(nowhere).toContain(part);
 });
 
-test("a match with no score says Not scored and has an empty fit bar", () => {
+test("a match with no score says Not scored", () => {
   const [first] = demo.jobs;
   const html = render({ source: "demo", staleAfter, snapshot: { ...demo, jobs: [{ ...first!, score: null }] } });
   expect(html).toContain('<span class="score none">Not scored</span>');
-  expect(html).toContain('style="width:0%"');
+  expect(html).not.toContain('class="track"');
   expect(html).not.toContain(" fit<");
 });
 
