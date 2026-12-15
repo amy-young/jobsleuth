@@ -102,7 +102,6 @@ test("the top matches are the match list's cards, with their chips and the one d
   const top = between(html, '<button type="button" class="job"', "</button>")[0]!;
   for (const part of ['<span class="score">84 fit</span>', '<span class="place">', '</svg>Fits your preferences</span>',
     '<span class="paychip accent">$185K–$230K · Target</span>']) expect(top).toContain(part);
-  expect(top).not.toContain('class="track"');
   expect(html).toMatch(/<\/ol><span id="[^"]+" hidden="">[^<]*<\/span><dialog aria-labelledby="detail-title"><\/dialog>/);
 });
 

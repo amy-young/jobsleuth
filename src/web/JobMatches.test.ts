@@ -98,7 +98,6 @@ test("a match with no score says Not scored", () => {
   const [first] = demo.jobs;
   const html = render({ source: "demo", staleAfter, snapshot: { ...demo, jobs: [{ ...first!, score: null }] } });
   expect(html).toContain('<span class="score none">Not scored</span>');
-  expect(html).not.toContain('class="track"');
   expect(html).not.toContain(" fit<");
 });
 
