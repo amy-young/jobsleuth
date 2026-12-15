@@ -17,7 +17,7 @@ import { answerAsk, answerQuestion, fetchRun, startRun, stopRun } from "./runCli
 import { heard, keepAsking, missed, NOTHING_HEARD, onPage, refreshedRun } from "./runFollow";
 import { RunContext, type RunState } from "./RunContext";
 import { AskButtons, RunPanelView } from "./RunPanel";
-import { announcement, answerLabel, answerText, askHeading, elapsedText, FOCUS_LABEL, FOCUS_START, focusHint, missingDocumentText, NOT_SUBMITTED, pick, refreshText, runButtonReason } from "./runText";
+import { announcement, answerLabel, answerText, askHeading, elapsedText, missingDocumentText, NOT_SUBMITTED, pick, refreshText, runButtonReason } from "./runText";
 import { type ScreenKey, SCREENS } from "./screens";
 import { fixture, staleAfter } from "./testHelpers";
 
@@ -76,15 +76,19 @@ test("Find jobs' focus box asks what kind of job to look for, with the hint the 
       "<p>Leave it blank to search the top 3 job types in your profile. Type “broad” to search all of them.</p></div>" +
       '<button type="submit" class="primary">Start</button></form></div>',
   );
-  expect([FOCUS_LABEL, FOCUS_START]).toEqual(["What kind of job should we look for?", "Start"]);
 });
 
-test("the focus hint says Find jobs searches online and what /job-scraper does with its argument, and never offers health, which finds no jobs", () => {
-  const [what, blank] = focusHint;
-  expect(what).toContain("searches online for new postings");
-  expect(blank).toContain("top 3 job types");
-  expect(blank).toContain("“broad”");
-  expect(focusHint.join(" ")).not.toMatch(/health/i);
+test("Escape in Find jobs' focus box closes it, another key doesn't, and Start with a blank focus still starts", () => {
+  // bun has no DOM, so this calls the hook-free box and its handlers directly; the PR records the browser check.
+  const calls = { start: 0, close: 0 };
+  const box = FocusBox({ id: "box", hintId: "hint", focus: "", onFocusChange: () => {}, onStart: () => calls.start++, onClose: () => calls.close++ });
+  const key = (k: string) => box.props.onKeyDown({ key: k, preventDefault() {} });
+  key("a");
+  expect(calls.close).toBe(0);
+  key("Escape");
+  expect(calls.close).toBe(1);
+  box.props.children.props.onSubmit({ preventDefault() {} });
+  expect(calls).toEqual({ start: 1, close: 1 });
 });
 
 test("a running run's panel is on every screen, and while the snapshot loads or can't be used", () => {

@@ -66,8 +66,9 @@ export function FocusBox({
 
 // What starts a run, in the header: Find jobs, which opens its focus box (FocusBox), then Rank, which starts at once.
 // While they are off, the one reason is beside them and describes both, and the box closes; a refusal by the server
-// shows the same way. Closing the box (Escape, Start or Find jobs again) puts focus back on Find jobs; the focus typed
-// stays for the next time it opens.
+// shows the same way. Escape or Find jobs again closes the box and puts focus back on Find jobs. Start closes it too, but
+// the run it starts turns Find jobs off at once, so focus falls to the page. The focus typed stays for the next time
+// the box opens.
 export function RunControls() {
   const { answer, start } = useRun();
   const [focus, setFocus] = useState("");
