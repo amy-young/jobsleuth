@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from "react";
+import type { HideReason } from "../shared/hidden";
 import { RUN_TYPES } from "../shared/run";
 import type { IsoDate, Job, Snapshot } from "../shared/snapshot";
 import { PayChip, PlaceLine, PostingLink, ScoreChip } from "./chips";
@@ -8,12 +9,12 @@ import { payNotes } from "./pay";
 import { postedAgeText } from "./postedAge";
 import { type RunState, useRun } from "./RunContext";
 import { applyReason } from "./runText";
-import { HIDE_CLOSED } from "./hiddenText";
+import { HIDE_CLOSED, NOT_FOR_ME } from "./hiddenText";
 
 // The content of a job's details dialog, in the order design-reference/README.md ("Details dialog") lays out.
 // Every snapshot string is React text; the only attribute that takes one is the posting link's href, through PostingLink.
-// Then Apply, which starts an Apply run for this match, and last "This job is closed", which hides it (`onHide`, from
-// MatchCards, answers why not, or null once it is hidden).
+// Then Apply, which starts an Apply run for this match, and last "Not for me" and "This job is closed", each of which
+// hides it for that reason (`onHide`, from MatchCards, answers why not, or null once it is hidden).
 export function JobDetails({
   job,
   targets,
@@ -23,7 +24,7 @@ export function JobDetails({
   job: Job;
   targets: Snapshot["targets"];
   today: IsoDate;
-  onHide: (job: Job) => Promise<string | null>;
+  onHide: Hide;
 }) {
   const age = postedAgeText(job.postedDate, today);
   const language = languageNote(job.languageFlag);
@@ -69,7 +70,10 @@ export function JobDetails({
         <PostingLink url={job.url} />
       </p>
       <ApplyToMatch job={job} />
-      <HideMatch key={job.id} job={job} onHide={onHide} />
+      <p className="hidejob">
+        <HideMatch key={`${job.id} not_for_me`} job={job} reason="not_for_me" label={NOT_FOR_ME} onHide={onHide} />
+        <HideMatch key={`${job.id} marked_closed`} job={job} reason="marked_closed" label={HIDE_CLOSED} onHide={onHide} />
+      </p>
     </div>
   );
 }
@@ -105,24 +109,26 @@ function ApplyToMatch({ job }: { job: Job }) {
   );
 }
 
-/** "This job is closed": hides the match. Off while the server is asked; a refusal shows beside the button. */
-function HideMatch({ job, onHide }: { job: Job; onHide: (job: Job) => Promise<string | null> }) {
+type Hide = (job: Job, reason: HideReason) => Promise<string | null>;
+
+/** A button that hides the match for this reason. Off while the server is asked; a refusal shows beside it. */
+function HideMatch({ job, reason, label, onHide }: { job: Job; reason: HideReason; label: string; onHide: Hide }) {
   const [pending, setPending] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const hide = async () => {
     setPending(true);
     setRefusal(null);
-    const refused = await onHide(job);
+    const refused = await onHide(job, reason);
     setPending(false);
     setRefusal(refused);
   };
   return (
-    <p className="hidejob">
+    <>
       <button type="button" className="secondary" disabled={pending} onClick={() => void hide()}>
-        {HIDE_CLOSED}
+        {label}
       </button>
       {refusal !== null && <span role="alert">{refusal}</span>}
-    </p>
+    </>
   );
 }
 

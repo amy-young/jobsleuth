@@ -7,6 +7,7 @@ import { createApp } from "./app";
 import { openDb, recordEvent, saveRun, summarizeEvents } from "./db";
 import { localDate } from "../shared/localDate";
 import type { Run } from "../shared/run";
+import { WHY_WORDS_MAX } from "../shared/hidden";
 import type { LoadedSnapshot } from "../shared/snapshot";
 import { filterAndSortJobs, NO_FILTERS } from "../web/filterAndSortJobs";
 
@@ -332,6 +333,77 @@ test("hiding refuses what isn't a match in the snapshot or a reason the page may
   expect(await said(putBack(app, BLUEFIN_JOB))).toEqual({ status: 404, body: { problem: "That job isn't hidden." } });
   process.env.SNAPSHOT_PATH = join(dir, "missing.json");
   expect((await hide(app, BLUEFIN_JOB)).status).toBe(500);
+});
+
+// Not for me, then what didn't work. Hiding, saving why and putting back leave everything else as the snapshot has it.
+const noteWhy = (app: ReturnType<typeof createApp>, job: string, why: unknown, headers: Record<string, string> = OWN) =>
+  app.request(`/api/hidden/${job}/why`, { method: "PUT", headers, body: JSON.stringify(why) });
+const tops = (answer: LoadedSnapshot) => filterAndSortJobs(answer.snapshot, NO_FILTERS).flatMap(({ job, top }) => (top ? [job.id] : []));
+
+test("Not for me hides a match from every count and the Top matches, and Undo brings it back with its rank", async () => {
+  const app = createApp(db);
+  const before = (await (await app.request("/api/snapshot")).json()) as LoadedSnapshot;
+  const first = filterAndSortJobs(before.snapshot, NO_FILTERS).find(({ top }) => top);
+  const hidden = (await (await hide(app, first!.job.id, "not_for_me")).json()) as LoadedSnapshot;
+  expect(hidden.snapshot.jobs.length).toBe(before.snapshot.jobs.length - 1);
+  expect(rankOf(hidden, first!.job.id)).toBeUndefined();
+  expect(tops(hidden)).not.toContain(first!.job.id);
+  expect(hidden.hidden).toEqual([{ job: first!.job, reason: "not_for_me", hiddenAt: expect.any(String) }]);
+  expect(await (await putBack(app, first!.job.id)).json()).toEqual(before);
+});
+
+test("what didn't work is kept with the hidden job, which Put back returns at its rank, the applications untouched throughout", async () => {
+  const app = createApp(db);
+  const before = (await (await app.request("/api/snapshot")).json()) as LoadedSnapshot;
+  await hide(app, BLUEFIN_JOB, "not_for_me");
+  const said = await noteWhy(app, BLUEFIN_JOB, { choice: "location", words: "  Five days in the office.  " });
+  expect(said.status).toBe(200);
+  const answer = (await said.json()) as LoadedSnapshot;
+  expect(answer.hidden).toEqual([{ job: before.snapshot.jobs.find((j) => j.id === BLUEFIN_JOB)!, reason: "not_for_me", hiddenAt: expect.any(String), why: { choice: "location", words: "Five days in the office." } }]);
+  expect(answer.snapshot.applications).toEqual(before.snapshot.applications);
+  const back = (await (await putBack(app, BLUEFIN_JOB)).json()) as LoadedSnapshot;
+  expect(back).toEqual(before);
+  expect(rankOf(back, BLUEFIN_JOB)).toBe(3);
+  expect(tops(back)).toEqual(tops(before));
+});
+
+test("Not for me with nothing said (Skip) stays hidden after a restart", async () => {
+  const app = createApp(db);
+  await hide(app, BLUEFIN_JOB, "not_for_me");
+  db.close();
+  db = openDb(join(dir, "app.db")); // afterEach closes this one
+  const answer = (await (await createApp(db).request("/api/snapshot")).json()) as LoadedSnapshot;
+  expect(answer.hidden!.map(({ job, reason, why }) => ({ id: job.id, reason, why }))).toEqual([{ id: BLUEFIN_JOB, reason: "not_for_me", why: undefined }]);
+  expect(answer.snapshot.jobs.some(({ id }) => id === BLUEFIN_JOB)).toBe(false);
+});
+
+test("what didn't work is refused unless it is a choice or words within the limit, on a job hidden as Not for me", async () => {
+  const app = createApp(db);
+  const said = async (res: Response | Promise<Response>) => {
+    const r = await res;
+    return { status: r.status, body: await r.json() };
+  };
+  await hide(app, BLUEFIN_JOB, "not_for_me");
+  expect(await said(noteWhy(app, BLUEFIN_JOB, { choice: "later_choice" }))).toEqual({ status: 400, body: { problem: "That isn't one of the choices." } });
+  expect(await said(noteWhy(app, BLUEFIN_JOB, { words: "x".repeat(WHY_WORDS_MAX + 1) }))).toEqual({ status: 400, body: { problem: `That's more than ${WHY_WORDS_MAX} characters.` } });
+  expect(await said(noteWhy(app, BLUEFIN_JOB, { choice: null, words: "   " }))).toEqual({ status: 400, body: { problem: "Pick what didn't work, or say it in your own words." } });
+  expect(await said(noteWhy(app, BLUEFIN_JOB, { words: 7 }))).toEqual({ status: 400, body: { problem: "Say it in your own words, as text." } });
+  expect((await noteWhy(app, BLUEFIN_JOB, { words: "x".repeat(WHY_WORDS_MAX) })).status).toBe(200);
+  await putBack(app, BLUEFIN_JOB);
+  expect(await said(noteWhy(app, BLUEFIN_JOB, { choice: "pay" }))).toEqual({ status: 404, body: { problem: "That job isn't hidden as Not for me." } });
+  await hide(app, BLUEFIN_JOB, "marked_closed");
+  expect(await said(noteWhy(app, BLUEFIN_JOB, { choice: "pay" }))).toEqual({ status: 404, body: { problem: "That job isn't hidden as Not for me." } });
+});
+
+test("only JobSleuth's own page may say what didn't work", async () => {
+  const app = createApp(db);
+  await hide(app, BLUEFIN_JOB, "not_for_me");
+  for (const headers of [{ "Content-Type": "application/json" }, { ...OWN, Origin: "https://evil.example" }, { ...OWN, "Sec-Fetch-Site": "cross-site" }]) {
+    expect((await noteWhy(app, BLUEFIN_JOB, { choice: "pay" }, headers)).status).toBe(403);
+  }
+  const answer = (await (await app.request("/api/snapshot")).json()) as LoadedSnapshot;
+  expect(answer.hidden![0]!.why).toBeUndefined();
+  expect((await noteWhy(app, BLUEFIN_JOB, { choice: "pay" })).status).toBe(200);
 });
 
 test("only JobSleuth's own page may hide a match or put it back", async () => {
