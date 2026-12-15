@@ -76,6 +76,20 @@ h2{font-size:23px;letter-spacing:-.8px}
 .unchecked p{margin:0 0 4px}
 .unchecked strong{color:var(--ink)}
 .uncheckedactions{margin-top:6px}
+/* Check for closed jobs (ClosedCheck), above the controls: the button, Stop and the reason the button is off in the
+   run buttons' row; the caveat under it in muted text; then the status line, ink at 14 px, taking no room while empty. */
+.closedcheck{margin-bottom:18px}
+.closedcheck .sub{margin:6px 0 0}
+.checkstatus{margin:6px 0 0;font-size:14px}
+.checkstatus:empty{margin:0}
+.closedcheck [role=alert]{margin:6px 0 0}
+/* "Show these jobs" under an ended check: a disclosure button styled as Hidden jobs (N); its groups each an h3 in ink
+   over a plain list of underlined accent text buttons (the .notice .clear link), one per job, wrapping anywhere. */
+.checkjobs{margin-top:6px}
+.checkjobs .toggle{padding:4px 0;color:var(--accent);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.checkjobs h3{margin:12px 0 6px;font-size:14px;color:var(--ink)}
+.checkjobs ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.checkjobs .clear{padding:2px 0;text-align:left;color:var(--accent);font-weight:600;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
 /* Match cards. Departs from the reference: the card is a button inside each list item, filling it, so a row's cards
    match in height; its parts are spans, since a button holds no heading or div; the hover lift moves only when motion is allowed;
    .cardtop wraps so a long company name pushes the fit label, score chip and Top match tag under it at 390 px, each chip

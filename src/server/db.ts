@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { localDate } from "../shared/localDate";
 import { DOCUMENT_KINDS, type DocumentKind } from "../shared/documents";
+import { type CheckResult, isCheckResult } from "../shared/closedCheck";
 import { HIDE_REASONS, type HideReason, type HideWhy, isHideReason, isWhyChoice } from "../shared/hidden";
 import { DECISIONS, HISTORY_LENGTH, isDrafted, type PastRun, type Question, REFUSAL_REASONS, type Refusal, type Run, type RunDocuments, UNENDED } from "../shared/run";
 import { sessionId } from "./claudeStream";
@@ -55,7 +56,25 @@ export function openDb(path: string): Database {
   for (const column of ["why_choice", "why_words"]) {
     if (!hiddenColumns.has(column)) db.exec(`ALTER TABLE hidden_jobs ADD COLUMN ${column} TEXT;`);
   }
+  // Each job's last result from Check for closed jobs, by job id: one of CHECK_RESULTS (src/shared/closedCheck.ts) and
+  // when, a toISOString() string. Only saveClosedCheck writes it; it decides which jobs a check reads, never which show.
+  db.exec(`CREATE TABLE IF NOT EXISTS closed_checks (
+    job_id TEXT PRIMARY KEY,
+    result TEXT NOT NULL,
+    checked_at TEXT NOT NULL
+  );`);
   return db;
+}
+
+/** Saves what a check for closed jobs found for a job, in place of what an earlier one found. */
+export function saveClosedCheck(db: Database, jobId: string, result: CheckResult, at = new Date()): void {
+  db.query("INSERT OR REPLACE INTO closed_checks (job_id, result, checked_at) VALUES (?, ?, ?)").run(jobId, result, at.toISOString());
+}
+
+/** Each checked job's last result and its time, by job id; a row with a result this JobSleuth doesn't know is left out. */
+export function closedChecks(db: Database): Map<string, { result: CheckResult; checkedAt: string }> {
+  const rows = db.query("SELECT job_id, result, checked_at FROM closed_checks").all() as { job_id: string; result: string; checked_at: string }[];
+  return new Map(rows.flatMap((row) => (isCheckResult(row.result) ? [[row.job_id, { result: row.result, checkedAt: row.checked_at }] as const] : [])));
 }
 
 /** Hides a job from Job matches. A job already hidden keeps the reason and time it was first hidden with. */

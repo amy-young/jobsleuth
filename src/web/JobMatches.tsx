@@ -18,7 +18,8 @@ import {
 } from "./filterAndSortJobs";
 import { putBack } from "./hiddenClient";
 import { afterPutBackFocus, HIDDEN_JOBS, hiddenJobsLink, hiddenName, hiddenWhen, PUT_BACK, putBackNotice, whyLine } from "./hiddenText";
-import { type Cards, focusTarget, MatchCards } from "./MatchCards";
+import { ClosedCheck } from "./ClosedCheck";
+import { type Cards, focusTarget, MatchCards, type Opener } from "./MatchCards";
 import { NoMatchNotice } from "./NoMatchNotice";
 import { useSnapshotChange } from "./snapshotChange";
 import { UncheckedPostings } from "./UncheckedPostings";
@@ -87,7 +88,8 @@ export function ShowRow({
 }
 
 // The job matches screen: first, when some postings still need the hidden-text check, a notice saying how many
-// (UncheckedPostings, counted over every visible job so a search never changes it); then a search box, a Work style
+// (UncheckedPostings, counted over every visible job so a search never changes it); then Check for closed jobs
+// (ClosedCheck), which moves the jobs whose postings say they have closed to Hidden jobs; then a search box, a Work style
 // choice, a sort and a row of Show buttons above the snapshot's jobs, one card each, with the location line and its chip
 // under the title. Each card keeps its fit rank and Top match tag
 // whatever the search, work style, Show or sort. The Show row (role=group, "Show") is All, New today and Top matches as
@@ -110,6 +112,7 @@ export function JobMatches({
 }: LoadedSnapshot & { filters: MatchFilters; onFiltersChange: (next: MatchFilters) => void }) {
   const searchRef = useRef<HTMLInputElement>(null);
   const cards: Cards = useRef(new Map());
+  const opener: Opener = useRef(null);
   const set = (change: Partial<MatchFilters>) => onFiltersChange({ ...filters, ...change });
 
   const shown = filterAndSortJobs(snapshot, filters);
@@ -120,6 +123,7 @@ export function JobMatches({
   return (
     <>
       <UncheckedPostings count={uncheckedPostings(snapshot.jobs)} />
+      <ClosedCheck jobs={snapshot.jobs} onOpen={(job, from) => opener.current?.(job, from)} />
       <div className="controls">
         <label className="search">
           <span>Search the jobs below</span>
@@ -164,7 +168,7 @@ export function JobMatches({
         <ShowRow filters={filters} counts={showCounts(snapshot, filters.query, filters.workStyle)} onFiltersChange={onFiltersChange} />
       </div>
       {shown.length === 0 && <NoMatches filters={filters} arranged={arranged} onFiltersChange={onFiltersChange} searchRef={searchRef} />}
-      <MatchCards ranked={shown} jobs={snapshot.jobs} targets={snapshot.targets} today={snapshot.today} fallbackFocus={searchRef} cards={cards} />
+      <MatchCards ranked={shown} jobs={snapshot.jobs} targets={snapshot.targets} today={snapshot.today} fallbackFocus={searchRef} cards={cards} opener={opener} />
       <HiddenJobs hidden={hidden} cards={cards} fallbackFocus={searchRef} />
     </>
   );
@@ -218,7 +222,7 @@ function HiddenJobs({ hidden, cards, fallbackFocus }: { hidden: HiddenJob[]; car
   );
 }
 
-/** The hidden jobs, newest first: each named as text, why and when it was hidden, what didn't work when said, and Put back. Hook-free. */
+/** The hidden jobs, newest first: each named as text, why and when it was hidden or checked, what didn't work when said, and Put back. Hook-free. */
 export function HiddenList({
   hidden,
   buttons,
@@ -234,7 +238,7 @@ export function HiddenList({
         <li key={entry.job.id}>
           <span className="name">{hiddenName(entry.job)}</span>
           <span className="why">
-            {HIDE_REASONS[entry.reason].words} · <time dateTime={entry.hiddenAt}>{hiddenWhen(entry.hiddenAt)}</time>
+            {HIDE_REASONS[entry.reason].words} · <time dateTime={entry.hiddenAt}>{hiddenWhen(entry.reason, entry.hiddenAt)}</time>
           </span>
           {entry.why && <span className="said">{whyLine(entry.why)}</span>}
           <button

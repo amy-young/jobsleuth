@@ -220,10 +220,11 @@ const withFilters = (filters: Partial<MatchFilters>, snapshot = demo) =>
   renderToStaticMarkup(createElement(JobMatches, { source: "demo", staleAfter, snapshot, filters: { ...NO_FILTERS, ...filters }, onFiltersChange: () => {} }));
 const order = (html: string) => [...html.matchAll(/<span class="title">([^<]*)<\/span>/g)].map((m) => m[1]);
 
-test("a search box, a Work style choice and a sort open the screen, above the cards, each in its visible label", () => {
+test("a search box, a Work style choice and a sort open the screen after Check for closed jobs, above the cards, each in its visible label", () => {
   const html = render({ source: "demo", staleAfter, snapshot: demo });
   // Find jobs and Rank are in the header, not here.
-  expect(html).toStartWith('<div class="controls">');
+  expect(html).toStartWith('<div class="closedcheck">');
+  expect(html).toContain('</p></div><div class="controls">');
   expect(html.indexOf('<div class="controls">')).toBeLessThan(html.indexOf('<ol class="grid">'));
   expect(html).toContain('<label class="search"><span>Search the jobs below</span><input type="search" autoComplete="off" value=""/></label>');
   expect(html).toContain('<fieldset class="workstyle" aria-describedby="workstyle-note"><legend>Work style</legend>' +
@@ -392,6 +393,12 @@ test("with jobs hidden, Hidden jobs (N) under the cards opens the list of them, 
   expect(html.match(/>Put back</g)?.length).toBe(2);
 });
 
+test("a job Check for closed jobs hid says the posting says it has closed, and when it was checked", () => {
+  const html = renderToStaticMarkup(createElement(HiddenList, { hidden: [{ job: demo.jobs[0]!, reason: "posting_closed", hiddenAt }], onPutBack: () => {} }));
+  expect(html).toContain(`The posting says it has closed · <time dateTime="${hiddenAt}">Checked `);
+  expect(html).toContain(">Put back</button>");
+});
+
 test("a job marked Not for me shows so in Hidden jobs, with what didn't work when it was said", () => {
   const [first, second] = demo.jobs;
   const html = renderToStaticMarkup(
@@ -456,7 +463,7 @@ test("a notice heads the screen when some postings still need the hidden-text ch
   const several = render({ source: "own", staleAfter, snapshot: checked });
   expect(several).toStartWith('<div class="notice unchecked" role="note" aria-labelledby="');
   expect(several).toContain("<strong>2 job postings still need a check</strong>");
-  expect(several).toContain("the check didn&#x27;t run on these 2. Their scores are probably fine.</p></div><div class=\"controls\">");
+  expect(several).toContain("the check didn&#x27;t run on these 2. Their scores are probably fine.</p></div><div class=\"closedcheck\">");
   // A search that hides every job leaves the count as it is.
   expect(renderToStaticMarkup(createElement(JobMatches, { source: "own", staleAfter, snapshot: checked, filters: { ...NO_FILTERS, query: "zzzz" }, onFiltersChange: () => {} }))).toContain(
     "2 job postings still need a check",

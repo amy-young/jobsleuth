@@ -15,6 +15,9 @@ export function jobSearchDir(): string | null {
   return process.env.JOB_SEARCH_DIR ? resolve(process.env.JOB_SEARCH_DIR) : null;
 }
 
+/** Why runs and the check for closed jobs can't be used: JOB_SEARCH_DIR is unset. Null when it is set. */
+export const needsFolder = () => (jobSearchDir() ? null : "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.");
+
 /**
  * The snapshot file the screens read: the one SNAPSHOT_PATH names; else, when JOB_SEARCH_DIR is set, the one the
  * exporter writes there (`exported`); else the bundled demo. Read on every call.
