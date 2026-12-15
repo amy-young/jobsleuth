@@ -185,7 +185,16 @@ export function MatchCards({
                     <PayChip pay={job.pay} targets={targets} />
                   </button>
                   <p className="notforme">
-                    <button type="button" className="secondary" aria-label={notForMeLabel(job)} onClick={() => void hideFromCard(job)}>
+                    <button
+                      type="button"
+                      className="secondary"
+                      aria-label={notForMeLabel(job)}
+                      // Pressing it leaves focus where it is. A card with keyboard focus shows its score hint, which
+                      // takes room; were the press to take focus, the hint would close and move this button out from
+                      // under the pointer before the release, and the click would be lost.
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => void hideFromCard(job)}
+                    >
                       {NOT_FOR_ME}
                     </button>
                     {refused?.jobId === job.id && <span role="alert">{refused.problem}</span>}
