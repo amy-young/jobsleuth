@@ -20,7 +20,7 @@ import { FocusBox } from "./RunControls";
 import { answerAsk, answerQuestion, fetchRun, startRun, stopRun } from "./runClient";
 import { heard, keepAsking, missed, NOTHING_HEARD, onPage, refreshedRun } from "./runFollow";
 import { RunContext, type RunState } from "./RunContext";
-import { AskButtons, RunPanelView } from "./RunPanel";
+import { AskButtons, lostFocus, RunPanelView } from "./RunPanel";
 import { RunHistoryView } from "./RunHistory";
 import { RunPosting } from "./DraftResult";
 import {
@@ -1020,3 +1020,12 @@ test("markup, instructions and hidden characters in a hostile suggestion show as
     temp.remove();
   }
 }, 60_000);
+
+test("the run panel takes focus only from a control that a starting run has just turned off", () => {
+  const element = (fields: object) => fields as unknown as Element;
+  expect(lostFocus(element({ tagName: "BUTTON", disabled: true }))).toBe(true);
+  expect(lostFocus(element({ tagName: "BUTTON", disabled: false }))).toBe(false);
+  // Nothing focused, or the page itself (as when a page opens on a run already going), is left alone.
+  expect(lostFocus(element({ tagName: "BODY" }))).toBe(false);
+  expect(lostFocus(null)).toBe(false);
+});

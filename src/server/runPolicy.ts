@@ -50,7 +50,8 @@ export const JOB_EVALUATION = ".claude/skills/job-application-assistant/04-job-e
 export const RULE_PLACES: Record<RulePlace, { file: string; heading: RegExp }> = {
   skip: { file: SEARCH_QUERIES, heading: /^companies to skip$/i },
   locationFilter: { file: SEARCH_QUERIES, heading: /^location filter$/i },
-  locationRules: { file: JOB_EVALUATION, heading: /^location rules?$/i },
+  // AI Job Search's own file keeps them, location deal-breakers included, under "### 4. Location & Logistics (Pass/Fail + Notes)".
+  locationRules: { file: JOB_EVALUATION, heading: /^(?:location rules?|(?:\d+\.\s*)?location\s*(?:&|and)\s*logistics(?:\s*\(.*\))?)$/i },
   dealBreakers: { file: JOB_EVALUATION, heading: /^deal[- ]?breakers?$/i },
 };
 /** AI Job Search's instructions, agents, tools and settings. */
@@ -477,8 +478,11 @@ function ruleChange(input: Record<string, unknown>, file: string, id: string, fo
   return approvedOrProposed({ file, place: found.place, old, new: next }, id, run);
 }
 
-/** A Markdown heading line, anywhere in a passage. */
-const HEADING_LINE = /^ {0,3}#{1,6}(?:[ \t]|$)/m;
+/**
+ * A Markdown heading line, anywhere in a passage: a `#` heading, or a line of only `=` or `-` that would underline the
+ * line above it into a heading. A thematic break of dashes is refused with it.
+ */
+const HEADING_LINE = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|=+[ \t]*$|-+[ \t]*$)/m;
 
 /** Text with Windows line endings made `\n`, as the rule files are compared and their sections found. */
 const fold = (text: string) => text.replaceAll("\r\n", "\n");

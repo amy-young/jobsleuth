@@ -111,7 +111,8 @@ const ADVICE: Record<RunType, string> = {
     "JobSleuth shows the change to the owner, who chooses to save it or not; nothing else may be read or changed, and nothing can be asked. " +
     "If the reason is only about this one job, make no edit, and say so in one sentence. " +
     "If the change conflicts with a rule already there, change that rule in the same Edit, so the owner sees what it takes out. " +
-    "If the section the change belongs in is listed as not found, make no edit, don't put the rule anywhere else, and say that the section wasn't found. " +
+    "A location deal-breaker, such as a number of office days, belongs in the locationRules section when dealBreakers is listed as not found; that is where AI Job Search keeps them. " +
+    "Otherwise, if the section the change belongs in is listed as not found, make no edit, don't put the rule anywhere else, and say that the section wasn't found. " +
     "Finish with one or two plain sentences. " +
     BUTTONS,
 };

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { type Ask, DECISIONS, type DecisionKind, isGoing, MAX_ANSWER, type ProfileChange, type Question, type Run, visible } from "../shared/run";
 import type { HiddenJob } from "../shared/hidden";
 import type { Snapshot } from "../shared/snapshot";
@@ -28,6 +28,11 @@ import { DisallowedSteps } from "./DisallowedSteps";
 import { DraftResult, RunPosting } from "./DraftResult";
 import { SummaryText } from "./SummaryText";
 import { UncheckedPostings } from "./UncheckedPostings";
+
+/** Whether focus sits on a control that has just been turned off, so it is about to be lost to the page. */
+export const lostFocus = (active: Element | null) => active !== null && "disabled" in active && active.disabled === true;
+/** Before the browser paints, so focus can be moved before it is dropped; a plain effect where there is no page (tests). */
+const useBeforePaint = typeof document === "undefined" ? useEffect : useLayoutEffect;
 
 type Reply = (id: string, allow: boolean) => Promise<string | null>;
 type SendAnswers = (id: string, answers: string[]) => Promise<string | null>;
@@ -291,6 +296,11 @@ export function RunPanelView({
     stopFocused.current = false;
     panelRef.current?.focus();
   }, [stoppable]);
+  // A run that has just started turns off the button that started it, such as Ask Claude what to remember. While that
+  // button still has focus (before the browser drops it to the page), the panel takes it.
+  useBeforePaint(() => {
+    if (lostFocus(document.activeElement)) panelRef.current?.focus();
+  }, [run.id]);
 
   // After an answer, focus goes to the next card waiting, or to the panel when none is left.
   const answered = (id: string) => {

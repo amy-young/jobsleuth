@@ -599,6 +599,9 @@ const REMEMBER_NEVER: [string, Record<string, unknown>][] = [
   ["Edit", edit(`${SKIP_OLD}\n\n## Location Filter`, `${SKIP_OLD}\n\n## Location Filter\n\n- Anywhere at all`)], // across a heading
   ["Edit", edit(`${SKIP_OLD}\n`, `${SKIP_OLD}\n\n## Companies to skip\n\n- Everyone\n`)], // a new heading
   ["Edit", edit(SKIP_OLD, `${SKIP_OLD}\n### Also`)],
+  ["Edit", edit(SKIP_OLD, `${SKIP_OLD}\nAlso\n====`)], // an underlined heading
+  ["Edit", edit(SKIP_OLD, `${SKIP_OLD}\nAlso\n---`)],
+  ["Edit", edit(SKIP_OLD, `Also\n  -`)],
   ["Edit", edit(`${SKIP_OLD}\n`, `${SKIP_OLD}`)], // glued onto what follows
   ["Edit", edit('- "grant writer"', '- "grant writer"\n- "anything"')], // Query Categories
   ["Edit", edit(SKIP_OLD, `${SKIP_OLD}\n- Everyone`, SEARCH_QUERIES, { replace_all: true })],
@@ -646,6 +649,31 @@ test("a Remember run's Edit inside each of the four places is proposed with its 
   expect(inRules("Edit", edit("- Remote", "- Anywhere", JOB_EVALUATION), REMEMBER, "t1", nested)).toMatchObject({ verdict: "propose", change: { place: "locationRules" } });
   // An edit in the outer place can't take away the inner one's heading.
   expect(inRules("Edit", edit("- Remote\n\n### Deal-breakers\n", "- Remote\n", JOB_EVALUATION), REMEMBER, "t1", nested).verdict).toBe("deny");
+});
+
+test("in AI Job Search's own layout, the location rules are the Location & Logistics section, and the sections before and after it stay out of reach", () => {
+  const real = join(temp.dir, "logistics");
+  mkdirSync(dirname(join(real, JOB_EVALUATION)), { recursive: true });
+  cpSync(join(REPO, "fixtures/job-evaluation/logistics.md"), join(real, JOB_EVALUATION));
+  const at = (tool: string, input: Record<string, unknown>) => inRules(tool, input, REMEMBER, "t1", real);
+  // Lines 11 to 15: the heading, its rules and the blank line before section 5.
+  expect(at("Read", { file_path: JOB_EVALUATION, offset: 11, limit: 5 }).verdict).toBe("allow");
+  const fiveDays = edit("- Deal-breaker: unpaid relocation\n", "- Deal-breaker: unpaid relocation\n- Deal-breaker: five office days a week\n", JOB_EVALUATION);
+  expect(at("Edit", fiveDays)).toEqual({ verdict: "propose", change: { file: JOB_EVALUATION, place: "locationRules", old: fiveDays.old_string, new: fiveDays.new_string } });
+  for (const [tool, input] of [
+    ["Read", { file_path: JOB_EVALUATION, offset: 7, limit: 3 }], // 3. Behavioral/Culture Fit
+    ["Read", { file_path: JOB_EVALUATION, offset: 16, limit: 3 }], // 5. Career Alignment & Motivation
+    ["Read", { file_path: JOB_EVALUATION, offset: 11, limit: 6 }], // one line into section 5
+    ["Edit", edit("- Small teams that write things down", "- Any team", JOB_EVALUATION)],
+    ["Edit", edit("- Room to lead enablement work", "- Anything", JOB_EVALUATION)],
+  ] as [string, Record<string, unknown>][]) {
+    expect({ tool, input, verdict: at(tool, input).verdict }).toEqual({ tool, input, verdict: "deny" });
+  }
+  // Each accepted form of the heading is the one place; two of them in one file are none.
+  for (const heading of ["## Location Rules", "### 4. Location and Logistics", "#### Location & Logistics (Pass/Fail + Notes)"]) {
+    expect({ heading, found: findSection(`${heading}\n- a\n`, RULE_PLACES.locationRules.heading) !== null }).toEqual({ heading, found: true });
+  }
+  expect(findSection("## Location rules\n- a\n### 4. Location & Logistics\n- b\n", RULE_PLACES.locationRules.heading)).toBeNull();
 });
 
 test("a rules file with Windows line endings, and an empty section anchored on its heading line, take the same changes", () => {
