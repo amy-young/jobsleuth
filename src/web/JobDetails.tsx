@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from "react";
 import type { HideReason } from "../shared/hidden";
-import { RUN_TYPES } from "../shared/run";
-import type { IsoDate, Job, Snapshot } from "../shared/snapshot";
+import { RUN_TYPES, visible } from "../shared/run";
+import type { IsoDate, Job, PostingFinding, Snapshot } from "../shared/snapshot";
 import { PayChip, PlaceLine, PostingLink, ScoreChip } from "./chips";
 import { languageNote } from "./language";
 import { locationReason } from "./location";
@@ -10,20 +10,26 @@ import { postedAgeText } from "./postedAge";
 import { type RunState, useRun } from "./RunContext";
 import { applyReason } from "./runText";
 import { HIDE_CLOSED, NOT_FOR_ME } from "./hiddenText";
+import { FLAGGED_POSTING, FOUND_HEADING } from "./uncheckedText";
 
 // The content of a job's details dialog, in the order design-reference/README.md ("Details dialog") lays out.
 // Every snapshot string is React text; the only attribute that takes one is the posting link's href, through PostingLink.
 // Then Apply, which starts an Apply run for this match, and last "Not for me" and "This job is closed", each of which
 // hides it for that reason (`onHide`, from MatchCards, answers why not, or null once it is hidden).
+// When JobSleuth's own posting check flagged this job (`finding`), a Posting check section after Location and Language
+// says so in plain words, then what was found, each line through `visible` so hidden and direction characters show as
+// their codes; never markup, and a web address in it is never a link.
 export function JobDetails({
   job,
   targets,
   today,
+  finding,
   onHide,
 }: {
   job: Job;
   targets: Snapshot["targets"];
   today: IsoDate;
+  finding?: PostingFinding;
   onHide: Hide;
 }) {
   const age = postedAgeText(job.postedDate, today);
@@ -60,6 +66,22 @@ export function JobDetails({
         <section>
           <h4>Language</h4>
           <p>{language}</p>
+        </section>
+      )}
+      {finding && (
+        <section className="postingcheck">
+          <h4>Posting check</h4>
+          <p>{FLAGGED_POSTING}</p>
+          {finding.found.length > 0 && (
+            <>
+              <p>{FOUND_HEADING}</p>
+              <ul>
+                {finding.found.map((line, i) => (
+                  <li key={i}>{visible(line)}</li>
+                ))}
+              </ul>
+            </>
+          )}
         </section>
       )}
       <div className="sg">

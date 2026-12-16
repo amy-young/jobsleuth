@@ -4,12 +4,14 @@ import { DOCUMENT_KINDS, isDocumentKind } from "../shared/documents";
 import { HIDE_REASONS, isHideReason, isWhyChoice, WHY_WORDS_MAX } from "../shared/hidden";
 import { cleanLine, isRunType, type JobTypesAnswer, MAX_ANSWER, MAX_FOCUS, RUN_TYPES } from "../shared/run";
 import { postingLink } from "../shared/safeLink";
+import { type Job, uncheckedJobs } from "../shared/snapshot";
 import { hideJob, noteWhy, putBackJob, recentRuns, recordEvent, runDocument } from "./db";
 import { checkDocument, findDocument, type Found } from "./documents";
 import { snapshotAnswer } from "./hiddenJobs";
 import { readJobTypes } from "./jobTypes";
 import { ownPageOnly } from "./ownPage";
 import { createClosedCheck } from "./closedCheck";
+import { createPostingChecks } from "./postingChecks";
 import { createRuns } from "./runs";
 import { jobSearchDir, loadSnapshot } from "./snapshot";
 import { createWork } from "./work";
@@ -24,9 +26,15 @@ const NO_FOLDER =
 /** What a check for closed jobs may not be given: it reads only the snapshot's own posting links. */
 const NAMED_POSTINGS = ["url", "posting", "link", "jobs"];
 
-// The API. Every route the UI calls lives under /api. /health answers once the app can serve. A run and a check for
-// closed jobs share `work`, so only one of them goes at a time.
-export function createApp(db: Database, work = createWork(), runs = createRuns(db, work), checks = createClosedCheck(db, work)): Hono {
+// The API. Every route the UI calls lives under /api. /health answers once the app can serve. A run, a check for
+// closed jobs and a posting check share `work`, so only one of them goes at a time.
+export function createApp(
+  db: Database,
+  work = createWork(),
+  runs = createRuns(db, work),
+  checks = createClosedCheck(db, work),
+  postingChecks = createPostingChecks(db, work),
+): Hono {
   const app = new Hono();
   app.use("/api/*", ownPageOnly);
   app.get("/health", (c) => c.text("ok"));
@@ -154,6 +162,23 @@ export function createApp(db: Database, work = createWork(), runs = createRuns(d
   app.post("/api/closed-check/stop", (c) =>
     checks.stop() ? c.json(checks.answer(), 202) : c.json({ problem: "No check for closed jobs is going." }, 409),
   );
+  // Check them now (src/server/postingChecks.ts): the page names the jobs by id, and each must be one the page's view
+  // of the snapshot says still needs a check; the server reads the snapshot's own posting link for each, so the page
+  // never names a link. Every refusal is `{ problem }`.
+  app.get("/api/posting-check", (c) => c.json(postingChecks.answer()));
+  app.post("/api/posting-check", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+    if (body && typeof body === "object" && ("url" in body || "posting" in body)) return c.json({ problem: "Name jobs, not links." }, 400);
+    const ids = body && typeof body === "object" && Object.keys(body).length === 1 ? body.jobs : null;
+    if (!Array.isArray(ids) || ids.length === 0 || ids.some((id) => typeof id !== "string")) return c.json({ problem: "Name the jobs to check." }, 400);
+    const view = snapshotAnswer(db);
+    if ("problem" in view) return c.json(view, 500);
+    const unchecked = new Map(uncheckedJobs(view.snapshot.jobs).map((job) => [job.id, job]));
+    const jobs = [...new Set(ids as string[])].map((id) => unchecked.get(id));
+    if (jobs.includes(undefined)) return c.json({ problem: "That job isn't in the snapshot or doesn't need a check." }, 400);
+    const problem = postingChecks.start(jobs as Job[]);
+    return problem === null ? c.json(postingChecks.answer(), 202) : c.json({ problem }, 409);
+  });
   return app;
 }
 

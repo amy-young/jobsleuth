@@ -71,7 +71,7 @@ export function SnapshotScreen({
   let body: ReactNode;
   switch (screen) {
     case "overview":
-      body = <Overview snapshot={answer.snapshot} />;
+      body = <Overview snapshot={answer.snapshot} postingChecks={answer.postingChecks} />;
       break;
     case "jobs":
       body = <JobMatches {...answer} filters={matchFilters} onFiltersChange={setMatchFilters} />;

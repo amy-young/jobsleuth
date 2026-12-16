@@ -7,6 +7,7 @@ import { type CheckResult, isCheckResult } from "../shared/closedCheck";
 import { HIDE_REASONS, type HideReason, type HideWhy, isHideReason, isWhyChoice } from "../shared/hidden";
 import { DECISIONS, HISTORY_LENGTH, isDrafted, type PastRun, type Question, REFUSAL_REASONS, type Refusal, type Run, type RunDocuments, UNENDED } from "../shared/run";
 import { sessionId } from "./claudeStream";
+import type { StoredCheck } from "./postingChecks";
 import { PROFILE_FILES } from "./runPolicy";
 
 // Every event the app records, named once. The server writes them and `bun run stats` reads them,
@@ -63,6 +64,16 @@ export function openDb(path: string): Database {
     result TEXT NOT NULL,
     checked_at TEXT NOT NULL
   );`);
+  // JobSleuth's own checks of job postings (Check them now), by job id, for the posting link checked: clean or flagged,
+  // with what the guard found as a JSON list of strings when flagged, and when. Only savePostingCheck
+  // writes it; a posting that couldn't be checked is never saved, so its job still needs a check.
+  db.exec(`CREATE TABLE IF NOT EXISTS posting_checks (
+    job_id TEXT PRIMARY KEY,
+    url TEXT NOT NULL,
+    result TEXT NOT NULL,
+    found TEXT,
+    checked_at TEXT NOT NULL
+  );`);
   return db;
 }
 
@@ -75,6 +86,45 @@ export function saveClosedCheck(db: Database, jobId: string, result: CheckResult
 export function closedChecks(db: Database): Map<string, { result: CheckResult; checkedAt: string }> {
   const rows = db.query("SELECT job_id, result, checked_at FROM closed_checks").all() as { job_id: string; result: string; checked_at: string }[];
   return new Map(rows.flatMap((row) => (isCheckResult(row.result) ? [[row.job_id, { result: row.result, checkedAt: row.checked_at }] as const] : [])));
+}
+
+/** Keeps what JobSleuth's own check of this job's posting found, over any earlier check of it. */
+export function savePostingCheck(db: Database, jobId: string, url: string, outcome: StoredCheck["outcome"], at = new Date()): void {
+  const flagged = outcome.result === "flagged" ? outcome : null;
+  db.query("INSERT OR REPLACE INTO posting_checks (job_id, url, result, found, checked_at) VALUES (?, ?, ?, ?, ?)").run(
+    jobId,
+    url,
+    outcome.result,
+    flagged ? JSON.stringify(flagged.found) : null,
+    at.toISOString(),
+  );
+}
+
+/** Every kept posting check; a row this JobSleuth can't read (an unknown result, findings that aren't a list of text) is left out. */
+export function postingCheckRows(db: Database): StoredCheck[] {
+  const rows = db.query("SELECT job_id, url, result, found, checked_at FROM posting_checks").all() as {
+    job_id: string;
+    url: string;
+    result: string;
+    found: string | null;
+    checked_at: string;
+  }[];
+  return rows.flatMap((row): StoredCheck[] => {
+    const at = { jobId: row.job_id, url: row.url, checkedAt: row.checked_at };
+    if (row.result === "clean") return [{ ...at, outcome: { result: "clean" } }];
+    const found = readFound(row.found);
+    if (row.result !== "flagged" || found === null) return [];
+    return [{ ...at, outcome: { result: "flagged", found } }];
+  });
+}
+
+function readFound(saved: string | null): string[] | null {
+  try {
+    const found = JSON.parse(saved ?? "null") as unknown;
+    return Array.isArray(found) && found.every((item) => typeof item === "string") ? found : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Hides a job from Job matches. A job already hidden keeps the reason and time it was first hidden with. */
