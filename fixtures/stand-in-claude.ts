@@ -3,7 +3,8 @@
 //   STAND_IN_RUN       a file in fixtures/runs/ (normal, scrape, refused, ask, hostile, failed, signed-out, limit,
 //                      unknown, hostile-failed, question, questions, hostile-question, apply, apply-warn,
 //                      apply-hostile, apply-profile, apply-profile-hostile, apply-profile-unmade,
-//                      remember, remember-none, remember-conflict, remember-hostile, remember-unmade), or hang, crash, leftover or attempts.
+//                      remember, remember-none, remember-conflict, remember-hostile, remember-unmade), or hang,
+//                      crash, leftover or attempts.
 //                      The apply runs play /apply: apply asks the "Fit check" and then drafts, apply-warn asks the
 //                      "Posting check" first, and both try the draft's writes before Draft it and every never action
 //                      after it; apply ends with a checklist and key decisions in its summary; apply-hostile puts
