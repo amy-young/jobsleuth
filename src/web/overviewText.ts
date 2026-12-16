@@ -43,7 +43,7 @@ export function overviewFrom(s: Snapshot): OverviewData {
   const top = bars[0]?.job;
   return {
     tiles: [
-      { tone: "violet", label: "Ranked matches", value: String(s.jobs.length), caption: "Passed search criteria" },
+      { tone: "violet", label: "Scored matches", value: String(s.jobs.length), caption: "Passed search criteria" },
       {
         tone: "mint",
         label: "Top fit score",

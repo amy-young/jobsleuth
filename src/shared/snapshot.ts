@@ -79,7 +79,7 @@ export interface Job {
   workArrangement?: "remote" | "hybrid" | "onsite" | "unstated";
   /** Office days a week, when stated; absent in older snapshots. */
   officeDays?: number | null;
-  /** Whether Rank's hidden-text check on the posting ran and what it found; absent means unknown (snapshots exported before the field), not unchecked. */
+  /** Whether /rank's hidden-text check on the posting ran and what it found; absent means unknown (snapshots exported before the field), not unchecked. */
   postingCheck?: "clean" | "flagged" | "not_run";
 }
 
@@ -247,3 +247,10 @@ export const uncheckedJobs = <T extends Pick<Job, "postingCheck">>(jobs: readonl
 
 /** How many jobs still need the hidden-text check on their posting (uncheckedJobs). */
 export const uncheckedPostings = (jobs: readonly Pick<Job, "postingCheck">[]) => uncheckedJobs(jobs).length;
+
+/**
+ * How many jobs wait to be scored, by the snapshot's own count: jobs found but not yet scored, plus postings that
+ * couldn't be read last time and will be tried again. The one place that rule lives, for the Score new jobs button and
+ * the line after a run's refresh.
+ */
+export const waitingToScore = (snapshot: Pick<Snapshot, "ranking">) => snapshot.ranking.new + snapshot.ranking.unreachable;

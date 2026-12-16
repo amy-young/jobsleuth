@@ -80,7 +80,7 @@ test("a check reads only the snapshot's own links: a request naming a posting is
 
 test("no check starts during a run, no run starts during a check, and neither without the folder", async () => {
   expect((await post("/api/run", { type: "rank" })).status).toBe(202);
-  expect(await said(post("/api/closed-check"))).toEqual({ status: 409, body: { problem: "Rank is running." } as never });
+  expect(await said(post("/api/closed-check"))).toEqual({ status: 409, body: { problem: "Score new jobs is running." } as never });
   await post("/api/run/stop");
   await ended(runs);
 

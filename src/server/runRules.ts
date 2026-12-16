@@ -63,7 +63,7 @@ export function denyRules(drafting: boolean, approving = false): { covers: Cover
 const RUN_TOOLS = ["Agent", "AskUserQuestion", "Bash", "Edit", "Glob", "Grep", "Read", "Skill", "WebFetch", "WebSearch", "Write"];
 const TOOLS: Record<RunType, string[]> = { rank: RUN_TOOLS, scrape: RUN_TOOLS, apply: RUN_TOOLS };
 
-/** Where a Rank run keeps its scores while it works. */
+/** Where a /rank run keeps its scores while it works. */
 export const RANK_RESULTS = "job_scraper/rank-results.json";
 
 /**

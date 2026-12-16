@@ -41,7 +41,7 @@ test("only items within the snapshot's window show, and an orphan tracker item s
   const rows = closingWithinWindow(snapshot);
   expect(rows.map((row) => row.item.company)).toEqual([bluefin.company, orphan.company, quillmark.company]);
   expect(rows.map(closingSourceText)).toEqual([
-    "Ranked match, not applied",
+    "Scored match, not applied",
     APPLICATION_MISSING,
     `Your application · ${stageText(rows[2]!.application!)}`,
   ]);

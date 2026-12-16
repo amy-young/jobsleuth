@@ -46,7 +46,7 @@ export interface SummaryPart {
 export const SUMMARY_SEPARATOR = " · ";
 
 /**
- * The muted line under a screen's name, or null for a screen that has none. Job matches: "84 ranked · 13 new today · 3
+ * The muted line under a screen's name, or null for a screen that has none. Job matches: "84 scored · 13 new today · 3
  * close this week": new today is a job ranked on the snapshot's own day (isNewToday, as the New today button counts),
  * and what closes is what the applications screen's closing-soon list shows, worded by its window.
  */
@@ -57,7 +57,7 @@ export function screenSummary(screen: ScreenKey, snapshot: Snapshot): SummaryPar
   const windowDays = snapshot.thresholds.closingWindowDays;
   const when = windowDays === 7 ? "this week" : `within ${daysText(windowDays)}`;
   return [
-    { text: `${snapshot.jobs.length} ranked`, strong: false },
+    { text: `${snapshot.jobs.length} scored`, strong: false },
     { text: `${newToday} new today`, strong: true },
     { text: `${closing} ${closing === 1 ? "closes" : "close"} ${when}`, strong: false },
   ];

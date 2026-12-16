@@ -62,7 +62,7 @@ export function SnapshotScreen({
   if ("problem" in answer) {
     return (
       <Frame>
-        <RunControls />
+        <RunControls waiting={null} />
         <SnapshotProblem {...answer} />
       </Frame>
     );
