@@ -3,7 +3,7 @@ import { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { countDrafted, countFinished, hiddenRows, hideJob, interruptLeftovers, noteWhy, openDb, putBackJob, recentRuns, recordEvent, runDocument, saveRun, summarizeEvents, waitingRun } from "./db";
+import { countDrafted, countFinished, hiddenRows, hideJob, interruptLeftovers, noteWhy, openDb, postingCheckRows, putBackJob, recentRuns, recordEvent, runDocument, savePostingCheck, saveRun, summarizeEvents, waitingRun } from "./db";
 import { localDate } from "../shared/localDate";
 import type { Run } from "../shared/run";
 import { PROFILE_FILES } from "./runPolicy";
@@ -337,4 +337,18 @@ test("hidden jobs survive reopening the file, and the table is added to a file m
   expect(hiddenRows(again)).toEqual([{ jobId: "j1", reason: "marked_closed", hiddenAt: at(14, 9).toISOString() }]);
   again.close(); // close before deleting: Windows refuses to delete an open file
   rmSync(dir, { recursive: true, force: true });
+});
+
+test("a posting check is kept clean or flagged with what was found, a later one replaces it, and a row it can't read is left out", () => {
+  expect(postingCheckRows(db)).toEqual([]);
+  const at = new Date("2026-12-01T10:00:00.000Z");
+  savePostingCheck(db, "j1", "https://jobs.example.com/1", { result: "clean" }, at);
+  savePostingCheck(db, "j2", "https://jobs.example.com/2", { result: "flagged", found: ["<b>x</b>"] }, at);
+  savePostingCheck(db, "j1", "https://jobs.example.com/1b", { result: "clean" }, at);
+  db.query("INSERT INTO posting_checks (job_id, url, result, found, checked_at) VALUES ('j3', 'u', 'flagged', '[1]', 'x'), ('j4', 'u', 'odd', null, 'x'), ('j5', 'u', 'flagged', 'not json', 'x')").run();
+  const checkedAt = at.toISOString();
+  expect(postingCheckRows(db).sort((a, b) => a.jobId.localeCompare(b.jobId))).toEqual([
+    { jobId: "j1", url: "https://jobs.example.com/1b", checkedAt, outcome: { result: "clean" } },
+    { jobId: "j2", url: "https://jobs.example.com/2", checkedAt, outcome: { result: "flagged", found: ["<b>x</b>"] } },
+  ]);
 });

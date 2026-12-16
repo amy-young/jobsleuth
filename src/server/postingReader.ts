@@ -126,6 +126,20 @@ function guarded(lines: string[]): PostingRead | null {
   return { kind: "read", verdict: lines.slice(0, verdictEnd).join("\n").trim(), findings, text: lines.slice(at + 1).join("\n") };
 }
 
+/**
+ * The posting reader's own words, on a line by themselves, for a page it found no description on: a sign-in page or
+ * an empty one, which a reader can print with a made-up title and `Status: ACTIVE` and exit 0.
+ */
+const NO_DESCRIPTION = "(no description)";
+
+/**
+ * Whether a read is a posting that was read: the guard gave its verdict on the posting's text, and that text has a
+ * description, not the reader's NO_DESCRIPTION placeholder. The one place that decides, for both checks: what wasn't
+ * read is never open and never clear.
+ */
+export const postingWasRead = (read: PostingRead): read is Extract<PostingRead, { kind: "read" }> =>
+  read.kind === "read" && !read.text.split("\n").some((line) => line.trim() === NO_DESCRIPTION);
+
 /** The posting's state as the CLI's plain text gives it, on its first `Status: ` line; null when it gives none. */
 export function postingStatus(text: string): string | null {
   const line = text.split("\n").find((l) => l.startsWith("Status: "));
@@ -134,14 +148,16 @@ export function postingStatus(text: string): string | null {
 
 /**
  * What a read means for Check for closed jobs. The one place that does: only a posting that says itself it has closed
- * is closed. A missing page, a sign-in page, an error, a timeout or a slow-down never is. A posting read whole with no
+ * is closed, even with no description. A missing page, a sign-in page, an error, a timeout or a slow-down never is,
+ * and a posting that wasn't read (postingWasRead) is never open or silent. A posting read whole with no
  * Status line is on a site whose reader doesn't say (freehire, company boards): silent, not couldn't be checked.
  */
 export function closedOutcome(read: PostingRead): CheckResult {
   if (read.kind !== "read") return "unchecked";
-  switch (postingStatus(read.text)) {
-    case "CLOSED / EXPIRED": // LinkedIn's closed banner
-      return "closed";
+  const status = postingStatus(read.text);
+  if (status === "CLOSED / EXPIRED") return "closed"; // LinkedIn's closed banner
+  if (!postingWasRead(read)) return "unchecked";
+  switch (status) {
     case "ACTIVE":
       return "open";
     case "LIKELY CLOSED (no Apply button)":

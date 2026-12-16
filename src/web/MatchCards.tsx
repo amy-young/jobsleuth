@@ -1,7 +1,7 @@
 import { type FormEvent, type MutableRefObject, type RefObject, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { HIDE_REASONS, type HideReason, isWhyChoice, NOT_FOR_ME_WHYS, WHY_WORDS_MAX } from "../shared/hidden";
-import type { IsoDate, Job, Snapshot } from "../shared/snapshot";
+import type { IsoDate, Job, PostingFinding, Snapshot } from "../shared/snapshot";
 import { FitChip, PayChip, PlaceLine, ScoreChip } from "./chips";
 import { FIT_HINT, fitLabel, TOP_MATCH } from "./fit";
 import type { RankedJob } from "./filterAndSortJobs";
@@ -45,11 +45,13 @@ export function focusTarget<T>(cards: ReadonlyMap<string, T>, jobId: string | nu
 // the form going with the notice, and focuses its card, else the fallback. The notice stays until another hide or
 // leaving the screen, and only while its job isn't among the snapshot's visible `jobs` again (undoStands), however it
 // came back. `cards` lets the screen above focus a card, and `opener` lets it open a job's details from its own control.
+// A job JobSleuth's own posting check flagged shows what it found (`findings`).
 export function MatchCards({
   ranked,
   jobs,
   targets,
   today,
+  findings = [],
   fallbackFocus,
   cards: given,
   opener,
@@ -59,6 +61,7 @@ export function MatchCards({
   jobs: readonly Job[];
   targets: Snapshot["targets"];
   today: IsoDate;
+  findings?: readonly PostingFinding[];
   fallbackFocus?: RefObject<HTMLElement>;
   cards?: Cards;
   opener?: Opener;
@@ -223,7 +226,7 @@ export function MatchCards({
         </>
       )}
       <dialog ref={dialogRef} aria-labelledby="detail-title" onClose={restoreFocus}>
-        {openJob && <JobDetails job={openJob} targets={targets} today={today} onHide={hide} />}
+        {openJob && <JobDetails job={openJob} targets={targets} today={today} finding={findings.find(({ jobId }) => jobId === openJob.id)} onHide={hide} />}
       </dialog>
     </>
   );
