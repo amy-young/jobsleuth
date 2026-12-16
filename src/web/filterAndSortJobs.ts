@@ -139,7 +139,7 @@ function postedKey(date: string | null): string | null {
  * What the match list's search compares: lower case, apostrophes dropped, other punctuation and spaces as one space,
  * + and # kept after a letter or number (C++, C#). Both the typed text and each job field go through it.
  */
-export function searchText(text: string): string {
+function searchText(text: string): string {
   return text
     .normalize("NFC")
     .toLowerCase()

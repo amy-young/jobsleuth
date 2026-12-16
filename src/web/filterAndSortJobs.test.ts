@@ -11,7 +11,6 @@ import {
   NO_FILTERS,
   noMatchesText,
   payTop,
-  searchText,
   showCounts,
   TOP_MATCH_COUNT,
   WORK_STYLES,
@@ -62,18 +61,6 @@ test("a job with no location still matches on title or company, and searching it
   const odd = job("c", { title: null as unknown as string, company: 7 as unknown as string });
   expect(() => titles({ query: "x" }, [odd])).not.toThrow();
   expect(titles({ query: "x" }, [odd])).toEqual([]);
-});
-
-test("searchText lowers case, drops apostrophes and turns other punctuation and spaces into one space, keeping C++ and C#", () => {
-  expect(searchText("Forward–Deployed")).toBe("forward deployed");
-  expect(searchText("Go-to-Market")).toBe("go to market");
-  expect(searchText("Women’s")).toBe("womens");
-  expect(searchText("Women's")).toBe("womens");
-  expect(searchText("  product   manager ")).toBe("product manager");
-  expect(searchText("C++/C#")).toBe("c++ c#");
-  expect(searchText("Equity + bonus")).toBe("equity bonus");
-  expect(searchText("--")).toBe("");
-  expect(searchText("#")).toBe("");
 });
 
 test("search ignores hyphens, dashes, slashes, apostrophes and extra spaces, typed or in the job", () => {
