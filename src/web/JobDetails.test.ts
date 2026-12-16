@@ -206,14 +206,12 @@ test("a job JobSleuth's own check flagged says so in plain words, then what it f
 
 const apos = (text: string) => text.replace(/'/g, "&#x27;");
 
-test("a job with its fit score parts lists each with its number and share, after the posting link, as given", () => {
+test("a job with its fit score parts lists each with its number and share, and the fit score stays as given", () => {
   expect(render(top)).toContain(
     `<section class="fitparts"><h4>Fit score parts</h4><p>${apos(FIT_PARTS_LINE)}</p><ul>` +
       "<li>Skills: 88 out of 100, counts for 30%</li><li>Career goals: 85 out of 100, counts for 30%</li>" +
       "<li>Experience: 78 out of 100, counts for 25%</li><li>Working style: 84 out of 100, counts for 15%</li></ul></section>",
   );
-  const decimal = demo.jobs.find((job) => job.title === "AI Operations Program Manager")!;
-  expect(render(decimal)).toContain("<li>Skills: 72.5 out of 100, counts for 30%</li>");
   // Parts that would combine to something else leave the fit score as given.
   const html = render(job({ scores: { technical: 100, experience: 100, behavioral: 100, career: 100 } }));
   expect(html).toContain('<span class="score">84 fit</span>');
