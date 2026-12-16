@@ -26,7 +26,7 @@ afterAll(() => {
 });
 
 const past = (change: Partial<PastRun> = {}): PastRun => ({
-  id: "r1", type: "rank", focus: null, status: "finished", startedAt: "2026-11-20T10:00:00.000Z", endedAt: "2026-11-20T10:03:05.000Z", summary: null, problem: null, documents: null, refused: [], ...change,
+  id: "r1", type: "rank", focus: null, status: "finished", startedAt: "2026-11-20T10:00:00.000Z", endedAt: "2026-11-20T10:03:05.000Z", summary: null, problem: null, documents: null, refused: [], suggestions: [], ...change,
 });
 const view = (runs: PastRun[] | null, problem: string | null = null, snapshot: Snapshot | null = null) => renderToStaticMarkup(createElement(RunHistoryView, { runs, problem, snapshot }));
 

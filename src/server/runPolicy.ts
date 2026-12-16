@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, parse, relative, resolve } from "node:path";
 import { DOCUMENT_KINDS } from "../shared/documents";
+import { OFFERED_WHYS } from "../shared/hidden";
 import { DECISIONS, type ProfileChange, RULE_PLACE_KEYS, type RulePlace, type RefusalReason as SharedRefusalReason, type Run, type RunType } from "../shared/run";
 import { programName, type SimpleCommand, simpleCommands, type Word } from "./shellCommands";
 
@@ -43,12 +44,15 @@ export const RECORD_FOLDERS = ["documents", "cv", "cover_letters"];
 export const JOB_EVALUATION = ".claude/skills/job-application-assistant/04-job-evaluation.md";
 
 /**
- * The only places a Remember run may read, and change by one approved Edit (`decideRemember`): each a section of one
- * file, found by its heading (after `##` to `####`, trimmed, any case). The one list of which files and headings these
- * are. A heading that isn't there, or is there twice, is no place: nothing is read or changed there.
+ * The only places a Remember run may read, and change by Edits the owner approves one at a time (`decideRemember`):
+ * each a section of one file, found by its heading (after `##` to `####`, trimmed, any case). The one list of which
+ * files and headings these are. A heading that isn't there, or is there twice, is no place: nothing is read or changed
+ * there.
  */
 export const RULE_PLACES: Record<RulePlace, { file: string; heading: RegExp }> = {
   skip: { file: SEARCH_QUERIES, heading: /^companies to skip$/i },
+  // Pay, the kind of role and seniority, which Find jobs and Score new jobs leave out. JobSleuth never adds the heading.
+  rolesAndPay: { file: SEARCH_QUERIES, heading: /^roles and pay to avoid$/i },
   locationFilter: { file: SEARCH_QUERIES, heading: /^location filter$/i },
   // AI Job Search's own file keeps them, location deal-breakers included, under "### 4. Location & Logistics (Pass/Fail + Notes)".
   locationRules: { file: JOB_EVALUATION, heading: /^(?:location rules?|(?:\d+\.\s*)?location\s*(?:&|and)\s*logistics(?:\s*\(.*\))?)$/i },
@@ -218,13 +222,14 @@ const PROFILE_ADD_ONLY =
   "The owner approves each change. Otherwise leave the profile as it is and carry on with the application.";
 const ONLY_APPROVED =
   "JobSleuth lets this run make only the change the owner approved, exactly as shown: Edit the same file with the same old_string and new_string.";
-const REMEMBER_ONLY = "This run may only read the sections JobSleuth named and propose one Edit inside one of them.";
+const REMEMBER_ONLY = "This run may only read the sections JobSleuth named and propose one Edit at a time inside one of them.";
 const REMEMBER_READS =
   "JobSleuth lets this run read only the sections it named, with Read, the file_path as given and the offset and limit of the section's lines.";
 const RULE_INSIDE =
   "JobSleuth lets this run change only the inside of one named section: one Edit with old_string found once there, keeping the section's heading as it is and adding no heading. " +
   "old_string may start with the heading line itself (as for an empty section), when new_string starts with the same heading line.";
-const ONE_CHANGE = "This run makes at most one change.";
+const SUGGESTED_BEFORE = "This change was already suggested in this run; don't suggest it again.";
+const NO_MORE = "This run has made as many suggestions as it may. Finish now.";
 const UNREADABLE =
   "JobSleuth can't tell what this command would do, so it refused it. Run one plain command at a time, without variables, substitutions, here-documents or wildcards in the files it changes.";
 
@@ -246,11 +251,14 @@ export interface Approval {
   use: string | null;
 }
 
+/** The most changes one Remember run may suggest: no more than the choices in "What didn't work?". */
+export const MAX_SUGGESTIONS = OFFERED_WHYS.length;
+
 /**
  * What a decision depends on about the run: its type; once the owner has chosen Draft it, the draft's files that were
- * there then; and the profile change the owner approved, if any.
+ * there then; a Remember run's suggestions so far; and the change the owner approved, if any.
  */
-export type PolicyRun = Pick<Run, "type" | "drafting"> & { approved?: Approval | null };
+export type PolicyRun = Pick<Run, "type" | "drafting" | "suggestions"> & { approved?: Approval | null };
 
 /**
  * What JobSleuth says to a request in this job-search folder, during this run. Deny first, then allow; anything else
@@ -429,8 +437,8 @@ function approvedOrProposed(change: ProfileChange, id: string, run: PolicyRun): 
 
 /**
  * What a Remember run may do: Read inside one of the RULE_PLACES that is there now, with an offset and limit within
- * its lines, and one Edit inside one of them (ruleChange). Everything else is never allowed, AskUserQuestion included,
- * so there is no chat. The places are found in the files as they are now (readPlace), never as Claude was told.
+ * its lines, and Edits inside them, each proposed to the owner on its own (ruleChange). Everything else is never
+ * allowed, AskUserQuestion included, so there is no chat. The places are found in the files as they are now (readPlace), never as Claude was told.
  */
 function decideRemember({ tool, input, cwd, id }: ToolRequest, folder: string, run: PolicyRun): Decision {
   const at = typeof input.file_path === "string" ? ruleFile(input.file_path, cwd || folder, folder) : undefined;
@@ -460,11 +468,13 @@ const placesIn = (folder: string, file: string) =>
   });
 
 /**
- * A Remember run's Edit: one plain Edit (not every match) whose old_string is in the file once, inside one place
- * there now, the innermost when one place is inside another. It may begin with that place's heading line only if
- * new_string begins with the same line; otherwise neither may hold a heading line, and a change ending a line keeps
- * ending one, so nothing joins the next heading. Then it is the owner's to approve, once (approvedOrProposed); a
- * change after the approved one is made is never allowed.
+ * A Remember run's Edit: one plain Edit (not every match) whose old_string is in the file once, as it is now (with
+ * the changes saved earlier in the run), inside one place there now, the innermost when one place is inside another.
+ * It may begin with that place's heading line only if new_string begins with the same line; otherwise neither may hold
+ * a heading line, and a change ending a line keeps ending one, so nothing joins the next heading. Then it is the
+ * owner's to approve, once (approvedOrProposed). A proposal is never allowed when the run has suggested the same change
+ * before, whatever became of it (so a declined change, or a spent approval, comes back as a refusal), or when the run
+ * has made MAX_SUGGESTIONS suggestions already.
  */
 function ruleChange(input: Record<string, unknown>, file: string, id: string, folder: string, run: PolicyRun): Decision {
   const { old_string: old, new_string: next } = input;
@@ -486,9 +496,12 @@ function ruleChange(input: Record<string, unknown>, file: string, id: string, fo
   if (!keepsHeading || HEADING_LINE.test(rest(was)) || HEADING_LINE.test(rest(will)) || (was.endsWith("\n") && !will.endsWith("\n"))) {
     return refuse("framework", RULE_INSIDE);
   }
-  const { approved } = run;
-  if (approved && approved.use !== null && approved.use !== id) return refuse("framework", ONE_CHANGE);
-  return approvedOrProposed({ file, place: found.place, old, new: next }, id, run);
+  const decision = approvedOrProposed({ file, place: found.place, old, new: next }, id, run);
+  if (decision.verdict !== "propose") return decision;
+  const same = ({ change }: { change: ProfileChange }) => change.file === file && change.place === found.place && fold(change.old) === was && fold(change.new) === will;
+  if (run.suggestions.some(same)) return refuse("framework", SUGGESTED_BEFORE);
+  if (run.suggestions.length >= MAX_SUGGESTIONS) return refuse("framework", NO_MORE);
+  return decision;
 }
 
 /**

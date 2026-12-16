@@ -99,7 +99,7 @@ export interface Run {
   question: Question | null;
   /** Claude's closing summary. */
   summary: string | null;
-  /** Why it failed; or, for a run that ended without making the change the owner approved, DECISIONS' `unmade`. */
+  /** Why it failed; or, for an Apply run that ended without making the profile change the owner approved, DECISIONS' `unmade`. */
   problem: string | null;
   /** What became of refreshing the snapshot once Claude finished. Null until then, and for a run that didn't finish. */
   refresh: Refresh | null;
@@ -108,6 +108,26 @@ export interface Run {
    * other run. A kind is null when no new PDF of it was found in its folder.
    */
   documents: RunDocuments | null;
+  /**
+   * What became of each change a Remember run suggested, in the order suggested: a suggestion's number is its place in
+   * the list plus one, and one waiting for the owner is always the last. Saved with the run, so a run JobSleuth comes
+   * back to keeps them, and the history shows them. Empty for every other run type.
+   */
+  suggestions: Suggestion[];
+}
+
+/**
+ * What became of one suggestion: on the card (`waiting`); Save this chosen, and the Edit not made yet (`approved`);
+ * the approved Edit allowed (`saved`); Not now chosen (`declined`); approved, but the approval ended unused
+ * (`unmade`); or the run ended while it waited (`unanswered`).
+ */
+export const SUGGESTION_OUTCOMES = ["waiting", "approved", "saved", "declined", "unmade", "unanswered"] as const;
+export type SuggestionOutcome = (typeof SUGGESTION_OUTCOMES)[number];
+
+/** One change a Remember run suggested, as the owner saw it, and what became of it. */
+export interface Suggestion {
+  change: ProfileChange;
+  outcome: SuggestionOutcome;
 }
 
 /**
@@ -166,10 +186,10 @@ export interface Question {
 
 /**
  * The places in AI Job Search's search rules a Remember run may read and change, one section each: the Companies to
- * skip list and the Location Filter in search-queries.md, and the location rules and deal-breakers in
- * 04-job-evaluation.md. Which file and heading each is, is runPolicy.ts's RULE_PLACES.
+ * skip list, the Roles and pay to avoid list and the Location Filter in search-queries.md, and the location rules and
+ * deal-breakers in 04-job-evaluation.md. Which file and heading each is, is runPolicy.ts's RULE_PLACES.
  */
-export const RULE_PLACE_KEYS = ["skip", "locationFilter", "locationRules", "dealBreakers"] as const;
+export const RULE_PLACE_KEYS = ["skip", "rolesAndPay", "locationFilter", "locationRules", "dealBreakers"] as const;
 export type RulePlace = (typeof RULE_PLACE_KEYS)[number];
 export const isRulePlace = (value: unknown): value is RulePlace => typeof value === "string" && (RULE_PLACE_KEYS as readonly string[]).includes(value);
 
@@ -195,15 +215,16 @@ export const decisionFor = (change: ProfileChange): "profile" | "rule" => (chang
  * AskUserQuestion under its `header`, JobSleuth ends the run itself on `decline` with `ended` as its summary, and only
  * `go` on the fit check lets the run write. And a change to the profile, which comes from Claude's own Edit of a
  * profile file, held by JobSleuth's policy (no header): `go` lets that one change be made, and `decline` (no `ended`)
- * carries the run on without it. The fourth is a Remember run's one suggested change to the search rules, held the
- * same way: `go` (Save this) lets that one change be made, and `decline` (Not now) ends the run with nothing changed.
- * For these two, `unmade` is what the run's ending says when the owner chose `go` and the run never made the change.
+ * carries the run on without it; `unmade` is what the run's ending says when the owner chose `go` and the run never
+ * made the change. The fourth is each change a Remember run suggests to the search rules, held the same way: `go` (Save
+ * this) lets that one change be made, and `decline` (Not now) carries the run on without it, to its next suggestion or
+ * its end. What became of each is the run's `suggestions`, not its ending's words.
  */
 export const DECISIONS: Record<"posting" | "draft" | "profile" | "rule", { header: string | null; go: string; decline: string; ended: string | null; unmade: string | null }> = {
   posting: { header: "Posting check", go: "Go on", decline: "Stop here", ended: "You chose not to go on after the posting check. Nothing was drafted.", unmade: null },
   draft: { header: "Fit check", go: "Draft it", decline: "Not this one", ended: "You chose Not this one. Nothing was drafted.", unmade: null },
   profile: { header: null, go: "Approve", decline: "Decline", ended: null, unmade: "The addition you approved wasn't made to your profile." },
-  rule: { header: null, go: "Save this", decline: "Not now", ended: "Not now. Nothing was saved.", unmade: "The change you chose to save wasn't made. Your rules are as they were." },
+  rule: { header: null, go: "Save this", decline: "Not now", ended: null, unmade: null },
 };
 export type DecisionKind = keyof typeof DECISIONS;
 
@@ -227,6 +248,8 @@ export interface Refusal {
 
 /** A run as it is saved, once it has ended: GET /api/run/history answers with these, newest first. */
 export interface PastRun extends Pick<Run, "id" | "type" | "focus" | "startedAt" | "summary" | "problem" | "documents" | "refused"> {
+  /** As the run's, or null when they aren't known: a run saved before they were recorded, or one saved unreadably. */
+  suggestions: Suggestion[] | null;
   status: Exclude<RunStatus, (typeof UNENDED)[number]>;
   /** Null only for an interrupted run, whose end is unknown. */
   endedAt: string | null;

@@ -14,7 +14,7 @@ const at = (path: string, more: Partial<Job> = {}): Job => ({ ...job, url: `http
 test("the reader is started in exactly the form JobSleuth's policy lets a run start unasked, from a list of arguments", () => {
   const args = readerArgs(JOB_SEARCH, job);
   if (!("argv" in args)) throw new Error(args.reason);
-  expect(decide({ tool: "Bash", input: { command: args.command }, cwd: JOB_SEARCH, id: "t1" }, JOB_SEARCH, { type: "rank", drafting: null })).toEqual({ verdict: "allow" });
+  expect(decide({ tool: "Bash", input: { command: args.command }, cwd: JOB_SEARCH, id: "t1" }, JOB_SEARCH, { type: "rank", drafting: null, suggestions: [] })).toEqual({ verdict: "allow" });
   expect(args.argv).toContain(".agents/skills/demo/cli/src/cli.ts");
   expect(args.argv).toContain(job.url!);
   expect(args.argv.some((word) => /[|;&]/.test(word))).toBe(false);

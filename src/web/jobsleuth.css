@@ -381,6 +381,17 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .rulesuggestion p:first-child{margin-top:0}
 .rulelines{margin:0;padding-left:20px;overflow-wrap:anywhere}
 .rulesuggestion details{margin-top:10px}
+/* Which suggestion of its run the card is (.suggestionnumber, "Suggestion 2"), muted above the card's heading, which
+   names the card with it. Once a Remember run has ended, what became of each suggestion (.remembered), in the panel and
+   the history alike: an h3, a count, then one wrapping line per suggestion, its number in bold, a saved one's lines
+   in .rulelines. --muted on --panel keeps 4.5:1 in both themes. */
+.suggestionnumber{margin:0 0 2px;color:var(--muted);font-size:13px;font-weight:600}
+.remembered{margin-top:12px;overflow-wrap:anywhere}
+.remembered h3{margin:0 0 4px;font-size:15px}
+.remembered p{margin:4px 0}
+.remembered>ul{margin:4px 0 0;padding-left:20px;list-style:disc}
+.remembered .rulelines{list-style:circle}
+.remembered>ul>li{margin:4px 0}
 /* The run history (#runs): one .box per past run in an ordered list, its top row the run panel's .runhead with the run's
    name as an h3, its status pill (an interrupted run's in the amber warn pair) and when it ran, then the run panel's
    problem line and its formatted .summary. The history's h3 and p rules are scoped to its own top row and problem line,

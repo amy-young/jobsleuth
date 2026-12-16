@@ -34,6 +34,10 @@ Fictional search queries for tests. Nothing here belongs to a real person.
 
 - Remote or hybrid, at most 2 office days
 
+## Roles and pay to avoid
+
+- Commission-only roles
+
 ## Notes
 
 ### Priority 9: Ignored
