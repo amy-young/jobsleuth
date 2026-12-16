@@ -439,12 +439,12 @@ test("a job Check for closed jobs hid says the posting says it has closed, and w
   expect(html).toContain(">Put back</button>");
 });
 
-test("a job marked Not for me shows so in Hidden jobs, with what didn't work when it was said", () => {
+test("a job marked Not for me shows so in Hidden jobs, with every reason checked then the owner's words, when said", () => {
   const [first, second] = demo.jobs;
   const html = renderToStaticMarkup(
     createElement(HiddenList, {
       hidden: [
-        { job: first!, reason: "not_for_me", hiddenAt, why: { choice: "location", words: "Five days in the office." } },
+        { job: first!, reason: "not_for_me", hiddenAt, why: { choices: ["office_days", "pay_low", "location"], words: "Five days in the office." } },
         { job: second!, reason: "not_for_me", hiddenAt },
       ],
       onPutBack: () => {},
@@ -452,22 +452,25 @@ test("a job marked Not for me shows so in Hidden jobs, with what didn't work whe
   );
   const [said, plain] = html.split("</li>");
   expect(said).toContain("You marked it Not for me · <time");
-  expect(said).toContain('<span class="said">Location or office days: “Five days in the office.”</span><button type="button" class="secondary">Put back</button>');
+  expect(said).toContain('<span class="said">Too many office days, Pay too low, Location or office days: “Five days in the office.”</span><button type="button" class="secondary">Put back</button>');
   expect(plain).toContain("You marked it Not for me · <time");
   expect(plain).not.toContain('class="said"');
 });
 
-test("What didn't work? is an optional form: the five choices, none picked, the owner's words, Done and Skip", () => {
+test("What didn't work? is check all that apply: the seven choices, none checked, the owner's words, Done and Skip", () => {
   const html = renderToStaticMarkup(createElement(WhyForm, { problem: null, onDone: () => {}, onSkip: () => {} }));
-  expect(html).toStartWith('<form class="whyform"><fieldset><legend>What didn&#x27;t work? (optional)</legend>');
-  const choices = [...html.matchAll(/<label><input type="radio" name="choice" value="(\w+)"\/> ([^<]+)<\/label>/g)].map((m) => [m[1], m[2]]);
+  expect(html).toStartWith('<form class="whyform"><fieldset><legend>What didn&#x27;t work? Check all that apply.</legend>');
+  const choices = [...html.matchAll(/<label><input type="checkbox" name="choices" value="(\w+)"\/> ([^<]+)<\/label>/g)].map((m) => [m[1], m[2]]);
   expect(choices).toEqual([
     ["company", "The company"],
-    ["location", "Location or office days"],
-    ["pay", "Pay"],
-    ["role", "The role"],
+    ["office_days", "Too many office days"],
+    ["location_travel", "Location or travel"],
+    ["pay_low", "Pay too low"],
+    ["role_kind", "Wrong kind of role"],
+    ["seniority", "Too senior or too junior"],
     ["other", "Something else"],
   ]);
+  expect(html.match(/<input /g)).toHaveLength(7);
   expect(html).not.toContain("checked");
   expect(html).toContain('<label class="words">Tell Claude more, in your own words<textarea name="words" rows="3" maxLength="1000"></textarea></label>');
   expect(html).toContain('<button type="submit" class="primary">Done</button><button type="button" class="secondary">Skip</button></p></form>');
@@ -494,7 +497,7 @@ test("once what didn't work is saved, the Undo notice says so, and offers Ask Cl
 test("hidden jobs' and the Undo notice's markup shows as text", () => {
   const hostile = fixture("hostile-snapshot.json");
   const words = hostile.jobs[0]!.title;
-  const hidden = hiding(...hostile.jobs).map((entry) => ({ ...entry, reason: "not_for_me" as const, why: { choice: "other" as const, words } }));
+  const hidden = hiding(...hostile.jobs).map((entry) => ({ ...entry, reason: "not_for_me" as const, why: { choices: ["other" as const], words } }));
   const html = renderToStaticMarkup(createElement(HiddenList, { hidden, onPutBack: () => {} }));
   const notice = renderToStaticMarkup(createElement(UndoNotice, { job: hostile.jobs[0]!, problem: null, saved: true, onUndo: () => {} }));
   const form = renderToStaticMarkup(createElement(WhyForm, { problem: words, onDone: () => {}, onSkip: () => {} }));

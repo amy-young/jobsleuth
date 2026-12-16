@@ -1,7 +1,7 @@
 import { type Context, Hono } from "hono";
 import type { Database } from "bun:sqlite";
 import { DOCUMENT_KINDS, isDocumentKind } from "../shared/documents";
-import { HIDE_REASONS, isHideReason, isWhyChoice, WHY_WORDS_MAX } from "../shared/hidden";
+import { HIDE_REASONS, isHideReason, isOfferedWhy, WHY_WORDS_MAX } from "../shared/hidden";
 import { cleanLine, isRunType, type JobTypesAnswer, MAX_ANSWER, MAX_FOCUS, RUN_TYPES } from "../shared/run";
 import { postingLink } from "../shared/safeLink";
 import { type Job, uncheckedJobs } from "../shared/snapshot";
@@ -61,17 +61,21 @@ export function createApp(
   app.delete("/api/hidden/:job", (c) =>
     putBackJob(db, c.req.param("job")) ? answerSnapshot(c) : c.json({ problem: "That job isn't hidden." }, 404),
   );
-  // What didn't work, saved on a job already hidden for a reason that asks it (HIDE_REASONS' asksWhy): a choice, the
-  // owner's own words, or both. The job stays hidden whatever is said, and whether anything is.
+  // What didn't work, saved on a job already hidden for a reason that asks it (HIDE_REASONS' asksWhy): the choices
+  // checked, each one the form offers and each once, in order, the owner's own words, or both. The job stays hidden
+  // whatever is said, and whether anything is.
   app.put("/api/hidden/:job/why", async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { choice?: unknown; words?: unknown } | null;
-    const choice = body?.choice ?? null;
-    if (choice !== null && !isWhyChoice(choice)) return c.json({ problem: "That isn't one of the choices." }, 400);
-    if (body?.words !== undefined && typeof body.words !== "string") return c.json({ problem: "Say it in your own words, as text." }, 400);
+    const body = (await c.req.json().catch(() => null)) as { choices?: unknown; words?: unknown } | null;
+    const choices = body?.choices ?? [];
+    if (!Array.isArray(choices)) return c.json({ problem: "Pick what didn't work from the choices." }, 400);
+    if (!choices.every(isOfferedWhy)) return c.json({ problem: "That isn't one of the choices." }, 400);
+    if (new Set(choices).size !== choices.length) return c.json({ problem: "Each choice can be checked only once." }, 400);
+    // No words is left out or null, as HideWhy has it; anything else must be text.
+    if (body?.words != null && typeof body.words !== "string") return c.json({ problem: "Say it in your own words, as text." }, 400);
     const words = body?.words?.trim() || null;
     if (words !== null && words.length > WHY_WORDS_MAX) return c.json({ problem: `That's more than ${WHY_WORDS_MAX} characters.` }, 400);
-    if (choice === null && words === null) return c.json({ problem: "Pick what didn't work, or say it in your own words." }, 400);
-    return noteWhy(db, c.req.param("job"), { choice, words }) ? answerSnapshot(c) : c.json({ problem: "That job isn't hidden as Not for me." }, 404);
+    if (choices.length === 0 && words === null) return c.json({ problem: "Pick what didn't work, or say it in your own words." }, 400);
+    return noteWhy(db, c.req.param("job"), { choices, words }) ? answerSnapshot(c) : c.json({ problem: "That job isn't hidden as Not for me." }, 404);
   });
   // One page load. Only an open of the user's own, usable snapshot counts toward the bet; demo opens record nothing.
   // A failed write throws to Hono's default error handler, which logs it and answers 500; the page ignores the answer.

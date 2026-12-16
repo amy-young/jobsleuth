@@ -4,7 +4,7 @@ import { dirname } from "node:path";
 import { localDate } from "../shared/localDate";
 import { DOCUMENT_KINDS, type DocumentKind } from "../shared/documents";
 import { type CheckResult, isCheckResult } from "../shared/closedCheck";
-import { HIDE_REASONS, type HideReason, type HideWhy, isHideReason, isWhyChoice } from "../shared/hidden";
+import { HIDE_REASONS, type HideReason, type HideWhy, isHideReason, isWhyChoice, type WhyChoice } from "../shared/hidden";
 import { DECISIONS, decisionFor, HISTORY_LENGTH, isDrafted, isRulePlace, type PastRun, type Question, REFUSAL_REASONS, type Refusal, type Run, type RunDocuments, UNENDED } from "../shared/run";
 import { sessionId } from "./claudeStream";
 import type { StoredCheck } from "./postingChecks";
@@ -52,11 +52,14 @@ export function openDb(path: string): Database {
     reason TEXT NOT NULL,
     hidden_at TEXT NOT NULL
   );`);
-  // Added later, for a reason that asks "What didn't work?": the choice (a key of NOT_FOR_ME_WHYS) and the owner's words.
+  // Added later, for a reason that asks "What didn't work?": the owner's words, and the choices checked (why_choices, a
+  // JSON list of keys of WHY_CHOICES in src/shared/hidden.ts, in the order checked). why_choice held the one choice
+  // before issue-198; it is copied once into why_choices as a list of that one key, unchanged, and is read nowhere else.
   const hiddenColumns = new Set((db.query("PRAGMA table_info(hidden_jobs)").all() as { name: string }[]).map((column) => column.name));
-  for (const column of ["why_choice", "why_words"]) {
+  for (const column of ["why_choice", "why_words", "why_choices"]) {
     if (!hiddenColumns.has(column)) db.exec(`ALTER TABLE hidden_jobs ADD COLUMN ${column} TEXT;`);
   }
+  db.exec("UPDATE hidden_jobs SET why_choices = json_array(why_choice) WHERE why_choice IS NOT NULL AND why_choices IS NULL;");
   // Each job's last result from Check for closed jobs, by job id: one of CHECK_RESULTS (src/shared/closedCheck.ts) and
   // when, a toISOString() string. Only saveClosedCheck writes it; it decides which jobs a check reads, never which show.
   db.exec(`CREATE TABLE IF NOT EXISTS closed_checks (
@@ -143,27 +146,40 @@ const ASKS_WHY = Object.entries(HIDE_REASONS).flatMap(([reason, { asksWhy }]) =>
 /** Saves what didn't work on a job hidden for a reason that asks it; false when the job isn't hidden for one. */
 export function noteWhy(db: Database, jobId: string, why: HideWhy): boolean {
   const asks = ASKS_WHY.map(() => "?").join(", ");
-  return db.query(`UPDATE hidden_jobs SET why_choice = ?, why_words = ? WHERE job_id = ? AND reason IN (${asks})`).run(why.choice, why.words, jobId, ...ASKS_WHY).changes > 0;
+  const choices = why.choices.length === 0 ? null : JSON.stringify(why.choices);
+  return db.query(`UPDATE hidden_jobs SET why_choices = ?, why_words = ? WHERE job_id = ? AND reason IN (${asks})`).run(choices, why.words, jobId, ...ASKS_WHY).changes > 0;
 }
 
 /**
  * Every hidden job's id, reason and time, newest first, and what didn't work when the owner said; a row with a reason
- * this JobSleuth doesn't know is left out, and a choice it doesn't know reads as none.
+ * this JobSleuth doesn't know is left out, and a choice it doesn't know (or a list it can't read) reads as none.
  */
 export function hiddenRows(db: Database): { jobId: string; reason: HideReason; hiddenAt: string; why?: HideWhy }[] {
-  const rows = db.query("SELECT job_id, reason, hidden_at, why_choice, why_words FROM hidden_jobs ORDER BY hidden_at DESC, rowid DESC").all() as {
+  const rows = db.query("SELECT job_id, reason, hidden_at, why_choices, why_words FROM hidden_jobs ORDER BY hidden_at DESC, rowid DESC").all() as {
     job_id: string;
     reason: string;
     hidden_at: string;
-    why_choice: string | null;
+    why_choices: string | null;
     why_words: string | null;
   }[];
   return rows.flatMap((row) => {
     if (!isHideReason(row.reason)) return [];
     const found = { jobId: row.job_id, reason: row.reason, hiddenAt: row.hidden_at };
-    const why = { choice: isWhyChoice(row.why_choice) ? row.why_choice : null, words: row.why_words };
-    return [why.choice === null && why.words === null ? found : { ...found, why }];
+    const why = { choices: readChoices(row.why_choices), words: row.why_words };
+    return [why.choices.length === 0 && why.words === null ? found : { ...found, why }];
   });
+}
+
+/** The keys of WHY_CHOICES in a saved why_choices list, in order; none when it isn't a JSON list. */
+function readChoices(saved: string | null): WhyChoice[] {
+  if (saved === null) return [];
+  let list: unknown;
+  try {
+    list = JSON.parse(saved);
+  } catch {
+    return [];
+  }
+  return Array.isArray(list) ? list.filter(isWhyChoice) : [];
 }
 
 export function recordEvent(db: Database, type: EventType, at = new Date()): void {

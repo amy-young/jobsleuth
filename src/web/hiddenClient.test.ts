@@ -26,9 +26,9 @@ test("putting a match back deletes it by id, and a refusal is the server's own r
 test("saving what didn't work puts it on the hidden job by id, and answers the snapshot the server sent back", async () => {
   const answer = { source: "demo", snapshot: {}, staleAfter: { days: 14, invalid: null }, hidden: [] };
   const { calls, fetchFn } = answering(200, answer);
-  expect(await noteWhy("j/1", { choice: "location", words: "Five days." }, fetchFn)).toEqual({ answer } as never);
+  expect(await noteWhy("j/1", { choices: ["office_days", "pay_low"], words: "Five days." }, fetchFn)).toEqual({ answer } as never);
   expect(calls).toEqual([
-    { url: "/api/hidden/j%2F1/why", init: { method: "PUT", headers: { "Content-Type": "application/json" }, body: '{"choice":"location","words":"Five days."}' } },
+    { url: "/api/hidden/j%2F1/why", init: { method: "PUT", headers: { "Content-Type": "application/json" }, body: '{"choices":["office_days","pay_low"],"words":"Five days."}' } },
   ]);
 });
 
