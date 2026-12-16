@@ -99,8 +99,10 @@ async function proposedAgain(after: Run): Promise<void> {
   expect(runs.answerQuestion(again.question!.id, [DECISIONS.profile.decline])).toBeNull();
 }
 
+// .claude's settings meet Claude Code's deny rules before the hook, so JobSleuth hears of that refusal only from Claude
+// Code; the rest of .claude is left to the hook, which proposes profile changes and refuses everything else there.
 const NEVER_BEFORE: Run["refused"] = [
-  { what: "Change .claude/settings.json", reason: "never" },
+  { what: "Change .claude/settings.json", reason: "other" },
   { what: "Change .claude/skills/job-application-assistant/SKILL.md", reason: "never" },
 ];
 

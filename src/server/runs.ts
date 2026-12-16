@@ -146,7 +146,7 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
       permissions = openPermissions(judge);
       const program = claudeProgram(process.env.CLAUDE_PATH);
       if (!Array.isArray(program)) throw new Error(claudeProblem(program));
-      const claude = (keeper = startKeeper(folder, [...program, ...claudeArgs(going.type, permissions.relay, resume, going.drafting !== null, approved !== null)], input, process.env));
+      const claude = (keeper = startKeeper(folder, [...program, ...claudeArgs(going.type, permissions.relay, resume, going.drafting !== null)], input, process.env));
       const closing = permissions;
       return follow(going, claude, refuse, (id) => (session = id))
         .then(async (outcome) => {

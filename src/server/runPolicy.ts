@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, parse, relative, resolve } from "node:path";
 import { DOCUMENT_KINDS } from "../shared/documents";
-import { DECISIONS, type ProfileChange, RULE_PLACE_KEYS, type RulePlace, type RefusalReason as SharedRefusalReason, type Run } from "../shared/run";
+import { DECISIONS, type ProfileChange, RULE_PLACE_KEYS, type RulePlace, type RefusalReason as SharedRefusalReason, type Run, type RunType } from "../shared/run";
 import { programName, type SimpleCommand, simpleCommands, type Word } from "./shellCommands";
 
 // JobSleuth's policy for what a run may do: the one owner of which programs, files and tools are refused, allowed or
@@ -53,6 +53,19 @@ export const RULE_PLACES: Record<RulePlace, { file: string; heading: RegExp }> =
   // AI Job Search's own file keeps them, location deal-breakers included, under "### 4. Location & Logistics (Pass/Fail + Notes)".
   locationRules: { file: JOB_EVALUATION, heading: /^(?:location rules?|(?:\d+\.\s*)?location\s*(?:&|and)\s*logistics(?:\s*\(.*\))?)$/i },
   dealBreakers: { file: JOB_EVALUATION, heading: /^deal[- ]?breakers?$/i },
+};
+
+/**
+ * The files in AI Job Search's own folders that a run of each type may change, each change only once the owner has
+ * approved it: Apply's profile additions (profileChange) and Remember's rule changes (ruleChange). Claude Code applies
+ * its deny rules before the hook that proposes these changes, so runRules.ts keeps its rules off them and off every
+ * folder that holds them.
+ */
+export const APPROVED_CHANGES: Record<RunType, string[]> = {
+  rank: [],
+  scrape: [],
+  apply: PROFILE_FILES,
+  remember: [...new Set(Object.values(RULE_PLACES).map(({ file }) => file))],
 };
 /** AI Job Search's instructions, agents, tools and settings. */
 export const FRAMEWORK_FOLDERS = [".claude", ".agents", ".github", ".git", "tools", "templates", "tests", "node_modules"];

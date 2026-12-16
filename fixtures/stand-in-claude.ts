@@ -34,7 +34,9 @@
 //                      `file_path` and `content`): what the script a command runs would write. Set it only on a
 //                      temporary copy of fixtures/job-search.
 // A tool call (an "attempt" line in a run, or one of STAND_IN_ATTEMPTS) goes through permissions as Claude Code's do:
-// the PreToolUse hook, the deny rules, then the run's and the project's allow rules, then the permission prompt tool
+// for a file change (Edit, Write, NotebookEdit) the deny rules first, as Claude Code 2.1.346 was seen to do, then the
+// PreToolUse hook; for any other call the hook, then the deny rules (a rule matching a folder covers everything below
+// it); then the run's and the project's allow rules, then the permission prompt tool
 // over MCP, all read from its own arguments. Nothing else is ever carried out: a command is never run, only its `leaves`.
 // A run file may come in parts, split by a line {"resume": true}: a conversation Claude carries on. A start plays the
 // first part, announcing the conversation as stand-in-<run>-0; started again with --resume stand-in-<run>-<n>, it plays
@@ -156,9 +158,15 @@ function carryOut(tool: string, { file_path, content, old_string, new_string }: 
 type Rules = { deny?: unknown; allow?: unknown };
 const rules = (list: unknown) => (Array.isArray(list) ? (list as string[]) : []);
 
+/** The tools that change files, which Claude Code judges by its deny rules before asking the hook. */
+const FILE_CHANGES = ["Edit", "Write", "NotebookEdit"];
+
 async function permission(id: string, tool: string, input: Record<string, unknown>): Promise<{ allowed: boolean; by: string }> {
   const settings = JSON.parse(argAfter("--settings") ?? "{}") as { permissions?: Rules; hooks?: { PreToolUse?: { hooks: Hook[] }[] } };
   const hooks = (settings.hooks?.PreToolUse ?? []).flatMap((entry) => entry.hooks);
+  const denied = rules(settings.permissions?.deny).some((rule) => ruleMatches(rule, tool, input));
+  // A file change meets the deny rules before the hook, as Claude Code 2.1.346 was seen to do; other calls, the hook first.
+  if (denied && FILE_CHANGES.includes(tool)) return { allowed: false, by: "rule" };
   for (const hook of hooks) {
     const ran = Bun.spawn([hook.command, ...hook.args], {
       stdin: new Blob([JSON.stringify({ hook_event_name: "PreToolUse", session_id: session, tool_name: tool, tool_input: input, tool_use_id: id, cwd: process.cwd() })]),
@@ -170,7 +178,7 @@ async function permission(id: string, tool: string, input: Record<string, unknow
     if (code === 2 || (code !== 0 && hook.onFailure === "block")) return { allowed: false, by: "hook" };
     if (code === 0 && out.trim() && JSON.parse(out).hookSpecificOutput?.permissionDecision === "deny") return { allowed: false, by: "hook" };
   }
-  if (rules(settings.permissions?.deny).some((rule) => ruleMatches(rule, tool, input))) return { allowed: false, by: "rule" };
+  if (denied) return { allowed: false, by: "rule" };
   const project = join(process.cwd(), ".claude/settings.json");
   const projectAllow = existsSync(project) ? rules((JSON.parse(readFileSync(project, "utf8")) as { permissions?: Rules }).permissions?.allow) : [];
   if ([...rules(settings.permissions?.allow), ...projectAllow].some((rule) => ruleMatches(rule, tool, input))) return { allowed: true, by: "settings" };

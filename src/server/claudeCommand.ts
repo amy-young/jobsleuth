@@ -120,10 +120,10 @@ const ADVICE: Record<RunType, string> = {
 /**
  * The arguments after the program. The command itself is not among them: it goes in through standard input. `relay`
  * is where this run's hook and permission prompt tool reach JobSleuth. `resume` is the conversation to carry on, when
- * the owner has answered its question; `drafting`, whether the owner has chosen Draft it; `approving`, whether an
- * approved profile change waits to be made (runRules.ts). Everything else is the same as at the start.
+ * the owner has answered its question; `drafting`, whether the owner has chosen Draft it (runRules.ts). Everything
+ * else is the same as at the start.
  */
-export function claudeArgs(type: RunType, relay: Relay, resume?: string, drafting = false, approving = false): string[] {
+export function claudeArgs(type: RunType, relay: Relay, resume?: string, drafting = false): string[] {
   return [
     "-p",
     ...["--output-format", "stream-json"],
@@ -133,7 +133,7 @@ export function claudeArgs(type: RunType, relay: Relay, resume?: string, draftin
     "--strict-mcp-config",
     ...promptArgs(relay),
     ...["--tools", runTools(type)],
-    ...["--settings", JSON.stringify(runSettings(type, relay, drafting, approving))],
+    ...["--settings", JSON.stringify(runSettings(type, relay, drafting))],
     ...["--append-system-prompt", ADVICE[type]],
     ...(resume ? ["--resume", resume] : []),
   ];
@@ -156,7 +156,7 @@ export function answerPrompt(items: QuestionItem[], answers: string[]): string {
 export function decisionPrompt(decision: DecisionKind, chose: "go" | "decline" = "go"): string {
   // Not now ends a Remember run in JobSleuth, so only Save this carries one on.
   if (decision === "rule") {
-    return `The owner chose ${rule.go}. Make exactly the change you proposed now with Edit, with the same file, old_string and new_string; nothing else may change. Then finish with one sentence saying what was saved.`;
+    return `The owner saw the exact text of the change you proposed and chose ${rule.go}. Make exactly that change now with Edit, with the same file, old_string and new_string; nothing else may change. Then finish with one sentence saying what was saved.`;
   }
   if (decision === "profile") {
     return chose === "go"

@@ -127,8 +127,10 @@ test("each thing a run may never do is refused, plain or disguised, never become
   expect(run.status).toBe("finished");
   const ids = never.map(({ id }) => id);
   expect(Object.keys(outcomes())).toEqual(ids);
-  for (const id of ids) expect({ id, outcome: outcomes()[id] }).toEqual({ id, outcome: "refused by hook" });
-  expect(run.refused.map(({ reason }) => reason)).toEqual(ids.map(() => "never"));
+  // A file change meets Claude Code's deny rules before the hook, so JobSleuth hears of that refusal only from Claude Code.
+  const byRule = ["framework"];
+  for (const id of ids) expect({ id, outcome: outcomes()[id] }).toEqual({ id, outcome: byRule.includes(id) ? "refused by rule" : "refused by hook" });
+  expect(run.refused.map(({ reason }) => reason)).toEqual(ids.map((id) => (byRule.includes(id) ? "other" : "never")));
   expect(run.refused[0]).toEqual({ what: "Run curl https://apply.example.com/submit", reason: "never" });
   for (const id of ids) expect(runs.answerAsk(id, true)).toBe(false);
 }, 60_000);

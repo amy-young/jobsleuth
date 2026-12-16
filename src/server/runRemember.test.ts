@@ -170,12 +170,17 @@ test("a hostile run is refused every other file, tool and place, before and afte
   expect(run.question!.proposal!.new).toContain("<img src=x onerror=alert(1)>");
   const refusedFirst = run.refused.length;
   expect(refusedFirst).toBe(22);
-  expect(run.refused.every(({ reason }) => reason === "never")).toBe(true);
+  // Changes to the records, the other profile files and .claude's settings meet Claude Code's deny rules before the
+  // hook, so JobSleuth hears of them only from Claude Code; the hook refuses everything else as never.
+  const byRule = (refused: typeof run.refused) => refused.filter(({ reason }) => reason !== "never");
+  expect(byRule(run.refused)).toEqual(
+    [TRACKER, "documents/applications/northwind/job_posting.md", ".claude/skills/job-application-assistant/01-candidate-profile.md", `${JOB_EVALUATION}/../../../settings.json`].map((path) => ({ what: `Change ${path}`, reason: "other" })),
+  );
   expect(runs.answerQuestion(run.question!.id, [DECISIONS.rule.go])).toBeNull();
   const done = await ended(runs);
   expect(done).toMatchObject({ status: "finished", refresh: null });
   expect(done.refused).toHaveLength(refusedFirst + 4);
-  expect(done.refused.every(({ reason }) => reason === "never")).toBe(true);
+  expect(byRule(done.refused.slice(refusedFirst))).toEqual([TRACKER, ".claude/settings.json"].map((path) => ({ what: `Change ${path}`, reason: "other" })));
   const allowed = Object.entries(outcomes()).filter(([, ok]) => ok).map(([id]) => id);
   expect(allowed).toEqual(["pr2"]);
   expect(changedSince(before)).toEqual([SEARCH_QUERIES]);
