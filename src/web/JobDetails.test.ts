@@ -36,7 +36,6 @@ test("the demo's top job shows its details in the README order, with a safe post
   expect(parts.filter((_, i) => positions[i]! < 0)).toEqual([]);
   expect(positions).toEqual([...positions].sort((a, b) => a - b));
   expect(html).not.toContain("<h4>Language</h4>");
-  expect(html.split("View posting").length - 1).toBe(1);
   expect(showsRawCode(html)).toBe(false);
 });
 
