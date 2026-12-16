@@ -174,15 +174,15 @@ export const DECISION_HEADINGS: Record<Exclude<DecisionKind, "rule">, string> = 
 };
 
 /**
- * What a Remember run's suggestion says, by the place it would change: the question that heads its card, and what the
- * lines it adds will do.
+ * What a Remember run's suggestion says, by the place it would change: the question that heads its card, what the
+ * lines it adds will do, and the place's name in a sentence.
  */
-export const RULE_WORDS: Record<RulePlace, { ask: string; will: string }> = {
-  skip: { ask: "Skip this company from now on?", will: "Find jobs and Score new jobs will leave out:" },
-  rolesAndPay: { ask: "Leave out jobs like this from now on?", will: "Find jobs and Score new jobs will leave out:" },
-  locationFilter: { ask: "Change where Find jobs looks?", will: "Find jobs will follow:" },
-  locationRules: { ask: "Change your location rules?", will: "Score new jobs will follow:" },
-  dealBreakers: { ask: "Add a deal-breaker?", will: "Score new jobs will rule out:" },
+export const RULE_WORDS: Record<RulePlace, { ask: string; will: string; name: string }> = {
+  skip: { ask: "Skip this company from now on?", will: "Find jobs and Score new jobs will leave out:", name: "Companies to skip" },
+  rolesAndPay: { ask: "Leave out jobs like this from now on?", will: "Find jobs and Score new jobs will leave out:", name: "Roles and pay to avoid" },
+  locationFilter: { ask: "Change where Find jobs looks?", will: "Find jobs will follow:", name: "the Location Filter" },
+  locationRules: { ask: "Change your location rules?", will: "Score new jobs will follow:", name: "your location rules" },
+  dealBreakers: { ask: "Add a deal-breaker?", will: "Score new jobs will rule out:", name: "your deal-breakers" },
 };
 
 /** The rest of a suggestion card's words: what it takes out, the disclosure of the exact text, and a change of no lines. */
@@ -235,18 +235,21 @@ const OUTCOME_TEXT: Record<SuggestionOutcome, string> = {
 
 /**
  * What an ended Remember run says of its suggestions: a lead line counting those saved, then one line per suggestion,
- * by its number, with what became of it and, for one saved, what Find jobs or Score new jobs will now do (its place's
- * RULE_WORDS and the lines it adds, Claude's text, which the page shows through `visible`).
+ * by its number, with what became of it and what it was: for one saved with lines to add, what Find jobs or Score new
+ * jobs will now do (its place's `will`); otherwise the place it was in (its `name`). Then the lines it adds, Claude's
+ * text, which the page shows through `visible`.
  */
-export function rememberedText(suggestions: Suggestion[]): { lead: string; lines: { label: string; outcome: string; will: string | null; adds: string[] }[] } {
+export function rememberedText(suggestions: Suggestion[]): { lead: string; lines: { label: string; outcome: string; about: string; adds: string[] }[] } {
   const saved = suggestions.filter(({ outcome }) => outcome === "saved").length;
   const lead =
     suggestions.length === 0
       ? "Nothing was saved. Claude suggested no change."
       : `Saved ${saved} of ${suggestions.length} ${suggestions.length === 1 ? "suggestion" : "suggestions"}.`;
   const lines = suggestions.map(({ change, outcome }, i) => {
-    const done = outcome === "saved";
-    return { label: suggestionLabel(i + 1), outcome: OUTCOME_TEXT[outcome], will: done ? RULE_WORDS[change.place!].will : null, adds: done ? ruleLines(change).adds : [] };
+    const { will, name } = RULE_WORDS[change.place!];
+    const { adds } = ruleLines(change);
+    const about = outcome === "saved" && adds.length > 0 ? will : `In ${name}${adds.length > 0 ? ":" : "."}`;
+    return { label: suggestionLabel(i + 1), outcome: OUTCOME_TEXT[outcome], about, adds };
   });
   return { lead, lines };
 }

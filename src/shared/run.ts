@@ -247,7 +247,9 @@ export interface Refusal {
 }
 
 /** A run as it is saved, once it has ended: GET /api/run/history answers with these, newest first. */
-export interface PastRun extends Pick<Run, "id" | "type" | "focus" | "startedAt" | "summary" | "problem" | "documents" | "refused" | "suggestions"> {
+export interface PastRun extends Pick<Run, "id" | "type" | "focus" | "startedAt" | "summary" | "problem" | "documents" | "refused"> {
+  /** As the run's, or null when they aren't known: a run saved before they were recorded, or one saved unreadably. */
+  suggestions: Suggestion[] | null;
   status: Exclude<RunStatus, (typeof UNENDED)[number]>;
   /** Null only for an interrupted run, whose end is unknown. */
   endedAt: string | null;

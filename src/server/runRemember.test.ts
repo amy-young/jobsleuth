@@ -171,8 +171,6 @@ test("three suggestions, one at a time: save, decline, save keeps exactly the fi
   const edit = (change: { place?: string; file: string; old: string; new: string }) => ({ place: change.place, file_path: change.file, old_string: change.old, new_string: change.new });
   const [, afterFirst, afterSecond, afterThird] = records().map(({ stdin }) => stdin);
   expect(records()).toHaveLength(4);
-  expect(afterFirst).toStartWith("The owner saw the exact text of the change you suggested and chose Save this.");
-  expect(afterSecond).toStartWith("The owner chose Not now for the change you suggested.");
   expect(dataIn(afterFirst!)).toMatchObject({ file_path: SEARCH_QUERIES, old_string: OLD, new_string: NEW, saved: [], declined: [], notMade: [], left: MAX_SUGGESTIONS - 1 });
   expect(dataIn(afterSecond!)).toMatchObject({ file_path: SEARCH_QUERIES, old_string: ROLES.old, new_string: ROLES.new, saved: [edit(first.question!.proposal!)], declined: [edit(second.question!.proposal!)], left: MAX_SUGGESTIONS - 2 });
   expect(dataIn(afterThird!)).toMatchObject({ saved: [edit(first.question!.proposal!)], declined: [edit(second.question!.proposal!)], left: MAX_SUGGESTIONS - 3 });

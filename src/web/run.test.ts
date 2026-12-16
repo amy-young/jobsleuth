@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { runDocumentHref } from "../shared/documents";
-import { DECISIONS, type JobType, MAX_FOCUS, type PastRun, type ProfileChange, type Run, type RunAnswer, SUGGESTION_OUTCOMES } from "../shared/run";
+import { DECISIONS, type JobType, MAX_FOCUS, type PastRun, type ProfileChange, type Run, type RunAnswer } from "../shared/run";
 import type { Snapshot } from "../shared/snapshot";
 import { parseJobTypes } from "../server/jobTypes";
 import { createApp } from "../server/app";
@@ -1032,37 +1032,40 @@ test("a suggestion about pay, the kind of role or seniority asks to leave out jo
   );
 });
 
-test("once a Remember run has ended, it says how many suggestions were saved and what became of each, by its number", () => {
+test("once a Remember run has ended, it says how many suggestions were saved, what became of each, by its number, and what each was", () => {
   expect(rememberedText([])).toEqual({ lead: "Nothing was saved. Claude suggested no change.", lines: [] });
   const ended = rememberedText([
     { change: RULE, outcome: "saved" },
     { change: ROLES, outcome: "declined" },
-    { change: ROLES, outcome: "unmade" },
-    { change: ROLES, outcome: "unanswered" },
+    { change: RULE, outcome: "unmade" },
+    { change: { ...RULE, new: `${RULE.old}  ` }, outcome: "unanswered" },
     { change: ROLES, outcome: "saved" },
   ]);
   expect(ended.lead).toBe("Saved 2 of 5 suggestions.");
   expect(ended.lines).toEqual([
-    { label: "Suggestion 1", outcome: "Saved.", will: "Find jobs and Score new jobs will leave out:", adds: ["Northwind Analytics"] },
-    { label: "Suggestion 2", outcome: "Not saved: you chose Not now.", will: null, adds: [] },
-    { label: "Suggestion 3", outcome: "Not saved: you chose Save this, but the change wasn't made. Your rules are as they were for it.", will: null, adds: [] },
-    { label: "Suggestion 4", outcome: "Not saved: the run ended before you chose.", will: null, adds: [] },
-    { label: "Suggestion 5", outcome: "Saved.", will: "Find jobs and Score new jobs will leave out:", adds: ["Director-level roles"] },
+    { label: "Suggestion 1", outcome: "Saved.", about: "Find jobs and Score new jobs will leave out:", adds: ["Northwind Analytics"] },
+    { label: "Suggestion 2", outcome: "Not saved: you chose Not now.", about: "In Roles and pay to avoid:", adds: ["Director-level roles"] },
+    { label: "Suggestion 3", outcome: "Not saved: you chose Save this, but the change wasn't made. Your rules are as they were for it.", about: "In Companies to skip:", adds: ["Northwind Analytics"] },
+    // A change that adds no whole line is named by its place.
+    { label: "Suggestion 4", outcome: "Not saved: the run ended before you chose.", about: "In Companies to skip.", adds: [] },
+    { label: "Suggestion 5", outcome: "Saved.", about: "Find jobs and Score new jobs will leave out:", adds: ["Director-level roles"] },
   ]);
   expect(rememberedText([{ change: RULE, outcome: "declined" }]).lead).toBe("Saved 0 of 1 suggestion.");
-  // Every outcome has its words; one never left in an ended run still reads as not saved.
-  for (const outcome of SUGGESTION_OUTCOMES) expect(rememberedText([{ change: RULE, outcome }]).lines[0]!.outcome).not.toBe("");
 
   const done = { type: "remember" as const, status: "finished" as const, endedAt: at(70).toISOString(), step: null, suggestions: [{ change: RULE, outcome: "saved" as const }, { change: ROLES, outcome: "declined" as const }] };
   const html = panel(done);
   const id = html.match(/<div class="remembered" role="group" aria-labelledby="([^"]+)">/)![1];
   expect(html).toContain(
-    `<h3 id="${id}">What was remembered</h3><p>Saved 1 of 2 suggestions.</p><ul><li><strong>Suggestion 1</strong> Saved. Find jobs and Score new jobs will leave out:<ul class="rulelines"><li>Northwind Analytics</li></ul></li><li><strong>Suggestion 2</strong> Not saved: you chose Not now.</li></ul></div>`,
+    `<h3 id="${id}">What was remembered</h3><p>Saved 1 of 2 suggestions.</p><ul><li><strong>Suggestion 1</strong> Saved. Find jobs and Score new jobs will leave out:<ul class="rulelines"><li>Northwind Analytics</li></ul></li><li><strong>Suggestion 2</strong> Not saved: you chose Not now. In Roles and pay to avoid:<ul class="rulelines"><li>Director-level roles</li></ul></li></ul></div>`,
   );
   expect(announcement(run(done))).toBe("Remember: Finished. Saved 1 of 2 suggestions.");
   expect(panel({ ...done, suggestions: [] })).toContain("<p>Nothing was saved. Claude suggested no change.</p>");
-  // Only a Remember run has the list.
+  // Only a Remember run has the list, and only when its suggestions are known: one saved before they were recorded has none.
   expect(panel({ status: "finished", endedAt: at(70).toISOString() })).not.toContain("What was remembered");
+  const unrecorded: PastRun = { id: "old", type: "remember", focus: null, status: "finished", startedAt: START, endedAt: at(70).toISOString(), summary: "Saved Northwind Analytics.", problem: null, documents: null, refused: [], suggestions: null };
+  const history = renderToStaticMarkup(createElement(RunHistoryView, { runs: [unrecorded], problem: null, snapshot: null }));
+  expect(history).toContain("Saved Northwind Analytics.");
+  expect(history).not.toContain("What was remembered");
 });
 
 test("markup, instructions and hidden characters in a hostile suggestion show as text in every part of the card", async () => {

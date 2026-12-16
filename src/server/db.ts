@@ -280,7 +280,8 @@ type RunRow = {
  * The run left waiting at a question when JobSleuth last closed, with its conversation; null when there is none. One
  * whose question or conversation can't be read can never be answered, so it is marked interrupted instead; so is one
  * whose suggestions can't be read, since carrying it on without them would let it suggest past its limit, or again. A
- * failed read is logged, and JobSleuth starts with no run.
+ * run saved before suggestions were has none recorded: one waiting at a rule change starts its list with that change,
+ * as runs.ts would have. A failed read is logged, and JobSleuth starts with no run.
  */
 export function waitingRun(db: Database): { run: Run; session: string } | null {
   try {
@@ -298,7 +299,8 @@ function readWaitingRun(db: Database): { run: Run; session: string } | null {
   if (!row) return null;
   const session = sessionId(row.session);
   const question = readQuestion(row.question);
-  const suggestions = readSuggestions(row.suggestions);
+  const before = question?.decision === "rule" && question.proposal ? [{ change: question.proposal, outcome: "waiting" as const }] : [];
+  const suggestions = row.suggestions === null ? before : readSuggestions(row.suggestions);
   if (!session || !question || !suggestions) {
     db.query("UPDATE runs SET status = 'interrupted', session = NULL, question = NULL WHERE id = ?").run(row.id);
     return null;
@@ -373,12 +375,13 @@ function isChange(change: unknown): change is ProfileChange {
 }
 
 /**
- * A run's saved suggestions, when they have the shape saveRun gave them: a list of rule changes, each with an outcome;
- * none for a run saved before they were (null). Null when they can't be read.
+ * A run's saved suggestions, when they have the shape saveRun gave them: a list of rule changes, each with an outcome.
+ * Null when none were recorded (a run saved before they were) or they can't be read: not known, which is not none.
  */
 function readSuggestions(saved: string | null): Suggestion[] | null {
+  if (saved === null) return null;
   try {
-    const list = JSON.parse(saved ?? "[]") as unknown;
+    const list = JSON.parse(saved) as unknown;
     const fits =
       Array.isArray(list) &&
       list.every((one) => isChange(one?.change) && one.change.place !== undefined && (SUGGESTION_OUTCOMES as readonly unknown[]).includes(one?.outcome));
@@ -438,7 +441,7 @@ export function recentRuns(db: Database, limit = HISTORY_LENGTH): PastRun[] {
     problem: row.problem,
     documents: readDocuments(row.documents),
     refused: readRefused(row.refused),
-    suggestions: readSuggestions(row.suggestions) ?? [],
+    suggestions: readSuggestions(row.suggestions),
   }));
 }
 

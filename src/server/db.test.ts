@@ -231,18 +231,30 @@ const SUGGESTIONS: Run["suggestions"] = [
   { change: { ...SKIP, place: "rolesAndPay", old: "- Commission-only roles", new: "- Commission-only roles\n- Director-level roles" }, outcome: "waiting" },
 ];
 
-test("a Remember run's suggestions are saved with it, waiting or ended; an older row has none, and one in another shape is none in the history", () => {
+test("a Remember run's suggestions are saved with it, waiting or ended; in the history, an older row's or one in another shape aren't known", () => {
   const remembering = { ...WAITING, type: "remember" as const, focus: "job-1", question: { ...QUESTION, decision: "rule" as const, proposal: SUGGESTIONS[1]!.change } };
   saveRun(db, run("waiting", { ...remembering, suggestions: SUGGESTIONS }), "s-1");
   expect(waitingRun(db)?.run.suggestions).toEqual(SUGGESTIONS);
   saveRun(db, run("ended", { type: "remember", suggestions: SUGGESTIONS }));
-  saveRun(db, run("old"));
-  db.query("UPDATE runs SET suggestions = NULL WHERE id = 'old'").run();
   for (const [id, saved] of [["not-json", "["], ["object", "{}"], ["outcome", JSON.stringify([{ change: SKIP, outcome: "kept" }])], ["profile", JSON.stringify([{ change: { file: PROFILE_FILES[0], old: "a", new: "ab" }, outcome: "saved" }])]] as const) {
     saveRun(db, run(id));
     db.query("UPDATE runs SET suggestions = ? WHERE id = ?").run(saved, id);
   }
-  expect(Object.fromEntries(recentRuns(db).map(({ id, suggestions }) => [id, suggestions]))).toEqual({ ended: SUGGESTIONS, old: [], "not-json": [], object: [], outcome: [], profile: [] });
+  expect(Object.fromEntries(recentRuns(db).map(({ id, suggestions }) => [id, suggestions]))).toEqual({ ended: SUGGESTIONS, "not-json": null, object: null, outcome: null, profile: null });
+});
+
+/** A Remember run as JobSleuth saved it before suggestions were recorded: no value in the suggestions column. */
+const savedBefore = (id: string, status: string, question: unknown, session: string | null) =>
+  db
+    .query("INSERT INTO runs (id, type, focus, status, started_at, ended_at, summary, problem, session, question, drafting, documents, refused) VALUES (?, 'remember', 'job-1', ?, ?, ?, ?, NULL, ?, ?, NULL, NULL, '[]')")
+    .run(id, status, at(15, 9).toISOString(), status === "waiting" ? null : at(15, 10).toISOString(), status === "waiting" ? null : "Saved Northwind Analytics to Companies to skip.", session, question === null ? null : JSON.stringify(question));
+
+test("a Remember run saved before suggestions were recorded: ended, its suggestions aren't known; waiting at a rule change, that change is its first suggestion", () => {
+  savedBefore("ended", "finished", null, null);
+  expect(recentRuns(db).map(({ id, summary, suggestions }) => [id, summary, suggestions])).toEqual([["ended", "Saved Northwind Analytics to Companies to skip.", null]]);
+  const proposal = SUGGESTIONS[0]!.change;
+  savedBefore("waiting", "waiting", { ...QUESTION, decision: "rule", proposal }, "s-1");
+  expect(waitingRun(db)?.run.suggestions).toEqual([{ change: proposal, outcome: "waiting" }]);
 });
 
 test("a waiting Remember run whose suggestions can't be read is interrupted, so it can't carry on past its limit or suggest a change again", () => {
