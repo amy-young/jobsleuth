@@ -3,6 +3,7 @@ import type { HideReason } from "../shared/hidden";
 import { RUN_TYPES, visible } from "../shared/run";
 import type { IsoDate, Job, PostingFinding, Snapshot } from "../shared/snapshot";
 import { PayChip, PlaceLine, PostingLink, ScoreChip } from "./chips";
+import { FIT_PARTS_LINE, fitPartLines, NO_FIT_PARTS } from "./fit";
 import { languageNote } from "./language";
 import { locationReason } from "./location";
 import { payNotes } from "./pay";
@@ -15,7 +16,8 @@ import { FLAGGED_POSTING, FOUND_HEADING } from "./uncheckedText";
 
 // The content of a job's details dialog, in the order design-reference/README.md ("Details dialog") lays out.
 // A Top match among the snapshot's visible `jobs` says why it is one on the line under the score (topMatchReason).
-// The posting link follows Location, so it shows without scrolling when the dialog opens.
+// The posting link follows Location, so it shows without scrolling when the dialog opens. The fit score's four parts
+// follow the link, so however long they get they never push it down; a scored job without them says they will show.
 // Every snapshot string is React text; the only attribute that takes one is the posting link's href, through PostingLink.
 // Then Apply, which starts an Apply run for this match, and last "Not for me" and "This job is closed", each of which
 // hides it for that reason (`onHide`, from MatchCards, answers why not, or null once it is hidden).
@@ -73,6 +75,7 @@ export function JobDetails({
       <p className="posting">
         <PostingLink url={job.url} />
       </p>
+      <FitParts job={job} />
       {language && (
         <section>
           <h4>Language</h4>
@@ -159,6 +162,28 @@ function HideMatch({ job, reason, label, onHide }: { job: Job; reason: HideReaso
       </button>
       {refusal !== null && <span role="alert">{refusal}</span>}
     </>
+  );
+}
+
+/** The fit score's four parts with their shares (fit.ts), when the snapshot has them; for a scored job without them, a muted line. */
+function FitParts({ job }: { job: Job }) {
+  if (!job.scores && job.score === null) return null;
+  return (
+    <section className="fitparts">
+      <h4>Fit score parts</h4>
+      {job.scores ? (
+        <>
+          <p>{FIT_PARTS_LINE}</p>
+          <ul>
+            {fitPartLines(job.scores).map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="note">{NO_FIT_PARTS}</p>
+      )}
+    </section>
   );
 }
 

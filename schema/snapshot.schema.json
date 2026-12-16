@@ -131,7 +131,8 @@
     "tracked": {"type": ["string", "null"], "enum": ["role", "company", null]},
     "workArrangement": {"enum": ["remote", "hybrid", "onsite", "unstated"]},
     "officeDays": {"type": ["number", "null"], "minimum": 0},
-    "postingCheck": {"enum": ["clean", "flagged", "not_run"], "description": "Whether Rank's hidden-text check on the posting (tools/posting_guard.py) ran before the job was scored: clean = it ran and found nothing; flagged = it ran and warned; not_run = it did not run. A job without this field is unknown (as in snapshots exported before the field existed), not unchecked."}
+    "postingCheck": {"enum": ["clean", "flagged", "not_run"], "description": "Whether Rank's hidden-text check on the posting (tools/posting_guard.py) ran before the job was scored: clean = it ran and found nothing; flagged = it ran and warned; not_run = it did not run. A job without this field is unknown (as in snapshots exported before the field existed), not unchecked."},
+    "scores": {"type": "object", "additionalProperties": false, "required": ["technical", "experience", "behavioral", "career"], "properties": {"technical": {"type": "number", "minimum": 0, "maximum": 100}, "experience": {"type": "number", "minimum": 0, "maximum": 100}, "behavioral": {"type": "number", "minimum": 0, "maximum": 100}, "career": {"type": "number", "minimum": 0, "maximum": 100}}, "description": "The four parts of the fit score as AI Job Search's job evaluation scored them, each 0 to 100 (decimals allowed); added in schema 1.1.0. Absent for jobs scored before the parts were saved. The fit score (`score`) is the total as given, never worked out from these."}
    }
   },
   "application": {
