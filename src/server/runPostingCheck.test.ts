@@ -156,7 +156,7 @@ test("while it works, it says which posting it is on; neither a run nor a check 
   expect(runs.start("rank")).toBeNull();
   await until("the run waits at its question", () => runs.answer().run?.status === "waiting");
   const waiting = await checkThem({ jobs: ["j-d"] });
-  expect({ status: waiting.status, body: await waiting.json() }).toEqual({ status: 409, body: { problem: "Rank is waiting for your answer." } });
+  expect({ status: waiting.status, body: await waiting.json() }).toEqual({ status: 409, body: { problem: "Score new jobs is waiting for your answer." } });
   runs.stop();
 });
 

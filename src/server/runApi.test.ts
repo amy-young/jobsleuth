@@ -157,7 +157,7 @@ test("Find jobs takes a focus as one line of plain text, at most 80 characters; 
   };
   expect(await refused({ type: "scrape", focus: "x".repeat(81) })).toEqual({ status: 400, problem: "The focus can be at most 80 characters." });
   expect(await refused({ type: "scrape", focus: 7 })).toEqual({ status: 400, problem: "That isn't a focus." });
-  expect(await refused({ type: "rank", focus: "product manager" })).toEqual({ status: 400, problem: "Rank doesn't take a focus." });
+  expect(await refused({ type: "rank", focus: "product manager" })).toEqual({ status: 400, problem: "Score new jobs doesn't take a focus." });
   expect(runs.answer().run!.status).toBe("stopped");
 
   // An empty focus is none, and 80 characters is allowed.
@@ -226,7 +226,7 @@ test("Apply from a match: the browser names the job, and the server looks up its
     expect(await refusedStart({ type: "apply", job: usable.id, posting: "https://jobs.example.com/a" })).toEqual({ status: 400, problem: "Name a match or paste a posting link, not both." });
     expect(await refusedStart({ type: "apply" })).toEqual({ status: 400, problem: "Name a match or paste a posting link." });
     expect(await refusedStart({ type: "apply", job: usable.id, focus: "x" })).toEqual({ status: 400, problem: "Apply doesn't take a focus." });
-    expect(await refusedStart({ type: "rank", job: usable.id })).toEqual({ status: 400, problem: "Rank doesn't take a posting." });
+    expect(await refusedStart({ type: "rank", job: usable.id })).toEqual({ status: 400, problem: "Score new jobs doesn't take a posting." });
     expect(await refusedStart({ type: "scrape", posting: "https://jobs.example.com/a" })).toEqual({ status: 400, problem: "Find jobs doesn't take a posting." });
     expect(runs.answer().run).toBeNull();
     // Another website can't start one either.

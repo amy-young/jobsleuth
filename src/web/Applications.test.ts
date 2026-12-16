@@ -133,7 +133,7 @@ test("the demo's deadlines within its closing window show soonest first, with da
     expect(li).toContain(`<a href="${item.url}" target="_blank" rel="noopener noreferrer">View posting</a>`);
   });
   expect(items[1]).toContain(stageText(rows[1]!.application!));
-  expect(items[0]).toContain("Ranked match, not applied");
+  expect(items[0]).toContain("Scored match, not applied");
 });
 
 test("the heading and the empty notice name the snapshot's own window", () => {
@@ -360,5 +360,5 @@ test("Apply to another job sends only a link postingLink takes, as the URL parse
   expect(started).toEqual([]);
   expect(await applyLink(" HTTPS://jobs.example.com/a ", start)).toBeNull();
   expect(started).toEqual([["apply", { posting: "https://jobs.example.com/a" }]]);
-  expect(await applyLink("https://jobs.example.com/a", async () => "Rank is running.")).toBe("Rank is running.");
+  expect(await applyLink("https://jobs.example.com/a", async () => "Score new jobs is running.")).toBe("Score new jobs is running.");
 });

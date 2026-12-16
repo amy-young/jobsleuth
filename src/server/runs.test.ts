@@ -177,7 +177,7 @@ test("Stop ends Claude and everything it started, orphans too, and the run is st
   runs.start("rank");
   const pids = await pidsIn(pidFile());
   expect(pids.map(isAlive)).toEqual([true, true, true]);
-  expect(runs.start("rank")).toBe("Rank is running.");
+  expect(runs.start("rank")).toBe("Score new jobs is running.");
 
   expect(runs.stop()).toBe(true);
   expect(runs.answer().run!.status).toBe("stopping");
@@ -202,7 +202,7 @@ test("Find jobs sends /job-scraper, with the focus after it when there is one, a
   expect(records().map(({ stdin }) => stdin)).toEqual(["/job-scraper\n", "/job-scraper product manager\n"]);
 });
 
-test("Rank and Find jobs both start Claude Code told to name JobSleuth's buttons rather than slash commands", async () => {
+test("Score new jobs and Find jobs both start Claude Code told to name JobSleuth's buttons rather than slash commands", async () => {
   ownFolder();
   await play("normal");
   await play("scrape", "scrape");
@@ -215,7 +215,9 @@ test("Rank and Find jobs both start Claude Code told to name JobSleuth's buttons
 
 test("a run that finishes refreshes the snapshot: the exporter runs in the folder without SNAPSHOT_PATH, and the number waiting comes from the new snapshot", async () => {
   const folder = ownFolder();
-  const waiting = (JSON.parse(readFileSync(join(REPO, "fixtures/demo-snapshot.json"), "utf8")) as { ranking: { new: number } }).ranking.new;
+  // The jobs found but not yet scored, and the postings that couldn't be read and will be tried again.
+  const { ranking } = JSON.parse(readFileSync(join(REPO, "fixtures/demo-snapshot.json"), "utf8")) as { ranking: { new: number; unreachable: number } };
+  const waiting = ranking.new + ranking.unreachable;
   const run = await play("normal");
   expect(run).toMatchObject({ status: "finished", problem: null, refresh: { status: "done", waiting, unchecked: 0 } });
   const [exporter, ...more] = exports();

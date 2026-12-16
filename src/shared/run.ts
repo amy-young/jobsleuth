@@ -9,7 +9,7 @@ import type { DocumentKind } from "./documents";
  * nothing else; the command each stands for is the server's.
  */
 export const RUN_TYPES = {
-  rank: { name: "Rank", takes: null, exports: true },
+  rank: { name: "Score new jobs", takes: null, exports: true },
   scrape: { name: "Find jobs", takes: "focus", exports: true },
   apply: { name: "Apply", takes: "posting", exports: true },
   remember: { name: "Remember", takes: "hidden", exports: false },
@@ -28,6 +28,9 @@ export const ALL_JOB_TYPES = "broad";
 
 /** How many of the owner's job types /job-scraper searches, the first in priority order, when given no focus. */
 export const TOP_JOB_TYPES = 3;
+
+/** How many jobs one Score new jobs run scores: /rank's default limit. */
+export const SCORES_PER_RUN = 10;
 
 /**
  * One of the owner's job types, by name. `focus` is whether it can also be sent as a focus on its own: false for a
@@ -117,8 +120,8 @@ export type RunDocuments = Record<DocumentKind, string | null>;
 export const isDrafted = (run: Pick<Run, "documents">) => run.documents !== null && Object.values(run.documents).every((path) => path !== null);
 
 /**
- * Refreshing the snapshot after a run: under way; done, with how many found jobs wait to be ranked (the exported
- * snapshot's `ranking.new`) and how many of its visible jobs (withHidden) still need the hidden-text check on their
+ * Refreshing the snapshot after a run: under way; done, with how many jobs wait to be scored (waitingToScore, from the
+ * exported snapshot) and how many of its visible jobs (withHidden) still need the hidden-text check on their
  * posting (uncheckedPostings); done, but JobSleuth reads another file (SNAPSHOT_PATH); or failed, saying what to do.
  */
 export type Refresh =

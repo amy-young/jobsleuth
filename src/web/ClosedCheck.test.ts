@@ -39,14 +39,14 @@ test("once it has ended: the ending is announced and Stop has gone", () => {
 });
 
 test("the button is off, with its reason, while a run goes or without the folder; a refusal is an alert", () => {
-  const running = render({ unavailable: null, check: null }, { runReason: "Rank is running." });
+  const running = render({ unavailable: null, check: null }, { runReason: "Score new jobs is running." });
   expect(button(running, "Check for closed jobs")).toContain('disabled=""');
   const [, reasonId] = button(running, "Check for closed jobs")!.match(/aria-describedby="([^" ]+) /)!;
-  expect(running).toContain(`<span id="${reasonId}">Rank is running.</span>`);
+  expect(running).toContain(`<span id="${reasonId}">Score new jobs is running.</span>`);
   const folderless = render({ unavailable: "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.", check: null });
   expect(button(folderless, "Check for closed jobs")).toContain('disabled=""');
   expect(folderless).toContain(">Set JOB_SEARCH_DIR to your AI Job Search folder to use this.</span>");
-  expect(render({ unavailable: null, check: null }, { problem: "Rank is running." })).toContain('<p role="alert">Rank is running.</p>');
+  expect(render({ unavailable: null, check: null }, { problem: "Score new jobs is running." })).toContain('<p role="alert">Score new jobs is running.</p>');
 });
 
 test("markup in a site's name or a refusal shows as text", () => {

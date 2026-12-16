@@ -261,7 +261,7 @@ function DecisionCard({ question, decision, onSend, onAnswered }: { question: Qu
 // The run panel: what is running (with what it is about, runAbout's, and an Apply run's posting), for how long, what is
 // waiting for the owner, its latest step and Stop; or Claude's question (or one of JobSleuth's decisions) and End run, while the run waits for an answer; then how it ended: what
 // a finished Apply run drafted (DraftResult), the quiet block of steps JobSleuth doesn't allow (DisallowedSteps, only once it has
-// ended), Claude's closing summary, what became of the snapshot, how many postings a finished Rank run's snapshot still needs the
+// ended), Claude's closing summary, what became of the snapshot, how many postings a finished Score new jobs run's snapshot still needs the
 // hidden-text check on (UncheckedPostings, through uncheckedNews) and Close. Everything Claude wrote, the focus and what the
 // owner types are React text; the summary's Markdown is built into elements (SummaryText), never parsed as HTML.
 export function RunPanelView({

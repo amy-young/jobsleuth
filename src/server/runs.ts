@@ -10,7 +10,7 @@ import { type Judge, openPermissions, type Reply } from "./permissionPrompt";
 import { draftedDocuments } from "./documents";
 import { type Approval, decide, draftFilesIn, type ToolRequest } from "./runPolicy";
 import { claudeProblem, EXPORT_STOPPED, exportedElsewhere, exportFailed, exportUnusable, pythonProblem, troubleMessage } from "./runTrouble";
-import { uncheckedPostings } from "../shared/snapshot";
+import { uncheckedPostings, waitingToScore } from "../shared/snapshot";
 import { DRAIN_MS, eachLine, endKeeper, type Keeper, startKeeper } from "./keeper";
 import { EXPORTED_SNAPSHOT, jobSearchDir, needsFolder, readSnapshot, snapshotPath } from "./snapshot";
 import { createWork, type Work } from "./work";
@@ -360,7 +360,7 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
     if ("problem" in answer) return { status: "failed", message: exportUnusable(path, answer.problem) };
     const read = snapshotPath().path;
     if (resolve(read) !== resolve(path)) return { status: "elsewhere", message: exportedElsewhere(path, read) };
-    return { status: "done", waiting: answer.snapshot.ranking.new, unchecked: uncheckedPostings(pageSnapshot(answer, db).snapshot.jobs) };
+    return { status: "done", waiting: waitingToScore(answer.snapshot), unchecked: uncheckedPostings(pageSnapshot(answer, db).snapshot.jobs) };
   }
 
   function stop(): boolean {

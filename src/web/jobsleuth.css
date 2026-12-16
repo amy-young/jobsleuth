@@ -73,7 +73,7 @@ h2{font-size:23px;letter-spacing:-.8px}
    with the browser's own focus ring. */
 .notice .clear{margin-top:6px;padding:4px 0;color:var(--accent);font-weight:600;text-decoration:underline;text-underline-offset:3px}
 /* The unchecked postings notice (UncheckedPostings): its heading in ink, its words muted, plain wrapping text; beneath
-   them, .uncheckedactions holds an action when one is given. First on Job matches, and after a finished Rank run's refresh line. */
+   them, .uncheckedactions holds an action when one is given. First on Job matches, and after a finished Score new jobs run's refresh line. */
 .unchecked p{margin:0 0 4px}
 .unchecked strong{color:var(--ink)}
 .uncheckedactions{margin-top:6px}
@@ -278,8 +278,8 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .runbar .focus{flex:1 1 260px;display:flex;align-items:center;gap:8px;color:var(--ink);font-weight:600}
 .runbar .focus input{flex:1;min-width:0;padding:10px 12px;border-radius:8px;background:var(--panel);border:1px solid var(--muted);font-weight:400}
 .runhead h2 .focus{color:var(--muted);font-weight:400}
-/* The run buttons (RunControls): Find jobs (.primary) and Rank (.secondary), the reason they are off in muted text
-   after them. Find jobs' focus box (.focusbox) opens under them on the panel: with the owner's job types, the question
+/* The run buttons (RunControls): Find jobs (.primary) and Score new jobs (.secondary), then in muted text the hint
+   that each run scores up to 10, when more wait, and the reason they are off. Find jobs' focus box (.focusbox) opens under them on the panel: with the owner's job types, the question
    as a borderless fieldset's legend over one radio per choice (.choice, the radio beside its words, the default's
    job types under them in muted text, .names), Something else's text box and its alert; without, the question above
    a text box (.focus). Then the hint in muted text, then Start; it is never wider than the screen and long names wrap. In the header it lines up with the right
@@ -386,7 +386,7 @@ dialog::backdrop{background:#11132a88}
 #detail h2{margin:12px 0}
 #detail h4{margin:18px 0 6px}
 #detail .posting{margin-top:18px}
-/* Apply, under the posting line: a row like .runbar, with the reason it is off in muted text beside it. "Not for me"
+/* Apply, under strengths and gaps: a row like .runbar, with the reason it is off in muted text beside it. "Not for me"
    and "This job is closed" (.hidejob, .secondary buttons) are the same row under it, each with a refusal beside it. */
 #detail .apply,#detail .hidejob{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:18px 0 0;color:var(--muted);font-size:14px}
 #detail .hidejob{margin-top:12px}

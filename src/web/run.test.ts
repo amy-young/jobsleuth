@@ -16,7 +16,7 @@ import { MAX_QUOTED, troubleMessage } from "../server/runTrouble";
 import { ended, JOB_SEARCH, REPO, setEnv, STAND_IN, tempDir, until } from "../server/runTestHelpers";
 import { App, SnapshotScreen } from "./App";
 import { Frame } from "./Frame";
-import { FocusBox } from "./RunControls";
+import { FocusBox, RunControls } from "./RunControls";
 import { answerAsk, answerQuestion, fetchRun, startRun, stopRun } from "./runClient";
 import { heard, keepAsking, missed, NOTHING_HEARD, onPage, refreshedRun } from "./runFollow";
 import { RunContext, type RunState } from "./RunContext";
@@ -45,6 +45,7 @@ import {
   ruleLines,
   runAbout,
   runButtonReason,
+  scoreButton,
 } from "./runText";
 import { type ScreenKey, SCREENS } from "./screens";
 import { fixture, staleAfter } from "./testHelpers";
@@ -69,16 +70,18 @@ const screen = (key: ScreenKey) => createElement(SnapshotScreen, { ...loaded, sc
 const research = screen("research");
 /** The run buttons: in the header on a screen, above the problem when there is no snapshot. */
 const runControls = (html: string) => html.match(/<div class="runbuttons">(.*?)<\/div>/)![1]!;
-const buttons = '<button type="button" class="primary" aria-expanded="false">Find jobs</button><button type="button" class="secondary">Rank</button>';
+// The demo has one job found but not yet scored and one posting to try again.
+const buttons =
+  '<button type="button" class="primary" aria-expanded="false">Find jobs</button><button type="button" class="secondary" aria-label="Score new jobs, 2 waiting">Score new jobs (2)</button>';
 
-test("every screen's header has Find jobs, its focus box closed, and Rank, on when a run can start, and off with one reason for both when it can't", () => {
+test("every screen's header has Find jobs, its focus box closed, and Score new jobs, on when a run can start, and off with one reason for both when it can't", () => {
   for (const { key } of SCREENS) expect({ key, controls: runControls(inPage({ unavailable: null, run: null }, screen(key))) }).toEqual({ key, controls: buttons });
 
   const unset = "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.";
   for (const [answer, reason] of [
     [{ unavailable: unset, run: null }, unset],
-    [{ unavailable: null, run: run() }, "Rank is running."],
-    [{ unavailable: null, run: run({ status: "stopping" }) }, "Rank is running."],
+    [{ unavailable: null, run: run() }, "Score new jobs is running."],
+    [{ unavailable: null, run: run({ status: "stopping" }) }, "Score new jobs is running."],
     [null, "Checking…"],
   ] as const) {
     const html = runControls(inPage(answer, research));
@@ -91,6 +94,26 @@ test("every screen's header has Find jobs, its focus box closed, and Rank, on wh
   expect(runControls(inPage({ unavailable: null, run: run({ type: "scrape", status: "stopping" }) }, research))).toContain("<span id=\"");
   expect(runControls(inPage({ unavailable: null, run: run({ type: "scrape" }) }, screen("runs")))).toContain(">Find jobs is running.</span>");
   expect(runControls(inPage({ unavailable: null, run: run({ status: "finished" }) }, research))).not.toContain("disabled");
+});
+
+test("Score new jobs says how many jobs wait to be scored, with a hint once more wait than one run scores", () => {
+  expect([null, 0, 1, 10, 11, 100].map(scoreButton)).toEqual([
+    { text: "Score new jobs", label: undefined, hint: null },
+    { text: "Score new jobs", label: undefined, hint: null },
+    { text: "Score new jobs (1)", label: "Score new jobs, 1 waiting", hint: null },
+    { text: "Score new jobs (10)", label: "Score new jobs, 10 waiting", hint: null },
+    { text: "Score new jobs (11)", label: "Score new jobs, 11 waiting", hint: "Each run scores up to 10." },
+    { text: "Score new jobs (100)", label: "Score new jobs, 100 waiting", hint: "Each run scores up to 10." },
+  ]);
+  const controls = (answer: RunAnswer | null) => runControls(inPage(answer, createElement(RunControls, { waiting: 11 })));
+  // On, the hint alone describes it; off, the hint and the reason, while Find jobs has the reason alone.
+  const on = controls({ unavailable: null, run: null }).match(/aria-describedby="([^"]+)" aria-label="Score new jobs, 11 waiting">Score new jobs \(11\)<\/button><span id="([^"]+)">Each run scores up to 10.<\/span>$/);
+  expect(on?.[1]).toBe(on?.[2]!);
+  const off = controls(null);
+  const [, reason] = off.match(/class="primary" disabled="" aria-describedby="([^"]+)"/)!;
+  const [, hint] = off.match(/<span id="([^"]+)">Each run scores up to 10.<\/span>/)!;
+  expect(off).toContain(`class="secondary" disabled="" aria-describedby="${hint} ${reason}" aria-label="Score new jobs, 11 waiting">`);
+  expect(off).toEndWith(`<span id="${reason}">Checking…</span>`);
 });
 
 const FOUR = ["Data journalism", "Museum education", "Grant writing", "Urban beekeeping"];
@@ -244,7 +267,7 @@ test("a running run's panel is on every screen, and while the snapshot loads or 
   for (const [page, element] of pages) {
     const html = inPage(answer, element);
     const shown = html.match(/<section class="box runpanel".*?<\/section>/)?.[0] ?? "";
-    for (const part of ["<h2>Rank</h2>", "Running", "Reading seen_jobs.json", '<span class="elapsed">0s</span>', ">Stop</button>"]) {
+    for (const part of ["<h2>Score new jobs</h2>", "Running", "Reading seen_jobs.json", '<span class="elapsed">0s</span>', ">Stop</button>"]) {
       expect({ page, part, shown: shown.includes(part) }).toEqual({ page, part, shown: true });
     }
     expect(inPage({ unavailable: null, run: null }, element)).not.toContain("runpanel");
@@ -383,23 +406,23 @@ test("the time reads in seconds, minutes and hours, and never below zero", () =>
 
 test("a screen reader is told each step and how the run ended, and nothing when there is no run", () => {
   expect(announcement(null)).toBe("");
-  expect(announcement(run())).toBe("Rank: Reading seen_jobs.json");
-  expect(announcement(run({ status: "finished" }))).toBe("Rank: Finished.");
-  expect(announcement(run({ asks: ASKS }))).toBe("Rank: Claude wants to run a command and is waiting for your answer. Reading seen_jobs.json");
-  expect(announcement(run({ status: "failed", problem: "It broke." }))).toBe("Rank: Failed. It broke.");
+  expect(announcement(run())).toBe("Score new jobs: Reading seen_jobs.json");
+  expect(announcement(run({ status: "finished" }))).toBe("Score new jobs: Finished.");
+  expect(announcement(run({ asks: ASKS }))).toBe("Score new jobs: Claude wants to run a command and is waiting for your answer. Reading seen_jobs.json");
+  expect(announcement(run({ status: "failed", problem: "It broke." }))).toBe("Score new jobs: Failed. It broke.");
   // The arriving data, and how many found jobs wait, once the run has ended; never while it goes on.
   expect(announcement(run({ type: "scrape", refresh: { status: "refreshing" } }))).toBe("Find jobs: Refreshing the snapshot…");
   expect(announcement(run({ type: "scrape", status: "finished", refresh: { status: "done", waiting: 12, unchecked: 0 } }))).toBe(
-    "Find jobs: Finished. The screens show the new results. 12 jobs are waiting to be ranked.",
+    "Find jobs: Finished. The screens show the new results. 12 jobs are waiting to be scored.",
   );
-  expect(announcement(run({ status: "stopped", refresh: { status: "failed", message: "Stopped before." } }))).toBe("Rank: Stopped. Stopped before.");
+  expect(announcement(run({ status: "stopped", refresh: { status: "failed", message: "Stopped before." } }))).toBe("Score new jobs: Stopped. Stopped before.");
 });
 
 test("what became of the snapshot is worded from the run's refresh alone, with the number from the snapshot", () => {
   expect([0, 1, 7].map((waiting) => refreshText({ status: "done", waiting, unchecked: 0 }))).toEqual([
-    "The screens show the new results. No jobs are waiting to be ranked.",
-    "The screens show the new results. 1 job is waiting to be ranked.",
-    "The screens show the new results. 7 jobs are waiting to be ranked.",
+    "The screens show the new results. No jobs are waiting to be scored.",
+    "The screens show the new results. 1 job is waiting to be scored.",
+    "The screens show the new results. 7 jobs are waiting to be scored.",
   ]);
   expect(refreshText(null)).toBeNull();
   expect(refreshText({ status: "refreshing" })).toBeNull();
@@ -412,10 +435,10 @@ test("what became of the snapshot is worded from the run's refresh alone, with t
   expect(going).not.toContain("refreshed");
   const done = panel({ type: "scrape", status: "finished", endedAt: at(20).toISOString(), summary: "Found 3. Would you like me to rank them now?", refresh: { status: "done", waiting: 3, unchecked: 0 } });
   // Claude's summary stays, with the outcome after it.
-  expect(done).toContain("<p>Found 3. Would you like me to rank them now?</p></div><p class=\"refreshed\">The screens show the new results. 3 jobs are waiting to be ranked.</p>");
+  expect(done).toContain("<p>Found 3. Would you like me to rank them now?</p></div><p class=\"refreshed\">The screens show the new results. 3 jobs are waiting to be scored.</p>");
 });
 
-test("a finished Rank run says how many postings in its snapshot still need the hidden-text check; other runs, and none, say nothing", () => {
+test("a finished Score new jobs run says how many postings in its snapshot still need the hidden-text check; other runs, and none, say nothing", () => {
   const ranked = (unchecked: number, change: Partial<Run> = {}) =>
     run({ status: "finished", endedAt: at(20).toISOString(), refresh: { status: "done", waiting: 0, unchecked }, ...change });
   const several = panel(ranked(10));
@@ -426,8 +449,8 @@ test("a finished Rank run says how many postings in its snapshot still need the 
   for (const quiet of [ranked(0), ranked(3, { type: "scrape" }), ranked(3, { type: "apply" }), ranked(3, { status: "running", endedAt: null })]) {
     expect(panel(quiet)).not.toContain("unchecked");
   }
-  expect(announcement(ranked(10))).toBe("Rank: Finished. The screens show the new results. No jobs are waiting to be ranked. 10 job postings still need a check.");
-  expect(announcement(ranked(0))).toBe("Rank: Finished. The screens show the new results. No jobs are waiting to be ranked.");
+  expect(announcement(ranked(10))).toBe("Score new jobs: Finished. The screens show the new results. No jobs are waiting to be scored. 10 job postings still need a check.");
+  expect(announcement(ranked(0))).toBe("Score new jobs: Finished. The screens show the new results. No jobs are waiting to be scored.");
   expect(announcement(ranked(3, { type: "scrape" }))).not.toContain("check");
 });
 
@@ -457,7 +480,7 @@ test("once JobSleuth has closed, the run shows as stopped until it answers again
   const html = panel(shown.run!);
   for (const part of ["Stopped", said, '<span class="elapsed">20s</span>', ">Close</button>"]) expect(html).toContain(part);
   for (const part of ["Running", ">Stop</button>"]) expect(html).not.toContain(part);
-  expect(announcement(shown.run)).toBe(`Rank: Stopped. ${said}`);
+  expect(announcement(shown.run)).toBe(`Score new jobs: Stopped. ${said}`);
   expect(runButtonReason(shown)).toBe("JobSleuth has closed. Start it again to use this.");
   expect(runButtonReason(onPage(missed(missed(missed(NOTHING_HEARD)))))).toBe("JobSleuth has closed. Start it again to use this.");
 
@@ -494,7 +517,7 @@ test("the page starts a run, hears about it and stops it through the server's ow
   try {
     const { run: started } = await startRun("rank", {}, page);
     expect((await fetchRun(page)).run).toMatchObject({ id: started!.id, status: "running" });
-    expect(startRun("rank", {}, page)).rejects.toThrow("Rank is running.");
+    expect(startRun("rank", {}, page)).rejects.toThrow("Score new jobs is running.");
     expect((await stopRun(page)).run).toMatchObject({ id: started!.id, status: "stopping" });
     await ended(runs);
     expect((await startRun("scrape", { focus: "product manager" }, page)).run).toMatchObject({ type: "scrape", focus: "product manager" });
@@ -586,7 +609,7 @@ test("a failed run says why in the panel and to a screen reader, as text and cap
     const html = panel(failed) + renderToStaticMarkup(createElement("div", null, announcement(failed)));
     expect(html).toContain("&lt;img src=x onerror=alert(1)&gt; &lt;script&gt;alert(1)&lt;/script&gt;");
     expect(html).not.toMatch(/<(img|script|a)\b/);
-    expect(announcement(failed)).toBe(`Rank: Failed. ${failed.problem}`);
+    expect(announcement(failed)).toBe(`Score new jobs: Failed. ${failed.problem}`);
     expect(runButtonReason(runs.answer())).toBeNull();
     expect(refreshedRun(null, failed)).toBe(false);
   } finally {
@@ -631,9 +654,10 @@ test("markup in a focus, in what the exporter says and in a snapshot problem sho
 test("when the snapshot can't be used, the run controls are still there, so a run can export a new one", () => {
   const problem = createElement(SnapshotScreen, { problem: "Snapshot file not found.", path: "/nowhere/reports/jobsleuth-snapshot.json" });
   const html = inPage({ unavailable: null, run: null }, problem);
-  expect(runControls(html)).toBe(buttons);
+  // With no usable snapshot, nothing says how many jobs wait.
+  expect(runControls(html)).toBe('<button type="button" class="primary" aria-expanded="false">Find jobs</button><button type="button" class="secondary">Score new jobs</button>');
   expect(html).toContain("Snapshot file not found.");
-  expect(runControls(inPage({ unavailable: null, run: run() }, problem))).toContain(">Rank is running.</span>");
+  expect(runControls(inPage({ unavailable: null, run: run() }, problem))).toContain(">Score new jobs is running.</span>");
 });
 
 const QUESTION: NonNullable<Run["question"]> = {
@@ -679,13 +703,13 @@ test("choosing picks one choice, or toggles one of several; typing is the answer
 });
 
 test("while a question waits, no run can start and the buttons say why; a screen reader hears the question, then the run carrying on", () => {
-  expect(runButtonReason({ unavailable: null, run: asking() })).toBe("Rank is waiting for your answer.");
-  expect(runControls(inPage({ unavailable: null, run: asking() }, research))).toContain(">Rank is waiting for your answer.</span>");
-  expect(announcement(asking())).toBe("Rank: Claude asks “Which pay floor should I use?” and 1 more question. It is waiting for your answer.");
+  expect(runButtonReason({ unavailable: null, run: asking() })).toBe("Score new jobs is waiting for your answer.");
+  expect(runControls(inPage({ unavailable: null, run: asking() }, research))).toContain(">Score new jobs is waiting for your answer.</span>");
+  expect(announcement(asking())).toBe("Score new jobs: Claude asks “Which pay floor should I use?” and 1 more question. It is waiting for your answer.");
   const three = { id: "q3", items: [QUESTION.items[0]!, QUESTION.items[1]!, QUESTION.items[1]!] };
-  expect(announcement(asking({ question: three }))).toBe("Rank: Claude asks “Which pay floor should I use?” and 2 more questions. It is waiting for your answer.");
-  expect(announcement(asking({ question: { id: "q4", items: [QUESTION.items[0]!] } }))).toBe("Rank: Claude asks “Which pay floor should I use?”. It is waiting for your answer.");
-  expect(announcement(run({ step: "Carrying on with your answer" }))).toBe("Rank: Carrying on with your answer");
+  expect(announcement(asking({ question: three }))).toBe("Score new jobs: Claude asks “Which pay floor should I use?” and 2 more questions. It is waiting for your answer.");
+  expect(announcement(asking({ question: { id: "q4", items: [QUESTION.items[0]!] } }))).toBe("Score new jobs: Claude asks “Which pay floor should I use?”. It is waiting for your answer.");
+  expect(announcement(run({ step: "Carrying on with your answer" }))).toBe("Score new jobs: Carrying on with your answer");
 });
 
 test("once JobSleuth has closed, a waiting question still shows as waiting, and what the owner sends meanwhile says to start it again", async () => {

@@ -73,7 +73,7 @@ const RUN_TOOLS = ["Agent", "AskUserQuestion", "Bash", "Edit", "Glob", "Grep", "
 /** A Remember run reads named sections and proposes one Edit; its policy (runPolicy.ts) refuses everything else anyway. */
 const TOOLS: Record<RunType, string[]> = { rank: RUN_TOOLS, scrape: RUN_TOOLS, apply: RUN_TOOLS, remember: ["Read", "Edit"] };
 
-/** Where a Rank run keeps its scores while it works. */
+/** Where a /rank run keeps its scores while it works. */
 export const RANK_RESULTS = "job_scraper/rank-results.json";
 
 /**
