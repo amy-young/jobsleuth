@@ -29,7 +29,7 @@ const ICONS: Record<TileTone, string> = {
 };
 
 // The overview: where the search stands at a glance. Four stat tiles, the top three fit scores as bars on a 0–100
-// scale, the top three matches as the match list's own cards (MatchCards, with the same details dialog) and a link
+// scale, the first three Top matches as the match list's own cards (MatchCards, with the same details dialog) and a link
 // to the reports. Every number and name comes from the snapshot through overviewFrom; every snapshot string is React
 // text. The links go to the app's own hash routes (screenHref), never to a snapshot URL, so safeLink has no part here.
 export function Overview({ snapshot, postingChecks = [] }: { snapshot: Snapshot; postingChecks?: PostingFinding[] }) {

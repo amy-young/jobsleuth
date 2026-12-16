@@ -9,7 +9,7 @@ import type { ChipTone } from "./pay";
 /** What the score chip means, shown on hover and focus and read as each card's description. */
 export const FIT_HINT = "How well this posting fits your profile. It doesn't predict whether you'll be hired.";
 
-/** The tag on the highest-scored jobs not yet tracked as an application (see RankedJob.top). */
+/** The tag on the Top matches (topMatch.ts). */
 export const TOP_MATCH = "Top match";
 
 /** What opens the reason line of a Stretch label, before the first gap. */

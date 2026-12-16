@@ -44,15 +44,15 @@ test("a ranked closing-soon item for a hidden job goes; tracker items, applicati
 
 test("a hidden job isn't counted in the Show buttons, the work styles, the header or the overview", () => {
   const { snapshot } = withHidden(loaded(), [row(BLUEFIN)]);
-  expect(showCounts(snapshot, "", "any")).toEqual({ all: 5, newToday: 0, topOnly: 2 });
+  expect(showCounts(snapshot, "", "any")).toEqual({ all: 5, newToday: 0, topOnly: 1 });
   expect(workStyleCounts(snapshot.jobs, "").any).toBe(5);
   expect(screenSummary("jobs", snapshot)!.map((part) => part.text)).toEqual(["5 scored", "0 new today", "2 close within 30 days"]);
   expect(overviewFrom(withHidden(loaded(), [row(NORTHWIND)]).snapshot).tiles[1]).toMatchObject({ value: "78", caption: "Larkspur Health AI" });
 });
 
 test("a hidden job isn't ranked, the ranks close up, and the next job that qualifies takes its Top match tag", () => {
-  // Every job untracked, so the five highest-scored are Top matches and the sixth isn't.
-  const untracked = { ...demo, jobs: demo.jobs.map((j) => ({ ...j, tracked: null })) };
+  // Every job untracked, in a place that fits and with no pay listed, so the five highest-scored are Top matches and the sixth isn't.
+  const untracked = { ...demo, jobs: demo.jobs.map((j) => ({ ...j, tracked: null, locationVerdict: "PASS" as const, pay: null })) };
   const before = filterAndSortJobs(untracked, NO_FILTERS);
   expect(before.map(({ rank, top }) => [rank, top])).toEqual([[1, true], [2, true], [3, true], [4, true], [5, true], [6, false]]);
   const after = filterAndSortJobs(withHidden(loaded(untracked), [row(NORTHWIND)]).snapshot, NO_FILTERS);

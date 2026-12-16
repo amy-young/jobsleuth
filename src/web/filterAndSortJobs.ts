@@ -2,6 +2,7 @@ import type { IsoDate, Job, Pay } from "../shared/snapshot";
 import { descending } from "./compare";
 import { ARRANGEMENT_WORDS, arrangementOf } from "./location";
 import { rankJobs } from "./rankJobs";
+import { TOP_MATCH_RULE, topMatches } from "./topMatch";
 
 // The match list's search, Work style choice, Show buttons (New today, Top matches) and sort, as one plain function the
 // screen renders from, with the choices' options, counts and wording.
@@ -109,17 +110,11 @@ export function matchFiltersFrom(value: unknown): MatchFilters {
   };
 }
 
-/** How many jobs carry the Top match tag. */
-export const TOP_MATCH_COUNT = 5;
-
 /** A job with its fit rank: its place in the whole snapshot by fit, whatever the search, work style, Show or sort. */
 export interface RankedJob {
   job: Job;
   rank: number;
-  /**
-   * Whether it is a Top match: one of the TOP_MATCH_COUNT highest-scored jobs not tracked as an application, in the
-   * same fit order as the rank (equal scores keep snapshot order), whatever the search, work style, Show or sort.
-   */
+  /** Whether it is a Top match (topMatches, over the whole snapshot), whatever the search, work style, Show or sort. */
   top: boolean;
 }
 
@@ -169,12 +164,8 @@ export type MatchSource = { jobs: readonly Job[]; today: IsoDate };
 
 /** Every job in fit order with its rank and Top match tag, worked out over the whole snapshot. */
 function rankAll(jobs: readonly Job[]): RankedJob[] {
-  let tops = 0;
-  return rankJobs(jobs).map((job, i) => {
-    const top = tops < TOP_MATCH_COUNT && job.score !== null && job.tracked === null;
-    if (top) tops++;
-    return { job, rank: i + 1, top };
-  });
+  const tops = new Set(topMatches(jobs));
+  return rankJobs(jobs).map((job, i) => ({ job, rank: i + 1, top: tops.has(job) }));
 }
 
 /** The ranked jobs the search and the work style leave, in fit order. */
@@ -188,7 +179,8 @@ function found(snapshot: MatchSource, query: string, workStyle: WorkStyle): Rank
  * Search ignores case, punctuation and extra spaces (searchText); the work style keeps only the jobs fitsWorkStyle allows; New today keeps only
  * the jobs isNewToday allows and Top matches only the Top matches, each narrowing with the rest.
  * Pay sorts by the top of the posted pay, newest by posted date; in every sort, ties keep fit order. Under Fits my
- * location rules with the Fit sort, remote jobs come first, then the rest, each in fit order.
+ * location rules with the Fit sort, remote jobs come first, then the rest, each in fit order. Under Top matches with the
+ * Fit sort, the cards come in Top match order (topMatches) instead.
  * The rank and the Top match tag are worked out over the whole snapshot before anything is filtered.
  */
 export function filterAndSortJobs(snapshot: MatchSource, filters: MatchFilters): RankedJob[] {
@@ -197,7 +189,10 @@ export function filterAndSortJobs(snapshot: MatchSource, filters: MatchFilters):
   );
   if (filters.sort === "pay") shown.sort((a, b) => descending(payTop(a.job.pay), payTop(b.job.pay)));
   if (filters.sort === "newest") shown.sort((a, b) => descending(postedKey(a.job.postedDate), postedKey(b.job.postedDate)));
-  if (filters.sort === "fit" && filters.workStyle === "fits") shown.sort((a, b) => Number(isRemote(b.job)) - Number(isRemote(a.job)));
+  if (filters.sort === "fit" && filters.topOnly) {
+    const order = topMatches(snapshot.jobs);
+    shown.sort((a, b) => order.indexOf(a.job) - order.indexOf(b.job));
+  } else if (filters.sort === "fit" && filters.workStyle === "fits") shown.sort((a, b) => Number(isRemote(b.job)) - Number(isRemote(a.job)));
   return shown;
 }
 
@@ -242,7 +237,7 @@ export function clearMatchFilters(filters: MatchFilters): MatchFilters {
 /**
  * What the list says when nothing is left to show: names the Show buttons, the search and the work style when they
  * narrow it ("No Top matches new today for “…” that are remote."), or says where work style comes from when the chosen
- * one looks for an arrangement no job states (see hasArrangements).
+ * one looks for an arrangement no job states (see hasArrangements). Under Top matches it then says what qualifies.
  */
 export function noMatchesText(filters: MatchFilters, arranged = true): string {
   if (seeksMissingArrangement(filters, arranged)) return WORK_STYLE_NOTE;
@@ -254,5 +249,6 @@ export function noMatchesText(filters: MatchFilters, arranged = true): string {
     query ? `for “${query}”` : "",
     WORK_STYLES.find((w) => w.key === filters.workStyle)?.phrase ?? "",
   ];
-  return `No ${parts.filter(Boolean).join(" ")}.`;
+  const none = `No ${parts.filter(Boolean).join(" ")}.`;
+  return filters.topOnly ? `${none} ${TOP_MATCH_RULE}` : none;
 }

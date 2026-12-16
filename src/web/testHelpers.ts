@@ -56,3 +56,10 @@ export function absentWord(s: Snapshot): string {
   if (json.includes(word) || reportFor(word) !== null) throw new Error(`${word} is in the snapshot`);
   return word;
 }
+
+/**
+ * The fit verdict AI Job Search gives a score (75, 60, 45 and 30 start Strong, Good, Moderate and Weak Fit), so a test
+ * job built from a score reads as a real one does.
+ */
+export const verdictFor = (score: number | null): string | null =>
+  score === null ? null : score >= 75 ? "Strong Fit" : score >= 60 ? "Good Fit" : score >= 45 ? "Moderate Fit" : score >= 30 ? "Weak Fit" : "Poor Fit";
