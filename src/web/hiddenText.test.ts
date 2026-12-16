@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { OFFERED_WHYS } from "../shared/hidden";
-import { afterPutBackFocus, hiddenWhen, notForMeLabel, undoStands, whyLine, whyToSave } from "./hiddenText";
+import { afterPutBackFocus, hiddenWhen, notForMeLabel, undoStands, whyFromForm, whyLine } from "./hiddenText";
 import { fixture } from "./testHelpers";
 
 const demo = fixture("demo-snapshot.json");
@@ -34,13 +34,23 @@ test("the Undo notice stands only while its job isn't visible again, however it 
   expect(undoStands(hidden!.id, demo.jobs)).toBe(false);
 });
 
+/** The form as Done hands it over: a `choices` entry per box checked, in the form's order, and the words. */
+const form = (choices: readonly string[], words: string) => {
+  const data = new FormData();
+  for (const choice of choices) data.append("choices", choice);
+  data.append("words", words);
+  return data;
+};
+
 test("Done saves every choice checked and the trimmed words, and nothing when neither was given", () => {
-  expect(whyToSave([], "")).toBeNull();
-  expect(whyToSave([], "  \n ")).toBeNull();
-  expect(whyToSave(["company"], "")).toEqual({ choices: ["company"], words: null });
-  expect(whyToSave(["office_days", "pay_low"], " Five days. ")).toEqual({ choices: ["office_days", "pay_low"], words: "Five days." });
-  expect(whyToSave(OFFERED_WHYS, "")).toEqual({ choices: [...OFFERED_WHYS], words: null });
-  expect(whyToSave([], "  Five days in the office.  ")).toEqual({ choices: [], words: "Five days in the office." });
+  expect(whyFromForm(form([], ""))).toBeNull();
+  expect(whyFromForm(form([], "  \n "))).toBeNull();
+  expect(whyFromForm(form(["company"], ""))).toEqual({ choices: ["company"], words: null });
+  expect(whyFromForm(form(["office_days", "pay_low", "role_kind"], " Five days. "))).toEqual({ choices: ["office_days", "pay_low", "role_kind"], words: "Five days." });
+  expect(whyFromForm(form(OFFERED_WHYS, ""))).toEqual({ choices: [...OFFERED_WHYS], words: null });
+  expect(whyFromForm(form([], "  Five days in the office.  "))).toEqual({ choices: [], words: "Five days in the office." });
+  // Only what the form offers: an unknown value, or a key saved before check all that apply, is dropped.
+  expect(whyFromForm(form(["seniority", "later_choice", "location", "other"], ""))).toEqual({ choices: ["seniority", "other"], words: null });
 });
 
 test("what didn't work reads as every choice's words, then the owner's words in quotes, or either alone", () => {

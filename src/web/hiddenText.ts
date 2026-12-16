@@ -1,4 +1,4 @@
-import { HIDE_REASONS, type HideReason, type HideWhy, WHY_CHOICES, type WhyChoice } from "../shared/hidden";
+import { HIDE_REASONS, type HideReason, type HideWhy, isOfferedWhy, WHY_CHOICES } from "../shared/hidden";
 import type { Job } from "../shared/snapshot";
 import { formatExportTime } from "./formatSnapshotDate";
 
@@ -23,10 +23,14 @@ export const hiddenName = (job: Job) => `${job.company} — ${job.title}`;
 /** The card's Not for me button's name: its words first, then which job. */
 export const notForMeLabel = (job: Job) => `${NOT_FOR_ME}: ${hiddenName(job)}`;
 
-/** What Done saves: the choices checked and the trimmed words, or null when there are neither, and Done just closes the box. */
-export function whyToSave(choices: readonly WhyChoice[], words: string): HideWhy | null {
-  const said = words.trim() || null;
-  return choices.length === 0 && said === null ? null : { choices: [...choices], words: said };
+/**
+ * What Done saves, read from the form: every offered choice checked, in the form's order, and the trimmed words; null
+ * when there are neither, and Done just closes the box.
+ */
+export function whyFromForm(data: FormData): HideWhy | null {
+  const choices = data.getAll("choices").filter(isOfferedWhy);
+  const said = String(data.get("words") ?? "").trim() || null;
+  return choices.length === 0 && said === null ? null : { choices, words: said };
 }
 
 /** What didn't work, as Hidden jobs shows it: `The company, Pay too low: “…”`, or either part alone. */

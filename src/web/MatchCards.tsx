@@ -1,12 +1,12 @@
 import { type FormEvent, type MutableRefObject, type RefObject, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { HIDE_REASONS, type HideReason, isOfferedWhy, OFFERED_WHYS, WHY_CHOICES, WHY_WORDS_MAX } from "../shared/hidden";
+import { HIDE_REASONS, type HideReason, OFFERED_WHYS, WHY_CHOICES, WHY_WORDS_MAX } from "../shared/hidden";
 import type { IsoDate, Job, PostingFinding, Snapshot } from "../shared/snapshot";
 import { FitChip, PayChip, PlaceLine, ScoreChip } from "./chips";
 import { FIT_HINT, fitLabel, TOP_MATCH } from "./fit";
 import type { RankedJob } from "./filterAndSortJobs";
 import { hideMatch, noteWhy, putBack } from "./hiddenClient";
-import { DONE, hiddenNotice, NOT_FOR_ME, notForMeLabel, REMEMBER, SKIP, UNDO, undoStands, WHY_QUESTION, WHY_SAVED, WHY_WORDS_LABEL, whyToSave } from "./hiddenText";
+import { DONE, hiddenNotice, NOT_FOR_ME, notForMeLabel, REMEMBER, SKIP, UNDO, undoStands, WHY_QUESTION, WHY_SAVED, WHY_WORDS_LABEL, whyFromForm } from "./hiddenText";
 import { JobDetails } from "./JobDetails";
 import { postedAgeText } from "./postedAge";
 import { type RunState, useRun } from "./RunContext";
@@ -143,8 +143,7 @@ export function MatchCards({
     undoRef.current?.focus();
   };
   const saveWhy = async (job: Job, form: HTMLFormElement) => {
-    const data = new FormData(form);
-    const why = whyToSave(data.getAll("choices").filter(isOfferedWhy), String(data.get("words") ?? ""));
+    const why = whyFromForm(new FormData(form));
     if (why === null) return closeWhy(false);
     const done = await noteWhy(job.id, why);
     if ("problem" in done) {
