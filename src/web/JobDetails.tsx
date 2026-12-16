@@ -13,6 +13,7 @@ import { HIDE_CLOSED, NOT_FOR_ME } from "./hiddenText";
 import { FLAGGED_POSTING, FOUND_HEADING } from "./uncheckedText";
 
 // The content of a job's details dialog, in the order design-reference/README.md ("Details dialog") lays out.
+// The posting link follows Location, so it shows without scrolling when the dialog opens.
 // Every snapshot string is React text; the only attribute that takes one is the posting link's href, through PostingLink.
 // Then Apply, which starts an Apply run for this match, and last "Not for me" and "This job is closed", each of which
 // hides it for that reason (`onHide`, from MatchCards, answers why not, or null once it is hidden).
@@ -62,6 +63,9 @@ export function JobDetails({
         <PlaceLine job={job} />
         {reason && <p>{reason}</p>}
       </section>
+      <p className="posting">
+        <PostingLink url={job.url} />
+      </p>
       {language && (
         <section>
           <h4>Language</h4>
@@ -88,9 +92,6 @@ export function JobDetails({
         <List heading="Strengths" items={job.strengths} />
         <List heading="Gaps" items={job.gaps} />
       </div>
-      <p className="posting">
-        <PostingLink url={job.url} />
-      </p>
       <ApplyToMatch job={job} />
       <p className="hidejob">
         <HideMatch key={`${job.id} not_for_me`} job={job} reason="not_for_me" label={NOT_FOR_ME} onHide={onHide} />

@@ -376,7 +376,7 @@ dialog::backdrop{background:#11132a88}
 #detail h2{margin:12px 0}
 #detail h4{margin:18px 0 6px}
 #detail .posting{margin-top:18px}
-/* Apply, under the posting line: a row like .runbar, with the reason it is off in muted text beside it. "Not for me"
+/* Apply, under strengths and gaps: a row like .runbar, with the reason it is off in muted text beside it. "Not for me"
    and "This job is closed" (.hidejob, .secondary buttons) are the same row under it, each with a refusal beside it. */
 #detail .apply,#detail .hidejob{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:18px 0 0;color:var(--muted);font-size:14px}
 #detail .hidejob{margin-top:12px}

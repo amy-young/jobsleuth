@@ -27,16 +27,32 @@ test("the demo's top job shows its details in the README order, with a safe post
     "<h4>Location</h4>",
     '</svg>United States</span><span class="flag good"><svg class="ico"',
     "</svg>Fits your location rules</span>",
+    `<a href="${top.url}" target="_blank" rel="noopener noreferrer">View posting</a>`,
     '<div class="sg"><h4>Strengths</h4><ul>',
     `<li>${top.strengths[0]!.replace(/'/g, "&#x27;")}</li>`,
     `<h4>Gaps</h4><ul><li>${top.gaps[0]}</li></ul>`,
-    `<a href="${top.url}" target="_blank" rel="noopener noreferrer">View posting</a>`,
   ];
   const positions = parts.map((part) => html.indexOf(part));
   expect(parts.filter((_, i) => positions[i]! < 0)).toEqual([]);
   expect(positions).toEqual([...positions].sort((a, b) => a - b));
   expect(html).not.toContain("<h4>Language</h4>");
   expect(showsRawCode(html)).toBe(false);
+});
+
+test("the posting line, link or text, comes once after Location and before Language, Posting check and Strengths", () => {
+  const finding = { jobId: top.id, found: ["hidden text"], checkedAt: "2026-12-01T10:00:00.000Z" };
+  for (const url of [top.url, "javascript:alert(1)", null]) {
+    const html = renderToStaticMarkup(
+      createElement(JobDetails, { job: job({ url, languageFlag: { note: "Requires German" } }), targets: demo.targets, today: demo.today, finding, onHide: async () => null }),
+    );
+    expect(html.split('<p class="posting">').length - 1).toBe(1);
+    const at = (part: string) => html.indexOf(part);
+    const posting = at('<p class="posting">');
+    expect(at("<h4>Location</h4>")).toBeLessThan(posting);
+    for (const later of ["<h4>Language</h4>", "<h4>Posting check</h4>", "<h4>Strengths</h4>"]) {
+      expect(at(later)).toBeGreaterThan(posting);
+    }
+  }
 });
 
 test("empty strengths and gaps each say None listed", () => {
