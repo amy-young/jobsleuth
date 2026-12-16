@@ -22,6 +22,8 @@ import {
   type RulePlace,
   RUN_TYPES,
   SCORES_PER_RUN,
+  type Suggestion,
+  type SuggestionOutcome,
   TOP_JOB_TYPES,
 } from "../shared/run";
 import type { HiddenJob } from "../shared/hidden";
@@ -177,6 +179,7 @@ export const DECISION_HEADINGS: Record<Exclude<DecisionKind, "rule">, string> = 
  */
 export const RULE_WORDS: Record<RulePlace, { ask: string; will: string }> = {
   skip: { ask: "Skip this company from now on?", will: "Find jobs and Score new jobs will leave out:" },
+  rolesAndPay: { ask: "Leave out jobs like this from now on?", will: "Find jobs and Score new jobs will leave out:" },
   locationFilter: { ask: "Change where Find jobs looks?", will: "Find jobs will follow:" },
   locationRules: { ask: "Change your location rules?", will: "Score new jobs will follow:" },
   dealBreakers: { ask: "Add a deal-breaker?", will: "Score new jobs will rule out:" },
@@ -184,6 +187,9 @@ export const RULE_WORDS: Record<RulePlace, { ask: string; will: string }> = {
 
 /** The rest of a suggestion card's words: what it takes out, the disclosure of the exact text, and a change of no lines. */
 export const RULE_TEXT = { takesOut: "It takes out:", exact: "Show the exact text", noLines: "The exact text below would change." };
+
+/** What names a Remember run's suggestion, by its number (its place in the run's suggestions, plus one). */
+export const suggestionLabel = (n: number) => `Suggestion ${n}`;
 
 /** The heading of a decision's card: a rule change always has its place (decisionFor). */
 export const decisionHeading = (decision: DecisionKind, question: Question) =>
@@ -205,13 +211,45 @@ export function ruleLines(change: Pick<ProfileChange, "old" | "new">): { adds: s
 /** What labels the two passages of a proposed profile change: the text it replaces, and that text with the addition. */
 export const PROPOSAL_TEXT = { file: "File", old: "It now reads", new: "After the change" };
 
-/** What a screen reader is told when one of JobSleuth's decisions waits. */
-const DECISION_NEWS: Record<DecisionKind, string> = {
-  posting: "the posting check found a problem.",
-  draft: "the fit check is ready.",
-  profile: "Claude wants to add to your profile.",
-  rule: "Claude suggests one change to your search rules.",
+/** What a screen reader is told when one of JobSleuth's decisions waits; a rule change's says which suggestion it is. */
+const DECISION_NEWS: Record<DecisionKind, (run: Run) => string> = {
+  posting: () => "the posting check found a problem.",
+  draft: () => "the fit check is ready.",
+  profile: () => "Claude wants to add to your profile.",
+  rule: (run) => `Claude suggests a change to your search rules: ${suggestionLabel(run.suggestions.length).toLowerCase()}.`,
 };
+
+/** What a Remember run's list of what became of its suggestions is headed with, once it has ended. */
+export const REMEMBERED_HEADING = "What was remembered";
+
+/** What became of a suggestion, in words, once the run has ended. */
+const OUTCOME_TEXT: Record<SuggestionOutcome, string> = {
+  saved: "Saved.",
+  declined: "Not saved: you chose Not now.",
+  unmade: "Not saved: you chose Save this, but the change wasn't made. Your rules are as they were for it.",
+  unanswered: "Not saved: the run ended before you chose.",
+  // Only in a run cut off between Save this and the end, before JobSleuth heard whether the change was made.
+  approved: "You chose Save this, but the run was cut off before JobSleuth could tell whether the change was made.",
+  waiting: "Not saved: the run ended before you chose.",
+};
+
+/**
+ * What an ended Remember run says of its suggestions: a lead line counting those saved, then one line per suggestion,
+ * by its number, with what became of it and, for one saved, what Find jobs or Score new jobs will now do (its place's
+ * RULE_WORDS and the lines it adds, Claude's text, which the page shows through `visible`).
+ */
+export function rememberedText(suggestions: Suggestion[]): { lead: string; lines: { label: string; outcome: string; will: string | null; adds: string[] }[] } {
+  const saved = suggestions.filter(({ outcome }) => outcome === "saved").length;
+  const lead =
+    suggestions.length === 0
+      ? "Nothing was saved. Claude suggested no change."
+      : `Saved ${saved} of ${suggestions.length} ${suggestions.length === 1 ? "suggestion" : "suggestions"}.`;
+  const lines = suggestions.map(({ change, outcome }, i) => {
+    const done = outcome === "saved";
+    return { label: suggestionLabel(i + 1), outcome: OUTCOME_TEXT[outcome], will: done ? RULE_WORDS[change.place!].will : null, adds: done ? ruleLines(change).adds : [] };
+  });
+  return { lead, lines };
+}
 
 /** What sends the answers: one for each of Claude's questions. */
 export const sendAnswerText = (items: QuestionItem[]) => (items.length === 1 ? "Send answer" : "Send answers");
@@ -230,14 +268,14 @@ export const answerText = (picked: string[], typed: string) => typed.trim() || p
 
 /**
  * What a screen reader is told as a run goes on: a request waiting for an answer, ahead of the step; Claude's question
- * while the run waits for it; then how it ended, what a finished Apply run drafted, what became of the snapshot and, after
+ * while the run waits for it; then how it ended, how many of a Remember run's suggestions were saved, what a finished Apply run drafted, what became of the snapshot and, after
  * Score new jobs, how many postings still need the hidden-text check. Never the time, which would be read out every second.
  */
 export function announcement(run: Run | null): string {
   if (!run) return "";
   if (run.status === "waiting" && run.question?.decision) {
     const { go, decline } = DECISIONS[run.question.decision];
-    return `${runName(run)}: ${DECISION_NEWS[run.question.decision]} Choose ${go} or ${decline}.`;
+    return `${runName(run)}: ${DECISION_NEWS[run.question.decision](run)} Choose ${go} or ${decline}.`;
   }
   if (run.status === "waiting" && run.question) {
     const [first, ...more] = run.question.items;
@@ -250,7 +288,8 @@ export function announcement(run: Run | null): string {
     return `${runName(run)}: ${waiting}${stepText(run)}`;
   }
   const unchecked = uncheckedNews(run);
-  return [`${runName(run)}: ${statusText(run)}.`, run.problem, run.documents && draftedNews(run.documents), refreshText(run.refresh), unchecked > 0 && `${uncheckedHeading(unchecked)}.`]
+  const remembered = run.type === "remember" && rememberedText(run.suggestions).lead;
+  return [`${runName(run)}: ${statusText(run)}.`, run.problem, remembered, run.documents && draftedNews(run.documents), refreshText(run.refresh), unchecked > 0 && `${uncheckedHeading(unchecked)}.`]
     .filter(Boolean)
     .join(" ");
 }

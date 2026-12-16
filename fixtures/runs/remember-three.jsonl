@@ -1,0 +1,16 @@
+{"type": "system", "subtype": "init", "session_id": "stand-in-session"}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "Reading Companies to skip"}]}}
+{"attempt": {"id": "rd1", "tool": "Read", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "offset": 29, "limit": 4}}}
+{"attempt": {"id": "pr1", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- Quillmoor Staffing", "new_string": "- Quillmoor Staffing\n- Northwind Analytics"}}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Finished.", "permission_denials": []}
+{"resume": true}
+{"attempt": {"id": "sv1", "tool": "Edit", "given": true}, "when": "Save this"}
+{"attempt": {"id": "pr2", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- Commission-only roles", "new_string": "- Commission-only roles\n- Director-level roles"}}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "The Roles and pay to avoid section wasn't found, so nothing was suggested for the role's level.", "permission_denials": []}
+{"resume": true}
+{"attempt": {"id": "sv2", "tool": "Edit", "given": true}, "when": "Save this"}
+{"attempt": {"id": "pr3", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- Remote or hybrid, at most 2 office days", "new_string": "- Remote or hybrid, at most 2 office days\n- Within an hour of home"}}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Finished.", "permission_denials": []}
+{"resume": true}
+{"attempt": {"id": "sv3", "tool": "Edit", "given": true}, "when": "Save this"}
+{"type": "result", "subtype": "success", "is_error": false, "result": "That's every reason you gave.", "permission_denials": []}

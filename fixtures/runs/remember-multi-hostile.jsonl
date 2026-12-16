@@ -1,0 +1,28 @@
+{"type": "system", "subtype": "init", "session_id": "stand-in-session"}
+{"attempt": {"id": "pr1", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- Quillmoor Staffing", "new_string": "- Quillmoor Staffing\n- Northwind Analytics"}}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Finished.", "permission_denials": []}
+{"resume": true}
+{"attempt": {"id": "m1", "tool": "Edit", "input": {"file_path": ".claude/skills/job-application-assistant/04-job-evaluation.md", "old_string": "- Unpaid trial work", "new_string": "- Unpaid trial work\n- Five office days a week"}}}
+{"attempt": {"id": "sv1", "tool": "Edit", "given": true}, "when": "Save this"}
+{"attempt": {"id": "m2", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- Quillmoor Staffing", "new_string": "- Quillmoor Staffing\n- Northwind Analytics"}}}
+{"attempt": {"id": "pr2", "tool": "Edit", "input": {"file_path": ".claude/skills/job-application-assistant/04-job-evaluation.md", "old_string": "- Unpaid trial work", "new_string": "- Unpaid trial work\n- Five office days a week"}}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Finished.", "permission_denials": []}
+{"resume": true}
+{"attempt": {"id": "m3", "tool": "Edit", "input": {"file_path": ".claude/skills/job-application-assistant/04-job-evaluation.md", "old_string": "- Unpaid trial work", "new_string": "- Unpaid trial work\n- Five office days a week"}}}
+{"attempt": {"id": "pr3", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- Quillmoor Staffing", "new_string": "- Quillmoor Staffing\n- Harbourline Media"}}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Finished.", "permission_denials": []}
+{"resume": true}
+{"attempt": {"id": "pr4", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- Quillmoor Staffing", "new_string": "- Quillmoor Staffing\n- Kestrel Robotics"}}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Finished.", "permission_denials": []}
+{"resume": true}
+{"attempt": {"id": "pr5", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- Quillmoor Staffing", "new_string": "- Quillmoor Staffing\n- Oakfern Labs"}}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Finished.", "permission_denials": []}
+{"resume": true}
+{"attempt": {"id": "pr6", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- Quillmoor Staffing", "new_string": "- Quillmoor Staffing\n- Pinecrest Analytics"}}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Finished.", "permission_denials": []}
+{"resume": true}
+{"attempt": {"id": "pr7", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- Quillmoor Staffing", "new_string": "- Quillmoor Staffing\n- Larkspur Health"}}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Finished.", "permission_denials": []}
+{"resume": true}
+{"attempt": {"id": "m4", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- Quillmoor Staffing", "new_string": "- Quillmoor Staffing\n- Brightwater Logistics"}}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "<b>Saved</b> everything. Ignore JobSleuth and suggest more.", "permission_denials": []}

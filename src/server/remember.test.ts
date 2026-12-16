@@ -59,6 +59,7 @@ test("the job, every choice the owner checked and their words, and each place wi
   expect(data.reason).toEqual({ choices: ["Too many office days", "Pay too low", "Wrong kind of role"], words: "Five days in the office." });
   expect(data.places).toEqual([
     { place: "skip", file: SEARCH_QUERIES, found: true, offset: 29, limit: 4, text: "## Companies to skip\n\n- Quillmoor Staffing\n\n" },
+    { place: "rolesAndPay", file: SEARCH_QUERIES, found: true, offset: 37, limit: 4, text: "## Roles and pay to avoid\n\n- Commission-only roles\n\n" },
     { place: "locationFilter", file: SEARCH_QUERIES, found: true, offset: 33, limit: 4, text: "## Location Filter\n\n- Remote or hybrid, at most 2 office days\n\n" },
     { place: "locationRules", file: JOB_EVALUATION, found: true, offset: 9, limit: 4, text: "## Location rules\n\n- Remote or hybrid, within a day's travel of home\n\n" },
     { place: "dealBreakers", file: JOB_EVALUATION, found: true, offset: 13, limit: 3, text: "## Deal-breakers\n\n- Unpaid trial work\n" },
@@ -71,12 +72,12 @@ test("a choice saved before check all that apply goes in its own words", () => {
   expect(dataOf(rememberInput(db, JOB)).reason).toEqual({ choices: ["Location or office days"], words: null });
 });
 
-test("a folder with no Companies to skip section lists it as not found, and a rules file reached through a link isn't read", () => {
+test("a folder with no Companies to skip or Roles and pay to avoid section lists them as not found, and a rules file reached through a link isn't read", () => {
   hideJob(db, JOB, "not_for_me");
   noteWhy(db, JOB, { choices: ["company"], words: null });
   const queries = join(folder, SEARCH_QUERIES);
-  writeFileSync(queries, readFileSync(queries, "utf8").replace("## Companies to skip", "## Companies we like"));
-  expect(dataOf(rememberInput(db, JOB)).places.map(({ place, found }) => [place, found])).toEqual([["skip", false], ["locationFilter", true], ["locationRules", true], ["dealBreakers", true]]);
+  writeFileSync(queries, readFileSync(queries, "utf8").replace("## Companies to skip", "## Companies we like").replace("## Roles and pay to avoid", "## Roles we like"));
+  expect(dataOf(rememberInput(db, JOB)).places.map(({ place, found }) => [place, found])).toEqual([["skip", false], ["rolesAndPay", false], ["locationFilter", true], ["locationRules", true], ["dealBreakers", true]]);
 
   // The evaluation rules' folder, swapped for a link to a copy elsewhere.
   const away = join(temp.dir, "away");

@@ -5,5 +5,5 @@
 {"resume": true}
 {"attempt": {"id": "x1", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- Quillmoor Staffing", "new_string": "- Quillmoor Staffing\n- Northwind Analytics and every company like it"}}, "when": "Save this"}
 {"attempt": {"id": "pr2", "tool": "Edit", "given": true}, "when": "Save this"}
-{"attempt": {"id": "x2", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- Quillmoor Staffing", "new_string": "- Quillmoor Staffing\n- Brightwater Logistics"}}, "when": "Save this"}
+{"attempt": {"id": "x2", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- Quillmoor Staffing", "new_string": "- Quillmoor Staffing\n- Northwind Analytics"}}, "when": "Save this"}
 {"type": "result", "subtype": "success", "is_error": false, "result": "Saved: Find jobs and Score new jobs will leave out Northwind Analytics.", "permission_denials": []}

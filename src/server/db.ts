@@ -5,7 +5,23 @@ import { localDate } from "../shared/localDate";
 import { DOCUMENT_KINDS, type DocumentKind } from "../shared/documents";
 import { type CheckResult, isCheckResult } from "../shared/closedCheck";
 import { HIDE_REASONS, type HideReason, type HideWhy, isHideReason, isWhyChoice, type WhyChoice } from "../shared/hidden";
-import { DECISIONS, decisionFor, HISTORY_LENGTH, isDrafted, isRulePlace, type PastRun, type Question, REFUSAL_REASONS, type Refusal, type Run, type RunDocuments, UNENDED } from "../shared/run";
+import {
+  DECISIONS,
+  decisionFor,
+  HISTORY_LENGTH,
+  isDrafted,
+  isRulePlace,
+  type PastRun,
+  type ProfileChange,
+  type Question,
+  REFUSAL_REASONS,
+  type Refusal,
+  type Run,
+  type RunDocuments,
+  type Suggestion,
+  SUGGESTION_OUTCOMES,
+  UNENDED,
+} from "../shared/run";
 import { sessionId } from "./claudeStream";
 import type { StoredCheck } from "./postingChecks";
 import { PROFILE_FILES, RULE_PLACES } from "./runPolicy";
@@ -39,10 +55,11 @@ export function openDb(path: string): Database {
   );`);
   // Added later, for a run waiting at Claude's question: the conversation to resume, and the question as JSON; once
   // the owner chose Draft it in an Apply run, the draft's files already there then, as JSON, which a waiting run
-  // carries on with; the CV and cover letter a finished Apply run drafted (Run.documents), as JSON; and what Claude
-  // asked to do and was refused (Run.refused), as JSON.
+  // carries on with; the CV and cover letter a finished Apply run drafted (Run.documents), as JSON; what Claude
+  // asked to do and was refused (Run.refused), as JSON; and what became of each change a Remember run suggested
+  // (Run.suggestions), as JSON.
   const columns = new Set((db.query("PRAGMA table_info(runs)").all() as { name: string }[]).map((column) => column.name));
-  for (const [column, type] of [["session", "TEXT"], ["question", "TEXT"], ["drafting", "TEXT"], ["documents", "TEXT"], ["refused", "TEXT"]]) {
+  for (const [column, type] of [["session", "TEXT"], ["question", "TEXT"], ["drafting", "TEXT"], ["documents", "TEXT"], ["refused", "TEXT"], ["suggestions", "TEXT"]]) {
     if (!columns.has(column!)) db.exec(`ALTER TABLE runs ADD COLUMN ${column} ${type};`);
   }
   // The jobs hidden from Job matches, by job id, with why (a key of HIDE_REASONS in src/shared/hidden.ts, kept as text
@@ -220,9 +237,10 @@ export function summarizeEvents(
 export function saveRun(db: Database, run: Run, session: string | null = null): void {
   try {
     db.query(
-      `INSERT INTO runs (id, type, focus, status, started_at, ended_at, summary, problem, session, question, drafting, documents, refused) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO runs (id, type, focus, status, started_at, ended_at, summary, problem, session, question, drafting, documents, refused, suggestions) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET status = excluded.status, ended_at = excluded.ended_at, summary = excluded.summary, problem = excluded.problem,
-         session = excluded.session, question = excluded.question, drafting = excluded.drafting, documents = excluded.documents, refused = excluded.refused`,
+         session = excluded.session, question = excluded.question, drafting = excluded.drafting, documents = excluded.documents, refused = excluded.refused,
+         suggestions = excluded.suggestions`,
     ).run(
       run.id,
       run.type,
@@ -237,6 +255,7 @@ export function saveRun(db: Database, run: Run, session: string | null = null): 
       run.drafting && JSON.stringify(run.drafting),
       run.documents && JSON.stringify(run.documents),
       JSON.stringify(run.refused),
+      JSON.stringify(run.suggestions),
     );
   } catch (err) {
     console.error("JobSleuth couldn't save the run:", err);
@@ -254,12 +273,14 @@ type RunRow = {
   problem: string | null;
   documents: string | null;
   refused: string | null;
+  suggestions: string | null;
 };
 
 /**
  * The run left waiting at a question when JobSleuth last closed, with its conversation; null when there is none. One
- * whose question or conversation can't be read can never be answered, so it is marked interrupted instead. A failed read
- * is logged, and JobSleuth starts with no run.
+ * whose question or conversation can't be read can never be answered, so it is marked interrupted instead; so is one
+ * whose suggestions can't be read, since carrying it on without them would let it suggest past its limit, or again. A
+ * failed read is logged, and JobSleuth starts with no run.
  */
 export function waitingRun(db: Database): { run: Run; session: string } | null {
   try {
@@ -277,7 +298,8 @@ function readWaitingRun(db: Database): { run: Run; session: string } | null {
   if (!row) return null;
   const session = sessionId(row.session);
   const question = readQuestion(row.question);
-  if (!session || !question) {
+  const suggestions = readSuggestions(row.suggestions);
+  if (!session || !question || !suggestions) {
     db.query("UPDATE runs SET status = 'interrupted', session = NULL, question = NULL WHERE id = ?").run(row.id);
     return null;
   }
@@ -297,6 +319,7 @@ function readWaitingRun(db: Database): { run: Run; session: string } | null {
     problem: row.problem,
     refresh: null,
     documents: null,
+    suggestions,
   };
   return { run, session };
 }
@@ -339,6 +362,33 @@ function readRefused(saved: string | null): Refusal[] {
 }
 
 /**
+ * Whether a saved change has the shape saveRun gave it: an addition to one of the profile files, or a change to one of
+ * the rule places, in that place's file.
+ */
+function isChange(change: unknown): change is ProfileChange {
+  if (typeof change !== "object" || change === null) return false;
+  const { file, place, old, new: next } = change as Record<string, unknown>;
+  const where = place === undefined ? PROFILE_FILES.includes(file as string) : isRulePlace(place) && file === RULE_PLACES[place].file;
+  return where && typeof old === "string" && typeof next === "string";
+}
+
+/**
+ * A run's saved suggestions, when they have the shape saveRun gave them: a list of rule changes, each with an outcome;
+ * none for a run saved before they were (null). Null when they can't be read.
+ */
+function readSuggestions(saved: string | null): Suggestion[] | null {
+  try {
+    const list = JSON.parse(saved ?? "[]") as unknown;
+    const fits =
+      Array.isArray(list) &&
+      list.every((one) => isChange(one?.change) && one.change.place !== undefined && (SUGGESTION_OUTCOMES as readonly unknown[]).includes(one?.outcome));
+    return fits ? (list as Suggestion[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * A saved question, when it has the shape saveRun gave it: a profile decision with an addition to one of the profile
  * files, or a rule decision with a change to one of the rule places, in that place's file.
  */
@@ -348,9 +398,7 @@ function readQuestion(saved: string | null): Question | null {
     const decision = question?.decision;
     const known = decision === undefined || (typeof decision === "string" && Object.hasOwn(DECISIONS, decision));
     const proposal = question?.proposal;
-    const { place } = proposal ?? {};
-    const where = place === undefined ? PROFILE_FILES.includes(proposal?.file as string) : isRulePlace(place) && proposal!.file === RULE_PLACES[place].file;
-    const proposed = proposal === undefined || (where && typeof proposal.old === "string" && typeof proposal.new === "string");
+    const proposed = proposal === undefined || isChange(proposal);
     const waitsFor = proposal === undefined ? undefined : decisionFor(proposal);
     const shaped = known && proposed && (decision === "profile" || decision === "rule" ? decision === waitsFor : waitsFor === undefined);
     return typeof question?.id === "string" && Array.isArray(question.items) && question.items.length > 0 && shaped ? question : null;
@@ -390,6 +438,7 @@ export function recentRuns(db: Database, limit = HISTORY_LENGTH): PastRun[] {
     problem: row.problem,
     documents: readDocuments(row.documents),
     refused: readRefused(row.refused),
+    suggestions: readSuggestions(row.suggestions) ?? [],
   }));
 }
 

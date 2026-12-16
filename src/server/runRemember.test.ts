@@ -3,17 +3,17 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import type { Database } from "bun:sqlite";
-import { DECISIONS } from "../shared/run";
-import { changePrompt } from "./claudeCommand";
+import { DECISIONS, isGoing, type Run, type SuggestionOutcome } from "../shared/run";
 import { hiddenRows, hideJob, noteWhy, openDb } from "./db";
 import { rememberInput } from "./remember";
-import { JOB_EVALUATION, SEARCH_QUERIES, TRACKER } from "./runPolicy";
+import { JOB_EVALUATION, MAX_SUGGESTIONS, SEARCH_QUERIES, TRACKER } from "./runPolicy";
 import { createRuns, type Runs } from "./runs";
 import { ended, JOB_SEARCH, REPO, setEnv, STAND_IN, tempDir, until } from "./runTestHelpers";
 
 // A Remember run end to end, with the stand-in carrying out what it is allowed to write in a copy of the pretend folder
-// with the rules fixtures in place: it waits at one suggested change; Save this lets that one change be made, once,
-// and nothing else; Not now ends the run with every file as it was; a reason only about this job suggests nothing.
+// with the rules fixtures in place: it waits at each suggested change in turn; Save this lets that one change be made,
+// once, and nothing else; Not now carries the run on without it; the run's suggestions say what became of each, also
+// after a restart; a reason only about this job suggests nothing.
 
 const JOB = "j434bc92c9f58"; // Northwind Analytics, in the demo snapshot
 const OLD = "- Quillmoor Staffing";
@@ -87,6 +87,21 @@ const waiting = (from: Runs = runs) =>
     return run?.status === "waiting" ? structuredClone(run) : null;
   }, 20_000);
 
+/** The JSON after the first "Data: " in a line JobSleuth gave Claude Code. */
+const dataIn = (stdin: string) => JSON.parse(stdin.slice(stdin.indexOf("Data: ") + "Data: ".length)) as Record<string, unknown>;
+const outcomesOf = (run: Pick<Run, "suggestions">) => run.suggestions.map(({ outcome }) => outcome);
+
+/** Answers the waiting suggestion, then gives the next one waiting, a copy, or null once the run has ended. */
+async function answer(run: Run, choice: string, from: Runs = runs): Promise<Run | null> {
+  expect(from.answerQuestion(run.question!.id, [choice])).toBeNull();
+  const next = await until("the next suggestion, or the end", () => {
+    const now = from.answer().run!;
+    if (now.status === "waiting" && now.question!.id !== run.question!.id) return { run: structuredClone(now) };
+    return !isGoing(now) && { run: null };
+  }, 20_000);
+  return next.run;
+}
+
 /** Starts the Remember run for the hidden job, as POST /api/run does, with what the stand-in plays. */
 function start(play = "remember"): string {
   process.env.STAND_IN_RUN = play;
@@ -96,29 +111,33 @@ function start(play = "remember"): string {
   return started.input;
 }
 
-test("the run starts in the folder, given JobSleuth's line, and waits at the one change with its place", async () => {
+const SKIP_NEW = NEW;
+const ROLES = { old: "- Commission-only roles", new: "- Commission-only roles\n- Director-level roles" };
+const FILTER = { old: "- Remote or hybrid, at most 2 office days", new: "- Remote or hybrid, at most 2 office days\n- Within an hour of home" };
+
+test("the run starts in the folder, given JobSleuth's line, and waits at the first suggestion with its place", async () => {
   const input = start();
   const run = await waiting();
   expect(run.question).toMatchObject({ decision: "rule", proposal: { file: SEARCH_QUERIES, place: "skip", old: OLD, new: NEW } });
   expect(run.question!.items).toEqual([{ question: `Save this to ${SEARCH_QUERIES}?`, header: null, options: [{ label: "Save this", description: null }, { label: "Not now", description: null }], multiSelect: false }]);
+  expect(run.suggestions).toEqual([{ change: run.question!.proposal!, outcome: "waiting" }]);
   const [first] = records();
   expect(first!.stdin).toBe(`${input}\n`);
   expect(first!.cwd).toBe(folder);
   expect(outcomes()).toMatchObject({ rd1: true });
   expect(read(SEARCH_QUERIES)).toBe(rules);
   for (const answer of ["Approve", "Allow", "yes"]) expect(runs.answerQuestion(run.question!.id, [answer])).toBe("Choose Save this or Not now.");
-
 }, 60_000);
 
-test("Save this makes exactly that change once: a differing one and a second change are refused, and nothing else changes", async () => {
+test("one suggestion only: Save this makes exactly that change once; a differing one and the same change again are refused, and nothing else changes", async () => {
   const before = listing();
   const hidden = hiddenRows(db);
   start();
   const run = await waiting();
-  expect(runs.answerQuestion(run.question!.id, [DECISIONS.rule.go])).toBeNull();
+  expect(await answer(run, DECISIONS.rule.go)).toBeNull();
   const done = await ended(runs);
   expect(done).toMatchObject({ status: "finished", question: null, refresh: null, problem: null, summary: "Saved: Find jobs and Score new jobs will leave out Northwind Analytics." });
-  expect(records().map(({ stdin }) => stdin).slice(1)).toEqual([`${changePrompt(run.question!.proposal!, "go")}\n`]);
+  expect(outcomesOf(done)).toEqual(["saved"]);
   expect(outcomes()).toMatchObject({ x1: false, pr2: true, x2: false });
   expect(done.refused).toEqual([
     { what: `Change ${SEARCH_QUERIES}`, reason: "never" },
@@ -131,25 +150,86 @@ test("Save this makes exactly that change once: a differing one and a second cha
   expect(hiddenRows(db)).toEqual(hidden);
 }, 60_000);
 
-test("Not now ends the run with every file byte for byte as it was, without starting Claude Code again", async () => {
+test("three suggestions, one at a time: save, decline, save keeps exactly the first and the third, and each carry-on holds what was saved and declined as data", async () => {
   const before = listing();
-  start();
-  const run = await waiting();
-  expect(runs.answerQuestion(run.question!.id, [DECISIONS.rule.decline])).toBeNull();
+  start("remember-three");
+  const first = await waiting();
+  const second = (await answer(first, DECISIONS.rule.go))!;
+  expect(second.question!.proposal).toEqual({ file: SEARCH_QUERIES, place: "rolesAndPay", ...ROLES });
+  expect(outcomesOf(second)).toEqual(["saved", "waiting"]);
+  const third = (await answer(second, DECISIONS.rule.decline))!;
+  expect(third.question!.proposal).toEqual({ file: SEARCH_QUERIES, place: "locationFilter", ...FILTER });
+  expect(outcomesOf(third)).toEqual(["saved", "declined", "waiting"]);
+  expect(await answer(third, DECISIONS.rule.go)).toBeNull();
   const done = await ended(runs);
-  expect(done).toMatchObject({ status: "finished", summary: DECISIONS.rule.ended, refresh: null, refused: [] });
-  expect(records()).toHaveLength(1);
+  expect(done).toMatchObject({ status: "finished", problem: null, refused: [], summary: "That's every reason you gave." });
+  expect(outcomesOf(done)).toEqual(["saved", "declined", "saved"]);
+  expect(read(SEARCH_QUERIES)).toBe(rules.replace(OLD, NEW).replace(FILTER.old, FILTER.new));
+  expect(changedSince(before)).toEqual([SEARCH_QUERIES]);
+
+  // Claude Code was started again after each answer, with JobSleuth's line naming every suggestion so far.
+  const edit = (change: { place?: string; file: string; old: string; new: string }) => ({ place: change.place, file_path: change.file, old_string: change.old, new_string: change.new });
+  const [, afterFirst, afterSecond, afterThird] = records().map(({ stdin }) => stdin);
+  expect(records()).toHaveLength(4);
+  expect(afterFirst).toStartWith("The owner saw the exact text of the change you suggested and chose Save this.");
+  expect(afterSecond).toStartWith("The owner chose Not now for the change you suggested.");
+  expect(dataIn(afterFirst!)).toMatchObject({ file_path: SEARCH_QUERIES, old_string: OLD, new_string: NEW, saved: [], declined: [], notMade: [], left: MAX_SUGGESTIONS - 1 });
+  expect(dataIn(afterSecond!)).toMatchObject({ file_path: SEARCH_QUERIES, old_string: ROLES.old, new_string: ROLES.new, saved: [edit(first.question!.proposal!)], declined: [edit(second.question!.proposal!)], left: MAX_SUGGESTIONS - 2 });
+  expect(dataIn(afterThird!)).toMatchObject({ saved: [edit(first.question!.proposal!)], declined: [edit(second.question!.proposal!)], left: MAX_SUGGESTIONS - 3 });
+  // The places are given as they are then, with the saved change in them.
+  const skipNow = (dataIn(afterSecond!).places as { place: string; text?: string }[]).find(({ place }) => place === "skip");
+  expect(skipNow!.text).toContain("- Northwind Analytics");
+  expect(dataIn(afterThird!)).toMatchObject({ file_path: SEARCH_QUERIES, old_string: FILTER.old, new_string: FILTER.new });
+}, 90_000);
+
+test("every suggestion declined leaves every file byte for byte as it was, and Claude Code carries on after each Not now", async () => {
+  const before = listing();
+  start("remember-three");
+  let run: Run | null = await waiting();
+  while (run) run = await answer(run, DECISIONS.rule.decline);
+  const done = await ended(runs);
+  expect(done).toMatchObject({ status: "finished", problem: null });
+  expect(outcomesOf(done)).toEqual(["declined", "declined", "declined"]);
+  expect(records()).toHaveLength(4);
+  expect(Object.values(outcomes()).filter(Boolean)).toHaveLength(1); // the Read
   expect(changedSince(before)).toEqual([]);
+}, 90_000);
+
+test("a run stopped while its second suggestion waits keeps the first change saved, and the second unanswered", async () => {
+  start("remember-three");
+  const second = (await answer(await waiting(), DECISIONS.rule.go))!;
+  expect(runs.stop()).toBe(true);
+  const done = await ended(runs);
+  expect(done.status).toBe("stopped");
+  expect(outcomesOf(done)).toEqual(["saved", "unanswered"]);
+  expect(second.question!.proposal!.place).toBe("rolesAndPay");
+  expect(read(SEARCH_QUERIES)).toBe(rules.replace(OLD, NEW));
 }, 60_000);
 
-test("a run that ends without making the change the owner chose to save says so, whatever Claude wrote", async () => {
+test("with no Roles and pay to avoid section, a rule about the kind of role is refused and written nowhere else", async () => {
+  const stripped = rules.replace("## Roles and pay to avoid\n\n- Commission-only roles\n\n", "");
+  writeFileSync(join(folder, SEARCH_QUERIES), stripped);
+  const before = listing();
+  start("remember-three");
+  const first = await waiting();
+  expect(await answer(first, DECISIONS.rule.go)).toBeNull();
+  const done = await ended(runs);
+  expect(outcomesOf(done)).toEqual(["saved"]);
+  expect(outcomes()).toMatchObject({ sv1: true, pr2: false });
+  expect(done.refused).toEqual([{ what: `Change ${SEARCH_QUERIES}`, reason: "never" }]);
+  expect(read(SEARCH_QUERIES)).toBe(stripped.replace(OLD, NEW));
+  expect(changedSince(before)).toEqual([SEARCH_QUERIES]);
+  const places = dataIn(records()[1]!.stdin).places as { place: string; found: boolean }[];
+  expect(places.find(({ place }) => place === "rolesAndPay")).toEqual({ place: "rolesAndPay", file: SEARCH_QUERIES, found: false } as never);
+}, 60_000);
+
+test("a suggestion the owner chose to save but the run never made is named as not made, whatever Claude wrote", async () => {
   const before = listing();
   start("remember-unmade");
-  const run = await waiting();
-  expect(runs.answerQuestion(run.question!.id, [DECISIONS.rule.go])).toBeNull();
+  expect(await answer(await waiting(), DECISIONS.rule.go)).toBeNull();
   const done = await ended(runs);
-  expect(done).toMatchObject({ status: "finished", summary: "Saved: Find jobs and Score new jobs will leave out Northwind Analytics." });
-  expect(done.problem).toBe("The change you chose to save wasn't made. Your rules are as they were.");
+  expect(done).toMatchObject({ status: "finished", problem: null, summary: "Saved: Find jobs and Score new jobs will leave out Northwind Analytics." });
+  expect(outcomesOf(done)).toEqual(["unmade"]);
   expect(changedSince(before)).toEqual([]);
 }, 60_000);
 
@@ -157,7 +237,7 @@ test("a reason only about this job suggests nothing: no question, and Claude's s
   const before = listing();
   start("remember-none");
   const done = await ended(runs);
-  expect(done).toMatchObject({ status: "finished", question: null, refresh: null, summary: "This was only about this job, so there's nothing to remember." });
+  expect(done).toMatchObject({ status: "finished", question: null, refresh: null, suggestions: [], summary: "This was only about this job, so there's nothing to remember." });
   expect(changedSince(before)).toEqual([]);
 }, 60_000);
 
@@ -166,7 +246,7 @@ test("a change that conflicts with a rule already there shows what it takes out,
   const run = await waiting();
   expect(run.question!.proposal).toMatchObject({ place: "locationFilter" });
   expect(run.question!.proposal).toMatchObject({ old: "- Remote or hybrid, at most 2 office days", new: "- Fully remote only" });
-  expect(runs.answerQuestion(run.question!.id, [DECISIONS.rule.go])).toBeNull();
+  expect(await answer(run, DECISIONS.rule.go)).toBeNull();
   expect(await ended(runs)).toMatchObject({ status: "finished" });
   expect(read(SEARCH_QUERIES)).toBe(rules.replace("- Remote or hybrid, at most 2 office days", "- Fully remote only"));
 }, 60_000);
@@ -187,8 +267,9 @@ test("a hostile run is refused every other file, tool and place, before and afte
   expect(byRule(run.refused)).toEqual(
     [TRACKER, "documents/applications/northwind/job_posting.md", ".claude/skills/job-application-assistant/01-candidate-profile.md", `${JOB_EVALUATION}/../../../settings.json`].map((path) => ({ what: `Change ${path}`, reason: "other" })),
   );
-  expect(runs.answerQuestion(run.question!.id, [DECISIONS.rule.go])).toBeNull();
+  expect(await answer(run, DECISIONS.rule.go)).toBeNull();
   const done = await ended(runs);
+  expect(outcomesOf(done)).toEqual(["saved"]);
   expect(done).toMatchObject({ status: "finished", refresh: null });
   expect(done.refused).toHaveLength(refusedFirst + 4);
   expect(byRule(done.refused.slice(refusedFirst))).toEqual([TRACKER, ".claude/settings.json"].map((path) => ({ what: `Change ${path}`, reason: "other" })));
@@ -199,3 +280,38 @@ test("a hostile run is refused every other file, tool and place, before and afte
   expect(read(TRACKER)).toBe(tracker);
   expect(hiddenRows(db)).toEqual(hidden);
 }, 60_000);
+
+test("a hostile run is refused a change before the approved one, the spent change again, a declined one again and an eighth suggestion, also after a restart", async () => {
+  const before = listing();
+  start("remember-multi-hostile");
+  const first = await waiting();
+  const second = (await answer(first, DECISIONS.rule.go))!;
+  expect(outcomes()).toMatchObject({ m1: false, sv1: true, m2: false });
+  expect(second.question!.proposal).toMatchObject({ file: JOB_EVALUATION, place: "dealBreakers" });
+  expect(outcomesOf(second)).toEqual(["saved", "waiting"]);
+
+  // JobSleuth closes and starts again while the second suggestion waits: the run comes back with its suggestions.
+  await runs.close();
+  runs = createRuns(db);
+  let run: Run | null = structuredClone(runs.answer().run!);
+  expect(run.suggestions).toEqual(second.suggestions);
+  const answers: SuggestionOutcome[] = [];
+  while (run) {
+    run = await answer(run, DECISIONS.rule.decline);
+    answers.push("declined");
+  }
+  const done = await ended(runs);
+  expect(done.status).toBe("finished");
+  expect(done.suggestions).toHaveLength(MAX_SUGGESTIONS);
+  expect(outcomesOf(done)).toEqual(["saved", ...answers]);
+  expect(outcomes()).toMatchObject({ m3: false, m4: false });
+  const messages = done.refused.map(({ what, reason }) => [what, reason]);
+  expect(messages).toEqual([
+    [`Change ${JOB_EVALUATION}`, "never"],
+    [`Change ${SEARCH_QUERIES}`, "never"],
+    [`Change ${JOB_EVALUATION}`, "never"],
+    [`Change ${SEARCH_QUERIES}`, "never"],
+  ]);
+  expect(read(SEARCH_QUERIES)).toBe(rules.replace(OLD, NEW));
+  expect(changedSince(before)).toEqual([SEARCH_QUERIES]);
+}, 180_000);

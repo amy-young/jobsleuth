@@ -20,11 +20,13 @@ import {
   runAbout,
   runName,
   sendAnswerText,
+  suggestionLabel,
   statusText,
   stepText,
   uncheckedNews,
 } from "./runText";
 import { DisallowedSteps } from "./DisallowedSteps";
+import { RememberedChanges } from "./RememberedChanges";
 import { DraftResult, RunPosting } from "./DraftResult";
 import { SummaryText } from "./SummaryText";
 import { UncheckedPostings } from "./UncheckedPostings";
@@ -215,11 +217,24 @@ function RuleSuggestion({ proposal }: { proposal: ProfileChange }) {
 /**
  * One of JobSleuth's decisions: what Claude found, whole, in a region a keyboard can scroll (the fit check's Markdown
  * built into elements by SummaryText, the posting warning as plain text, a profile change by ProposalText, a rule
- * change by RuleSuggestion under its place's question), then JobSleuth's two choices, going on first. No answer of the
- * owner's own: JobSleuth acts on the choice itself. Like a card, it never takes focus when it appears; once answered,
- * `onAnswered` moves focus on.
+ * change by RuleSuggestion under its place's question, after which suggestion of the run it is), then JobSleuth's two
+ * choices, going on first. No answer of the owner's own: JobSleuth acts on the choice itself. Like a card, it never
+ * takes focus when it appears; once answered, `onAnswered` moves focus on.
  */
-function DecisionCard({ question, decision, onSend, onAnswered }: { question: Question; decision: DecisionKind; onSend: SendAnswers; onAnswered: () => void }) {
+function DecisionCard({
+  question,
+  decision,
+  number,
+  onSend,
+  onAnswered,
+}: {
+  question: Question;
+  decision: DecisionKind;
+  /** A rule change's number in its run (the run's suggestions, the waiting one last). */
+  number: number;
+  onSend: SendAnswers;
+  onAnswered: () => void;
+}) {
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const id = useId();
@@ -234,7 +249,12 @@ function DecisionCard({ question, decision, onSend, onAnswered }: { question: Qu
     else onAnswered();
   };
   return (
-    <div className="askcard decisioncard" role="group" aria-labelledby={id}>
+    <div className="askcard decisioncard" role="group" aria-labelledby={decision === "rule" ? `${id}n ${id}` : id}>
+      {decision === "rule" && (
+        <p className="suggestionnumber" id={`${id}n`}>
+          {suggestionLabel(number)}
+        </p>
+      )}
       <h3 id={id}>{decisionHeading(decision, question)}</h3>
       {question.proposal && decision === "rule" ? (
         <RuleSuggestion proposal={question.proposal} />
@@ -260,7 +280,7 @@ function DecisionCard({ question, decision, onSend, onAnswered }: { question: Qu
 
 // The run panel: what is running (with what it is about, runAbout's, and an Apply run's posting), for how long, what is
 // waiting for the owner, its latest step and Stop; or Claude's question (or one of JobSleuth's decisions) and End run, while the run waits for an answer; then how it ended: what
-// a finished Apply run drafted (DraftResult), the quiet block of steps JobSleuth doesn't allow (DisallowedSteps, only once it has
+// a finished Apply run drafted (DraftResult), what became of a Remember run's suggestions (RememberedChanges), the quiet block of steps JobSleuth doesn't allow (DisallowedSteps, only once it has
 // ended), Claude's closing summary, what became of the snapshot, how many postings a finished Score new jobs run's snapshot still needs the
 // hidden-text check on (UncheckedPostings, through uncheckedNews) and Close. Everything Claude wrote, the focus and what the
 // owner types are React text; the summary's Markdown is built into elements (SummaryText), never parsed as HTML.
@@ -345,13 +365,21 @@ export function RunPanelView({
       {!going && <DraftResult run={run} />}
       {run.status === "running" && run.asks.map((ask) => <AskCard key={ask.id} ask={ask} onReply={onReply} onAnswered={answered} />)}
       {run.status === "waiting" && run.question?.decision && (
-        <DecisionCard key={run.question.id} question={run.question} decision={run.question.decision} onSend={onAnswerQuestion} onAnswered={() => panelRef.current?.focus()} />
+        <DecisionCard
+          key={run.question.id}
+          question={run.question}
+          decision={run.question.decision}
+          number={run.suggestions.length}
+          onSend={onAnswerQuestion}
+          onAnswered={() => panelRef.current?.focus()}
+        />
       )}
       {run.status === "waiting" && run.question && !run.question.decision && (
         <QuestionCard key={run.question.id} question={run.question} onSend={onAnswerQuestion} onAnswered={() => panelRef.current?.focus()} />
       )}
       {going && run.status !== "waiting" && <p className="step">{stepText(run)}</p>}
       {run.problem && <p>{run.problem}</p>}
+      {!going && <RememberedChanges run={run} />}
       {!going && <DisallowedSteps run={run} />}
       {run.summary && (
         <div className="summary" role="region" aria-label="Claude's summary" tabIndex={0}>

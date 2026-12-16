@@ -64,7 +64,7 @@ test("opens across several days count each day once", () => {
 
 /** A run as runs.ts keeps it; only what is saved matters here. */
 const run = (id: string, change: Partial<Run> = {}): Run => ({
-  id, type: "rank", focus: null, drafting: null, status: "finished", startedAt: at(15, 9).toISOString(), endedAt: at(15, 10).toISOString(), step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null, ...change,
+  id, type: "rank", focus: null, drafting: null, status: "finished", startedAt: at(15, 9).toISOString(), endedAt: at(15, 10).toISOString(), step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null, suggestions: [], ...change,
 });
 
 test("a database from before run history keeps its opens and gains an empty runs table", () => {
@@ -173,7 +173,7 @@ test("a run saved again replaces what was saved of it, and keeps its type, focus
   saveRun(db, run("r1", { type: "scrape", focus: "product", status: "running", endedAt: null }));
   saveRun(db, run("r1", { type: "scrape", focus: "product", status: "failed", summary: "Some of it.", problem: "It broke." }));
   expect(recentRuns(db)).toEqual([
-    { id: "r1", type: "scrape", focus: "product", status: "failed", startedAt: at(15, 9).toISOString(), endedAt: at(15, 10).toISOString(), summary: "Some of it.", problem: "It broke.", documents: null, refused: [] },
+    { id: "r1", type: "scrape", focus: "product", status: "failed", startedAt: at(15, 9).toISOString(), endedAt: at(15, 10).toISOString(), summary: "Some of it.", problem: "It broke.", documents: null, refused: [], suggestions: [] },
   ]);
 });
 
@@ -223,6 +223,33 @@ test("what a run was refused is saved with it, denied steps included; an older r
 test("a waiting run keeps what it was refused, so ending after a restart saves the whole list", () => {
   saveRun(db, run("r1", { ...WAITING, refused: REFUSED }), "s-1");
   expect(waitingRun(db)?.run.refused).toEqual(REFUSED);
+});
+
+const SKIP = { file: SEARCH_QUERIES, place: "skip" as const, old: "- Quillmoor Staffing", new: "- Quillmoor Staffing\n- Northwind Analytics" };
+const SUGGESTIONS: Run["suggestions"] = [
+  { change: SKIP, outcome: "saved" },
+  { change: { ...SKIP, place: "rolesAndPay", old: "- Commission-only roles", new: "- Commission-only roles\n- Director-level roles" }, outcome: "waiting" },
+];
+
+test("a Remember run's suggestions are saved with it, waiting or ended; an older row has none, and one in another shape is none in the history", () => {
+  const remembering = { ...WAITING, type: "remember" as const, focus: "job-1", question: { ...QUESTION, decision: "rule" as const, proposal: SUGGESTIONS[1]!.change } };
+  saveRun(db, run("waiting", { ...remembering, suggestions: SUGGESTIONS }), "s-1");
+  expect(waitingRun(db)?.run.suggestions).toEqual(SUGGESTIONS);
+  saveRun(db, run("ended", { type: "remember", suggestions: SUGGESTIONS }));
+  saveRun(db, run("old"));
+  db.query("UPDATE runs SET suggestions = NULL WHERE id = 'old'").run();
+  for (const [id, saved] of [["not-json", "["], ["object", "{}"], ["outcome", JSON.stringify([{ change: SKIP, outcome: "kept" }])], ["profile", JSON.stringify([{ change: { file: PROFILE_FILES[0], old: "a", new: "ab" }, outcome: "saved" }])]] as const) {
+    saveRun(db, run(id));
+    db.query("UPDATE runs SET suggestions = ? WHERE id = ?").run(saved, id);
+  }
+  expect(Object.fromEntries(recentRuns(db).map(({ id, suggestions }) => [id, suggestions]))).toEqual({ ended: SUGGESTIONS, old: [], "not-json": [], object: [], outcome: [], profile: [] });
+});
+
+test("a waiting Remember run whose suggestions can't be read is interrupted, so it can't carry on past its limit or suggest a change again", () => {
+  saveRun(db, run("r1", { ...WAITING, suggestions: SUGGESTIONS }), "s-1");
+  db.query("UPDATE runs SET suggestions = 'not json'").run();
+  expect(waitingRun(db)).toBeNull();
+  expect(recentRuns(db).map(({ id, status }) => [id, status])).toEqual([["r1", "interrupted"]]);
 });
 
 const BOTH = { cv: "cv/a.pdf", coverLetter: "cover_letters/a.pdf" };

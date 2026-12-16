@@ -1,9 +1,25 @@
 import type { Database } from "bun:sqlite";
 import { statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { DECISIONS, type DecisionKind, decisionFor, isGoing, type ProfileChange, type Question, type QuestionItem, type RefusalReason, type Refresh, type Run, type RunAnswer, type RunType, RUN_TYPES } from "../shared/run";
+import {
+  DECISIONS,
+  type DecisionKind,
+  decisionFor,
+  isGoing,
+  type ProfileChange,
+  type Question,
+  type QuestionItem,
+  type RefusalReason,
+  type Refresh,
+  type Run,
+  type RunAnswer,
+  type RunType,
+  RUN_TYPES,
+  type SuggestionOutcome,
+} from "../shared/run";
 import { interruptLeftovers, saveRun, waitingRun } from "./db";
 import { pageSnapshot } from "./hiddenJobs";
+import { rememberCarryOn } from "./remember";
 import { answerPrompt, changePrompt, claudeArgs, claudeProgram, decisionPrompt, EXPORTER, pythonProgram } from "./claudeCommand";
 import { type ClaudeTrouble, claudeReader, questionFrom, refusalFor, sessionId, wanted } from "./claudeStream";
 import { type Judge, openPermissions, type Reply } from "./permissionPrompt";
@@ -32,10 +48,11 @@ import { createWork, type Work } from "./work";
 // and going on at the fit check is the owner's approval for the run to write its draft (`drafting`). The third
 // decision comes from Claude's Edit of a profile file, which the policy holds as a proposal: the same wait, with the
 // exact change. Approve carries the run on with the approval of that one change (`approved`); Decline carries it on
-// without. A Remember run's one change to the search rules waits the same way: Save this carries it on with the
-// approval, and Not now ends it here, as declining the posting or fit check does. The words that carry a run on after
-// a change hold the change itself (changePrompt), since the conversation resumed has no record of the Edit; a run that
-// ends without making a change the owner approved says so (DECISIONS' `unmade`).
+// without. Each change a Remember run suggests to the search rules waits the same way, one at a time: Save this carries
+// it on with the approval, and Not now without, and the run's `suggestions` say what became of each. The words that
+// carry a run on after a change hold the change itself (changePrompt; rememberCarryOn, with every suggestion so far),
+// since the conversation resumed has no record of the Edit; an Apply run that ends without making a change the owner
+// approved says so (DECISIONS' `unmade`), and a Remember run's suggestion says `unmade`.
 
 /**
  * The command each run type gives Claude Code; a focus, or Apply's posting address, follows it after a space. Remember
@@ -90,8 +107,8 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
    * Never saved: a run that is closed while running is stopped, so nothing resumes it.
    */
   let approved: Approval | null = null;
-  /** The decision of an approval that ended unused in this run, so the run's ending says that change wasn't made. */
-  let unmade: "profile" | "rule" | null = null;
+  /** Whether a profile approval ended unused in this run, so the run's ending says that change wasn't made. */
+  let unmade = false;
   let keeper: Keeper | null = null;
   /** The Claude Code that was ended for a question, so its end leaves the run waiting. */
   let parked: Keeper | null = null;
@@ -129,11 +146,12 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
       problem: null,
       refresh: null,
       documents: null,
+      suggestions: [],
     };
     run = started;
     session = null;
     approved = null;
-    unmade = null;
+    unmade = false;
     saveRun(db, started);
     refusals.clear();
     ended = launch(started, line);
@@ -174,13 +192,14 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
 
   /**
    * Every run ends here, whichever way it ends, and is saved as it ended. An Apply run that finished after Draft it is
-   * saved with the CV and cover letter it drafted, as the folder shows them. A run that never made a change the owner
-   * approved says so, whatever Claude wrote.
+   * saved with the CV and cover letter it drafted, as the folder shows them. A run that never made a profile change the
+   * owner approved says so, whatever Claude wrote; a suggestion still waiting was never answered.
    */
   function finish(ending: Run, status: Outcome["status"], problem: string | null = null): void {
     if (status === "finished" && ending.type === "apply" && ending.drafting) ending.documents = draftedDocuments(folder, ending.drafting);
     dropApproval();
-    const missed = unmade && DECISIONS[unmade].unmade;
+    mark(ending, "waiting", "unanswered");
+    const missed = unmade ? DECISIONS.profile.unmade : null;
     ending.status = status;
     ending.problem = problem && missed ? `${problem} ${missed}` : (problem ?? missed);
     ending.question = null;
@@ -190,7 +209,10 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
 
   /** Ends the owner's approval with the Claude Code it was for. One never used means its change wasn't made. */
   function dropApproval(): void {
-    if (approved?.use === null) unmade = decisionFor(approved.change);
+    if (approved?.use === null && run) {
+      if (decisionFor(approved.change) === "profile") unmade = true;
+      else mark(run, "approved", "unmade");
+    }
     approved = null;
   }
 
@@ -223,7 +245,10 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
       refuse(request.id, refusalFor(request.tool, request.input), "other");
       return { allow: false, message: NOT_ASKED };
     }
-    if (decision.verdict === "allow" && decision.spends && approved?.use === null) approved.use = request.id;
+    if (decision.verdict === "allow" && decision.spends && approved?.use === null) {
+      approved.use = request.id;
+      mark(going, "approved", "saved");
+    }
     const question = questionFrom(request.tool, request.input);
     if (question !== null) {
       if (going.status !== "running") return GONE;
@@ -282,6 +307,7 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
         }
       : { id: crypto.randomUUID(), items };
     dropApproval();
+    if (proposal && decision === "rule") going.suggestions.push({ change: proposal, outcome: "waiting" });
     settleAll("stopped");
     saveRun(db, going, session);
     endKeeper(claude);
@@ -308,7 +334,16 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
     }
     const reason = unavailable();
     if (reason !== null) return reason;
-    const prompt = proposal ? changePrompt(proposal, declined ? "decline" : "go") : decision === "posting" || decision === "draft" ? decisionPrompt(decision) : answerPrompt(items, answers);
+    const chose = declined ? "decline" : "go";
+    if (decision === "rule") mark(going, "waiting", declined ? "declined" : "approved");
+    const prompt =
+      decision === "rule"
+        ? rememberCarryOn(jobSearchDir()!, going.suggestions, chose)
+        : proposal
+          ? changePrompt(proposal, chose)
+          : decision === "posting" || decision === "draft"
+            ? decisionPrompt(decision)
+            : answerPrompt(items, answers);
     // The approval to write the draft, with what it doesn't hand over, saved with the run before Claude Code carries on.
     if (decision === "draft") going.drafting = draftFilesIn(jobSearchDir()!);
     // The approval of this one proposed change, for the Claude Code carrying on.
@@ -324,6 +359,15 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
       if (going.status === "stopping") finish(going, "stopped");
     });
     return null;
+  }
+
+  /**
+   * Sets the outcome of the run's suggestion that has `from` to `to`: only ever the last one, since a suggestion is
+   * answered, and its approval used or dropped, before the next is made.
+   */
+  function mark(going: Run, from: SuggestionOutcome, to: SuggestionOutcome): void {
+    const last = going.suggestions.at(-1);
+    if (last?.outcome === from) last.outcome = to;
   }
 
   /** Ends every waiting card. Given a reason, each is first listed as refused for it. */
