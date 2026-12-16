@@ -132,7 +132,7 @@ export function JobMatches({
           <input
             ref={searchRef}
             type="search"
-            placeholder="Title, company or location"
+            placeholder="Job title, company or location"
             value={filters.query}
             onChange={(e) => set({ query: e.target.value })}
             autoComplete="off"
