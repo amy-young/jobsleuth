@@ -10,6 +10,8 @@ import type { Run } from "../shared/run";
 import { OFFERED_WHYS, WHY_WORDS_MAX } from "../shared/hidden";
 import type { LoadedSnapshot } from "../shared/snapshot";
 import { filterAndSortJobs, NO_FILTERS } from "../web/filterAndSortJobs";
+import { noteWhy as noteWhyFromPage } from "../web/hiddenClient";
+import { whyFromForm } from "../web/hiddenText";
 
 let dir: string;
 let db: Database;
@@ -360,6 +362,21 @@ test("what didn't work keeps every choice checked, in the order sent, with or wi
   expect(await saved({ choices: ["seniority", "company", "role_kind"] })).toEqual({ choices: ["seniority", "company", "role_kind"], words: null });
   expect(await saved({ choices: [...OFFERED_WHYS], words: "All of it." })).toEqual({ choices: [...OFFERED_WHYS], words: "All of it." });
   expect(await saved({ words: "Just the commute." })).toEqual({ choices: [], words: "Just the commute." });
+});
+
+test("boxes checked with no words, as the page sends them, are saved; no boxes and no words are not", async () => {
+  const app = createApp(db);
+  await hide(app, BLUEFIN_JOB, "not_for_me");
+  // The page's own path: the form read by whyFromForm, sent by the noteWhy client, with the Origin the browser adds.
+  const page = async (url: string, init?: RequestInit) => app.request(url, { ...init, headers: { ...(init?.headers as Record<string, string>), Origin: "http://localhost" } });
+  const form = new FormData();
+  form.append("choices", "office_days");
+  form.append("choices", "pay_low");
+  form.append("words", "");
+  const done = await noteWhyFromPage(BLUEFIN_JOB, whyFromForm(form)!, page);
+  expect("answer" in done && done.answer.hidden![0]!.why).toEqual({ choices: ["office_days", "pay_low"], words: null });
+  const none = await noteWhy(app, BLUEFIN_JOB, { choices: [], words: null });
+  expect({ status: none.status, body: await none.json() }).toEqual({ status: 400, body: { problem: "Pick what didn't work, or say it in your own words." } });
 });
 
 test("what didn't work is refused unless it is a choice or words within the limit, on a job hidden as Not for me", async () => {

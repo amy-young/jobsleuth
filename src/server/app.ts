@@ -70,7 +70,8 @@ export function createApp(
     if (!Array.isArray(choices)) return c.json({ problem: "Pick what didn't work from the choices." }, 400);
     if (!choices.every(isOfferedWhy)) return c.json({ problem: "That isn't one of the choices." }, 400);
     if (new Set(choices).size !== choices.length) return c.json({ problem: "Each choice can be checked only once." }, 400);
-    if (body?.words !== undefined && typeof body.words !== "string") return c.json({ problem: "Say it in your own words, as text." }, 400);
+    // No words is left out or null, as HideWhy has it; anything else must be text.
+    if (body?.words != null && typeof body.words !== "string") return c.json({ problem: "Say it in your own words, as text." }, 400);
     const words = body?.words?.trim() || null;
     if (words !== null && words.length > WHY_WORDS_MAX) return c.json({ problem: `That's more than ${WHY_WORDS_MAX} characters.` }, 400);
     if (choices.length === 0 && words === null) return c.json({ problem: "Pick what didn't work, or say it in your own words." }, 400);
