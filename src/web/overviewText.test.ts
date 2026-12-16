@@ -1,14 +1,15 @@
 import { expect, test } from "bun:test";
 import type { Job, Snapshot } from "../shared/snapshot";
 import { barsNote, cardsNote, overviewFrom } from "./overviewText";
-import { fixture } from "./testHelpers";
+import { fixture, verdictFor } from "./testHelpers";
 import { TOP_MATCH_RULE } from "./topMatch";
 
 const demo = fixture("demo-snapshot.json");
 const withJobs = (jobs: Job[]): Snapshot => ({ ...demo, jobs });
-// A job built on the demo's first (location passed, pay at target), untracked, so it is a Top match when scored 60 or more.
+// A job built on the demo's first (location passed, pay at target), untracked, with the verdict its score gets, so it is
+// a Top match when that is a Good or Strong match.
 const job = (id: string, score: number | null, over: Partial<Job> = {}): Job =>
-  ({ ...demo.jobs[0]!, id, score, company: `Company ${id}`, title: `Title ${id}`, tracked: null, ...over });
+  ({ ...demo.jobs[0]!, id, score, verdict: verdictFor(score), company: `Company ${id}`, title: `Title ${id}`, tracked: null, ...over });
 
 test("three Top matches and three scored matches need no note", () => {
   const o = overviewFrom(withJobs([job("a", 80), job("b", 70), job("c", 60)]));

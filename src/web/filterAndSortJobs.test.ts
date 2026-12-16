@@ -18,16 +18,17 @@ import {
   workStyleNote,
 } from "./filterAndSortJobs";
 import { TOP_MATCH_RULE, topMatches } from "./topMatch";
-import { fixture } from "./testHelpers";
+import { fixture, verdictFor } from "./testHelpers";
 
 const demo = fixture("demo-snapshot.json");
 const arranged = fixture("work-arrangement-snapshot.json");
 const titles = (filters: Partial<MatchFilters>, jobs: readonly Job[] = demo.jobs, today = demo.today) =>
   filterAndSortJobs({ jobs, today }, { ...NO_FILTERS, ...filters }).map(({ job }) => job.title);
 
+/** A test job; its fit verdict follows its score, as AI Job Search sets it, unless given. */
 function job(id: string, over: Partial<Job> = {}): Job {
   return {
-    id, title: `Title ${id}`, company: `Company ${id}`, location: null, url: null, score: null, verdict: null,
+    id, title: `Title ${id}`, company: `Company ${id}`, location: null, url: null, score: null, verdict: verdictFor(over.score ?? null),
     postedDate: null, deadline: null, rankDate: null, portal: null, strengths: [], gaps: [], pay: null,
     locationVerdict: null, locationFlag: null, languageFlag: null, tracked: null, ...over,
   };

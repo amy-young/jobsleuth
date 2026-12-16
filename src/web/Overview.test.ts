@@ -6,7 +6,7 @@ import { NO_FILTERS } from "./filterAndSortJobs";
 import { JobMatches } from "./JobMatches";
 import { Overview } from "./Overview";
 import { TOP_MATCH_RULE } from "./topMatch";
-import { fixture, staleAfter } from "./testHelpers";
+import { fixture, staleAfter, verdictFor } from "./testHelpers";
 
 const render = (snapshot: Snapshot) => renderToStaticMarkup(createElement(Overview, { snapshot }));
 const demo = fixture("demo-snapshot.json");
@@ -17,7 +17,7 @@ const between = (html: string, from: string, to: string) => html.split(from).sli
 
 // A second snapshot built from the demo, with every number and name the overview shows changed: fewer jobs, other
 // scores, companies and titles, another Drafted count and another number of research entries. None is tracked and every
-// location fits, so the two scored 60 or more are Top matches.
+// location fits, and each verdict follows its score, so the two Good or Strong matches (91 and 70) are Top matches.
 const other: Snapshot = {
   ...demo,
   jobs: demo.jobs.slice(0, 4).map((j, i) => ({
@@ -26,6 +26,7 @@ const other: Snapshot = {
     company: ["Zephyr Mills", "Copperline Foods", "Harbor & Pine", "Kestrel Works"][i]!,
     title: ["Data Steward", "Research Ops Lead", "Field Analyst", "Program Coordinator"][i]!,
     score: [55, 91, 70, 40][i]!,
+    verdict: verdictFor([55, 91, 70, 40][i]!),
     tracked: null,
     locationVerdict: "PASS" as const,
   })),
@@ -96,7 +97,7 @@ test("every number and name comes from the snapshot, and the fixed text stays th
   }
 });
 
-// The demo with every job untracked, every location passing and no pay below the floor, so each scored 60 or more
+// The demo with every job untracked, every location passing and no pay below the floor, so every job, each a Good or Strong match,
 // qualifies; Larkspur's pay only meets the floor, so Bluefin (74, optimum) goes ahead of it (78) in Top match order.
 const qualifying: Snapshot = {
   ...demo,

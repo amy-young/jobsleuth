@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { PostingCheck } from "../shared/postingCheck";
 import type { Job, LoadedSnapshot, PayVerdict } from "../shared/snapshot";
-import { FIT_HINT, GAP_LEAD, TOP_MATCH } from "./fit";
+import { FIT_HINT, TOP_MATCH } from "./fit";
 import { type MatchFilters, NO_FILTERS, WORK_STYLE_NOTE } from "./filterAndSortJobs";
 import { HiddenList, JobMatches, NoMatches, ShowRow } from "./JobMatches";
 import { focusTarget, UndoNotice, WhyForm } from "./MatchCards";
@@ -143,29 +143,29 @@ const esc = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").re
 const label = (icon: string, text: string, tone: string) => `<span class="fitlabel ${tone}"><span aria-hidden="true">${icon}</span> ${text}</span>`;
 const reason = (text: string) => `<span class="reason">${esc(text)}</span>`;
 
-test("each demo card shows its fit label and the line under the title that its verdict calls for", () => {
+test("each demo card shows its fit label and, under the title, the first strength its verdict calls for", () => {
   const html = render({ source: "demo", staleAfter, snapshot: demo });
   const byTitle = (title: string) => demo.jobs.find((j) => j.title === title)!;
-  for (const [title, icon, text, tone, line] of [
-    ["AI Enablement Lead", "★", "Strong match", "accent", "strengths"],
-    ["Deployment Strategist", "★", "Strong match", "accent", "strengths"],
-    ["AI Operations Program Manager", "✓", "Good match", "accent", "strengths"],
-    ["Product Marketing Manager, AI", "✓", "Good match", "accent", "strengths"],
-    ["Senior UX Researcher, AI Products", "◐", "Possible match", "plain", "strengths"],
-    ["Consumer Insights Manager", "↗", "Stretch", "plain", "gaps"],
+  for (const [title, icon, text, tone] of [
+    ["AI Enablement Lead", "★", "Strong match", "accent"],
+    ["Deployment Strategist", "★", "Strong match", "accent"],
+    ["AI Operations Program Manager", "✓", "Good match", "accent"],
+    ["Product Marketing Manager, AI", "✓", "Good match", "accent"],
+    ["Senior UX Researcher, AI Products", "✓", "Good match", "accent"],
+    ["Consumer Insights Manager", "✓", "Good match", "accent"],
   ] as const) {
     const job = byTitle(title);
-    const want = line === "gaps" ? GAP_LEAD + job.gaps[0]! : job.strengths[0]!;
+    // Every demo job is a Good or Strong match, so the line is its first strength; fit.test.ts covers the gap line.
+    const want = job.strengths[0]!;
     const c = card(html, title);
     expect({ title, label: c.includes(label(icon, text, tone)), reason: c.includes(reason(want)) }).toEqual({ title, label: true, reason: true });
   }
-  expect(card(html, "Consumer Insights Manager")).toContain('<span class="reason">To close the gap: Total cash');
   for (const raw of ["Strong Fit", "Good Fit", "Moderate Fit", "Weak Fit"]) expect(html).not.toContain(raw);
 });
 
 test("a card's parts read in order: rank, company, label, score, Top match, title, reason", () => {
   const top = card(render({ source: "demo", staleAfter, snapshot: demo }), "Senior UX Researcher, AI Products");
-  const at = ['<span class="rank">#5</span>', "Orchard Labs", "Possible match", '<span class="score">', `>${TOP_MATCH}<`,
+  const at = ['<span class="rank">#5</span>', "Orchard Labs", "Good match", '<span class="score">', `>${TOP_MATCH}<`,
     '<span class="title">', '<span class="reason">'].map((part) => top.indexOf(part));
   expect(at.every((p) => p >= 0)).toBe(true);
   expect(at).toEqual([...at].sort((a, b) => a - b));

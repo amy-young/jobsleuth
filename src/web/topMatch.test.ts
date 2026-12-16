@@ -1,13 +1,18 @@
 import { expect, test } from "bun:test";
 import type { Job, Pay, PayVerdict } from "../shared/snapshot";
+import { verdictFor } from "./testHelpers";
 import { TOP_MATCH_COUNT, topMatches, topMatchReason } from "./topMatch";
 
 const pay = (verdict: PayVerdict): Pay => ({ min: 100, max: 120, single: false, totalComp: false, basis: null, verdict, minBelowFloor: false });
 
-/** A job that is a Top match unless `over` takes one of its conditions away: fit 70, location passed, pay at the floor. */
+/**
+ * A job that is a Top match unless `over` takes one of its conditions away: fit 70 (a Good match, the verdict following
+ * the score unless given), location passed, pay at the floor.
+ */
 function job(id: string, over: Partial<Job> = {}): Job {
+  const score = over.score === undefined ? 70 : over.score;
   return {
-    id, title: `Title ${id}`, company: `Company ${id}`, location: null, url: null, score: 70, verdict: "Good Fit",
+    id, title: `Title ${id}`, company: `Company ${id}`, location: null, url: null, score, verdict: verdictFor(score),
     postedDate: null, deadline: null, rankDate: null, portal: null, strengths: [], gaps: [], pay: pay("floor"),
     locationVerdict: "PASS", locationFlag: null, languageFlag: null, tracked: null, ...over,
   };
@@ -15,14 +20,17 @@ function job(id: string, over: Partial<Job> = {}): Job {
 const ids = (jobs: Job[]) => topMatches(jobs).map(({ id }) => id);
 const alone = (over: Partial<Job>) => ids([job("j", over)]);
 
-test("a job with fit 60 or more, untracked, a passed location, pay not below the floor and no language flag is a Top match", () => {
+test("a Good or Strong match, untracked, with a passed location, pay not below the floor and no language flag is a Top match", () => {
   expect(alone({})).toEqual(["j"]);
-  expect(alone({ score: 60 })).toEqual(["j"]);
+  expect(alone({ verdict: "Strong Fit" })).toEqual(["j"]);
+  expect(alone({ verdict: " Good Fit " })).toEqual(["j"]);
 });
 
 test("each condition on its own keeps a job from being a Top match", () => {
+  // The label decides, not the number: a Moderate Fit at 70 is a Possible match, a Good Fit with no score has no label.
+  for (const verdict of ["Moderate Fit", "Weak Fit", "Poor Fit", "Not a verdict", null]) expect(alone({ verdict })).toEqual([]);
   expect(alone({ score: 59 })).toEqual([]);
-  expect(alone({ score: null })).toEqual([]);
+  expect(alone({ score: null, verdict: "Good Fit" })).toEqual([]);
   expect(alone({ tracked: "role" })).toEqual([]);
   expect(alone({ locationVerdict: "FLAG" })).toEqual([]);
   expect(alone({ locationVerdict: null })).toEqual([]);
@@ -68,10 +76,8 @@ const reason = (j: Job) => topMatchReason(j, [j]);
 test("the reason line names the fit, the location and the pay", () => {
   expect(reason(job("a", { verdict: "Strong Fit", pay: pay("target") }))).toBe("Top match: strong match, fits your location rules, pay reaches your target.");
   expect(reason(job("a", { pay: pay("optimum") }))).toBe("Top match: good match, fits your location rules, pay reaches your target.");
-  expect(reason(job("a", { verdict: "Moderate Fit" }))).toBe("Top match: possible match, fits your location rules, pay meets your floor.");
   expect(reason(job("a", { pay: pay("total_comp") }))).toBe("Top match: good match, fits your location rules, total pay meets your floor.");
   expect(reason(job("a", { pay: null }))).toBe("Top match: good match, fits your location rules, no pay listed.");
-  expect(reason(job("a", { verdict: "Not a verdict", score: 66 }))).toBe("Top match: fit score 66, fits your location rules, pay meets your floor.");
 });
 
 test("the reason line is only for a Top match among the jobs given", () => {

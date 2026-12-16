@@ -106,7 +106,7 @@ test("a posting URL that is not http or https shows as text and is never a link"
 test("a Top match among the visible jobs says why under its score line, and no other job does", () => {
   const orchard = demo.jobs.find((j) => j.company === "Orchard Labs")!;
   const html = render(orchard);
-  const line = '<p class="topreason">Top match: possible match, fits your location rules, no pay listed.</p>';
+  const line = '<p class="topreason">Top match: good match, fits your location rules, no pay listed.</p>';
   expect(html).toContain(`</p>${line}`);
   expect(html.indexOf(line)).toBeLessThan(html.indexOf("<h4>Pay</h4>"));
   // Of the demo's jobs only Orchard Labs is a Top match; Northwind Analytics is one once it isn't an application.
