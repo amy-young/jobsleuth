@@ -1,6 +1,7 @@
 import type { RunType } from "../shared/run";
 import { hookSettings, type Relay } from "./permissionPrompt";
 import {
+  APPROVED_CHANGES,
   CLEANUP_PROGRAM,
   type Covers,
   FRAMEWORK_FILES,
@@ -26,24 +27,32 @@ const deny = (covers: Covers, rules: string[]) => rules.map((rule) => ({ covers,
 /** Rules against changing files. A bare path matches at any depth, and an Edit rule also covers Write. */
 const changing = (...paths: string[]) => paths.map((path) => `Edit(${path})`);
 
-/** The framework folders that hold a profile file. */
-const PROFILE_FOLDERS = FRAMEWORK_FOLDERS.filter((folder) => PROFILE_FILES.some((file) => file.startsWith(`${folder}/`)));
+/**
+ * What stays denied inside a framework folder that holds a file the run may change with the owner's approval: Claude
+ * Code's own settings, commands, agents and hooks there. None is a folder above such a file; a rule that matches a
+ * folder denies everything below it.
+ */
+const DENIED_INSIDE = ["settings*", "commands/**", "agents/**", "hooks/**"];
 
 /**
- * The deny rules a run starts with. Once the owner has chosen Draft it (`drafting`), the rules against changing the
- * tracker and the record folders, and against `rm`, are left out: Claude Code would refuse the draft's files and the
- * cleanup of its build files by them before asking the hook. The hook, runPolicy.ts, is then the wall for what they
- * covered, and allows only what the drafting approval names there. While the owner's approval of a profile change
- * waits to be made (`approving`), the rules against the profile files are left out, and a framework folder holding
- * one is denied only straight inside it (its own settings), not below: the hook is then the wall there, and allows
- * only the approved change. Every other framework rule stays.
+ * The deny rules a run of this type starts with. Claude Code applies them before the hook, so none may cover a file
+ * this type may change with the owner's approval (APPROVED_CHANGES: Apply's profile files, Remember's rule files) or a
+ * folder above one: the hook could never propose that change. Such a file's framework folder is denied only at
+ * DENIED_INSIDE, and the hook, runPolicy.ts, is the wall below it: it proposes those changes, allows only the one
+ * approved, and refuses every other file there as never. Once the owner has chosen Draft it (`drafting`), the rules
+ * against changing the tracker and the record folders, and against `rm`, are left out likewise: the hook then allows
+ * only what the drafting approval names there.
  */
-export function denyRules(drafting: boolean, approving = false): { covers: Covers; rule: string }[] {
-  const frameworkFolder = (folder: string) => (approving && PROFILE_FOLDERS.includes(folder) ? `${folder}/*` : `${folder}/**`);
+export function denyRules(type: RunType, drafting: boolean): { covers: Covers; rule: string }[] {
+  const changes = APPROVED_CHANGES[type];
+  // What other run types may change with the owner's approval, this one may not: denied by name.
+  const others = [...new Set(Object.values(APPROVED_CHANGES).flat())].filter((file) => !changes.includes(file));
+  const frameworkFolder = (folder: string) => (changes.some((file) => file.startsWith(`${folder}/`)) ? DENIED_INSIDE.map((inside) => `${folder}/${inside}`) : [`${folder}/**`]);
   return [
-    ...deny("framework", changing(...FRAMEWORK_FOLDERS.map(frameworkFolder), ...FRAMEWORK_FILES)),
+    ...deny("framework", changing(...FRAMEWORK_FOLDERS.flatMap(frameworkFolder), ...FRAMEWORK_FILES)),
     ...deny("framework", changing(...SCRIPT_EXTENSIONS.map((ext) => `*.${ext}`))),
-    ...deny("records", changing(...(drafting ? [] : [TRACKER, ...RECORD_FOLDERS.map((folder) => `${folder}/**`)]), ...(approving ? [] : PROFILE_FILES))),
+    ...deny("records", changing(...(drafting ? [] : [TRACKER, ...RECORD_FOLDERS.map((folder) => `${folder}/**`)]), ...others.filter((file) => PROFILE_FILES.includes(file)))),
+    ...deny("framework", changing(...others.filter((file) => !PROFILE_FILES.includes(file)))),
     // A program by name, as a .exe, and by a path.
     ...REFUSED_PROGRAMS.flatMap(({ covers, programs }) =>
       deny(covers, programs.filter((name) => !drafting || name !== CLEANUP_PROGRAM).flatMap((name) => [`Bash(${name} *)`, `Bash(${name}.exe *)`, `Bash(*/${name} *)`])),
@@ -61,7 +70,8 @@ export function denyRules(drafting: boolean, approving = false): { covers: Cover
 
 /** The tools each run type has. A list of what exists, so a tool Claude Code adds later does not arrive by itself. */
 const RUN_TOOLS = ["Agent", "AskUserQuestion", "Bash", "Edit", "Glob", "Grep", "Read", "Skill", "WebFetch", "WebSearch", "Write"];
-const TOOLS: Record<RunType, string[]> = { rank: RUN_TOOLS, scrape: RUN_TOOLS, apply: RUN_TOOLS };
+/** A Remember run reads named sections and proposes one Edit; its policy (runPolicy.ts) refuses everything else anyway. */
+const TOOLS: Record<RunType, string[]> = { rank: RUN_TOOLS, scrape: RUN_TOOLS, apply: RUN_TOOLS, remember: ["Read", "Edit"] };
 
 /** Where a /rank run keeps its scores while it works. */
 export const RANK_RESULTS = "job_scraper/rank-results.json";
@@ -74,6 +84,7 @@ const ALLOW: Record<RunType, string[]> = {
   rank: ["WebFetch", "WebSearch", ...changing(RANK_RESULTS)],
   scrape: ["WebFetch", "WebSearch"],
   apply: ["WebFetch", "WebSearch"],
+  remember: [],
 };
 
 export function runTools(type: RunType): string {
@@ -81,15 +92,15 @@ export function runTools(type: RunType): string {
 }
 
 /**
- * Claude Code's settings for a run of this type, with the hook that reaches this run's policy through `relay`,
- * whether the owner has chosen Draft it, and whether an approved profile change waits to be made.
+ * Claude Code's settings for a run of this type, with the hook that reaches this run's policy through `relay`, and
+ * whether the owner has chosen Draft it.
  */
-export function runSettings(type: RunType, relay: Relay, drafting: boolean, approving = false) {
+export function runSettings(type: RunType, relay: Relay, drafting: boolean) {
   return {
     permissions: {
       blockReadsOutsideWorkingDirectories: true,
       blockWritesOutsideWorkingDirectories: true,
-      deny: denyRules(drafting, approving).map(({ rule }) => rule),
+      deny: denyRules(type, drafting).map(({ rule }) => rule),
       allow: ALLOW[type],
     },
     hooks: hookSettings(relay),

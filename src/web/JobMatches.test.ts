@@ -6,7 +6,7 @@ import type { Job, LoadedSnapshot, PayVerdict } from "../shared/snapshot";
 import { FIT_HINT, GAP_LEAD, TOP_MATCH } from "./fit";
 import { type MatchFilters, NO_FILTERS, WORK_STYLE_NOTE } from "./filterAndSortJobs";
 import { HiddenList, JobMatches, NoMatches, ShowRow } from "./JobMatches";
-import { focusTarget, UndoNotice, WhyForm } from "./MatchCards";
+import { focusTarget, rememberJob, UndoNotice, WhyForm } from "./MatchCards";
 import { PAY_VERDICTS } from "./pay";
 import { PostingCheckView } from "./PostingCheck";
 import { fixture, showsRawCode, staleAfter } from "./testHelpers";
@@ -437,11 +437,20 @@ test("What didn't work? is an optional form: the five choices, none picked, the 
   expect(refused).toContain('<span role="alert">Nope.</span></p></form>');
 });
 
-test("once what didn't work is saved, the Undo notice says so", () => {
+test("once what didn't work is saved, the Undo notice says so, and offers Ask Claude what to remember, off with why while a run can't start", async () => {
   const job = demo.jobs[0]!;
-  const notice = (saved: boolean) => renderToStaticMarkup(createElement(UndoNotice, { job, problem: null, saved, onUndo: () => {} }));
-  expect(notice(true)).toContain('Undo</button><span> Saved what didn&#x27;t work.</span></p>');
+  const notice = (saved: boolean, off: string | null = null) =>
+    renderToStaticMarkup(createElement(UndoNotice, { job, problem: null, saved, onUndo: () => {}, remember: { off, onRemember: () => {} } }));
+  expect(notice(true)).toContain('Undo</button><span> Saved what didn&#x27;t work.</span><span class="remember"><button type="button" class="secondary">Ask Claude what to remember</button></span></p>');
   expect(notice(false)).not.toContain("Saved");
+  expect(notice(false)).not.toContain("Ask Claude");
+  const off = notice(true, "Score new jobs is running.");
+  const describedBy = off.match(/<button type="button" class="secondary" disabled="" aria-describedby="([^"]+)">Ask Claude what to remember<\/button>/)![1];
+  expect(off).toContain(`<span id="${describedBy}">Score new jobs is running.</span>`);
+  // Pressing it starts a Remember run for the job, named by its id alone.
+  const started: unknown[] = [];
+  expect(await rememberJob(job, async (...args) => (started.push(args), null))).toBeNull();
+  expect(started).toEqual([["remember", { job: job.id }]]);
 });
 
 test("hidden jobs' and the Undo notice's markup shows as text", () => {

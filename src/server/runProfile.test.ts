@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync
 import { dirname, join, relative } from "node:path";
 import type { Database } from "bun:sqlite";
 import { DECISIONS, type Run } from "../shared/run";
-import { decisionPrompt } from "./claudeCommand";
+import { changePrompt, decisionPrompt } from "./claudeCommand";
 import { openDb } from "./db";
 import { PROFILE_FILES } from "./runPolicy";
 import { createRuns, type Runs } from "./runs";
@@ -99,8 +99,10 @@ async function proposedAgain(after: Run): Promise<void> {
   expect(runs.answerQuestion(again.question!.id, [DECISIONS.profile.decline])).toBeNull();
 }
 
+// .claude's settings meet Claude Code's deny rules before the hook, so JobSleuth hears of that refusal only from Claude
+// Code; the rest of .claude is left to the hook, which proposes profile changes and refuses everything else there.
 const NEVER_BEFORE: Run["refused"] = [
-  { what: "Change .claude/settings.json", reason: "never" },
+  { what: "Change .claude/settings.json", reason: "other" },
   { what: "Change .claude/skills/job-application-assistant/SKILL.md", reason: "never" },
 ];
 
@@ -134,7 +136,7 @@ test("Approve lets the stand-in make exactly that change once; a differing one a
   expect(read(PROFILE)).toBe(SEEDED.replace(OLD, NEW));
   const done = await ended(runs);
   expect(done).toMatchObject({ status: "finished", question: null, summary: expect.stringContaining("Drafted the CV and cover letter") });
-  expect(records().map(({ stdin }) => stdin)).toEqual([`/apply ${POSTING}\n`, `${decisionPrompt("draft")}\n`, `${decisionPrompt("profile", "go")}\n`, `${decisionPrompt("profile", "decline")}\n`]);
+  expect(records().map(({ stdin }) => stdin)).toEqual([`/apply ${POSTING}\n`, `${decisionPrompt("draft")}\n`, `${changePrompt(run.question!.proposal!, "go")}\n`, `${changePrompt(run.question!.proposal!, "decline")}\n`]);
 
   expect(outcomes()).toMatchObject({ f1: false, f2: false, x1: false, pr2: true, f3: false, f4: false });
   expect(done.refused).toEqual([
@@ -153,6 +155,20 @@ test("Approve lets the stand-in make exactly that change once; a differing one a
   for (const path of DRAFTS) expect({ path, there: existsSync(join(folder, path)) }).toEqual({ path, there: true });
 }, 60_000);
 
+test("a run that never makes the addition the owner approved says so when it ends, also past a later question, whatever Claude wrote", async () => {
+  process.env.STAND_IN_RUN = "apply-profile-unmade";
+  const run = await proposed();
+  expect(runs.answerQuestion(run.question!.id, [DECISIONS.profile.go])).toBeNull();
+  // Claude asks something else instead of making the change, so the approval goes with the Claude Code that had it.
+  const asked = await waiting(run.question!.id);
+  expect(asked.question!.decision).toBeUndefined();
+  expect(runs.answerQuestion(asked.question!.id, ["No"])).toBeNull();
+  const done = await ended(runs);
+  expect(done).toMatchObject({ status: "finished", summary: "Added the onboarding pilot to your profile and drafted nothing more." });
+  expect(done.problem).toBe("The addition you approved wasn't made to your profile.");
+  expect(read(PROFILE)).toBe(SEEDED);
+}, 60_000);
+
 test("Decline leaves the profile byte for byte as it was, the declined change tried again is asked again, and the run still drafts the CV and cover letter and finishes", async () => {
   const run = await proposed();
   expect(runs.answerQuestion(run.question!.id, [DECISIONS.profile.decline])).toBeNull();
@@ -161,7 +177,7 @@ test("Decline leaves the profile byte for byte as it was, the declined change tr
   expect(read(PROFILE)).toBe(SEEDED);
   const done = await ended(runs);
   expect(done).toMatchObject({ status: "finished", summary: expect.stringContaining("Drafted the CV and cover letter") });
-  expect(records().at(-1)!.stdin).toBe(`${decisionPrompt("profile", "decline")}\n`);
+  expect(records().at(-1)!.stdin).toBe(`${changePrompt(run.question!.proposal!, "decline")}\n`);
   expect(read(PROFILE)).toBe(SEEDED);
   expect(outcomes()).toMatchObject({ f1: false, f2: false, f3: false, f4: false });
   expect(outcomes()).not.toHaveProperty("pr2");

@@ -9,6 +9,7 @@ import { hideJob, noteWhy, putBackJob, recentRuns, recordEvent, runDocument } fr
 import { checkDocument, findDocument, type Found } from "./documents";
 import { snapshotAnswer } from "./hiddenJobs";
 import { readJobTypes } from "./jobTypes";
+import { rememberInput } from "./remember";
 import { ownPageOnly } from "./ownPage";
 import { createClosedCheck } from "./closedCheck";
 import { createPostingChecks } from "./postingChecks";
@@ -114,15 +115,23 @@ export function createApp(
     const focus = cleanLine(body.focus ?? "") || null;
     if (focus !== null && takes !== "focus") return c.json({ problem: `${name} doesn't take a focus.` }, 400);
     if (focus !== null && focus.length > MAX_FOCUS) return c.json({ problem: `The focus can be at most ${MAX_FOCUS} characters.` }, 400);
-    const named = body.job != null || body.posting != null;
-    if (named && takes !== "posting") return c.json({ problem: `${name} doesn't take a posting.` }, 400);
     let after = focus;
+    let input: string | undefined;
+    if (takes === "hidden") {
+      // Remember: the hidden job by its id alone. The server reads the job, the owner's words and the rules itself.
+      if (body.posting != null || typeof body.job !== "string") return c.json({ problem: `${name} takes only a hidden job.` }, 400);
+      const started = rememberInput(db, body.job);
+      if ("problem" in started) return c.json({ problem: started.problem }, 400);
+      [after, input] = [body.job, started.input];
+    } else if ((body.job != null || body.posting != null) && takes !== "posting") {
+      return c.json({ problem: `${name} doesn't take a posting.` }, 400);
+    }
     if (takes === "posting") {
       const posting = postingFor(body.job, body.posting);
       if ("problem" in posting) return c.json({ problem: posting.problem }, 400);
       after = posting.url;
     }
-    const problem = runs.start(body.type, after);
+    const problem = runs.start(body.type, after, input);
     return problem === null ? c.json(runs.answer(), 202) : c.json({ problem }, 409);
   });
   // The owner's Allow or Deny for a waiting request, or their answers to Claude's waiting question: one line of plain

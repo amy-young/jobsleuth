@@ -10,6 +10,8 @@ import {
   isGoing,
   type JobType,
   type PastRun,
+  type ProfileChange,
+  type Question,
   type QuestionItem,
   type Refusal,
   type RefusalReason,
@@ -17,12 +19,15 @@ import {
   type Run,
   type RunAnswer,
   type RunDocuments,
+  type RulePlace,
   RUN_TYPES,
   SCORES_PER_RUN,
   TOP_JOB_TYPES,
 } from "../shared/run";
+import type { HiddenJob } from "../shared/hidden";
 import { postingLink, safeLink } from "../shared/safeLink";
 import type { Snapshot } from "../shared/snapshot";
+import { hiddenName } from "./hiddenText";
 import { uncheckedHeading } from "./uncheckedText";
 
 // The words about a run.
@@ -41,12 +46,18 @@ export const runName = (run: Pick<Run, "type">) => RUN_TYPES[run.type].name;
 /**
  * What follows a run's name in its heading. For Apply, "· <title> at <company>" from the snapshot job whose posting is
  * the run's, else from the application whose source is, else "· <site>" (the posting's host without "www."), so a pasted
- * link shows its site until the export brings the job in. For any other focus, the focus in quotes; null for none.
- * Links are compared as postingLink writes them, as the server did when it made the focus. Every part is shown as text.
+ * link shows its site until the export brings the job in. For Remember, "· <company> — <title>" of the job it is about,
+ * hidden or put back, by its id (none once the snapshot no longer has it). For any other focus, the focus in quotes;
+ * null for none. Links are compared as postingLink writes them, as the server did when it made the focus. Every part is
+ * shown as text.
  */
-export function runAbout(run: Pick<Run, "type" | "focus">, snapshot: Snapshot | null): string | null {
+export function runAbout(run: Pick<Run, "type" | "focus">, snapshot: Snapshot | null, hidden: readonly HiddenJob[] = []): string | null {
   const { focus } = run;
   if (focus === null) return null;
+  if (run.type === "remember") {
+    const job = snapshot?.jobs.find(({ id }) => id === focus) ?? hidden.find(({ job }) => job.id === focus)?.job;
+    return job ? `· ${hiddenName(job)}` : null;
+  }
   if (run.type !== "apply") return `“${focus}”`;
   const isRun = (url: string | null) => {
     const link = postingLink(url);
@@ -153,12 +164,43 @@ export const questionHeading = "Claude asks";
 /** The label of the box under each of Claude's questions, for an answer of the owner's own. */
 export const ownAnswerLabel = "Or type your own answer";
 
-/** What heads the card of one of JobSleuth's decisions in an Apply run. */
-export const DECISION_HEADINGS: Record<DecisionKind, string> = {
+/** What heads the card of one of JobSleuth's decisions in an Apply run; a rule change's heading is its place's (RULE_WORDS). */
+export const DECISION_HEADINGS: Record<Exclude<DecisionKind, "rule">, string> = {
   posting: "The posting check found a problem. Go on with this posting?",
   draft: "The fit check. Draft this application?",
   profile: "Claude wants to add to your profile. Approve this change?",
 };
+
+/**
+ * What a Remember run's suggestion says, by the place it would change: the question that heads its card, and what the
+ * lines it adds will do.
+ */
+export const RULE_WORDS: Record<RulePlace, { ask: string; will: string }> = {
+  skip: { ask: "Skip this company from now on?", will: "Find jobs and Score new jobs will leave out:" },
+  locationFilter: { ask: "Change where Find jobs looks?", will: "Find jobs will follow:" },
+  locationRules: { ask: "Change your location rules?", will: "Score new jobs will follow:" },
+  dealBreakers: { ask: "Add a deal-breaker?", will: "Score new jobs will rule out:" },
+};
+
+/** The rest of a suggestion card's words: what it takes out, the disclosure of the exact text, and a change of no lines. */
+export const RULE_TEXT = { takesOut: "It takes out:", exact: "Show the exact text", noLines: "The exact text below would change." };
+
+/** The heading of a decision's card: a rule change always has its place (decisionFor). */
+export const decisionHeading = (decision: DecisionKind, question: Question) =>
+  decision === "rule" ? RULE_WORDS[question.proposal!.place!].ask : DECISION_HEADINGS[decision];
+
+/** A list line as a suggestion shows it: trimmed, without its `-`, `*`, `+` or `1.` marker. */
+const listLine = (line: string) => line.trim().replace(/^(?:[-*+]|\d+[.)])\s+/, "");
+
+/**
+ * The lines a change adds, and the lines it takes out (so a rule it replaces shows), each as listLine shows it: lines
+ * compared trimmed, empty ones left out, in the order of the text.
+ */
+export function ruleLines(change: Pick<ProfileChange, "old" | "new">): { adds: string[]; takesOut: string[] } {
+  const linesOf = (text: string) => text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const [old, next] = [linesOf(change.old), linesOf(change.new)];
+  return { adds: next.filter((line) => !old.includes(line)).map(listLine), takesOut: old.filter((line) => !next.includes(line)).map(listLine) };
+}
 
 /** What labels the two passages of a proposed profile change: the text it replaces, and that text with the addition. */
 export const PROPOSAL_TEXT = { file: "File", old: "It now reads", new: "After the change" };
@@ -168,6 +210,7 @@ const DECISION_NEWS: Record<DecisionKind, string> = {
   posting: "the posting check found a problem.",
   draft: "the fit check is ready.",
   profile: "Claude wants to add to your profile.",
+  rule: "Claude suggests one change to your search rules.",
 };
 
 /** What sends the answers: one for each of Claude's questions. */

@@ -1,0 +1,4 @@
+{"type": "system", "subtype": "init", "session_id": "stand-in-session"}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "Reading Companies to skip"}]}}
+{"attempt": {"id": "rd1", "tool": "Read", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "offset": 29, "limit": 4}}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "This was only about this job, so there's nothing to remember.", "permission_denials": []}

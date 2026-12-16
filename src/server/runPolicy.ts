@@ -1,7 +1,7 @@
-import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, parse, relative, resolve } from "node:path";
 import { DOCUMENT_KINDS } from "../shared/documents";
-import { DECISIONS, type ProfileChange, type RefusalReason as SharedRefusalReason, type Run } from "../shared/run";
+import { DECISIONS, type ProfileChange, RULE_PLACE_KEYS, type RulePlace, type RefusalReason as SharedRefusalReason, type Run, type RunType } from "../shared/run";
 import { programName, type SimpleCommand, simpleCommands, type Word } from "./shellCommands";
 
 // JobSleuth's policy for what a run may do: the one owner of which programs, files and tools are refused, allowed or
@@ -36,6 +36,37 @@ export const PROFILE_FILES = [
   SEARCH_QUERIES,
 ];
 export const RECORD_FOLDERS = ["documents", "cv", "cover_letters"];
+/**
+ * How jobs are judged, which Score new jobs follows: its location rules and deal-breakers are two of the RULE_PLACES. Not a profile
+ * file: outside a Remember run it is AI Job Search's own, never changed.
+ */
+export const JOB_EVALUATION = ".claude/skills/job-application-assistant/04-job-evaluation.md";
+
+/**
+ * The only places a Remember run may read, and change by one approved Edit (`decideRemember`): each a section of one
+ * file, found by its heading (after `##` to `####`, trimmed, any case). The one list of which files and headings these
+ * are. A heading that isn't there, or is there twice, is no place: nothing is read or changed there.
+ */
+export const RULE_PLACES: Record<RulePlace, { file: string; heading: RegExp }> = {
+  skip: { file: SEARCH_QUERIES, heading: /^companies to skip$/i },
+  locationFilter: { file: SEARCH_QUERIES, heading: /^location filter$/i },
+  // AI Job Search's own file keeps them, location deal-breakers included, under "### 4. Location & Logistics (Pass/Fail + Notes)".
+  locationRules: { file: JOB_EVALUATION, heading: /^(?:location rules?|(?:\d+\.\s*)?location\s*(?:&|and)\s*logistics(?:\s*\(.*\))?)$/i },
+  dealBreakers: { file: JOB_EVALUATION, heading: /^deal[- ]?breakers?$/i },
+};
+
+/**
+ * The files in AI Job Search's own folders that a run of each type may change, each change only once the owner has
+ * approved it: Apply's profile additions (profileChange) and Remember's rule changes (ruleChange). Claude Code applies
+ * its deny rules before the hook that proposes these changes, so runRules.ts keeps its rules off them and off every
+ * folder that holds them.
+ */
+export const APPROVED_CHANGES: Record<RunType, string[]> = {
+  rank: [],
+  scrape: [],
+  apply: PROFILE_FILES,
+  remember: [...new Set(Object.values(RULE_PLACES).map(({ file }) => file))],
+};
 /** AI Job Search's instructions, agents, tools and settings. */
 export const FRAMEWORK_FOLDERS = [".claude", ".agents", ".github", ".git", "tools", "templates", "tests", "node_modules"];
 /** Matched by name anywhere in the folder. */
@@ -157,11 +188,11 @@ export interface ToolRequest {
 /** The reasons a policy refusal can have; the panel names each (src/web/runText.ts). */
 export type RefusalReason = Extract<SharedRefusalReason, "never" | "unlisted" | "phase">;
 export type Decision =
-  /** `spends`: the call is the owner's approved profile change, which runs.ts marks as spent on this call. */
+  /** `spends`: the call is the owner's approved change, which runs.ts marks as spent on this call. */
   | { verdict: "allow"; spends?: true }
   | { verdict: "ask" }
   | { verdict: "deny"; reason: RefusalReason; message: string }
-  /** A change to the profile, which the run holds for the owner to approve or decline. */
+  /** A change to the profile, or a Remember run's to a rule place, which the run holds for the owner to approve or decline. */
   | { verdict: "propose"; change: ProfileChange };
 
 /** What Claude is told, by what a refusal protects. */
@@ -187,6 +218,13 @@ const PROFILE_ADD_ONLY =
   "The owner approves each change. Otherwise leave the profile as it is and carry on with the application.";
 const ONLY_APPROVED =
   "JobSleuth lets this run make only the change the owner approved, exactly as shown: Edit the same file with the same old_string and new_string.";
+const REMEMBER_ONLY = "This run may only read the sections JobSleuth named and propose one Edit inside one of them.";
+const REMEMBER_READS =
+  "JobSleuth lets this run read only the sections it named, with Read, the file_path as given and the offset and limit of the section's lines.";
+const RULE_INSIDE =
+  "JobSleuth lets this run change only the inside of one named section: one Edit with old_string found once there, keeping the section's heading as it is and adding no heading. " +
+  "old_string may start with the heading line itself (as for an empty section), when new_string starts with the same heading line.";
+const ONE_CHANGE = "This run makes at most one change.";
 const UNREADABLE =
   "JobSleuth can't tell what this command would do, so it refused it. Run one plain command at a time, without variables, substitutions, here-documents or wildcards in the files it changes.";
 
@@ -200,7 +238,7 @@ const ALLOW: Decision = { verdict: "allow" };
 const ASK: Decision = { verdict: "ask" };
 
 /**
- * The owner's approval of one change to the profile, which allows that exact Edit once. `use` is the tool call it was
+ * The owner's approval of one proposed change, which allows that exact Edit once. `use` is the tool call it was
  * first allowed for, since the hook and then the permission prompt tool judge the same call; null until then.
  */
 export interface Approval {
@@ -219,6 +257,8 @@ export type PolicyRun = Pick<Run, "type" | "drafting"> & { approved?: Approval |
  * is asked.
  */
 export function decide(request: ToolRequest, folder: string, run: PolicyRun): Decision {
+  // An allowlist: nothing from the general rules below applies.
+  if (run.type === "remember") return decideRemember(request, folder, run);
   const { tool, input } = request;
   const cwd = request.cwd || folder;
   const text = (value: unknown) => (typeof value === "string" ? value : undefined);
@@ -369,14 +409,150 @@ function cleansBuild({ words, redirects, streamsMoved }: SimpleCommand, cwd: str
  */
 function profileChange(tool: string, input: Record<string, unknown>, file: string, id: string, run: PolicyRun): Decision {
   if (!onlyAdds(tool, input) || input.replace_all === true) return refuse("records", PROFILE_ADD_ONLY);
-  const change: ProfileChange = { file, old: input.old_string as string, new: input.new_string as string };
+  return approvedOrProposed({ file, old: input.old_string as string, new: input.new_string as string }, id, run);
+}
+
+/**
+ * A change, once its own rules have let it through: allowed when it is exactly the change the owner approved (its place
+ * included) and the approval is unused or was used on this call; never allowed when it differs from an approval still
+ * waiting to be made; otherwise proposed to the owner.
+ */
+function approvedOrProposed(change: ProfileChange, id: string, run: PolicyRun): Decision {
   const { approved } = run;
   if (approved) {
-    const same = approved.change.file === change.file && approved.change.old === change.old && approved.change.new === change.new;
+    const same = approved.change.file === change.file && approved.change.place === change.place && approved.change.old === change.old && approved.change.new === change.new;
     if (same && (approved.use === null || approved.use === id)) return { verdict: "allow", spends: true };
     if (approved.use === null) return refuse("framework", ONLY_APPROVED);
   }
   return { verdict: "propose", change };
+}
+
+/**
+ * What a Remember run may do: Read inside one of the RULE_PLACES that is there now, with an offset and limit within
+ * its lines, and one Edit inside one of them (ruleChange). Everything else is never allowed, AskUserQuestion included,
+ * so there is no chat. The places are found in the files as they are now (readPlace), never as Claude was told.
+ */
+function decideRemember({ tool, input, cwd, id }: ToolRequest, folder: string, run: PolicyRun): Decision {
+  const at = typeof input.file_path === "string" ? ruleFile(input.file_path, cwd || folder, folder) : undefined;
+  if (tool === "Read") {
+    const { offset, limit } = input;
+    const whole = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0;
+    if (at === undefined || !whole(offset) || !whole(limit)) return refuse("outside", REMEMBER_READS);
+    const last = offset + limit - 1;
+    const inside = placesIn(folder, at).some(({ section }) => offset >= section.firstLine && last <= section.lastLine);
+    return inside ? ALLOW : refuse("outside", REMEMBER_READS);
+  }
+  if (tool === "Edit") return at === undefined ? refuse("framework", RULE_INSIDE) : ruleChange(input, at, id, folder, run);
+  return refuse("framework", REMEMBER_ONLY);
+}
+
+/** Which of the RULE_PLACES' files a path is, really there (as readPlace finds it), or undefined. */
+function ruleFile(path: string, cwd: string, folder: string): string | undefined {
+  const place = locate(path, cwd, folder);
+  return place ? Object.values(RULE_PLACES).find(({ file }) => place.rel === caseless(file))?.file : undefined;
+}
+
+/** The places in this file that are there now. */
+const placesIn = (folder: string, file: string) =>
+  RULE_PLACE_KEYS.filter((place) => RULE_PLACES[place].file === file).flatMap((place) => {
+    const found = readPlace(folder, place);
+    return found ? [{ place, ...found }] : [];
+  });
+
+/**
+ * A Remember run's Edit: one plain Edit (not every match) whose old_string is in the file once, inside one place
+ * there now, the innermost when one place is inside another. It may begin with that place's heading line only if
+ * new_string begins with the same line; otherwise neither may hold a heading line, and a change ending a line keeps
+ * ending one, so nothing joins the next heading. Then it is the owner's to approve, once (approvedOrProposed); a
+ * change after the approved one is made is never allowed.
+ */
+function ruleChange(input: Record<string, unknown>, file: string, id: string, folder: string, run: PolicyRun): Decision {
+  const { old_string: old, new_string: next } = input;
+  if (typeof old !== "string" || old === "" || typeof next !== "string" || input.replace_all === true) return refuse("framework", RULE_INSIDE);
+  // Compared as readPlace gives the text, with Windows line endings folded; the change keeps Claude's own strings.
+  const [was, will] = [fold(old), fold(next)];
+  const places = placesIn(folder, file);
+  const text = places[0]?.text;
+  const at = text?.indexOf(was) ?? -1;
+  if (text === undefined || at === -1 || text.indexOf(was, at + 1) !== -1) return refuse("framework", RULE_INSIDE);
+  const inside = places.filter(({ section }) => at >= section.headingStart && at + was.length <= section.end);
+  const found = inside.sort((a, b) => b.section.headingStart - a.section.headingStart)[0];
+  if (!found) return refuse("framework", RULE_INSIDE);
+  const { headingStart, bodyStart } = found.section;
+  // The heading line without its line ending, which may be where the change starts (as in an empty section).
+  const heading = text!.slice(headingStart, bodyStart).replace(/\n$/, "");
+  const rest = (part: string) => (at < bodyStart ? part.slice(heading.length) : part);
+  const keepsHeading = at >= bodyStart || (at === headingStart && was.startsWith(heading) && will.startsWith(heading) && /^(\n|$)/.test(rest(will)));
+  if (!keepsHeading || HEADING_LINE.test(rest(was)) || HEADING_LINE.test(rest(will)) || (was.endsWith("\n") && !will.endsWith("\n"))) {
+    return refuse("framework", RULE_INSIDE);
+  }
+  const { approved } = run;
+  if (approved && approved.use !== null && approved.use !== id) return refuse("framework", ONE_CHANGE);
+  return approvedOrProposed({ file, place: found.place, old, new: next }, id, run);
+}
+
+/**
+ * A Markdown heading line, anywhere in a passage: a `#` heading, or a line of only `=` or `-` that would underline the
+ * line above it into a heading. A thematic break of dashes is refused with it.
+ */
+const HEADING_LINE = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|=+[ \t]*$|-+[ \t]*$)/m;
+
+/** Text with Windows line endings made `\n`, as the rule files are compared and their sections found. */
+const fold = (text: string) => text.replaceAll("\r\n", "\n");
+
+/**
+ * Where a section is in a file's text, its line endings folded (fold): its heading line (`##` to `####`) whose text, trimmed and without a closing run
+ * of `#`, matches `heading`, up to the next heading of the same or a higher level, or the end. Character offsets of the
+ * heading's start, the line after it and the end; and the 1-based numbers of its first line (the heading) and its last.
+ * Null when no heading matches, or more than one does.
+ */
+export function findSection(text: string, heading: RegExp): { headingStart: number; bodyStart: number; end: number; firstLine: number; lastLine: number } | null {
+  const lines = text.split("\n");
+  if (lines.at(-1) === "") lines.pop();
+  const starts: number[] = [];
+  lines.reduce((offset, line) => (starts.push(offset), offset + line.length + 1), 0);
+  const level = (line: string) => /^ {0,3}(#{1,6})(?:[ \t]|$)/.exec(line)?.[1]!.length ?? 0;
+  const matches = lines.flatMap((line, i) => {
+    const m = /^ {0,3}(#{2,4})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(line);
+    return m && heading.test(m[2]!.trim()) ? [i] : [];
+  });
+  if (matches.length !== 1) return null;
+  const first = matches[0]!;
+  const own = level(lines[first]!);
+  const next = lines.findIndex((line, i) => i > first && level(line) > 0 && level(line) <= own);
+  const after = next === -1 ? lines.length : next;
+  return {
+    headingStart: starts[first]!,
+    bodyStart: Math.min(text.length, starts[first]! + lines[first]!.length + 1),
+    end: next === -1 ? text.length : starts[next]!,
+    firstLine: first + 1,
+    lastLine: after,
+  };
+}
+
+/** The largest rule file read; a markdown file of search rules is far smaller. */
+const MAX_RULE_BYTES = 256 * 1024;
+
+/**
+ * One of the RULE_PLACES as its file is now inside `folder`: the file's text, line endings folded, and where the section is in it; null when
+ * the file is missing, unreadable, too large or not really there (a link or junction on the way), or the section isn't
+ * found. Read-only. The policy and the start of a Remember run both read through this.
+ */
+export function readPlace(folder: string, place: RulePlace): { text: string; section: NonNullable<ReturnType<typeof findSection>> } | null {
+  const { file, heading } = RULE_PLACES[place];
+  // The guard is one comparison, as in readJobTypes: the part inside the folder equals the path as written only when no
+  // link or junction is on the way.
+  const at = locate(file, folder, folder);
+  if (!at || at.rel !== caseless(file)) return null;
+  try {
+    const stat = statSync(at.real, { throwIfNoEntry: false });
+    if (!stat?.isFile() || stat.size > MAX_RULE_BYTES) return null;
+    const text = fold(readFileSync(at.real, "utf8"));
+    const section = findSection(text, heading);
+    return section && { text, section };
+  } catch {
+    return null;
+  }
 }
 
 /** Whether a change takes nothing out of the file: an Edit whose new text keeps the text it replaces. */
