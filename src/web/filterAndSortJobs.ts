@@ -135,12 +135,28 @@ function postedKey(date: string | null): string | null {
   return typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
 }
 
-/** Whether the job's title, company or location contains the query, ignoring case. Missing fields never match. */
-function matches(job: Job, needle: string): boolean {
-  if (!needle) return true;
-  return [job.title, job.company, job.location].some(
-    (field) => typeof field === "string" && field.toLowerCase().includes(needle),
-  );
+/**
+ * What the match list's search compares: lower case, apostrophes dropped, other punctuation and spaces as one space,
+ * + and # kept after a letter or number (C++, C#). Both the typed text and each job field go through it.
+ */
+export function searchText(text: string): string {
+  return text
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/['‘’ʼ]/g, "")
+    .replace(/(?:[^\p{L}\p{M}\p{N}+#]|(?<![\p{L}\p{M}\p{N}+#])[+#])+/gu, " ")
+    .trim();
+}
+
+/**
+ * Whether a job's title, company or location contains the query, each field searched on its own after searchText.
+ * Missing fields never match; a query with nothing left after searchText keeps every job.
+ */
+function matcher(query: string): (job: Job) => boolean {
+  const needle = searchText(query);
+  if (!needle) return () => true;
+  return (job) =>
+    [job.title, job.company, job.location].some((field) => typeof field === "string" && searchText(field).includes(needle));
 }
 
 /** Whether the job states it is worked remotely. */
@@ -163,13 +179,13 @@ function rankAll(jobs: readonly Job[]): RankedJob[] {
 
 /** The ranked jobs the search and the work style leave, in fit order. */
 function found(snapshot: MatchSource, query: string, workStyle: WorkStyle): RankedJob[] {
-  const needle = query.trim().toLowerCase();
-  return rankAll(snapshot.jobs).filter(({ job }) => matches(job, needle) && fitsWorkStyle(job, workStyle));
+  const keep = matcher(query);
+  return rankAll(snapshot.jobs).filter(({ job }) => keep(job) && fitsWorkStyle(job, workStyle));
 }
 
 /**
  * The jobs the match list shows, in the order it shows them, each with its fit rank.
- * Search ignores case and outer spaces; the work style keeps only the jobs fitsWorkStyle allows; New today keeps only
+ * Search ignores case, punctuation and extra spaces (searchText); the work style keeps only the jobs fitsWorkStyle allows; New today keeps only
  * the jobs isNewToday allows and Top matches only the Top matches, each narrowing with the rest.
  * Pay sorts by the top of the posted pay, newest by posted date; in every sort, ties keep fit order. Under Fits my
  * location rules with the Fit sort, remote jobs come first, then the rest, each in fit order.
@@ -190,8 +206,7 @@ export function filterAndSortJobs(snapshot: MatchSource, filters: MatchFilters):
  * number of cards choosing it shows. New today and Top matches narrow the cards further but not these counts.
  */
 export function workStyleCounts(jobs: readonly Job[], query: string): Record<WorkStyle, number> {
-  const needle = query.trim().toLowerCase();
-  const found = jobs.filter((job) => matches(job, needle));
+  const found = jobs.filter(matcher(query));
   return Object.fromEntries(
     WORK_STYLES.map(({ key }) => [key, found.filter((job) => fitsWorkStyle(job, key)).length]),
   ) as Record<WorkStyle, number>;
