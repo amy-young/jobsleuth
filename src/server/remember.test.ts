@@ -44,19 +44,19 @@ test("only a job hidden as Not for me, with what didn't work said, can be rememb
   hideJob(db, JOB, "marked_closed");
   expect(rememberInput(db, JOB)).toEqual({ problem: SAY_WHY_FIRST });
   hideJob(db, "j-gone", "not_for_me");
-  noteWhy(db, "j-gone", { choice: "pay", words: null });
+  noteWhy(db, "j-gone", { choices: ["pay_low"], words: null });
   expect(rememberInput(db, "j-gone")).toEqual({ problem: "That job isn't in the snapshot." });
 });
 
-test("the job, the owner's choice and words, and each place with the lines to read, as one line of JobSleuth's words then data", () => {
+test("the job, every choice the owner checked and their words, and each place with the lines to read, as one line of JobSleuth's words then data", () => {
   hideJob(db, JOB, "not_for_me");
-  noteWhy(db, JOB, { choice: "location", words: "Five days in the office." });
+  noteWhy(db, JOB, { choices: ["office_days", "pay_low", "role_kind"], words: "Five days in the office." });
   const answer = rememberInput(db, JOB);
   expect("input" in answer && answer.input).toStartWith("JobSleuth asks what to remember from a job the owner marked Not for me. Data: ");
   expect("input" in answer && answer.input.includes("\n")).toBe(false);
   const data = dataOf(answer);
   expect(data.job).toMatchObject({ company: "Northwind Analytics", title: "AI Enablement Lead" });
-  expect(data.reason).toEqual({ choice: "Location or office days", words: "Five days in the office." });
+  expect(data.reason).toEqual({ choices: ["Too many office days", "Pay too low", "Wrong kind of role"], words: "Five days in the office." });
   expect(data.places).toEqual([
     { place: "skip", file: SEARCH_QUERIES, found: true, offset: 29, limit: 4, text: "## Companies to skip\n\n- Quillmoor Staffing\n\n" },
     { place: "locationFilter", file: SEARCH_QUERIES, found: true, offset: 33, limit: 4, text: "## Location Filter\n\n- Remote or hybrid, at most 2 office days\n\n" },
@@ -65,9 +65,15 @@ test("the job, the owner's choice and words, and each place with the lines to re
   ]);
 });
 
+test("a choice saved before check all that apply goes in its own words", () => {
+  hideJob(db, JOB, "not_for_me");
+  db.query(`UPDATE hidden_jobs SET why_choices = '["location"]' WHERE job_id = ?`).run(JOB);
+  expect(dataOf(rememberInput(db, JOB)).reason).toEqual({ choices: ["Location or office days"], words: null });
+});
+
 test("a folder with no Companies to skip section lists it as not found, and a rules file reached through a link isn't read", () => {
   hideJob(db, JOB, "not_for_me");
-  noteWhy(db, JOB, { choice: "company", words: null });
+  noteWhy(db, JOB, { choices: ["company"], words: null });
   const queries = join(folder, SEARCH_QUERIES);
   writeFileSync(queries, readFileSync(queries, "utf8").replace("## Companies to skip", "## Companies we like"));
   expect(dataOf(rememberInput(db, JOB)).places.map(({ place, found }) => [place, found])).toEqual([["skip", false], ["locationFilter", true], ["locationRules", true], ["dealBreakers", true]]);

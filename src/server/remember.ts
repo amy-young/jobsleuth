@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { NOT_FOR_ME_WHYS } from "../shared/hidden";
+import { WHY_CHOICES } from "../shared/hidden";
 import { RULE_PLACE_KEYS } from "../shared/run";
 import { hiddenRows } from "./db";
 import { readPlace, RULE_PLACES } from "./runPolicy";
@@ -38,7 +38,7 @@ export function rememberInput(db: Database, jobId: string): { input: string } | 
   });
   const data = {
     job: { company: cut(job.company), title: cut(job.title), location: cut(job.location), workArrangement: job.workArrangement ?? null, officeDays: job.officeDays ?? null },
-    reason: { choice: row.why.choice === null ? null : NOT_FOR_ME_WHYS[row.why.choice], words: row.why.words },
+    reason: { choices: row.why.choices.map((key) => WHY_CHOICES[key].words), words: row.why.words },
     places,
   };
   return { input: `JobSleuth asks what to remember from a job the owner marked Not for me. Data: ${JSON.stringify(data)}` };

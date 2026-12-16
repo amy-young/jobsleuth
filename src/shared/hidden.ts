@@ -15,28 +15,43 @@ export type HideReason = keyof typeof HIDE_REASONS;
 
 export const isHideReason = (value: unknown): value is HideReason => typeof value === "string" && Object.hasOwn(HIDE_REASONS, value);
 
-/** The choices "What didn't work?" offers, by key, with their words; the order here is the order shown. */
-export const NOT_FOR_ME_WHYS = {
-  company: "The company",
-  location: "Location or office days",
-  pay: "Pay",
-  role: "The role",
-  other: "Something else",
+/**
+ * Every reason "What didn't work?" can hold, by the key saved for it, with its words and whether the form offers it;
+ * the offered ones, in the order here, are the checkboxes shown. Keys are stored, so a key never changes or goes.
+ */
+export const WHY_CHOICES = {
+  company: { words: "The company", offered: true },
+  office_days: { words: "Too many office days", offered: true },
+  location_travel: { words: "Location or travel", offered: true },
+  pay_low: { words: "Pay too low", offered: true },
+  role_kind: { words: "Wrong kind of role", offered: true },
+  seniority: { words: "Too senior or too junior", offered: true },
+  other: { words: "Something else", offered: true },
+  // Saved before issue-198 made the question check all that apply: read with their own words, never offered again.
+  location: { words: "Location or office days", offered: false },
+  pay: { words: "Pay", offered: false },
+  role: { words: "The role", offered: false },
 } as const;
 
-export type WhyChoice = keyof typeof NOT_FOR_ME_WHYS;
+export type WhyChoice = keyof typeof WHY_CHOICES;
 
-export const isWhyChoice = (value: unknown): value is WhyChoice => typeof value === "string" && Object.hasOwn(NOT_FOR_ME_WHYS, value);
+export const isWhyChoice = (value: unknown): value is WhyChoice => typeof value === "string" && Object.hasOwn(WHY_CHOICES, value);
+
+/** The choices the form offers, in order; derived from WHY_CHOICES. */
+export const OFFERED_WHYS = (Object.keys(WHY_CHOICES) as WhyChoice[]).filter((key) => WHY_CHOICES[key].offered);
+
+export const isOfferedWhy = (value: unknown): value is WhyChoice => isWhyChoice(value) && WHY_CHOICES[value].offered;
 
 /** The most characters the owner's own words on what didn't work may have. */
 export const WHY_WORDS_MAX = 1000;
 
 /**
- * What didn't work about a hidden job, as the owner said it: one of the choices, their own words (trimmed), or both;
- * never neither. issue-163-remember-reason reads this, through hiddenRows and HiddenJob.why, to turn it into a rule.
+ * What didn't work about a hidden job, as the owner said it: the choices they checked, in order, their own words
+ * (trimmed), or both; never neither. issue-163-remember-reason reads this, through hiddenRows and HiddenJob.why, to
+ * turn it into a rule.
  */
 export interface HideWhy {
-  choice: WhyChoice | null;
+  choices: WhyChoice[];
   words: string | null;
 }
 

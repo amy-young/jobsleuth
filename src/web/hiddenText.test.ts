@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { OFFERED_WHYS } from "../shared/hidden";
 import { afterPutBackFocus, hiddenWhen, notForMeLabel, undoStands, whyLine, whyToSave } from "./hiddenText";
 import { fixture } from "./testHelpers";
 
@@ -33,18 +34,22 @@ test("the Undo notice stands only while its job isn't visible again, however it 
   expect(undoStands(hidden!.id, demo.jobs)).toBe(false);
 });
 
-test("Done saves the choice and the trimmed words, and nothing when neither was given", () => {
-  expect(whyToSave(null, "")).toBeNull();
-  expect(whyToSave(null, "  \n ")).toBeNull();
-  expect(whyToSave("company", "")).toEqual({ choice: "company", words: null });
-  expect(whyToSave(null, "  Five days in the office.  ")).toEqual({ choice: null, words: "Five days in the office." });
-  expect(whyToSave("location", " Five days. ")).toEqual({ choice: "location", words: "Five days." });
+test("Done saves every choice checked and the trimmed words, and nothing when neither was given", () => {
+  expect(whyToSave([], "")).toBeNull();
+  expect(whyToSave([], "  \n ")).toBeNull();
+  expect(whyToSave(["company"], "")).toEqual({ choices: ["company"], words: null });
+  expect(whyToSave(["office_days", "pay_low"], " Five days. ")).toEqual({ choices: ["office_days", "pay_low"], words: "Five days." });
+  expect(whyToSave(OFFERED_WHYS, "")).toEqual({ choices: [...OFFERED_WHYS], words: null });
+  expect(whyToSave([], "  Five days in the office.  ")).toEqual({ choices: [], words: "Five days in the office." });
 });
 
-test("what didn't work reads as the choice's words, the owner's words in quotes, or both", () => {
-  expect(whyLine({ choice: "company", words: null })).toBe("The company");
-  expect(whyLine({ choice: null, words: "Too far." })).toBe("“Too far.”");
-  expect(whyLine({ choice: "location", words: "Five days in the office." })).toBe("Location or office days: “Five days in the office.”");
+test("what didn't work reads as every choice's words, then the owner's words in quotes, or either alone", () => {
+  expect(whyLine({ choices: ["company"], words: null })).toBe("The company");
+  expect(whyLine({ choices: ["office_days", "pay_low", "role_kind"], words: null })).toBe("Too many office days, Pay too low, Wrong kind of role");
+  expect(whyLine({ choices: [], words: "Too far." })).toBe("“Too far.”");
+  expect(whyLine({ choices: ["seniority", "other"], words: "Too far." })).toBe("Too senior or too junior, Something else: “Too far.”");
+  // Saved before check all that apply: in its own words.
+  expect(whyLine({ choices: ["location"], words: "Five days in the office." })).toBe("Location or office days: “Five days in the office.”");
 });
 
 test("a card's Not for me is named with its words first, then the job", () => {
