@@ -1,5 +1,5 @@
 {
- "schemaVersion": "1.0.0",
+ "schemaVersion": "1.1.0",
  "generatedAt": "2026-11-20T00:00:00Z",
  "today": "2026-11-20",
  "candidate": {
@@ -59,7 +59,13 @@
    "locationVerdict": "PASS",
    "locationFlag": null,
    "languageFlag": null,
-   "tracked": "role"
+   "tracked": "role",
+   "scores": {
+    "technical": 88,
+    "experience": 78,
+    "behavioral": 84,
+    "career": 85
+   }
   },
   {
    "id": "j261d2d2f0ff4",
@@ -95,7 +101,13 @@
     "reason": "Travel of 25 to 40 percent; heavy travel is flagged"
    },
    "languageFlag": null,
-   "tracked": "role"
+   "tracked": "role",
+   "scores": {
+    "technical": 80,
+    "experience": 72,
+    "behavioral": 76,
+    "career": 82
+   }
   },
   {
    "id": "jd9f33823ec3e",
@@ -131,7 +143,13 @@
     "reason": "The location is Bellevue, WA, but office days are not stated"
    },
    "languageFlag": null,
-   "tracked": null
+   "tracked": null,
+   "scores": {
+    "technical": 72.5,
+    "experience": 70,
+    "behavioral": 76,
+    "career": 78
+   }
   },
   {
    "id": "j0f4efa262fe9",

@@ -6,6 +6,7 @@ import type { RunAnswer } from "../shared/run";
 import { applyToMatch, JobDetails } from "./JobDetails";
 import { RunContext } from "./RunContext";
 import { fixture, showsRawCode } from "./testHelpers";
+import { FIT_PARTS_LINE, NO_FIT_PARTS } from "./fit";
 import { FLAGGED_POSTING } from "./uncheckedText";
 
 const demo = fixture("demo-snapshot.json");
@@ -28,6 +29,7 @@ test("the demo's top job shows its details in the README order, with a safe post
     '</svg>United States</span><span class="flag good"><svg class="ico"',
     "</svg>Fits your location rules</span>",
     `<a href="${top.url}" target="_blank" rel="noopener noreferrer">View posting</a>`,
+    '<section class="fitparts"><h4>Fit score parts</h4>',
     '<div class="sg"><h4>Strengths</h4><ul>',
     `<li>${top.strengths[0]!.replace(/'/g, "&#x27;")}</li>`,
     `<h4>Gaps</h4><ul><li>${top.gaps[0]}</li></ul>`,
@@ -56,7 +58,7 @@ test("the posting line, link or text, comes once after Location and before Langu
 });
 
 test("empty strengths and gaps each say None listed", () => {
-  const html = render(job({ strengths: [], gaps: [] }));
+  const html = render(job({ strengths: [], gaps: [], scores: undefined }));
   expect(html).toContain("<h4>Strengths</h4><p>None listed</p><h4>Gaps</h4><p>None listed</p>");
   expect(html).not.toContain("<ul>");
 });
@@ -200,4 +202,28 @@ test("a job JobSleuth's own check flagged says so in plain words, then what it f
   expect(alone).not.toContain("What the check found");
   // Without a finding, no such section.
   expect(render(top)).not.toContain("Posting check");
+});
+
+const apos = (text: string) => text.replace(/'/g, "&#x27;");
+
+test("a job with its fit score parts lists each with its number and share, after the posting link, as given", () => {
+  expect(render(top)).toContain(
+    `<section class="fitparts"><h4>Fit score parts</h4><p>${apos(FIT_PARTS_LINE)}</p><ul>` +
+      "<li>Skills: 88 out of 100, counts for 30%</li><li>Career goals: 85 out of 100, counts for 30%</li>" +
+      "<li>Experience: 78 out of 100, counts for 25%</li><li>Working style: 84 out of 100, counts for 15%</li></ul></section>",
+  );
+  const decimal = demo.jobs.find((job) => job.title === "AI Operations Program Manager")!;
+  expect(render(decimal)).toContain("<li>Skills: 72.5 out of 100, counts for 30%</li>");
+  // Parts that would combine to something else leave the fit score as given.
+  const html = render(job({ scores: { technical: 100, experience: 100, behavioral: 100, career: 100 } }));
+  expect(html).toContain('<span class="score">84 fit</span>');
+  expect(html).toContain("<li>Skills: 100 out of 100, counts for 30%</li>");
+});
+
+test("a scored job without its parts says they show from now on; a job with no score shows no parts", () => {
+  const without = demo.jobs.find((job) => job.score !== null && !job.scores)!;
+  expect(render(without)).toContain(`<section class="fitparts"><h4>Fit score parts</h4><p class="note">${NO_FIT_PARTS}</p></section>`);
+  const unscored = render(job({ score: null, scores: undefined }));
+  expect(unscored).not.toContain("fitparts");
+  expect(unscored).not.toContain(NO_FIT_PARTS);
 });

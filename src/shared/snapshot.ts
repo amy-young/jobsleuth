@@ -81,6 +81,16 @@ export interface Job {
   officeDays?: number | null;
   /** Whether /rank's hidden-text check on the posting ran and what it found; absent means unknown (snapshots exported before the field), not unchecked. */
   postingCheck?: "clean" | "flagged" | "not_run";
+  /** The four parts of the fit score, each 0-100 and possibly a decimal; absent before schema 1.1.0 and for jobs scored before the parts were saved. `score` is never worked out from them. */
+  scores?: FitScores;
+}
+
+/** The four parts AI Job Search's job evaluation scores a job on, each 0-100. */
+export interface FitScores {
+  technical: number;
+  experience: number;
+  behavioral: number;
+  career: number;
 }
 
 export type Bucket = "Drafted" | "Active" | "Interview" | "Offer" | "Hired" | "Rejected/Closed";

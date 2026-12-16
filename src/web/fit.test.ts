@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { fitLabel, GAP_LEAD } from "./fit";
+import { FIT_PARTS, fitLabel, fitPartLines, GAP_LEAD } from "./fit";
 
 const job = (verdict: string | null, over: { score?: number | null; strengths?: string[]; gaps?: string[] } = {}) => ({
   verdict,
@@ -34,4 +34,15 @@ test("a known verdict with nothing in its reason list keeps the label and has no
   expect(fitLabel(job("Good Fit", { strengths: ["   "] }))?.line).toBeNull();
   expect(fitLabel(job("Weak Fit", { gaps: [] }))).toEqual({ text: "Stretch", icon: "↗", tone: "plain", line: null });
   expect(fitLabel(job("Weak Fit", { strengths: [] }))?.line).toBe("To close the gap: Wants 8+ years in SaaS");
+});
+
+test("the fit score's parts are the four the snapshot names, in the details' order, and their shares make 100", () => {
+  expect(FIT_PARTS.map((part) => part.key).sort()).toEqual(["behavioral", "career", "experience", "technical"]);
+  expect(FIT_PARTS.reduce((sum, part) => sum + part.weight, 0)).toBe(100);
+  expect(fitPartLines({ technical: 88, experience: 78, behavioral: 84, career: 72.5 })).toEqual([
+    "Skills: 88 out of 100, counts for 30%",
+    "Career goals: 72.5 out of 100, counts for 30%",
+    "Experience: 78 out of 100, counts for 25%",
+    "Working style: 84 out of 100, counts for 15%",
+  ]);
 });

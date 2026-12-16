@@ -6,6 +6,7 @@ type SchemaNode = {
   $ref?: string;
   enum?: unknown[];
   minimum?: number;
+  maximum?: number;
   format?: string;
   required?: string[];
   properties?: Record<string, SchemaNode>;
@@ -88,6 +89,9 @@ function walk(value: unknown, node: SchemaNode, at: string, issues: string[]): v
   if (node.minimum !== undefined && typeof value === "number" && value < node.minimum) {
     issues.push(`${at} is below the minimum of ${node.minimum}`);
   }
+  if (node.maximum !== undefined && typeof value === "number" && value > node.maximum) {
+    issues.push(`${at} is above the maximum of ${node.maximum}`);
+  }
   if (node.format === "date" && typeof value === "string" && !isCalendarDate(value)) issues.push(`${at} is not a calendar date`);
 
   if (Array.isArray(value)) {
@@ -107,7 +111,7 @@ function walk(value: unknown, node: SchemaNode, at: string, issues: string[]): v
 
 /**
  * Where a parsed snapshot breaks its schema's shape, in file order: wrong types, missing required fields, values outside
- * an enum (naming the value found, capped, and the values allowed), numbers below a minimum, and `format: "date"` strings
+ * an enum (naming the value found, capped, and the values allowed), numbers below a minimum or above a maximum, and `format: "date"` strings
  * that are not calendar days. Each issue names its location (`jobs[0]`, `closingSoon.items[1].deadline`, `today`), with a
  * key the schema does not name quoted through shown() (`stats.bySector["Health care"]`).
  * URL, id and version patterns are not checked, and unknown fields are allowed.

@@ -167,3 +167,18 @@ test("a postingCheck outside its list, or null, is named by place", () => {
     'jobs[1].postingCheck is not one of the allowed values (expected "clean" or "flagged" or "not_run", got null)',
   ]);
 });
+
+test("a job's fit score parts need all four, each a number from 0 to 100, decimals allowed", () => {
+  const snapshot = fixture("demo-snapshot.json");
+  expect(snapshotIssues(snapshot)).toEqual([]);
+  const parts = { technical: 72.5, experience: 0, behavioral: 100, career: 64 };
+  snapshot.jobs[3].scores = { ...parts };
+  expect(snapshotIssues(snapshot)).toEqual([]);
+  snapshot.jobs[3].scores = { technical: 101, experience: -1, behavioral: "80" };
+  expect(snapshotIssues(snapshot)).toEqual([
+    "jobs[3].scores.career is missing",
+    "jobs[3].scores.technical is above the maximum of 100",
+    "jobs[3].scores.experience is below the minimum of 0",
+    "jobs[3].scores.behavioral is the wrong type (expected number, got string)",
+  ]);
+});

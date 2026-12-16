@@ -399,6 +399,10 @@ dialog::backdrop{background:#11132a88}
 .fit{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 #detail .sg h4{margin-bottom:3px}
 .sg ul{margin-top:5px}
+/* The fit score's parts, after the posting line: the line over them, the list, or the muted line when they're missing. */
+#detail .fitparts p{margin:0}
+#detail .fitparts ul{margin:5px 0 0}
+#detail .fitparts .note{color:var(--muted)}
 @media(max-width:1150px){aside{width:185px}
 main{margin-left:185px}
 .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
