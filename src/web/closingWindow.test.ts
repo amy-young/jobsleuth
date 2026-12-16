@@ -73,3 +73,13 @@ test("the heading and the empty message say day for a 1-day window and days for 
   expect(noneClosingText(1)).toBe("Nothing closes within 1 day of the snapshot's date.");
   expect(noneClosingText(30)).toBe("Nothing closes within 30 days of the snapshot's date.");
 });
+
+test("a ranked item whose job is one of the applications by posting address names its stage, as a tracker item does", () => {
+  const job = demo.jobs.find(({ id }) => id === bluefin.jobId)!;
+  const draft = { ...demo.applications[0]!, id: "a-bluefin", bucket: "Drafted" as const, status: "drafted", source: `${job.url}#apply` };
+  const rows = closingWithinWindow({ ...withClosing(demo, [bluefin]), applications: [...demo.applications, draft] });
+  expect(rows[0]!.application?.id).toBe("a-bluefin");
+  expect(closingSourceText(rows[0]!)).toBe("Your application · Drafted");
+  // With no application at its address, it is still a scored match not applied to.
+  expect(closingSourceText(closingWithinWindow(withClosing(demo, [bluefin]))[0]!)).toBe("Scored match, not applied");
+});

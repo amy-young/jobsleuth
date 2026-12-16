@@ -1,4 +1,4 @@
-import type { IsoDate, Job, Pay } from "../shared/snapshot";
+import type { Application, IsoDate, Job, Pay } from "../shared/snapshot";
 import { descending } from "./compare";
 import { ARRANGEMENT_WORDS, arrangementOf } from "./location";
 import { rankJobs } from "./rankJobs";
@@ -159,19 +159,19 @@ function isRemote(job: Job): boolean {
   return arrangementOf(job) === "remote";
 }
 
-/** What the match list is worked out from: a snapshot's jobs and its own date. */
-export type MatchSource = { jobs: readonly Job[]; today: IsoDate };
+/** What the match list is worked out from: a snapshot's jobs, its own date and its applications (for Top matches). */
+export type MatchSource = { jobs: readonly Job[]; today: IsoDate; applications: readonly Application[] };
 
 /** Every job in fit order with its rank and Top match tag, worked out over the whole snapshot. */
-function rankAll(jobs: readonly Job[]): RankedJob[] {
-  const tops = new Set(topMatches(jobs));
+function rankAll({ jobs, applications }: MatchSource): RankedJob[] {
+  const tops = new Set(topMatches(jobs, applications));
   return rankJobs(jobs).map((job, i) => ({ job, rank: i + 1, top: tops.has(job) }));
 }
 
 /** The ranked jobs the search and the work style leave, in fit order. */
 function found(snapshot: MatchSource, query: string, workStyle: WorkStyle): RankedJob[] {
   const keep = matcher(query);
-  return rankAll(snapshot.jobs).filter(({ job }) => keep(job) && fitsWorkStyle(job, workStyle));
+  return rankAll(snapshot).filter(({ job }) => keep(job) && fitsWorkStyle(job, workStyle));
 }
 
 /**
@@ -190,7 +190,7 @@ export function filterAndSortJobs(snapshot: MatchSource, filters: MatchFilters):
   if (filters.sort === "pay") shown.sort((a, b) => descending(payTop(a.job.pay), payTop(b.job.pay)));
   if (filters.sort === "newest") shown.sort((a, b) => descending(postedKey(a.job.postedDate), postedKey(b.job.postedDate)));
   if (filters.sort === "fit" && filters.topOnly) {
-    const order = topMatches(snapshot.jobs);
+    const order = topMatches(snapshot.jobs, snapshot.applications);
     shown.sort((a, b) => order.indexOf(a.job) - order.indexOf(b.job));
   } else if (filters.sort === "fit" && filters.workStyle === "fits") shown.sort((a, b) => Number(isRemote(b.job)) - Number(isRemote(a.job)));
   return shown;

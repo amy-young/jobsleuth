@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Job, Pay, PayVerdict } from "../shared/snapshot";
-import { verdictFor } from "./testHelpers";
+import { fixture, verdictFor } from "./testHelpers";
 import { TOP_MATCH_COUNT, topMatches, topMatchReason } from "./topMatch";
 
 const pay = (verdict: PayVerdict): Pay => ({ min: 100, max: 120, single: false, totalComp: false, basis: null, verdict, minBelowFloor: false });
@@ -17,7 +17,7 @@ function job(id: string, over: Partial<Job> = {}): Job {
     locationVerdict: "PASS", locationFlag: null, languageFlag: null, tracked: null, ...over,
   };
 }
-const ids = (jobs: Job[]) => topMatches(jobs).map(({ id }) => id);
+const ids = (jobs: Job[]) => topMatches(jobs, []).map(({ id }) => id);
 const alone = (over: Partial<Job>) => ids([job("j", over)]);
 
 test("a Good or Strong match, untracked, with a passed location, pay not below the floor and no language flag is a Top match", () => {
@@ -71,7 +71,7 @@ test("at most five are Top matches; fewer qualify, fewer are; none qualify, none
   expect(ids([])).toEqual([]);
 });
 
-const reason = (j: Job) => topMatchReason(j, [j]);
+const reason = (j: Job) => topMatchReason(j, [j], []);
 
 test("the reason line names the fit, the location and the pay", () => {
   expect(reason(job("a", { verdict: "Strong Fit", pay: pay("target") }))).toBe("Top match: strong match, fits your location rules, pay reaches your target.");
@@ -81,10 +81,21 @@ test("the reason line names the fit, the location and the pay", () => {
 });
 
 test("the reason line is only for a Top match among the jobs given", () => {
-  expect(topMatchReason(job("a", { locationVerdict: "FLAG" }), [job("a", { locationVerdict: "FLAG" })])).toBeNull();
+  expect(topMatchReason(job("a", { locationVerdict: "FLAG" }), [job("a", { locationVerdict: "FLAG" })], [])).toBeNull();
   // Sixth by fit among six that qualify: one of the five when shown alone, but not among them all.
   const six = [90, 85, 80, 75, 70, 65].map((score, i) => job(`s${i}`, { score }));
-  expect(topMatchReason(six[5]!, six)).toBeNull();
-  expect(topMatchReason(six[5]!, [six[5]!])).not.toBeNull();
-  expect(topMatchReason(six[0]!, six)).not.toBeNull();
+  expect(topMatchReason(six[5]!, six, [])).toBeNull();
+  expect(topMatchReason(six[5]!, [six[5]!], [])).not.toBeNull();
+  expect(topMatchReason(six[0]!, six, [])).not.toBeNull();
+});
+
+test("a job one of the applications holds the posting address of is never a Top match, whatever tracked says", () => {
+  const url = "https://jobs.example.com/acme/research-lead";
+  const draft = { ...fixture("demo-snapshot.json").applications[0]!, company: "Acme (Acme Institute for AI)", source: `${url}/`, bucket: "Drafted" as const };
+  expect(topMatches([job("j", { url })], [draft])).toEqual([]);
+  expect(topMatches([job("j", { url, tracked: "company" })], [draft])).toEqual([]);
+  expect(topMatchReason(job("j", { url }), [job("j", { url })], [draft])).toBeNull();
+  // A different query string is a different posting.
+  expect(ids([job("j", { url: `${url}?id=2` })])).toEqual(["j"]);
+  expect(topMatches([job("j", { url: `${url}?id=2` })], [draft]).map(({ id }) => id)).toEqual(["j"]);
 });

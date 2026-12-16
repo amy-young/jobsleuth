@@ -1,14 +1,17 @@
 import { type FormEvent, type MutableRefObject, type RefObject, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { HIDE_REASONS, type HideReason, OFFERED_WHYS, WHY_CHOICES, WHY_WORDS_MAX } from "../shared/hidden";
-import type { IsoDate, Job, PostingFinding, Snapshot } from "../shared/snapshot";
+import type { Application, IsoDate, Job, PostingFinding, Snapshot } from "../shared/snapshot";
+import { applicationStageText, isDraft } from "./applicationText";
 import { FitChip, PayChip, PlaceLine, ScoreChip } from "./chips";
+import { applicationForJob } from "./findApplication";
 import { FIT_HINT, fitLabel, TOP_MATCH } from "./fit";
 import type { RankedJob } from "./filterAndSortJobs";
 import { hideMatch, noteWhy, putBack } from "./hiddenClient";
 import { DONE, hiddenNotice, NOT_FOR_ME, notForMeLabel, REMEMBER, SKIP, UNDO, undoStands, WHY_QUESTION, WHY_SAVED, WHY_WORDS_LABEL, whyFromForm } from "./hiddenText";
 import { JobDetails } from "./JobDetails";
 import { postedAgeText } from "./postedAge";
+import { ReviewDraft } from "./ReviewDraft";
 import { type RunState, useRun } from "./RunContext";
 import { runButtonReason } from "./runText";
 import { TOP_MATCH_HINT } from "./topMatch";
@@ -31,11 +34,12 @@ export function focusTarget<T>(cards: ReadonlyMap<string, T>, jobId: string | nu
 // The match cards, one per ranked job, in the order given, and the one details dialog they open. The match list and
 // the overview both render these, so a card looks and behaves the same on both. Each card shows its fit rank, the
 // company, the fit label (fit.ts: none without a known verdict and a score), the score chip, the Top match tag, the
-// title, the reason line under it, the location line, the posted line (how old the posting is against the snapshot's
+// title, the stage of the application holding its posting address when one does (applicationForJob, worded as
+// "Your application · Drafted"), the reason line, the location line, the posted line (how old the posting is against the snapshot's
 // `today`, postedAge.ts; none when unknown) and the pay chip; every snapshot string is React text.
 // The score's hint (FIT_HINT) shows on hover of the score and on keyboard focus of the card, and is every card's
 // description for screen readers through one hidden copy; the icon and the visible hint are hidden from them, so the
-// card's name reads rank, company, label, score, Top match, title, reason, location, posted. Nothing inside the button is focusable.
+// card's name reads rank, company, label, score, Top match, title, stage, reason, location, posted. Nothing inside the button is focusable.
 // The Top match tag's hint (TOP_MATCH_HINT) opens over the card above the tag on hover of the tag and keyboard focus of
 // the card, taking no room, and is a Top match card's second description through its own hidden copy.
 // Each card is a button that opens the job's details in the one modal dialog. Escape and the close button both close
@@ -43,6 +47,8 @@ export function focusTarget<T>(cards: ReadonlyMap<string, T>, jobId: string | nu
 // dialog closes, so it is the card on screen now, wherever a search or sort has moved it, else on `fallbackFocus`.
 // The closed dialog keeps the last job's content, hidden, so opening never waits on that event. With no jobs there is
 // no list, and the dialog stays.
+// When that application is a draft, Review draft sits before Not for me under the card, and in the details, and opens
+// Applications at it (ReviewDraft).
 // "Not for me", a button under each card (in its list item, outside the card's button) and in the dialog, and the
 // dialog's "This job is closed" hide the job, for that reason: the server answers the snapshot without it, which replaces the one shown (SnapshotChange), the dialog
 // closes, and the Undo notice above the cards says which job was hidden, inside the status region, so the hide is
@@ -60,6 +66,7 @@ export function focusTarget<T>(cards: ReadonlyMap<string, T>, jobId: string | nu
 export function MatchCards({
   ranked,
   jobs,
+  applications,
   targets,
   today,
   findings = [],
@@ -70,6 +77,8 @@ export function MatchCards({
   ranked: RankedJob[];
   /** The snapshot's visible jobs, whatever is shown. */
   jobs: readonly Job[];
+  /** The snapshot's applications, which say whether a job is already one, and at what stage. */
+  applications: readonly Application[];
   targets: Snapshot["targets"];
   today: IsoDate;
   findings?: readonly PostingFinding[];
@@ -195,6 +204,7 @@ export function MatchCards({
             {ranked.map(({ job, rank, top }) => {
               const fit = fitLabel(job);
               const age = postedAgeText(job.postedDate, today);
+              const app = applicationForJob(job, applications);
               return (
                 <li key={job.id}>
                   <button
@@ -227,12 +237,14 @@ export function MatchCards({
                       )}
                     </span>
                     <span className="title">{job.title}</span>
+                    {app && <span className="appstage">{applicationStageText(app)}</span>}
                     {fit?.line && <span className="reason">{fit.line}</span>}
                     <PlaceLine job={job} />
                     {age && <span className="posted">{age}</span>}
                     <PayChip pay={job.pay} targets={targets} />
                   </button>
                   <p className="notforme">
+                    {app && isDraft(app) && <ReviewDraft app={app} />}
                     <button
                       type="button"
                       className="secondary"
@@ -260,7 +272,7 @@ export function MatchCards({
         </>
       )}
       <dialog ref={dialogRef} aria-labelledby="detail-title" onClose={restoreFocus}>
-        {openJob && <JobDetails job={openJob} jobs={jobs} targets={targets} today={today} finding={findings.find(({ jobId }) => jobId === openJob.id)} onHide={hide} />}
+        {openJob && <JobDetails job={openJob} jobs={jobs} applications={applications} targets={targets} today={today} finding={findings.find(({ jobId }) => jobId === openJob.id)} onHide={hide} />}
       </dialog>
     </>
   );

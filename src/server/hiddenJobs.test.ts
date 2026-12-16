@@ -51,8 +51,8 @@ test("a hidden job isn't counted in the Show buttons, the work styles, the heade
 });
 
 test("a hidden job isn't ranked, the ranks close up, and the next job that qualifies takes its Top match tag", () => {
-  // Every job untracked, in a place that fits and with no pay listed, so the five highest-scored are Top matches and the sixth isn't.
-  const untracked = { ...demo, jobs: demo.jobs.map((j) => ({ ...j, tracked: null, locationVerdict: "PASS" as const, pay: null })) };
+  // Every job untracked and no applications, in a place that fits and with no pay listed, so the five highest-scored are Top matches and the sixth isn't.
+  const untracked = { ...demo, applications: [], jobs: demo.jobs.map((j) => ({ ...j, tracked: null, locationVerdict: "PASS" as const, pay: null })) };
   const before = filterAndSortJobs(untracked, NO_FILTERS);
   expect(before.map(({ rank, top }) => [rank, top])).toEqual([[1, true], [2, true], [3, true], [4, true], [5, true], [6, false]]);
   const after = filterAndSortJobs(withHidden(loaded(untracked), [row(NORTHWIND)]).snapshot, NO_FILTERS);

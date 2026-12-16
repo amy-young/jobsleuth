@@ -168,6 +168,11 @@ ol.grid>li{display:flex;flex-direction:column;gap:8px}
 .posted{display:block;color:var(--muted);font-size:14px;line-height:1.4}
 /* Why a Top match is one, under the score line in the details: the posted line's muted look. */
 #detail .topreason{margin:0 0 6px;color:var(--muted);font-size:14px;line-height:1.4}
+/* The stage of the application a job's posting address belongs to ("Your application · Drafted"): under the title on a
+   card, after the posted line in the details, in the posted line's muted look, semibold so it reads as a status. In the
+   details Review draft sits beside it, wrapping under it at 390 px; on a card it sits before Not for me in .notforme. */
+.appstage{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;color:var(--muted);font-size:14px;font-weight:600;line-height:1.4}
+#detail .appstage{margin:0 0 6px}
 .flag .ico{width:14px;height:14px;margin-right:4px;vertical-align:-2px;stroke-width:2}
 /* Departs from the reference: the app owns this rule, so the background is not forced with !important,
    and each chip takes its colours from its tone (src/web/pay.ts for pay, src/web/location.ts for location). */
@@ -193,6 +198,9 @@ ul.apps,ul.closings,ol.ranking{list-style:none;margin:0;padding:0;display:grid;g
 .pill.stale,.pill.unreadable{background:var(--warn);color:var(--amber)}
 .duepill{align-self:flex-start;background:var(--warn);color:var(--amber)}
 .app .appid{font-size:14px;color:var(--muted)}
+/* The application Applications was opened at (Review draft) takes focus: an accent ring round its card, since the card is
+   not a control and the browser's own ring may not show on a focus a script moved. */
+.app:focus{outline:2px solid var(--accent);outline-offset:2px}
 /* The research screen: the research gaps notice, one card per company (details.research), then the benefits comparison.
    The Stale and Unreadable pills are the amber warn pair; the Not researched pill is the plain tint pill. The benefit
    basis (.bsrc) and the research age are muted text. Departs from the reference: the table cells keep a minimum

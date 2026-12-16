@@ -9,9 +9,32 @@ export function stageText(app: Application): string {
   return status === "" || status.toLowerCase() === app.bucket.toLowerCase() ? app.bucket : `${app.bucket} · ${status}`;
 }
 
+/** An application's stage where a job or a deadline names it: "Your application · Drafted". */
+export function applicationStageText(app: Application): string {
+  return `Your application · ${stageText(app)}`;
+}
+
+/** Whether the application is a draft, not yet sent. */
+export function isDraft(app: Application): boolean {
+  return app.bucket === "Drafted";
+}
+
+/** The button on a match that opens Applications at its draft. */
+export const REVIEW_DRAFT = "Review draft";
+
+/** An application by its company and role: "Quillmark — Product Marketing Manager, AI". Its card's accessible name. */
+export function applicationName(app: Application): string {
+  return `${app.company} — ${app.role}`;
+}
+
+/** Review draft's accessible name: the application it opens. */
+export function reviewDraftLabel(app: Application): string {
+  return `${REVIEW_DRAFT}: ${applicationName(app)}`;
+}
+
 /** What the application's date is: a draft has not been applied to yet. */
 export function dateLabel(app: Application): string {
-  return app.bucket === "Drafted" ? "Drafted" : "Applied";
+  return isDraft(app) ? "Drafted" : "Applied";
 }
 
 /**

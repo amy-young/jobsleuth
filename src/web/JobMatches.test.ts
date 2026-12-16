@@ -40,10 +40,41 @@ test("every card is a button that opens a dialog, and the one dialog is empty un
   const buttons = html.match(/<li><button type="button" class="job" aria-haspopup="dialog" aria-describedby="[^"]+">/g) ?? [];
   expect(buttons.length).toBe(demo.jobs.length);
   expect(html).not.toContain('<li class="job"');
-  // Not for me is the card's sibling, never inside it: each card's button closes before it.
-  const notForMe = html.match(/<\/button><p class="notforme"><button type="button" class="secondary" aria-label="Not for me: [^"]+">Not for me<\/button><\/p><\/li>/g) ?? [];
+  // Not for me is the card's sibling, never inside it: each card's button closes before it (after Review draft, on a draft's card).
+  const notForMe = html.match(/<\/button><p class="notforme">(<button[^>]*>Review draft<\/button>)?<button type="button" class="secondary" aria-label="Not for me: [^"]+">Not for me<\/button><\/p><\/li>/g) ?? [];
   expect(notForMe.length).toBe(demo.jobs.length);
   expect(html).toMatch(/<\/ol>(<span id="[^"]+" hidden="">[^<]*<\/span>){2}<dialog aria-labelledby="detail-title"><\/dialog><p class="sr-only" role="status"><\/p>$/);
+});
+
+// One card's list item, from its card button to the end of its Not for me row.
+const item = (html: string, title: string) => {
+  const at = html.indexOf(title);
+  return html.slice(html.lastIndexOf("<li>", at), html.indexOf("</li>", at));
+};
+
+test("a match that is one of the applications shows its stage after the title, and a draft's has Review draft beside Not for me", () => {
+  const html = render({ source: "demo", staleAfter, snapshot: demo });
+  // The demo's Quillmark match and draft share a posting address (one with a trailing slash) but not a company name.
+  const quillmark = item(html, "Product Marketing Manager, AI");
+  expect(quillmark).toContain('<span class="title">Product Marketing Manager, AI</span><span class="appstage">Your application · Drafted</span>');
+  expect(quillmark).toContain(
+    '<p class="notforme"><button type="button" class="secondary" aria-label="Review draft: Quillmark (Quillmark Studio) — Product Marketing Manager, AI">Review draft</button>' +
+      '<button type="button" class="secondary" aria-label="Not for me: Quillmark — Product Marketing Manager, AI">',
+  );
+  // An Active application: its stage, no Review draft.
+  const northwind = item(html, "AI Enablement Lead");
+  expect(northwind).toContain('<span class="appstage">Your application · Active · applied</span>');
+  expect(northwind).not.toContain("Review draft");
+  // Bluefin's posting is no application's.
+  expect(item(html, "AI Operations Program Manager")).not.toContain("appstage");
+  expect(html.match(/>Review draft</g)?.length).toBe(1);
+});
+
+test("a match the exporter tracks by role but whose address no application holds shows no stage and no Review draft", () => {
+  const jobs = demo.jobs.map((j) => (j.company === "Quillmark" ? { ...j, tracked: "role" as const, url: "https://jobs.example.com/quillmark/another-role" } : j));
+  const quillmark = item(render({ source: "demo", staleAfter, snapshot: { ...demo, jobs } }), "Product Marketing Manager, AI");
+  expect(quillmark).not.toContain("appstage");
+  expect(quillmark).not.toContain("Review draft");
 });
 
 test("each match is a card with its rank, company, score chip, title and pay chip", () => {
@@ -214,6 +245,8 @@ test("markup in a snapshot shows as text", () => {
   expect(html).toContain("Bellevue, WA &lt;script&gt;alert(1)&lt;/script&gt;");
   expect(html).toContain("Seattle, WA &lt;svg onload=alert(1)&gt;");
   expect(html).toContain("Heavy travel &lt;b onmouseover=alert(1)&gt;bold&lt;/b&gt;");
+  // An application's stage on its match's card, from the tracker's status.
+  expect(html).toContain('<span class="appstage">Your application · Interview · interview &lt;iframe src=javascript:alert(1)&gt;&lt;/iframe&gt;</span>');
   expect(html).not.toContain("<svg onload");
   expect(html).not.toContain("<b ");
   expect(html).not.toContain("<iframe");

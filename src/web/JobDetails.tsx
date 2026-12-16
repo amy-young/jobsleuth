@@ -1,13 +1,16 @@
 import { useId, useRef, useState } from "react";
 import type { HideReason } from "../shared/hidden";
 import { RUN_TYPES, visible } from "../shared/run";
-import type { IsoDate, Job, PostingFinding, Snapshot } from "../shared/snapshot";
+import type { Application, IsoDate, Job, PostingFinding, Snapshot } from "../shared/snapshot";
+import { applicationStageText, isDraft } from "./applicationText";
 import { PayChip, PlaceLine, PostingLink, ScoreChip } from "./chips";
+import { applicationForJob } from "./findApplication";
 import { FIT_PARTS_LINE, fitPartLines, NO_FIT_PARTS } from "./fit";
 import { languageNote } from "./language";
 import { locationReason } from "./location";
 import { payNotes } from "./pay";
 import { postedAgeText } from "./postedAge";
+import { ReviewDraft } from "./ReviewDraft";
 import { topMatchReason } from "./topMatch";
 import { type RunState, useRun } from "./RunContext";
 import { applyReason } from "./runText";
@@ -16,6 +19,8 @@ import { FLAGGED_POSTING, FOUND_HEADING } from "./uncheckedText";
 
 // The content of a job's details dialog, in the order design-reference/README.md ("Details dialog") lays out.
 // A Top match among the snapshot's visible `jobs` says why it is one on the line under the score (topMatchReason).
+// A job whose posting address is one of the snapshot's `applications` (applicationForJob) gives that application's
+// stage after the posted line, with Review draft when it is a draft.
 // The posting link follows Location, so it shows without scrolling when the dialog opens. The fit score's four parts
 // follow the link, so however long they get they never push it down; a scored job without them says they will show.
 // Every snapshot string is React text; the only attribute that takes one is the posting link's href, through PostingLink.
@@ -27,6 +32,7 @@ import { FLAGGED_POSTING, FOUND_HEADING } from "./uncheckedText";
 export function JobDetails({
   job,
   jobs,
+  applications,
   targets,
   today,
   finding,
@@ -35,6 +41,8 @@ export function JobDetails({
   job: Job;
   /** The snapshot's visible jobs, which decide whether this one is a Top match. */
   jobs: readonly Job[];
+  /** The snapshot's applications: whether this job is already one, and at what stage. */
+  applications: readonly Application[];
   targets: Snapshot["targets"];
   today: IsoDate;
   finding?: PostingFinding;
@@ -43,7 +51,8 @@ export function JobDetails({
   const age = postedAgeText(job.postedDate, today);
   const language = languageNote(job.languageFlag);
   const reason = locationReason(job);
-  const why = topMatchReason(job, jobs);
+  const why = topMatchReason(job, jobs, applications);
+  const app = applicationForJob(job, applications);
   return (
     <div id="detail">
       <form method="dialog">
@@ -60,6 +69,12 @@ export function JobDetails({
       </p>
       {why && <p className="topreason">{why}</p>}
       {age && <p className="posted">{age}</p>}
+      {app && (
+        <p className="appstage">
+          <span>{applicationStageText(app)}</span>
+          {isDraft(app) && <ReviewDraft app={app} />}
+        </p>
+      )}
       <section>
         <h4>Pay</h4>
         <PayChip pay={job.pay} targets={targets} />

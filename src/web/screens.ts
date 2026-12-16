@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { Id } from "../shared/snapshot";
 
 /** The screens a loaded snapshot has. Each has its own hash route; the match list is the one the app opens on. */
 export type ScreenKey = "overview" | "jobs" | "applications" | "research" | "reports" | "runs";
@@ -30,16 +31,46 @@ export function screenHref(key: ScreenKey): string {
   return SCREENS.find((s) => s.key === key)!.hash;
 }
 
+/** Where a hash goes: a screen, and on Applications, the application it opens at (null for none). */
+export interface Route {
+  screen: ScreenKey;
+  application: Id | null;
+}
+
+const APPLICATION_ROUTE = `${screenHref("applications")}/`;
+
+/** The hash that opens Applications at one application: "#applications/<id>". */
+export function applicationHref(id: Id): string {
+  return `${APPLICATION_ROUTE}${encodeURIComponent(id)}`;
+}
+
 /**
- * The screen the URL's hash names, followed on every hashchange, so the nav, a bookmark and the browser's back and
- * forward buttons all go through the same place. "jobs" outside a browser.
+ * The route a hash names: "#applications/<id>" is Applications at that application (Applications with none when the
+ * id is empty or not a valid encoding); any other hash is the screen screenFromHash gives.
  */
-export function useHashScreen(): ScreenKey {
-  const [screen, setScreen] = useState<ScreenKey>(() => (typeof location === "undefined" ? "jobs" : screenFromHash(location.hash)));
+export function routeFromHash(hash: string): Route {
+  if (!hash.startsWith(APPLICATION_ROUTE)) return { screen: screenFromHash(hash), application: null };
+  let id: string;
+  try {
+    id = decodeURIComponent(hash.slice(APPLICATION_ROUTE.length));
+  } catch {
+    id = "";
+  }
+  return { screen: "applications", application: id === "" ? null : id };
+}
+
+const NO_ROUTE: Route = { screen: "jobs", application: null };
+
+/**
+ * The route the URL's hash names, followed on every hashchange, so the nav, a bookmark, Review draft and the browser's
+ * back and forward buttons all go through the same place. The match list outside a browser.
+ */
+export function useHashRoute(): Route {
+  const [route, setRoute] = useState<Route>(() => (typeof location === "undefined" ? NO_ROUTE : routeFromHash(location.hash)));
   useEffect(() => {
-    const follow = () => setScreen(screenFromHash(location.hash));
+    const follow = () => setRoute(routeFromHash(location.hash));
     window.addEventListener("hashchange", follow);
     return () => window.removeEventListener("hashchange", follow);
   }, []);
-  return screen;
+  return route;
 }

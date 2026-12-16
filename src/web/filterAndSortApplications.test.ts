@@ -15,7 +15,7 @@ const companies = (filters: Partial<AppFilters>, apps: readonly Application[] = 
 const app = (company: string, over: Partial<Application> = {}): Application =>
   ({ ...demo.applications[0]!, id: company, company, ...over });
 
-const BY_RECENT = ["Quillmark", "Cedar & Pine Research", "Northwind Analytics", "Larkspur Health AI", "Halcyon Data"];
+const BY_RECENT = ["Quillmark (Quillmark Studio)", "Cedar & Pine Research", "Northwind Analytics", "Larkspur Health AI", "Halcyon Data"];
 
 test("with no search, the applications show most recent first", () => {
   expect(companies({})).toEqual(BY_RECENT);
@@ -24,7 +24,7 @@ test("with no search, the applications show most recent first", () => {
 
 test("deadline soonest puts the earliest deadline first and applications with none after, in snapshot order", () => {
   expect(companies({ sort: "deadline" })).toEqual([
-    "Quillmark", "Northwind Analytics", "Larkspur Health AI", "Cedar & Pine Research", "Halcyon Data",
+    "Quillmark (Quillmark Studio)", "Northwind Analytics", "Larkspur Health AI", "Cedar & Pine Research", "Halcyon Data",
   ]);
   const apps = [app("none"), app("late", { deadline: "2026-12-20" }), app("soon", { deadline: "2026-12-08" })];
   expect(companies({ sort: "deadline" }, apps)).toEqual(["soon", "late", "none"]);
@@ -41,15 +41,15 @@ test("a missing date or fit sorts last, and ties keep snapshot order", () => {
 });
 
 test("search matches the company or role, ignoring case and outer spaces", () => {
-  expect(companies({ query: "  QUILLMARK " })).toEqual(["Quillmark"]);
+  expect(companies({ query: "  QUILLMARK " })).toEqual(["Quillmark (Quillmark Studio)"]);
   expect(companies({ query: "strategist" })).toEqual(["Larkspur Health AI"]);
-  expect(companies({ query: "ai" })).toEqual(["Quillmark", "Northwind Analytics", "Larkspur Health AI"]);
+  expect(companies({ query: "ai" })).toEqual(["Quillmark (Quillmark Studio)", "Northwind Analytics", "Larkspur Health AI"]);
   expect(companies({ query: "   " })).toEqual(BY_RECENT);
   expect(companies({ query: "no such text anywhere" })).toEqual([]);
 });
 
 test("search and sort work together", () => {
-  expect(companies({ query: "ai", sort: "fit" })).toEqual(["Northwind Analytics", "Larkspur Health AI", "Quillmark"]);
+  expect(companies({ query: "ai", sort: "fit" })).toEqual(["Northwind Analytics", "Larkspur Health AI", "Quillmark (Quillmark Studio)"]);
 });
 
 test("markup in a query matches markup in the text as plain text", () => {
@@ -74,4 +74,12 @@ test("stored applications filters keep each valid field and put back the default
   expect(appFiltersFrom({ ...kept, sort: "salary" })).toEqual({ ...kept, sort: "recent" });
   expect(appFiltersFrom({ ...kept, sort: 2 })).toEqual({ ...kept, sort: "recent" });
   expect(appFiltersFrom({ ...kept, query: null })).toEqual({ ...kept, query: "" });
+});
+
+test("the application the screen was opened at stays whatever the search, in its sorted place", () => {
+  const draft = demo.applications.find(({ bucket }) => bucket === "Drafted")!;
+  const kept = filterAndSortApplications(demo.applications, { query: "northwind", sort: "recent" }, draft.id);
+  expect(kept.map(({ company }) => company).sort()).toEqual(["Northwind Analytics", draft.company].sort());
+  expect(filterAndSortApplications(demo.applications, { query: "zebra", sort: "recent" }, draft.id)).toEqual([draft]);
+  expect(filterAndSortApplications(demo.applications, { query: "zebra", sort: "recent" }, "no-such-id")).toEqual([]);
 });
