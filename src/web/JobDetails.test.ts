@@ -254,6 +254,9 @@ test("a job whose application has its own fit shows both scores as given in plac
   expect(html).not.toContain('class="score');
   // The parts still describe the initial score.
   expect(html).toContain(`<h4>Fit score parts</h4><p>${apos(INITIAL_FIT_PARTS_LINE)}</p>`);
+  // Quillmark's application is found only by the shared posting-address match: its address differs by a trailing slash.
+  const quillmark = demo.jobs.find(({ company }) => company === "Quillmark")!;
+  expect(fitLine(render(quillmark))).toContain(">Initial fit 69 · Reviewed fit 68<");
   // Equal scores show both numbers.
   expect(fitLine(render(top, demo.targets, demo.jobs, withFit(84)))).toContain(">Initial fit 84 · Reviewed fit 84<");
   // Only the reviewed score: the missing initial one is named, never 0, and there is no Not scored chip.
