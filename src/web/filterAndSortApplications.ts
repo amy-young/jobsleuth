@@ -10,7 +10,7 @@ export type AppSortKey = "recent" | "deadline" | "fit";
 export const APP_SORTS: { key: AppSortKey; label: string }[] = [
   { key: "recent", label: "Most recent" },
   { key: "deadline", label: "Deadline soonest" },
-  { key: "fit", label: "Tracker fit" },
+  { key: "fit", label: "Reviewed fit" },
 ];
 
 export interface AppFilters {
@@ -32,7 +32,7 @@ export function appFiltersFrom(value: unknown): AppFilters {
 /**
  * The applications the screen shows, in the order it shows them.
  * Search matches the company or role, ignoring case and outer spaces. Most recent sorts by the application's date,
- * deadline soonest by its deadline, tracker fit by its fit; missing values go last and ties keep snapshot order.
+ * deadline soonest by its deadline, reviewed fit by its fit; missing values go last and ties keep snapshot order.
  * Dates are YYYY-MM-DD (the schema check holds them to it), so they sort as text.
  * The application with the id `keep` (the one the screen was opened at) is shown whatever the search, in its sorted place.
  */

@@ -19,7 +19,7 @@ import {
   NO_FOLLOWUPS,
   stageText,
   staleText,
-  trackerFitText,
+  reviewedFitText,
 } from "./applicationText";
 import {
   closingHeading,
@@ -58,7 +58,7 @@ const draftEntry = (html: string, index: number) =>
 const draftsSection = (html: string) => html.split('<section class="drafts"')[1]!.split("</section>")[0]!;
 const orphan = { applicationId: "orphan0000001", ageDays: 12, deadlineDays: null, stale: true };
 
-test("every application shows its company, role, stage, tracker fit and dates, most recent first", () => {
+test("every application shows its company, role, stage, reviewed fit and dates, most recent first", () => {
   const html = render(demo);
   expect(demo.applications.length).toBeGreaterThan(0);
   filterAndSortApplications(demo.applications, NO_APP_FILTERS).forEach((app, i) => {
@@ -66,7 +66,7 @@ test("every application shows its company, role, stage, tracker fit and dates, m
     expect(li).toContain(`<span class="company">${app.company.replace("&", "&amp;")}</span>`);
     expect(li).toContain(`<span class="title">${app.role}</span>`);
     expect(li).toContain(`<span class="pill">${stageText(app)}</span>`);
-    expect(li).toContain(`<span class="trackerfit">${trackerFitText(app.fit)}</span>`);
+    expect(li).toContain(`<span class="reviewedfit">${reviewedFitText(app.fit)}</span>`);
     expect(li).toContain(`${dateLabel(app)} <time dateTime="${app.date}">${formatSnapshotDate(app.date!)}</time>`);
     if (app.deadline === null) expect(li).not.toContain("Deadline");
     else expect(li).toContain(`Deadline <time dateTime="${app.deadline}">${formatSnapshotDate(app.deadline)}</time>`);
@@ -80,7 +80,7 @@ test("an application with no date says so", () => {
   expect(entry(html, 0)).not.toContain("<time");
 });
 
-test("the tracker fit looks and reads unlike the match card's score chip", () => {
+test("the reviewed fit looks and reads unlike the match card's score chip", () => {
   const html = render(demo);
   expect(html).not.toContain('class="score');
   expect(html).not.toMatch(/>\d+ fit</);

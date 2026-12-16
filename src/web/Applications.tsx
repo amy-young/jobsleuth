@@ -17,7 +17,7 @@ import {
   NO_FOLLOWUPS,
   stageText,
   staleText,
-  trackerFitText,
+  reviewedFitText,
 } from "./applicationText";
 import { ClosingSoon } from "./ClosingSoon";
 import { DocumentLinks, kindsWhere } from "./DocumentLinks";
@@ -35,7 +35,7 @@ import { type RunState, useRun } from "./RunContext";
 import { runButtonReason } from "./runText";
 
 // The applications screen: Apply to another job, then the roles closing soon, all applications, the drafts, then the follow-ups. All applications
-// has a search box and a sort above one card per application, with its company, role, stage, tracker fit, dates and links
+// has a search box and a sort above one card per application, with its company, role, stage, reviewed fit, dates and links
 // that open its CV and cover letter (DocumentLinks). The search and sort are one AppFilters value owned by the screen
 // above (SnapshotScreen), so they outlive a visit to another screen; they do not filter the drafts or the follow-ups. A
 // search that leaves nothing says so and offers to clear it (NoMatchNotice). Every snapshot string is React text.
@@ -118,7 +118,7 @@ export function Applications({
                     <span className="title">{app.role}</span>
                     <span className="stage">
                       <span className="pill">{stageText(app)}</span>
-                      <span className="trackerfit">{trackerFitText(app.fit)}</span>
+                      <span className="reviewedfit">{reviewedFitText(app.fit)}</span>
                     </span>
                     <span className="dates">
                       {app.date === null ? (

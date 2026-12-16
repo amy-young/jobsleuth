@@ -8,7 +8,7 @@ import {
   followupsSentText,
   stageText,
   staleText,
-  trackerFitText,
+  reviewedFitText,
 } from "./applicationText";
 import { fixture } from "./testHelpers";
 
@@ -29,10 +29,10 @@ test("a draft's date is when it was drafted; every other application's is when i
   }
 });
 
-test("the tracker's fit never reads like a match card's score chip", () => {
-  expect(trackerFitText(82)).toBe("Tracker fit 82");
-  expect(trackerFitText(82)).not.toMatch(/\d+ fit$/);
-  expect(trackerFitText(null)).toBe("No tracker fit");
+test("the application's reviewed fit never reads like a match card's score chip", () => {
+  expect(reviewedFitText(82)).toBe("Reviewed fit 82");
+  expect(reviewedFitText(82)).not.toMatch(/\d+ fit$/);
+  expect(reviewedFitText(null)).toBe("No reviewed fit");
 });
 
 test("each draft is joined to its application on applicationId, in draft order, or to null when none matches", () => {

@@ -5,7 +5,7 @@ import type { Application, IsoDate, Job, PostingFinding, Snapshot } from "../sha
 import { applicationStageText, isDraft } from "./applicationText";
 import { PayChip, PlaceLine, PostingLink, ScoreChip } from "./chips";
 import { applicationForJob } from "./findApplication";
-import { FIT_PARTS_LINE, fitPartLines, NO_FIT_PARTS } from "./fit";
+import { FIT_PAIR_NOTE, FIT_PARTS_LINE, fitPairText, fitPartLines, INITIAL_FIT_PARTS_LINE, NO_FIT_PARTS } from "./fit";
 import { languageNote } from "./language";
 import { locationReason } from "./location";
 import { payNotes } from "./pay";
@@ -20,7 +20,9 @@ import { FLAGGED_POSTING, FOUND_HEADING } from "./uncheckedText";
 // The content of a job's details dialog, in the order design-reference/README.md ("Details dialog") lays out.
 // A Top match among the snapshot's visible `jobs` says why it is one on the line under the score (topMatchReason).
 // A job whose posting address is one of the snapshot's `applications` (applicationForJob) gives that application's
-// stage after the posted line, with Review draft when it is a draft.
+// stage after the posted line, with Review draft when it is a draft. When that application has its own fit score, the
+// score chip gives way to both scores (fitPairText) with a muted note under them, and the fit score parts say they
+// make up the initial one.
 // The posting link follows Location, so it shows without scrolling when the dialog opens. The fit score's four parts
 // follow the link, so however long they get they never push it down; a scored job without them says they will show.
 // Every snapshot string is React text; the only attribute that takes one is the posting link's href, through PostingLink.
@@ -53,6 +55,7 @@ export function JobDetails({
   const reason = locationReason(job);
   const why = topMatchReason(job, jobs, applications);
   const app = applicationForJob(job, applications);
+  const pair = fitPairText(job.score, app?.fit ?? null);
   return (
     <div id="detail">
       <form method="dialog">
@@ -64,9 +67,10 @@ export function JobDetails({
         {job.company} — {job.title}
       </h2>
       <p className="fit">
-        <ScoreChip score={job.score} />
+        {pair === null ? <ScoreChip score={job.score} /> : <span className="fitpair">{pair}</span>}
         {job.verdict && <span>{job.verdict}</span>}
       </p>
+      {pair !== null && <p className="fitnote">{FIT_PAIR_NOTE}</p>}
       {why && <p className="topreason">{why}</p>}
       {age && <p className="posted">{age}</p>}
       {app && (
@@ -90,7 +94,7 @@ export function JobDetails({
       <p className="posting">
         <PostingLink url={job.url} />
       </p>
-      <FitParts job={job} />
+      <FitParts job={job} line={pair === null ? FIT_PARTS_LINE : INITIAL_FIT_PARTS_LINE} />
       {language && (
         <section>
           <h4>Language</h4>
@@ -180,15 +184,18 @@ function HideMatch({ job, reason, label, onHide }: { job: Job; reason: HideReaso
   );
 }
 
-/** The fit score's four parts with their shares (fit.ts), when the snapshot has them; for a scored job without them, a muted line. */
-function FitParts({ job }: { job: Job }) {
+/**
+ * The fit score's four parts with their shares (fit.ts) under `line`, when the snapshot has them; for a scored job
+ * without them, a muted line.
+ */
+function FitParts({ job, line }: { job: Job; line: string }) {
   if (!job.scores && job.score === null) return null;
   return (
     <section className="fitparts">
       <h4>Fit score parts</h4>
       {job.scores ? (
         <>
-          <p>{FIT_PARTS_LINE}</p>
+          <p>{line}</p>
           <ul>
             {fitPartLines(job.scores).map((line) => (
               <li key={line}>{line}</li>
