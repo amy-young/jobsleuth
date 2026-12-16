@@ -9,8 +9,8 @@ import { fixture, showsRawCode } from "./testHelpers";
 import { FLAGGED_POSTING } from "./uncheckedText";
 
 const demo = fixture("demo-snapshot.json");
-const render = (job: Job, targets: Snapshot["targets"] = demo.targets) =>
-  renderToStaticMarkup(createElement(JobDetails, { job, targets, today: demo.today, onHide: async () => null }));
+const render = (job: Job, targets: Snapshot["targets"] = demo.targets, isTop = false) =>
+  renderToStaticMarkup(createElement(JobDetails, { job, top: isTop, targets, today: demo.today, onHide: async () => null }));
 const top = demo.jobs.find((job) => job.title === "AI Enablement Lead")!;
 // Test jobs for the edge cases the demo snapshot does not have. Built here, never added as data.
 const job = (over: Partial<Job>): Job => ({ ...top, ...over });
@@ -103,9 +103,19 @@ test("a posting URL that is not http or https shows as text and is never a link"
   expect(render(job({ url: null }))).toContain('<p class="posting">No posting link</p>');
 });
 
+test("a Top match says why under its score line, and nothing else does", () => {
+  const orchard = demo.jobs.find((j) => j.company === "Orchard Labs")!;
+  const html = render(orchard, demo.targets, true);
+  const line = '<p class="topreason">Top match: possible match, fits your location rules, no pay listed.</p>';
+  expect(html).toContain(`</p>${line}`);
+  expect(html.indexOf(line)).toBeLessThan(html.indexOf("<h4>Pay</h4>"));
+  expect(render(top, demo.targets, true)).toContain('<p class="topreason">Top match: strong match, fits your location rules, pay reaches your target.</p>');
+  expect(render(orchard)).not.toContain("topreason");
+});
+
 test("markup in a snapshot shows as text in the details", () => {
   const hostile = fixture("hostile-snapshot.json");
-  const all = hostile.jobs.map((j) => render(j, hostile.targets)).join("");
+  const all = hostile.jobs.map((j) => render(j, hostile.targets, true)).join("");
   for (const text of [
     "Strong Fit &lt;svg onload=alert(1)&gt;", // a fit verdict
     "enablement work &lt;a href=&quot;javascript:alert(1)&quot;&gt;click&lt;/a&gt;", // a strength

@@ -9,6 +9,7 @@ import { HiddenList, JobMatches, NoMatches, ShowRow } from "./JobMatches";
 import { focusTarget, UndoNotice, WhyForm } from "./MatchCards";
 import { PAY_VERDICTS } from "./pay";
 import { PostingCheckView } from "./PostingCheck";
+import { TOP_MATCH_HINT } from "./topMatch";
 import { fixture, showsRawCode, staleAfter } from "./testHelpers";
 
 const render = (loaded: LoadedSnapshot) =>
@@ -42,7 +43,7 @@ test("every card is a button that opens a dialog, and the one dialog is empty un
   // Not for me is the card's sibling, never inside it: each card's button closes before it.
   const notForMe = html.match(/<\/button><p class="notforme"><button type="button" class="secondary" aria-label="Not for me: [^"]+">Not for me<\/button><\/p><\/li>/g) ?? [];
   expect(notForMe.length).toBe(demo.jobs.length);
-  expect(html).toMatch(/<\/ol><span id="[^"]+" hidden="">[^<]*<\/span><dialog aria-labelledby="detail-title"><\/dialog><p class="sr-only" role="status"><\/p>$/);
+  expect(html).toMatch(/<\/ol>(<span id="[^"]+" hidden="">[^<]*<\/span>){2}<dialog aria-labelledby="detail-title"><\/dialog><p class="sr-only" role="status"><\/p>$/);
 });
 
 test("each match is a card with its rank, company, score chip, title and pay chip", () => {
@@ -163,31 +164,35 @@ test("each demo card shows its fit label and the line under the title that its v
 });
 
 test("a card's parts read in order: rank, company, label, score, Top match, title, reason", () => {
-  const top = card(render({ source: "demo", staleAfter, snapshot: demo }), "AI Operations Program Manager");
-  const at = ['<span class="rank">#3</span>', "Bluefin Robotics", "Good match", '<span class="score">', `>${TOP_MATCH}<`,
+  const top = card(render({ source: "demo", staleAfter, snapshot: demo }), "Senior UX Researcher, AI Products");
+  const at = ['<span class="rank">#5</span>', "Orchard Labs", "Possible match", '<span class="score">', `>${TOP_MATCH}<`,
     '<span class="title">', '<span class="reason">'].map((part) => top.indexOf(part));
   expect(at.every((p) => p >= 0)).toBe(true);
   expect(at).toEqual([...at].sort((a, b) => a - b));
   expect(top).toContain(`<span class="scorehint" aria-hidden="true">${esc(FIT_HINT)}</span>`);
 });
 
-const tags = (html: string) => (html.match(/<span class="toptag">Top match<\/span>/g) ?? []).length;
+const tags = (html: string) => (html.match(/<span class="toptag">Top match<span class="tophint" aria-hidden="true">/g) ?? []).length;
 
-test("Top match tags the highest-scored jobs not tracked as an application", () => {
+test("Top match tags the jobs topMatches picks, with its hint over the card and as the card's second description", () => {
   const html = render({ source: "demo", staleAfter, snapshot: demo });
-  const untracked = demo.jobs.filter((j) => j.tracked === null && j.score !== null);
-  expect(untracked.length).toBe(3);
-  expect(tags(html)).toBe(3);
-  for (const job of demo.jobs) expect({ title: job.title, top: card(html, job.title).includes("toptag") }).toEqual({ title: job.title, top: job.tracked === null });
+  // Only Orchard Labs qualifies: the higher fits are tracked as this role, flagged, or paid below the floor.
+  expect(tags(html)).toBe(1);
+  for (const job of demo.jobs) expect({ title: job.title, top: card(html, job.title).includes("toptag") }).toEqual({ title: job.title, top: job.company === "Orchard Labs" });
+  expect(card(html, "Senior UX Researcher, AI Products")).toContain(`<span class="tophint" aria-hidden="true">${TOP_MATCH_HINT}</span></span>`);
+  const [, fitId, topId] = html.match(/aria-describedby="([^" ]+) ([^" ]+)"/)!;
+  expect(html).toContain(`<span id="${topId}" hidden="">${TOP_MATCH_HINT}</span>`);
+  expect(html).toContain(`<span id="${fitId}" hidden="">${esc(FIT_HINT)}</span>`);
 });
 
 test("every card is described by the one hidden copy of the score's hint, which names no percentage", () => {
   const html = render({ source: "demo", staleAfter, snapshot: demo });
-  const ids = [...html.matchAll(/class="job" aria-haspopup="dialog" aria-describedby="([^"]+)"/g)].map((m) => m[1]);
+  const ids = [...html.matchAll(/class="job" aria-haspopup="dialog" aria-describedby="([^" ]+)[^"]*"/g)].map((m) => m[1]);
   expect(ids.length).toBe(demo.jobs.length);
   expect(new Set(ids).size).toBe(1);
   const hint = [...html.matchAll(/<span id="([^"]+)" hidden="">([^<]*)<\/span>/g)];
-  expect(hint.map((m) => [m[1], m[2]])).toEqual([[ids[0], esc(FIT_HINT)]]);
+  expect(hint.map((m) => m[2])).toEqual([esc(FIT_HINT), TOP_MATCH_HINT]);
+  expect(hint[0]![1]).toBe(ids[0]!);
   expect(html).not.toContain("%<");
   expect(FIT_HINT).not.toContain("%");
 });
@@ -330,11 +335,11 @@ const SHOW_ROW = (all: string, newToday: string, top: string, pressed = [true, f
   `<button type="button" aria-pressed="${pressed[2]}">Top matches <span class="count">${top}</span></button></div></div>`;
 
 test("a Show row of All, New today and Top matches closes the controls, each with its count, All pressed by default", () => {
-  expect(render({ source: "demo", staleAfter, snapshot: demo })).toContain(SHOW_ROW("6", "0", "3"));
+  expect(render({ source: "demo", staleAfter, snapshot: demo })).toContain(SHOW_ROW("6", "0", "1"));
   const today = { ...demo, jobs: demo.jobs.map((j, i) => (i < 2 ? { ...j, rankDate: demo.today } : j)) };
-  expect(withFilters({ newToday: true }, today)).toContain(SHOW_ROW("6", "2", "3", [false, true, false]));
+  expect(withFilters({ newToday: true }, today)).toContain(SHOW_ROW("6", "2", "1", [false, true, false]));
   expect(order(withFilters({ newToday: true }, today))).toEqual(["AI Enablement Lead", "Deployment Strategist"]);
-  expect(withFilters({ newToday: true, topOnly: true, query: "seattle" }, today)).toContain(SHOW_ROW("3", "1", "1", [false, true, true]));
+  expect(withFilters({ newToday: true, topOnly: true, query: "seattle" }, today)).toContain(SHOW_ROW("3", "1", "0", [false, true, true]));
 });
 
 test("the Show buttons toggle New today and Top matches, and All turns both off", () => {

@@ -12,12 +12,12 @@ import {
   noMatchesText,
   payTop,
   showCounts,
-  TOP_MATCH_COUNT,
   WORK_STYLES,
   WORK_STYLE_NOTE,
   workStyleCounts,
   workStyleNote,
 } from "./filterAndSortJobs";
+import { TOP_MATCH_RULE, topMatches } from "./topMatch";
 import { fixture } from "./testHelpers";
 
 const demo = fixture("demo-snapshot.json");
@@ -163,38 +163,31 @@ test("each job keeps its fit rank whatever the search, work style or sort", () =
 const topIds = (jobs: readonly Job[], filters: Partial<MatchFilters> = {}) =>
   filterAndSortJobs({ jobs, today: demo.today }, { ...NO_FILTERS, ...filters }).filter(({ top }) => top).map(({ job }) => job.id);
 
-test("the five highest-scored jobs not tracked as an application are Top matches, and only they", () => {
-  expect(TOP_MATCH_COUNT).toBe(5);
-  const seven = [40, 90, 60, 80, 50, 70, 30].map((score, i) => job(`u${i}`, { score }));
-  expect(topIds(seven)).toEqual(["u1", "u3", "u5", "u2", "u4"]);
-  const tracked = [...seven, job("t1", { score: 99, tracked: "role" }), job("t2", { score: 95, tracked: "company" })];
-  expect(topIds(tracked)).toEqual(["u1", "u3", "u5", "u2", "u4"]);
-  const trackedAmong = seven.map((j) => (j.id === "u1" ? { ...j, tracked: "role" as const } : j));
-  expect(topIds(trackedAmong)).toEqual(["u3", "u5", "u2", "u4", "u0"]);
-});
-
-test("fewer scored, untracked jobs give fewer Top matches, and an unscored job is never one", () => {
-  expect(topIds([job("a", { score: 70 }), job("b", { score: 60 }), job("c", { score: 50 }), job("n1"), job("n2"), job("n3")]))
-    .toEqual(["a", "b", "c"]);
-  expect(topIds([job("n")])).toEqual([]);
-});
-
-test("on equal scores the earlier job in the snapshot is the Top match, as it is the higher rank", () => {
-  const jobs = [90, 80, 80, 80, 80, 80].map((score, i) => job(`e${i}`, { score }));
-  expect(topIds(jobs)).toEqual(["e0", "e1", "e2", "e3", "e4"]);
+test("the Top match tag is topMatches over the whole snapshot, whatever the fit rank", () => {
+  // u1 is the highest fit but tracked as this role; u3 is tracked at the company only; u2 is flagged; u0 pays at target.
+  const jobs = [
+    job("u0", { score: 70, locationVerdict: "PASS", pay: pay(100, 120) }),
+    job("u1", { score: 95, locationVerdict: "PASS", tracked: "role" }),
+    job("u2", { score: 90, locationVerdict: "FLAG" }),
+    job("u3", { score: 72, locationVerdict: "PASS", tracked: "company" }),
+    job("u4", { score: 50, locationVerdict: "PASS" }),
+  ];
+  expect(topIds(jobs).sort()).toEqual(topMatches(jobs).map(({ id }) => id).sort());
+  expect(topIds(jobs)).toEqual(["u3", "u0"]);
 });
 
 test("a search, the work style or a sort never moves the Top match tag", () => {
   const jobs = [90, 85, 80, 75, 70, 65, 60].map((score, i) =>
     job(`s${i}`, { score, pay: pay(100 + i * 10, 200 + i * 10), locationVerdict: i % 2 ? "FLAG" : "PASS" }));
   const all = new Set(topIds(jobs));
-  expect(all.size).toBe(5);
+  expect(all.size).toBe(4);
   for (const filters of [{ sort: "pay" as const }, { sort: "newest" as const }, { query: "s6" }, { query: "Title s1" }, { workStyle: "fits" as const }]) {
     for (const { job: j, top } of filterAndSortJobs({ jobs, today: demo.today }, { ...NO_FILTERS, ...filters })) expect({ id: j.id, top }).toEqual({ id: j.id, top: all.has(j.id) });
   }
 });
 
-// Seven jobs ranked by score s0 (highest) to s6; s1, s4 and s6 were ranked today, and s2 is tracked, so it is no Top match.
+// Seven jobs ranked by score s0 (highest) to s6; s1, s4 and s6 were ranked today. The even ones pass the location rules,
+// but s2 is tracked, so s0, s4 and s6 are the Top matches.
 const TODAY = "2026-12-01";
 const showJobs = [90, 85, 80, 75, 70, 65, 60].map((score, i) =>
   job(`s${i}`, {
@@ -216,12 +209,13 @@ test("a job is new today when it was ranked on the snapshot's own day", () => {
 test("New today and Top matches each narrow the list, together, and with the search and the work style", () => {
   expect(showIds({})).toEqual(["s0", "s1", "s2", "s3", "s4", "s5", "s6"]);
   expect(showIds({ newToday: true })).toEqual(["s1", "s4", "s6"]);
-  expect(showIds({ topOnly: true })).toEqual(["s0", "s1", "s3", "s4", "s5"]);
-  expect(showIds({ newToday: true, topOnly: true })).toEqual(["s1", "s4"]);
+  expect(showIds({ topOnly: true })).toEqual(["s0", "s4", "s6"]);
+  expect(showIds({ newToday: true, topOnly: true })).toEqual(["s4", "s6"]);
   expect(showIds({ newToday: true, query: "denver" })).toEqual(["s4", "s6"]);
-  expect(showIds({ topOnly: true, workStyle: "fits" })).toEqual(["s0", "s4"]);
+  expect(showIds({ topOnly: true, workStyle: "fits" })).toEqual(["s0", "s4", "s6"]);
   expect(showIds({ newToday: true, topOnly: true, query: "seattle", workStyle: "fits" })).toEqual([]);
-  expect(showIds({ newToday: true, topOnly: true, query: "seattle" })).toEqual(["s1"]);
+  expect(showIds({ newToday: true, topOnly: true, query: "seattle" })).toEqual([]);
+  expect(showIds({ newToday: true, topOnly: true, query: "denver" })).toEqual(["s4", "s6"]);
 });
 
 test("under New today and Top matches every card keeps its fit rank and Top match tag", () => {
@@ -244,9 +238,26 @@ test("each Show count is the number of cards pressing only that button shows, un
       } });
     }
   }
-  expect(showCounts({ jobs: showJobs, today: TODAY }, "", "any")).toEqual({ all: 7, newToday: 3, topOnly: 5 });
+  expect(showCounts({ jobs: showJobs, today: TODAY }, "", "any")).toEqual({ all: 7, newToday: 3, topOnly: 3 });
   // The demo was ranked days before its own date, so nothing in it is new today.
-  expect(showCounts(demo, "", "any")).toEqual({ all: 6, newToday: 0, topOnly: 3 });
+  // Of the demo's jobs only Orchard Labs qualifies: the others are tracked, flagged or paid below the floor.
+  expect(showCounts(demo, "", "any")).toEqual({ all: 6, newToday: 0, topOnly: 1 });
+});
+
+test("with Top matches and the Fit sort the cards come in Top match order, each keeping its fit rank; Pay and Newest sort as ever", () => {
+  // f1 pays at target, so 72 + 5 puts it ahead of 75; the 5 points never reach the score or the rank.
+  const jobs = [
+    job("f0", { score: 75, locationVerdict: "PASS", pay: { ...pay(100, 110), verdict: "floor" }, postedDate: "2026-11-01" }),
+    job("f1", { score: 72, locationVerdict: "PASS", pay: pay(120, 130), postedDate: "2026-11-20" }),
+    job("f2", { score: 65, locationVerdict: "PASS", postedDate: "2026-11-10" }),
+  ];
+  const shown = (filters: Partial<MatchFilters>) =>
+    filterAndSortJobs({ jobs, today: TODAY }, { ...NO_FILTERS, ...filters }).map(({ job, rank }) => [job.id, rank, job.score]);
+  expect(shown({})).toEqual([["f0", 1, 75], ["f1", 2, 72], ["f2", 3, 65]]);
+  expect(shown({ topOnly: true })).toEqual([["f1", 2, 72], ["f0", 1, 75], ["f2", 3, 65]]);
+  expect(shown({ topOnly: true, workStyle: "fits" })).toEqual(shown({ topOnly: true }));
+  expect(shown({ topOnly: true, sort: "pay" })).toEqual([["f1", 2, 72], ["f0", 1, 75], ["f2", 3, 65]]);
+  expect(shown({ topOnly: true, sort: "newest" })).toEqual([["f1", 2, 72], ["f2", 3, 65], ["f0", 1, 75]]);
 });
 
 test("payTop is the range's top or the single figure, and null with no pay", () => {
@@ -266,10 +277,10 @@ test("the no-matches text names the search and the work style in words", () => {
 
 test("the no-matches text names the Show buttons that are on", () => {
   expect(noMatchesText({ ...NO_FILTERS, newToday: true })).toBe("No matches new today.");
-  expect(noMatchesText({ ...NO_FILTERS, topOnly: true })).toBe("No Top matches.");
-  expect(noMatchesText({ ...NO_FILTERS, newToday: true, topOnly: true })).toBe("No Top matches new today.");
+  expect(noMatchesText({ ...NO_FILTERS, topOnly: true })).toBe(`No Top matches. ${TOP_MATCH_RULE}`);
+  expect(noMatchesText({ ...NO_FILTERS, newToday: true, topOnly: true })).toBe(`No Top matches new today. ${TOP_MATCH_RULE}`);
   expect(noMatchesText({ query: "zebra", workStyle: "remote", newToday: true, topOnly: true, sort: "fit" }))
-    .toBe("No Top matches new today for “zebra” that are remote.");
+    .toBe(`No Top matches new today for “zebra” that are remote. ${TOP_MATCH_RULE}`);
 });
 
 test("with no job stating its arrangement, choosing Remote, Hybrid or In office says where work style comes from", () => {

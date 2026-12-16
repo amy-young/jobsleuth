@@ -77,7 +77,7 @@ test("a fit label and the Top match tag use tested pairs, never a warning colour
   expect(css).toMatch(/\.job \.reason\{[^}]*-webkit-line-clamp:2;line-clamp:2;overflow:hidden;color:var\(--muted\)/);
   expect(css).toMatch(/\.scorehint\{[^}]*background:var\(--panel\);color:var\(--ink\)/);
   const fitRules = [...css.matchAll(/\n(\.fitlabel[^{]*|\.toptag[^{]*)\{([^}]*)\}/g)].map((m) => m[2]!);
-  expect(fitRules.length).toBe(3);
+  expect(fitRules.length).toBe(4);
   for (const rule of fitRules) expect(rule).not.toMatch(/--warn|--amber|red|#/);
 });
 
@@ -95,6 +95,12 @@ test("the score's hint shows on hover of the score and on keyboard focus of the 
   expect(css).toContain(".score:hover~.scorehint,.job:focus-visible .scorehint{display:block}");
   expect(css).toMatch(/\.scorehint\{display:none;order:1;flex-basis:100%;/);
   expect(css).not.toMatch(/\.scorehint\{[^}]*position:absolute/);
+});
+
+test("the Top match tag's hint opens over the card on hover of the tag and keyboard focus, taking no room and no clicks", () => {
+  expect(css).toContain(".toptag:hover .tophint,.job:focus-visible .tophint{display:block}");
+  expect(css).toMatch(/\.tophint\{display:none;position:absolute;[^}]*pointer-events:none;[^}]*background:var\(--panel\);color:var\(--ink\)/);
+  expect(css).toContain(".cardtop{position:relative;");
 });
 
 test("each overview accent tile uses a tested token pair, never a raw colour", () => {

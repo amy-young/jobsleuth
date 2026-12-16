@@ -26,20 +26,23 @@ export interface OverviewData {
   tiles: Tile[];
   /** The number of matches in the snapshot, for "View all N". */
   matches: number;
-  /** The top three matches by fit, with the match list's own ranks. */
+  /** The first three Top matches, in Top match order, with the match list's own ranks. */
   cards: RankedJob[];
-  /** Those of the cards that have a score: the top three scored matches. */
+  /** The three highest fit scores, worked out apart from the cards: fit alone, as the Top fit score tile. */
   bars: RankedJob[];
 }
+
+const TOP_ONLY = { ...NO_FILTERS, topOnly: true };
 
 /** What the top fit score tile shows when no match has a score. */
 const NO_SCORE = "–";
 
 export function overviewFrom(s: Snapshot): OverviewData {
-  // The match list's own fit order: the cards are its first three, with the same ranks. rankJobs puts unscored jobs
-  // last and keeps snapshot order for equal scores, so the scored cards are exactly the three highest-scoring matches.
-  const cards = filterAndSortJobs(s, NO_FILTERS).slice(0, 3);
-  const bars = cards.filter(({ job }) => job.score !== null);
+  // The cards are what the match list shows under Top matches, with the same ranks and order. The bars and the tile are
+  // the match list's own fit order, scored jobs only: rankJobs puts unscored jobs last and keeps snapshot order for
+  // equal scores.
+  const cards = filterAndSortJobs(s, TOP_ONLY).slice(0, 3);
+  const bars = filterAndSortJobs(s, NO_FILTERS).filter(({ job }) => job.score !== null).slice(0, 3);
   const top = bars[0]?.job;
   return {
     tiles: [
@@ -62,10 +65,11 @@ export function overviewFrom(s: Snapshot): OverviewData {
 
 const matchCount = (n: number, kind: string) => `${n} ${kind}${n === 1 ? "match" : "matches"}`;
 
-/** What the top matches say when there are fewer than three; null when there are three. */
+/** What the Top matches say when there are fewer than three; null when there are three. */
 export function cardsNote({ cards }: OverviewData): string | null {
-  if (cards.length === 0) return noMatchesText(NO_FILTERS);
-  return cards.length < 3 ? `Only ${matchCount(cards.length, "")} in this snapshot.` : null;
+  if (cards.length === 0) return noMatchesText(TOP_ONLY);
+  if (cards.length === 1) return "Only 1 job is a Top match in this snapshot.";
+  return cards.length < 3 ? `Only ${cards.length} jobs are Top matches in this snapshot.` : null;
 }
 
 /** What the fit score bars say when fewer than three matches have a score; null when three do. */

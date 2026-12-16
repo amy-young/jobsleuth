@@ -22,6 +22,9 @@ export function officeDaysText(days: number | null | undefined): string | null {
   return days === 1 ? "1 office day" : `${days} office days`;
 }
 
+/** What a passed location says. */
+export const LOCATION_PASS = "Fits your location rules";
+
 export const LOCATION_FALLBACK = "Location flagged";
 
 /**
@@ -46,7 +49,7 @@ export function locationChip(
   const arrangement = arrangementOf(job);
   const prefix = [arrangement === "unstated" ? null : ARRANGEMENT_WORDS[arrangement], officeDaysText(job.officeDays)];
   const [verdict, tone]: [string, ChipTone] =
-    job.locationVerdict === "PASS" ? ["Fits your location rules", "good"]
+    job.locationVerdict === "PASS" ? [LOCATION_PASS, "good"]
     : job.locationVerdict === "FLAG" ? [locationFlagLabel(job.locationFlag?.category), "check"]
     : ["Location not checked", "none"];
   const parts = prefix.filter((part): part is string => part !== null);

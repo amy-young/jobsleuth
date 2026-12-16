@@ -139,7 +139,7 @@ ol.grid>li{display:flex;flex-direction:column;gap:8px}
 @media(prefers-reduced-motion:no-preference){.job{transition:border-color .15s,transform .15s}
 .job:hover{transform:translateY(-2px)}
 }
-.cardtop{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+.cardtop{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
 .company{display:flex;align-items:center;gap:9px;margin-right:auto;font-size:14px;font-weight:650}
 /* The rank never breaks: #view's overflow-wrap:anywhere would otherwise squeeze it to one character beside a long name. */
 .rank{flex:none}
@@ -150,6 +150,10 @@ ol.grid>li{display:flex;flex-direction:column;gap:8px}
 .toptag{white-space:nowrap;padding:3px 7px;border-radius:6px;font-size:13px;font-weight:650;border:1px solid var(--accent);background:var(--panel);color:var(--accent)}
 .scorehint{display:none;order:1;flex-basis:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font-size:13px;font-weight:400;line-height:1.4}
 .score:hover~.scorehint,.job:focus-visible .scorehint{display:block}
+/* The Top match tag's hint opens over whatever is above the card's top row, as wide as the row, and takes no room and
+   no clicks, so nothing under the card moves (#183) and nothing beneath it is covered for the pointer. */
+.tophint{display:none;position:absolute;left:0;right:0;bottom:calc(100% + 8px);z-index:2;pointer-events:none;white-space:normal;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font-size:13px;font-weight:400;line-height:1.4}
+.toptag:hover .tophint,.job:focus-visible .tophint{display:block}
 .job .title{display:block;font-size:18px;letter-spacing:-.35px;font-weight:700;line-height:1.3}
 .job .reason{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;color:var(--muted);font-size:14px;line-height:1.4}
 .ico{width:19px;height:19px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
@@ -159,6 +163,8 @@ ol.grid>li{display:flex;flex-direction:column;gap:8px}
 .place .ico{width:16px;height:16px;margin-right:5px;vertical-align:-3px}
 /* The posted line (under the place line on a card, under the score line in the details): the reason line's muted pair. */
 .posted{display:block;color:var(--muted);font-size:14px;line-height:1.4}
+/* Why a Top match is one, under the score line in the details: the posted line's muted look. */
+#detail .topreason{margin:0 0 6px;color:var(--muted);font-size:14px;line-height:1.4}
 .flag .ico{width:14px;height:14px;margin-right:4px;vertical-align:-2px;stroke-width:2}
 /* Departs from the reference: the app owns this rule, so the background is not forced with !important,
    and each chip takes its colours from its tone (src/web/pay.ts for pay, src/web/location.ts for location). */

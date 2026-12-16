@@ -9,6 +9,7 @@ import { hideMatch, noteWhy, putBack } from "./hiddenClient";
 import { DONE, hiddenNotice, NOT_FOR_ME, notForMeLabel, SKIP, UNDO, undoStands, WHY_QUESTION, WHY_SAVED, WHY_WORDS_LABEL, whyToSave } from "./hiddenText";
 import { JobDetails } from "./JobDetails";
 import { postedAgeText } from "./postedAge";
+import { TOP_MATCH_HINT, topMatches } from "./topMatch";
 import { useSnapshotChange } from "./snapshotChange";
 
 /** The match cards on screen, by job id: what focus goes back to. */
@@ -30,6 +31,8 @@ export function focusTarget<T>(cards: ReadonlyMap<string, T>, jobId: string | nu
 // The score's hint (FIT_HINT) shows on hover of the score and on keyboard focus of the card, and is every card's
 // description for screen readers through one hidden copy; the icon and the visible hint are hidden from them, so the
 // card's name reads rank, company, label, score, Top match, title, reason, location, posted. Nothing inside the button is focusable.
+// The Top match tag's hint (TOP_MATCH_HINT) opens over the card above the tag on hover of the tag and keyboard focus of
+// the card, taking no room, and is a Top match card's second description through its own hidden copy.
 // Each card is a button that opens the job's details in the one modal dialog. Escape and the close button both close
 // it through the dialog's close event, which puts focus back on the card for that job: looked up by job id when the
 // dialog closes, so it is the card on screen now, wherever a search or sort has moved it, else on `fallbackFocus`.
@@ -45,7 +48,8 @@ export function focusTarget<T>(cards: ReadonlyMap<string, T>, jobId: string | nu
 // the form going with the notice, and focuses its card, else the fallback. The notice stays until another hide or
 // leaving the screen, and only while its job isn't among the snapshot's visible `jobs` again (undoStands), however it
 // came back. `cards` lets the screen above focus a card, and `opener` lets it open a job's details from its own control.
-// A job JobSleuth's own posting check flagged shows what it found (`findings`).
+// A job JobSleuth's own posting check flagged shows what it found (`findings`). A Top match's details say why it is one;
+// that is decided over `jobs`, so a job opened through `opener` gets it too.
 export function MatchCards({
   ranked,
   jobs,
@@ -80,6 +84,8 @@ export function MatchCards({
   // Where focus goes once the dialog closes on a hide: Undo, or the form's first choice. Null when it closed otherwise.
   const afterHide = useRef<RefObject<HTMLElement> | null>(null);
   const hintId = useId();
+  const topHintId = useId();
+  const topIds = new Set(topMatches(jobs).map(({ id }) => id));
 
   // The control outside the cards that opened the dialog, which focus goes back to; null when a card opened it.
   const openedFrom = useRef<HTMLElement | null>(null);
@@ -177,7 +183,7 @@ export function MatchCards({
                     type="button"
                     className="job"
                     aria-haspopup="dialog"
-                    aria-describedby={hintId}
+                    aria-describedby={top ? `${hintId} ${topHintId}` : hintId}
                     ref={(el) => {
                       if (el) cards.current.set(job.id, el);
                       else cards.current.delete(job.id);
@@ -193,7 +199,14 @@ export function MatchCards({
                       <span className="scorehint" aria-hidden="true">
                         {FIT_HINT}
                       </span>
-                      {top && <span className="toptag">{TOP_MATCH}</span>}
+                      {top && (
+                        <span className="toptag">
+                          {TOP_MATCH}
+                          <span className="tophint" aria-hidden="true">
+                            {TOP_MATCH_HINT}
+                          </span>
+                        </span>
+                      )}
                     </span>
                     <span className="title">{job.title}</span>
                     {fit?.line && <span className="reason">{fit.line}</span>}
@@ -223,10 +236,13 @@ export function MatchCards({
           <span id={hintId} hidden>
             {FIT_HINT}
           </span>
+          <span id={topHintId} hidden>
+            {TOP_MATCH_HINT}
+          </span>
         </>
       )}
       <dialog ref={dialogRef} aria-labelledby="detail-title" onClose={restoreFocus}>
-        {openJob && <JobDetails job={openJob} targets={targets} today={today} finding={findings.find(({ jobId }) => jobId === openJob.id)} onHide={hide} />}
+        {openJob && <JobDetails job={openJob} top={topIds.has(openJob.id)} targets={targets} today={today} finding={findings.find(({ jobId }) => jobId === openJob.id)} onHide={hide} />}
       </dialog>
     </>
   );
