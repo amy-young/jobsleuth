@@ -71,9 +71,9 @@ test("a loaded snapshot shows the match list by default, and the applications an
 });
 
 /** Renders with a fake sessionStorage holding the given entries, as a reload of a tab that stored them would. */
-function renderStored(entries: Record<string, string>, screen: "jobs" | "applications" | "reports"): string {
+function renderStored(entries: Record<string, string>, screen: "jobs" | "applications" | "reports", application: string | null = null): string {
   const snapshot = JSON.parse(readFileSync(join(import.meta.dir, "../../fixtures/demo-snapshot.json"), "utf8"));
-  const answer = { source: "demo" as const, staleAfter: { days: 14, invalid: null }, snapshot, screen };
+  const answer = { source: "demo" as const, staleAfter: { days: 14, invalid: null }, snapshot, screen, application };
   const map = new Map(Object.entries(entries));
   const g = globalThis as { sessionStorage?: Pick<Storage, "getItem" | "setItem"> };
   g.sessionStorage = { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => void map.set(key, value) };
@@ -139,4 +139,14 @@ test("new data after a run replaces what is shown; a problem while a snapshot is
   const alert = renderToStaticMarkup(createElement(SnapshotScreen, { ...before, refreshProblem: (hostile as { refreshProblem: string }).refreshProblem }));
   expect(alert).toContain('<p class="notice" role="alert">The new results couldn&#x27;t be loaded, so this shows the earlier data. &lt;img src=x onerror=alert(1)&gt; (/x) Reload to try again.</p>');
   expect(alert).toContain('class="grid"');
+});
+
+test("opened at an application by the route, Applications shows that card even when the stored search would hide it", () => {
+  const stored = { [FILTER_KEYS.applications]: JSON.stringify({ query: "northwind", sort: "recent" }) };
+  const draft = "aedac3526d261"; // the demo's Quillmark draft
+  const card = '<li class="app" tabindex="-1" aria-label="Quillmark (Quillmark Studio) — Product Marketing Manager, AI">';
+  expect(renderStored(stored, "applications")).not.toContain(card);
+  const at = renderStored(stored, "applications", draft);
+  expect(at).toContain(card);
+  expect(at).toContain('value="northwind"');
 });
