@@ -1,12 +1,12 @@
 import { type FormEvent, type MutableRefObject, type RefObject, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { HIDE_REASONS, type HideReason, isWhyChoice, NOT_FOR_ME_WHYS, WHY_WORDS_MAX } from "../shared/hidden";
+import { HIDE_REASONS, type HideReason, OFFERED_WHYS, WHY_CHOICES, WHY_WORDS_MAX } from "../shared/hidden";
 import type { IsoDate, Job, PostingFinding, Snapshot } from "../shared/snapshot";
 import { FitChip, PayChip, PlaceLine, ScoreChip } from "./chips";
 import { FIT_HINT, fitLabel, TOP_MATCH } from "./fit";
 import type { RankedJob } from "./filterAndSortJobs";
 import { hideMatch, noteWhy, putBack } from "./hiddenClient";
-import { DONE, hiddenNotice, NOT_FOR_ME, notForMeLabel, REMEMBER, SKIP, UNDO, undoStands, WHY_QUESTION, WHY_SAVED, WHY_WORDS_LABEL, whyToSave } from "./hiddenText";
+import { DONE, hiddenNotice, NOT_FOR_ME, notForMeLabel, REMEMBER, SKIP, UNDO, undoStands, WHY_QUESTION, WHY_SAVED, WHY_WORDS_LABEL, whyFromForm } from "./hiddenText";
 import { JobDetails } from "./JobDetails";
 import { postedAgeText } from "./postedAge";
 import { type RunState, useRun } from "./RunContext";
@@ -143,9 +143,7 @@ export function MatchCards({
     undoRef.current?.focus();
   };
   const saveWhy = async (job: Job, form: HTMLFormElement) => {
-    const data = new FormData(form);
-    const choice = data.get("choice");
-    const why = whyToSave(isWhyChoice(choice) ? choice : null, String(data.get("words") ?? ""));
+    const why = whyFromForm(new FormData(form));
     if (why === null) return closeWhy(false);
     const done = await noteWhy(job.id, why);
     if ("problem" in done) {
@@ -319,9 +317,9 @@ export function UndoNotice({
 }
 
 /**
- * "What didn't work? (optional)": the choices as radios, none picked, and the owner's own words. Done hands over the
- * form, Skip and Escape close it; a refusal of Done shows in an alert line and the form stays. The fields are the
- * browser's own, read once on Done, so it is hook-free.
+ * "What didn't work? Check all that apply.": the offered choices as checkboxes, none checked, and the owner's own
+ * words. Done hands over the form, Skip and Escape close it; a refusal of Done shows in an alert line and the form
+ * stays. The fields are the browser's own, read once on Done, so it is hook-free.
  */
 export function WhyForm({
   problem,
@@ -343,9 +341,9 @@ export function WhyForm({
       <fieldset>
         <legend>{WHY_QUESTION}</legend>
         <span className="choices">
-          {Object.entries(NOT_FOR_ME_WHYS).map(([key, words], i) => (
+          {OFFERED_WHYS.map((key, i) => (
             <label key={key}>
-              <input ref={i === 0 ? firstRef : undefined} type="radio" name="choice" value={key} /> {words}
+              <input ref={i === 0 ? firstRef : undefined} type="checkbox" name="choices" value={key} /> {WHY_CHOICES[key].words}
             </label>
           ))}
         </span>

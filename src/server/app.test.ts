@@ -7,9 +7,11 @@ import { createApp } from "./app";
 import { openDb, recordEvent, saveRun, summarizeEvents } from "./db";
 import { localDate } from "../shared/localDate";
 import type { Run } from "../shared/run";
-import { WHY_WORDS_MAX } from "../shared/hidden";
+import { OFFERED_WHYS, WHY_WORDS_MAX } from "../shared/hidden";
 import type { LoadedSnapshot } from "../shared/snapshot";
 import { filterAndSortJobs, NO_FILTERS } from "../web/filterAndSortJobs";
+import { noteWhy as noteWhyFromPage } from "../web/hiddenClient";
+import { whyFromForm } from "../web/hiddenText";
 
 let dir: string;
 let db: Database;
@@ -343,13 +345,38 @@ test("what didn't work is kept with the hidden job, which Put back returns as it
   const app = createApp(db);
   const before = (await (await app.request("/api/snapshot")).json()) as LoadedSnapshot;
   await hide(app, BLUEFIN_JOB, "not_for_me");
-  const said = await noteWhy(app, BLUEFIN_JOB, { choice: "location", words: "  Five days in the office.  " });
+  const said = await noteWhy(app, BLUEFIN_JOB, { choices: ["office_days", "pay_low"], words: "  Five days in the office.  " });
   expect(said.status).toBe(200);
   const answer = (await said.json()) as LoadedSnapshot;
-  expect(answer.hidden).toEqual([{ job: before.snapshot.jobs.find((j) => j.id === BLUEFIN_JOB)!, reason: "not_for_me", hiddenAt: expect.any(String), why: { choice: "location", words: "Five days in the office." } }]);
+  expect(answer.hidden).toEqual([{ job: before.snapshot.jobs.find((j) => j.id === BLUEFIN_JOB)!, reason: "not_for_me", hiddenAt: expect.any(String), why: { choices: ["office_days", "pay_low"], words: "Five days in the office." } }]);
   expect(answer.snapshot.applications).toEqual(before.snapshot.applications);
   const back = (await (await putBack(app, BLUEFIN_JOB)).json()) as LoadedSnapshot;
   expect(back).toEqual(before);
+});
+
+test("what didn't work keeps every choice checked, in the order sent, with or without words", async () => {
+  const app = createApp(db);
+  await hide(app, BLUEFIN_JOB, "not_for_me");
+  const saved = async (why: unknown) => ((await (await noteWhy(app, BLUEFIN_JOB, why)).json()) as LoadedSnapshot).hidden![0]!.why;
+  expect(await saved({ choices: ["company"] })).toEqual({ choices: ["company"], words: null });
+  expect(await saved({ choices: ["seniority", "company", "role_kind"] })).toEqual({ choices: ["seniority", "company", "role_kind"], words: null });
+  expect(await saved({ choices: [...OFFERED_WHYS], words: "All of it." })).toEqual({ choices: [...OFFERED_WHYS], words: "All of it." });
+  expect(await saved({ words: "Just the commute." })).toEqual({ choices: [], words: "Just the commute." });
+});
+
+test("boxes checked with no words, as the page sends them, are saved; no boxes and no words are not", async () => {
+  const app = createApp(db);
+  await hide(app, BLUEFIN_JOB, "not_for_me");
+  // The page's own path: the form read by whyFromForm, sent by the noteWhy client, with the Origin the browser adds.
+  const page = async (url: string, init?: RequestInit) => app.request(url, { ...init, headers: { ...(init?.headers as Record<string, string>), Origin: "http://localhost" } });
+  const form = new FormData();
+  form.append("choices", "office_days");
+  form.append("choices", "pay_low");
+  form.append("words", "");
+  const done = await noteWhyFromPage(BLUEFIN_JOB, whyFromForm(form)!, page);
+  expect("answer" in done && done.answer.hidden![0]!.why).toEqual({ choices: ["office_days", "pay_low"], words: null });
+  const none = await noteWhy(app, BLUEFIN_JOB, { choices: [], words: null });
+  expect({ status: none.status, body: await none.json() }).toEqual({ status: 400, body: { problem: "Pick what didn't work, or say it in your own words." } });
 });
 
 test("what didn't work is refused unless it is a choice or words within the limit, on a job hidden as Not for me", async () => {
@@ -359,26 +386,32 @@ test("what didn't work is refused unless it is a choice or words within the limi
     return { status: r.status, body: await r.json() };
   };
   await hide(app, BLUEFIN_JOB, "not_for_me");
-  expect(await said(noteWhy(app, BLUEFIN_JOB, { choice: "later_choice" }))).toEqual({ status: 400, body: { problem: "That isn't one of the choices." } });
+  const refused = (problem: string) => ({ status: 400, body: { problem } });
+  expect(await said(noteWhy(app, BLUEFIN_JOB, { choices: ["later_choice"] }))).toEqual(refused("That isn't one of the choices."));
+  // A key saved before the choices changed is read, never accepted again.
+  expect(await said(noteWhy(app, BLUEFIN_JOB, { choices: ["company", "location"] }))).toEqual(refused("That isn't one of the choices."));
+  expect(await said(noteWhy(app, BLUEFIN_JOB, { choices: [7] }))).toEqual(refused("That isn't one of the choices."));
+  expect(await said(noteWhy(app, BLUEFIN_JOB, { choices: ["pay_low", "company", "pay_low"] }))).toEqual(refused("Each choice can be checked only once."));
+  expect(await said(noteWhy(app, BLUEFIN_JOB, { choices: "pay_low" }))).toEqual(refused("Pick what didn't work from the choices."));
   expect(await said(noteWhy(app, BLUEFIN_JOB, { words: "x".repeat(WHY_WORDS_MAX + 1) }))).toEqual({ status: 400, body: { problem: `That's more than ${WHY_WORDS_MAX} characters.` } });
-  expect(await said(noteWhy(app, BLUEFIN_JOB, { choice: null, words: "   " }))).toEqual({ status: 400, body: { problem: "Pick what didn't work, or say it in your own words." } });
+  expect(await said(noteWhy(app, BLUEFIN_JOB, { choices: [], words: "   " }))).toEqual({ status: 400, body: { problem: "Pick what didn't work, or say it in your own words." } });
   expect(await said(noteWhy(app, BLUEFIN_JOB, { words: 7 }))).toEqual({ status: 400, body: { problem: "Say it in your own words, as text." } });
   expect((await noteWhy(app, BLUEFIN_JOB, { words: "x".repeat(WHY_WORDS_MAX) })).status).toBe(200);
   await putBack(app, BLUEFIN_JOB);
-  expect(await said(noteWhy(app, BLUEFIN_JOB, { choice: "pay" }))).toEqual({ status: 404, body: { problem: "That job isn't hidden as Not for me." } });
+  expect(await said(noteWhy(app, BLUEFIN_JOB, { choices: ["pay_low"] }))).toEqual({ status: 404, body: { problem: "That job isn't hidden as Not for me." } });
   await hide(app, BLUEFIN_JOB, "marked_closed");
-  expect(await said(noteWhy(app, BLUEFIN_JOB, { choice: "pay" }))).toEqual({ status: 404, body: { problem: "That job isn't hidden as Not for me." } });
+  expect(await said(noteWhy(app, BLUEFIN_JOB, { choices: ["pay_low"] }))).toEqual({ status: 404, body: { problem: "That job isn't hidden as Not for me." } });
 });
 
 test("only JobSleuth's own page may say what didn't work", async () => {
   const app = createApp(db);
   await hide(app, BLUEFIN_JOB, "not_for_me");
   for (const headers of [{ "Content-Type": "application/json" }, { ...OWN, Origin: "https://evil.example" }, { ...OWN, "Sec-Fetch-Site": "cross-site" }]) {
-    expect((await noteWhy(app, BLUEFIN_JOB, { choice: "pay" }, headers)).status).toBe(403);
+    expect((await noteWhy(app, BLUEFIN_JOB, { choices: ["pay_low"] }, headers)).status).toBe(403);
   }
   const answer = (await (await app.request("/api/snapshot")).json()) as LoadedSnapshot;
   expect(answer.hidden![0]!.why).toBeUndefined();
-  expect((await noteWhy(app, BLUEFIN_JOB, { choice: "pay" })).status).toBe(200);
+  expect((await noteWhy(app, BLUEFIN_JOB, { choices: ["pay_low"] })).status).toBe(200);
 });
 
 test("only JobSleuth's own page may hide a match or put it back", async () => {

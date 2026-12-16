@@ -251,7 +251,7 @@ test("Remember starts only for a job hidden as Not for me with a reason, named a
     expect(await refusedStart({ type: "remember", job: job.id })).toEqual({ status: 400, problem: "Say what didn't work first." });
     hideJob(db, job.id, "not_for_me");
     expect(await refusedStart({ type: "remember", job: job.id })).toEqual({ status: 400, problem: "Say what didn't work first." });
-    noteWhy(db, job.id, { choice: null, words: WORDS });
+    noteWhy(db, job.id, { choices: [], words: WORDS });
     expect(await refusedStart({ type: "remember" })).toEqual({ status: 400, problem: "Remember takes only a hidden job." });
     expect(await refusedStart({ type: "remember", job: 7 })).toEqual({ status: 400, problem: "Remember takes only a hidden job." });
     expect(await refusedStart({ type: "remember", job: job.id, posting: "https://jobs.example.com/a" })).toEqual({ status: 400, problem: "Remember takes only a hidden job." });

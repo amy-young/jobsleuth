@@ -60,7 +60,7 @@ beforeEach(() => {
   writeFileSync(join(folder, ".claude/settings.json"), SETTINGS);
   db = openDb(":memory:");
   hideJob(db, JOB, "not_for_me");
-  noteWhy(db, JOB, { choice: "company", words: "I researched them and won't work there." });
+  noteWhy(db, JOB, { choices: ["company"], words: "I researched them and won't work there." });
   runs = createRuns(db);
   restoreEnv = setEnv({
     CLAUDE_PATH: STAND_IN,
