@@ -155,6 +155,20 @@ test("Approve lets the stand-in make exactly that change once; a differing one a
   for (const path of DRAFTS) expect({ path, there: existsSync(join(folder, path)) }).toEqual({ path, there: true });
 }, 60_000);
 
+test("a run that never makes the addition the owner approved says so when it ends, also past a later question, whatever Claude wrote", async () => {
+  process.env.STAND_IN_RUN = "apply-profile-unmade";
+  const run = await proposed();
+  expect(runs.answerQuestion(run.question!.id, [DECISIONS.profile.go])).toBeNull();
+  // Claude asks something else instead of making the change, so the approval goes with the Claude Code that had it.
+  const asked = await waiting(run.question!.id);
+  expect(asked.question!.decision).toBeUndefined();
+  expect(runs.answerQuestion(asked.question!.id, ["No"])).toBeNull();
+  const done = await ended(runs);
+  expect(done).toMatchObject({ status: "finished", summary: "Added the onboarding pilot to your profile and drafted nothing more." });
+  expect(done.problem).toBe("The addition you approved wasn't made to your profile.");
+  expect(read(PROFILE)).toBe(SEEDED);
+}, 60_000);
+
 test("Decline leaves the profile byte for byte as it was, the declined change tried again is asked again, and the run still drafts the CV and cover letter and finishes", async () => {
   const run = await proposed();
   expect(runs.answerQuestion(run.question!.id, [DECISIONS.profile.decline])).toBeNull();

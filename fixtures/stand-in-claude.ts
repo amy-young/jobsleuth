@@ -2,8 +2,8 @@
 // without calling anything. CLAUDE_PATH points at it. Environment variables choose what it does:
 //   STAND_IN_RUN       a file in fixtures/runs/ (normal, scrape, refused, ask, hostile, failed, signed-out, limit,
 //                      unknown, hostile-failed, question, questions, hostile-question, apply, apply-warn,
-//                      apply-hostile, apply-profile, apply-profile-hostile, remember, remember-none,
-//                      remember-conflict, remember-hostile, remember-unmade), or hang, crash, leftover or attempts.
+//                      apply-hostile, apply-profile, apply-profile-hostile, apply-profile-unmade,
+//                      remember, remember-none, remember-conflict, remember-hostile, remember-unmade), or hang, crash, leftover or attempts.
 //                      The apply runs play /apply: apply asks the "Fit check" and then drafts, apply-warn asks the
 //                      "Posting check" first, and both try the draft's writes before Draft it and every never action
 //                      after it; apply ends with a checklist and key decisions in its summary; apply-hostile puts
@@ -14,7 +14,9 @@
 //                      tries AI Job Search's own files before and after the owner's answer, and once approved tries a
 //                      differing edit and then the approved one, as the line it is given names it; after either
 //                      answer it tries the same change once more, and drafts once that is answered; apply-profile-hostile proposes markup, instructions
-//                      aimed at Claude, a direction mark and a long passage. The remember runs play a
+//                      aimed at Claude, a direction mark and a long passage; apply-profile-unmade proposes as
+//                      apply-profile does, and once approved asks a question instead of making the change, then
+//                      says it added it. The remember runs play a
 //                      Remember run in a copy with fixtures/search-queries/rules.md and
 //                      fixtures/job-evaluation/rules.md at their places: remember reads Companies to skip and proposes
 //                      adding Northwind Analytics, and after Save this tries a differing edit, the approved one (as the
