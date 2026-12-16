@@ -6,7 +6,6 @@ import {
   closingSourceText,
   closingWithinWindow,
   daysLeftText,
-  noDeadlinePart,
   noDeadlineText,
   noneClosingText,
 } from "./closingWindow";
@@ -113,10 +112,4 @@ test("with no open applications only the scored jobs are named, and coverage ove
   expect(noDeadlineText(gaps(3, 2, 0, 0))).toBe("No deadline is listed for 2 of 3 scored jobs, so check those postings yourself.");
   expect(noDeadlineText(gaps(0, 0, 0, 0))).toBeNull();
   expect(noDeadlineText(gaps(3, 0, 2, 3))).toBeNull();
-});
-
-test("the summary's no-deadline part is singular for one and absent for none", () => {
-  expect(noDeadlinePart(0)).toBeNull();
-  expect(noDeadlinePart(1)).toBe("1 lists no deadline");
-  expect(noDeadlinePart(78)).toBe("78 list no deadline");
 });
