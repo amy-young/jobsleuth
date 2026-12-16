@@ -111,8 +111,8 @@ function walk(value: unknown, node: SchemaNode, at: string, issues: string[]): v
 
 /**
  * Where a parsed snapshot breaks its schema's shape, in file order: wrong types, missing required fields, values outside
- * an enum (naming the value found, capped, and the values allowed), numbers below a minimum or above a maximum, and `format: "date"` strings
- * that are not calendar days. Each issue names its location (`jobs[0]`, `closingSoon.items[1].deadline`, `today`), with a
+ * an enum (naming the value found, capped, and the values allowed), numbers below a minimum or above a maximum, and
+ * `format: "date"` strings that are not calendar days. Each issue names its location (`jobs[0]`, `closingSoon.items[1].deadline`, `today`), with a
  * key the schema does not name quoted through shown() (`stats.bySector["Health care"]`).
  * URL, id and version patterns are not checked, and unknown fields are allowed.
  */
