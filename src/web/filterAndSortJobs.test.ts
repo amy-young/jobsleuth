@@ -178,9 +178,11 @@ test("the Top match tag is topMatches over the whole snapshot, whatever the fit 
 
 test("a search, the work style or a sort never moves the Top match tag", () => {
   const jobs = [90, 85, 80, 75, 70, 65, 60].map((score, i) =>
-    job(`s${i}`, { score, pay: pay(100 + i * 10, 200 + i * 10), locationVerdict: i % 2 ? "FLAG" : "PASS" }));
+    job(`s${i}`, { score, pay: pay(100 + i * 10, 200 + i * 10), locationVerdict: i === 5 ? "FLAG" : "PASS" }));
+  // Six qualify, so s6 is left without the tag: worked out after a search for it, it would take one.
   const all = new Set(topIds(jobs));
-  expect(all.size).toBe(4);
+  expect(all.size).toBe(5);
+  expect(all.has("s6")).toBe(false);
   for (const filters of [{ sort: "pay" as const }, { sort: "newest" as const }, { query: "s6" }, { query: "Title s1" }, { workStyle: "fits" as const }]) {
     for (const { job: j, top } of filterAndSortJobs({ jobs, today: demo.today }, { ...NO_FILTERS, ...filters })) expect({ id: j.id, top }).toEqual({ id: j.id, top: all.has(j.id) });
   }

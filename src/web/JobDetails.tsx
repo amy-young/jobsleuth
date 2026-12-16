@@ -14,7 +14,7 @@ import { HIDE_CLOSED, NOT_FOR_ME } from "./hiddenText";
 import { FLAGGED_POSTING, FOUND_HEADING } from "./uncheckedText";
 
 // The content of a job's details dialog, in the order design-reference/README.md ("Details dialog") lays out.
-// A Top match (`top`) says why it is one on the line under the score (topMatchReason).
+// A Top match among the snapshot's visible `jobs` says why it is one on the line under the score (topMatchReason).
 // The posting link follows Location, so it shows without scrolling when the dialog opens.
 // Every snapshot string is React text; the only attribute that takes one is the posting link's href, through PostingLink.
 // Then Apply, which starts an Apply run for this match, and last "Not for me" and "This job is closed", each of which
@@ -24,15 +24,15 @@ import { FLAGGED_POSTING, FOUND_HEADING } from "./uncheckedText";
 // their codes; never markup, and a web address in it is never a link.
 export function JobDetails({
   job,
-  top = false,
+  jobs,
   targets,
   today,
   finding,
   onHide,
 }: {
   job: Job;
-  /** Whether it is a Top match (topMatches). */
-  top?: boolean;
+  /** The snapshot's visible jobs, which decide whether this one is a Top match. */
+  jobs: readonly Job[];
   targets: Snapshot["targets"];
   today: IsoDate;
   finding?: PostingFinding;
@@ -41,6 +41,7 @@ export function JobDetails({
   const age = postedAgeText(job.postedDate, today);
   const language = languageNote(job.languageFlag);
   const reason = locationReason(job);
+  const why = topMatchReason(job, jobs);
   return (
     <div id="detail">
       <form method="dialog">
@@ -55,7 +56,7 @@ export function JobDetails({
         <ScoreChip score={job.score} />
         {job.verdict && <span>{job.verdict}</span>}
       </p>
-      {top && <p className="topreason">{topMatchReason(job)}</p>}
+      {why && <p className="topreason">{why}</p>}
       {age && <p className="posted">{age}</p>}
       <section>
         <h4>Pay</h4>

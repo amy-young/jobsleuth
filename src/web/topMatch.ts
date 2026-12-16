@@ -73,10 +73,12 @@ const PAY_WORDS: Record<Exclude<PayVerdict, "below_floor" | "total_comp_below_fl
 const lower = (words: string) => words[0]!.toLowerCase() + words.slice(1);
 
 /**
- * Why a Top match is one, as one line for its details: its fit label (or its score without one), its location and its
- * pay, e.g. "Top match: strong match, fits your location rules, pay reaches your target." Only for a Top match.
+ * Why a job is a Top match among the snapshot's visible jobs, as one line for its details: its fit label (or its score
+ * without one), its location and its pay, e.g. "Top match: strong match, fits your location rules, pay reaches your
+ * target." Null when it isn't one.
  */
-export function topMatchReason(job: Job): string {
+export function topMatchReason(job: Job, jobs: readonly Job[]): string | null {
+  if (!topMatches(jobs).some(({ id }) => id === job.id)) return null;
   const fit = fitLabel(job);
   const pay = job.pay ? PAY_WORDS[job.pay.verdict as keyof typeof PAY_WORDS] : "no pay listed";
   return `Top match: ${[fit ? lower(fit.text) : `fit score ${job.score}`, lower(LOCATION_PASS), pay].join(", ")}.`;

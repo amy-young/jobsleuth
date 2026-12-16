@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Job, Pay, PayVerdict } from "../shared/snapshot";
-import { TOP_MATCH_COUNT, TOP_MATCH_HINT, TOP_MATCH_RULE, topMatches, topMatchReason } from "./topMatch";
+import { TOP_MATCH_COUNT, topMatches, topMatchReason } from "./topMatch";
 
 const pay = (verdict: PayVerdict): Pay => ({ min: 100, max: 120, single: false, totalComp: false, basis: null, verdict, minBelowFloor: false });
 
@@ -63,16 +63,22 @@ test("at most five are Top matches; fewer qualify, fewer are; none qualify, none
   expect(ids([])).toEqual([]);
 });
 
+const reason = (j: Job) => topMatchReason(j, [j]);
+
 test("the reason line names the fit, the location and the pay", () => {
-  expect(topMatchReason(job("a", { verdict: "Strong Fit", pay: pay("target") }))).toBe("Top match: strong match, fits your location rules, pay reaches your target.");
-  expect(topMatchReason(job("a", { pay: pay("optimum") }))).toBe("Top match: good match, fits your location rules, pay reaches your target.");
-  expect(topMatchReason(job("a", { verdict: "Moderate Fit" }))).toBe("Top match: possible match, fits your location rules, pay meets your floor.");
-  expect(topMatchReason(job("a", { pay: pay("total_comp") }))).toBe("Top match: good match, fits your location rules, total pay meets your floor.");
-  expect(topMatchReason(job("a", { pay: null }))).toBe("Top match: good match, fits your location rules, no pay listed.");
-  expect(topMatchReason(job("a", { verdict: "Not a verdict", score: 66 }))).toBe("Top match: fit score 66, fits your location rules, pay meets your floor.");
+  expect(reason(job("a", { verdict: "Strong Fit", pay: pay("target") }))).toBe("Top match: strong match, fits your location rules, pay reaches your target.");
+  expect(reason(job("a", { pay: pay("optimum") }))).toBe("Top match: good match, fits your location rules, pay reaches your target.");
+  expect(reason(job("a", { verdict: "Moderate Fit" }))).toBe("Top match: possible match, fits your location rules, pay meets your floor.");
+  expect(reason(job("a", { pay: pay("total_comp") }))).toBe("Top match: good match, fits your location rules, total pay meets your floor.");
+  expect(reason(job("a", { pay: null }))).toBe("Top match: good match, fits your location rules, no pay listed.");
+  expect(reason(job("a", { verdict: "Not a verdict", score: 66 }))).toBe("Top match: fit score 66, fits your location rules, pay meets your floor.");
 });
 
-test("the hint and the rule come from the rule's own numbers", () => {
-  expect(TOP_MATCH_HINT).toBe("One of your 5 closest matches on fit, location and pay.");
-  expect(TOP_MATCH_RULE).toContain("a fit score of 60 or more");
+test("the reason line is only for a Top match among the jobs given", () => {
+  expect(topMatchReason(job("a", { locationVerdict: "FLAG" }), [job("a", { locationVerdict: "FLAG" })])).toBeNull();
+  // Sixth by fit among six that qualify: one of the five when shown alone, but not among them all.
+  const six = [90, 85, 80, 75, 70, 65].map((score, i) => job(`s${i}`, { score }));
+  expect(topMatchReason(six[5]!, six)).toBeNull();
+  expect(topMatchReason(six[5]!, [six[5]!])).not.toBeNull();
+  expect(topMatchReason(six[0]!, six)).not.toBeNull();
 });

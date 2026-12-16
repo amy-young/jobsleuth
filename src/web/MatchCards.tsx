@@ -9,7 +9,7 @@ import { hideMatch, noteWhy, putBack } from "./hiddenClient";
 import { DONE, hiddenNotice, NOT_FOR_ME, notForMeLabel, SKIP, UNDO, undoStands, WHY_QUESTION, WHY_SAVED, WHY_WORDS_LABEL, whyToSave } from "./hiddenText";
 import { JobDetails } from "./JobDetails";
 import { postedAgeText } from "./postedAge";
-import { TOP_MATCH_HINT, topMatches } from "./topMatch";
+import { TOP_MATCH_HINT } from "./topMatch";
 import { useSnapshotChange } from "./snapshotChange";
 
 /** The match cards on screen, by job id: what focus goes back to. */
@@ -49,7 +49,7 @@ export function focusTarget<T>(cards: ReadonlyMap<string, T>, jobId: string | nu
 // leaving the screen, and only while its job isn't among the snapshot's visible `jobs` again (undoStands), however it
 // came back. `cards` lets the screen above focus a card, and `opener` lets it open a job's details from its own control.
 // A job JobSleuth's own posting check flagged shows what it found (`findings`). A Top match's details say why it is one;
-// that is decided over `jobs`, so a job opened through `opener` gets it too.
+// the details decide that over `jobs`, not the cards shown, so a job opened through `opener` gets it too.
 export function MatchCards({
   ranked,
   jobs,
@@ -85,7 +85,6 @@ export function MatchCards({
   const afterHide = useRef<RefObject<HTMLElement> | null>(null);
   const hintId = useId();
   const topHintId = useId();
-  const topIds = new Set(topMatches(jobs).map(({ id }) => id));
 
   // The control outside the cards that opened the dialog, which focus goes back to; null when a card opened it.
   const openedFrom = useRef<HTMLElement | null>(null);
@@ -242,7 +241,7 @@ export function MatchCards({
         </>
       )}
       <dialog ref={dialogRef} aria-labelledby="detail-title" onClose={restoreFocus}>
-        {openJob && <JobDetails job={openJob} top={topIds.has(openJob.id)} targets={targets} today={today} finding={findings.find(({ jobId }) => jobId === openJob.id)} onHide={hide} />}
+        {openJob && <JobDetails job={openJob} jobs={jobs} targets={targets} today={today} finding={findings.find(({ jobId }) => jobId === openJob.id)} onHide={hide} />}
       </dialog>
     </>
   );

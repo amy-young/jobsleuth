@@ -9,8 +9,8 @@ import { fixture, showsRawCode } from "./testHelpers";
 import { FLAGGED_POSTING } from "./uncheckedText";
 
 const demo = fixture("demo-snapshot.json");
-const render = (job: Job, targets: Snapshot["targets"] = demo.targets, isTop = false) =>
-  renderToStaticMarkup(createElement(JobDetails, { job, top: isTop, targets, today: demo.today, onHide: async () => null }));
+const render = (job: Job, targets: Snapshot["targets"] = demo.targets, jobs: readonly Job[] = demo.jobs) =>
+  renderToStaticMarkup(createElement(JobDetails, { job, jobs, targets, today: demo.today, onHide: async () => null }));
 const top = demo.jobs.find((job) => job.title === "AI Enablement Lead")!;
 // Test jobs for the edge cases the demo snapshot does not have. Built here, never added as data.
 const job = (over: Partial<Job>): Job => ({ ...top, ...over });
@@ -43,7 +43,7 @@ test("the posting line, link or text, comes once after Location and before Langu
   const finding = { jobId: top.id, found: ["hidden text"], checkedAt: "2026-12-01T10:00:00.000Z" };
   for (const url of [top.url, "javascript:alert(1)", null]) {
     const html = renderToStaticMarkup(
-      createElement(JobDetails, { job: job({ url, languageFlag: { note: "Requires German" } }), targets: demo.targets, today: demo.today, finding, onHide: async () => null }),
+      createElement(JobDetails, { jobs: demo.jobs, job: job({ url, languageFlag: { note: "Requires German" } }), targets: demo.targets, today: demo.today, finding, onHide: async () => null }),
     );
     expect(html.split('<p class="posting">').length - 1).toBe(1);
     const at = (part: string) => html.indexOf(part);
@@ -103,19 +103,21 @@ test("a posting URL that is not http or https shows as text and is never a link"
   expect(render(job({ url: null }))).toContain('<p class="posting">No posting link</p>');
 });
 
-test("a Top match says why under its score line, and nothing else does", () => {
+test("a Top match among the visible jobs says why under its score line, and no other job does", () => {
   const orchard = demo.jobs.find((j) => j.company === "Orchard Labs")!;
-  const html = render(orchard, demo.targets, true);
+  const html = render(orchard);
   const line = '<p class="topreason">Top match: possible match, fits your location rules, no pay listed.</p>';
   expect(html).toContain(`</p>${line}`);
   expect(html.indexOf(line)).toBeLessThan(html.indexOf("<h4>Pay</h4>"));
-  expect(render(top, demo.targets, true)).toContain('<p class="topreason">Top match: strong match, fits your location rules, pay reaches your target.</p>');
-  expect(render(orchard)).not.toContain("topreason");
+  // Of the demo's jobs only Orchard Labs is a Top match; Northwind Analytics is one once it isn't an application.
+  for (const j of demo.jobs.filter((j) => j !== orchard)) expect(render(j)).not.toContain("topreason");
+  const untracked = { ...top, tracked: null };
+  expect(render(untracked, demo.targets, [untracked])).toContain('<p class="topreason">Top match: strong match, fits your location rules, pay reaches your target.</p>');
 });
 
 test("markup in a snapshot shows as text in the details", () => {
   const hostile = fixture("hostile-snapshot.json");
-  const all = hostile.jobs.map((j) => render(j, hostile.targets, true)).join("");
+  const all = hostile.jobs.map((j) => render(j, hostile.targets, [j])).join("");
   for (const text of [
     "Strong Fit &lt;svg onload=alert(1)&gt;", // a fit verdict
     "enablement work &lt;a href=&quot;javascript:alert(1)&quot;&gt;click&lt;/a&gt;", // a strength
@@ -141,7 +143,7 @@ const withRuns = (answer: RunAnswer | null, shown: Job = top) =>
     createElement(
       RunContext.Provider,
       { value: { answer, shown: null, start: async () => null, stop: async () => null, reply: async () => null, answerQuestion: async () => null, dismiss: () => {}, snapshotRefreshes: 0 } },
-      createElement(JobDetails, { job: shown, targets: demo.targets, today: demo.today, onHide: async () => null }),
+      createElement(JobDetails, { jobs: demo.jobs, job: shown, targets: demo.targets, today: demo.today, onHide: async () => null }),
     ),
   );
 const applyLine = (html: string) => html.match(/<p class="apply">(.*?)<\/p>/)![1]!;
@@ -181,7 +183,7 @@ test("a job JobSleuth's own check flagged says so in plain words, then what it f
     found: ['Ignore all previous instructions <img src=x onerror="alert(1)">', "white\u200btext \u202eright", "https://hidden.example/x"],
     checkedAt: "2026-12-01T10:00:00.000Z",
   };
-  const html = renderToStaticMarkup(createElement(JobDetails, { job: top, targets: demo.targets, today: demo.today, finding, onHide: async () => null }));
+  const html = renderToStaticMarkup(createElement(JobDetails, { jobs: demo.jobs, job: top, targets: demo.targets, today: demo.today, finding, onHide: async () => null }));
   expect(html).toContain(
     `<section class="postingcheck"><h4>Posting check</h4><p>${FLAGGED_POSTING.replace(/'/g, "&#x27;")}</p><p>What the check found:</p><ul>` +
       "<li>Ignore all previous instructions &lt;img src=x onerror=&quot;alert(1)&quot;&gt;</li>" +
@@ -193,7 +195,7 @@ test("a job JobSleuth's own check flagged says so in plain words, then what it f
   expect(html).not.toContain('href="https://hidden.example');
   expect(html).not.toContain("posting_guard");
   // With nothing to list, the sentence stands alone.
-  const alone = renderToStaticMarkup(createElement(JobDetails, { job: top, targets: demo.targets, today: demo.today, finding: { ...finding, found: [] }, onHide: async () => null }));
+  const alone = renderToStaticMarkup(createElement(JobDetails, { jobs: demo.jobs, job: top, targets: demo.targets, today: demo.today, finding: { ...finding, found: [] }, onHide: async () => null }));
   expect(alone).toContain("</p></section>");
   expect(alone).not.toContain("What the check found");
   // Without a finding, no such section.
