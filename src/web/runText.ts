@@ -18,6 +18,7 @@ import {
   type RunAnswer,
   type RunDocuments,
   RUN_TYPES,
+  SCORES_PER_RUN,
   TOP_JOB_TYPES,
 } from "../shared/run";
 import { postingLink, safeLink } from "../shared/safeLink";
@@ -74,20 +75,32 @@ export function elapsedText(run: Pick<Run, "startedAt" | "endedAt">, now: Date):
 export const stepText = (run: Run) => (run.refresh?.status === "refreshing" ? "Refreshing the snapshot…" : (run.step ?? "Starting Claude Code…"));
 
 /**
- * What became of refreshing the snapshot, once it is over: the new results are on screen, with how many found jobs
- * wait to be ranked (the exported snapshot's own count); or why not, and what to do. Null before then.
+ * What became of refreshing the snapshot, once it is over: the new results are on screen, with how many jobs wait to
+ * be scored (waitingToScore, from the exported snapshot); or why not, and what to do. Null before then.
  */
 export function refreshText(refresh: Refresh | null): string | null {
   if (!refresh || refresh.status === "refreshing") return null;
   if (refresh.status !== "done") return refresh.message;
   const { waiting } = refresh;
   const count = waiting === 0 ? "No jobs are" : waiting === 1 ? "1 job is" : `${waiting} jobs are`;
-  return `The screens show the new results. ${count} waiting to be ranked.`;
+  return `The screens show the new results. ${count} waiting to be scored.`;
 }
 
 /**
- * How many job postings a run says still need the hidden-text check: a finished Rank run's, from the snapshot it
- * exported (the scores are Rank's); 0 for every other run. The one place that decides, for the panel and the
+ * The Score new jobs button's words: its text, with how many jobs wait to be scored (waitingToScore) when any do; the
+ * accessible name that says so in words, or undefined when its text is its name; and, when more wait than one run
+ * scores, the hint that says so. With none waiting or no usable snapshot (null), the name alone: the run still retires
+ * jobs whose deadline has passed.
+ */
+export function scoreButton(waiting: number | null): { text: string; label: string | undefined; hint: string | null } {
+  const { name } = RUN_TYPES.rank;
+  if (!waiting) return { text: name, label: undefined, hint: null };
+  return { text: `${name} (${waiting})`, label: `${name}, ${waiting} waiting`, hint: waiting > SCORES_PER_RUN ? `Each run scores up to ${SCORES_PER_RUN}.` : null };
+}
+
+/**
+ * How many job postings a run says still need the hidden-text check: a finished Score new jobs run's, from the
+ * snapshot it exported (the scores are /rank's); 0 for every other run. The one place that decides, for the panel and the
  * announcement.
  */
 export function uncheckedNews(run: Pick<Run, "type" | "status" | "refresh">): number {
@@ -175,7 +188,7 @@ export const answerText = (picked: string[], typed: string) => typed.trim() || p
 /**
  * What a screen reader is told as a run goes on: a request waiting for an answer, ahead of the step; Claude's question
  * while the run waits for it; then how it ended, what a finished Apply run drafted, what became of the snapshot and, after
- * Rank, how many postings still need the hidden-text check. Never the time, which would be read out every second.
+ * Score new jobs, how many postings still need the hidden-text check. Never the time, which would be read out every second.
  */
 export function announcement(run: Run | null): string {
   if (!run) return "";
@@ -305,7 +318,7 @@ export function applyReason(answer: RunAnswer | null, url: string | null): strin
 /** The run history's heading. */
 export const historyHeading = `Last ${HISTORY_LENGTH} runs, newest first`;
 
-export const historyEmptyText = "No runs yet. Runs you start with Find jobs, Rank or Apply show here.";
+export const historyEmptyText = `No runs yet. Runs you start with ${RUN_TYPES.scrape.name}, ${RUN_TYPES.rank.name} or ${RUN_TYPES.apply.name} show here.`;
 
 /**
  * When a past run started, in local time, and how long it took: "Started Dec 12, 2026, 10:05 AM · took 3m 05s". An

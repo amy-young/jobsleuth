@@ -193,8 +193,8 @@ test("Claude is told the owner's answers on one line that starts with JobSleuth'
   expect(prompt).toBe("The owner answered your question. “Remote first?”: /apply now --resume x. “Which sectors?”: Health, Robotics. Carry on from where you stopped.");
 });
 
-test("Claude is told to name the Find jobs, Rank and Apply buttons for their commands, and may still name commands with no button", () => {
-  expect(BUTTONS).toContain("the Find jobs button for /scrape or /job-scraper, the Rank button for /rank and the Apply button for /apply");
+test("Claude is told to name the Find jobs, Score new jobs and Apply buttons for their commands, and may still name commands with no button", () => {
+  expect(BUTTONS).toContain("the Find jobs button for /scrape or /job-scraper, the Score new jobs button for /rank and the Apply button for /apply");
   expect(BUTTONS).toContain("A command with no button can still be named as an AI Job Search command");
 });
 

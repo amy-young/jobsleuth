@@ -29,11 +29,11 @@ export function daysLeftText(days: number): string {
 }
 
 /**
- * Where the item comes from: one of my applications (named by its stage), or a ranked match I have not applied to.
+ * Where the item comes from: one of my applications (named by its stage), or a scored match I have not applied to.
  * A tracker item whose application is not in the snapshot says so; a ranked item has no application by design.
  */
 export function closingSourceText(row: ClosingRow): string {
-  if (row.item.where === "ranked") return "Ranked match, not applied";
+  if (row.item.where === "ranked") return "Scored match, not applied";
   return row.application ? `Your application · ${stageText(row.application)}` : APPLICATION_MISSING;
 }
 

@@ -132,7 +132,7 @@ test("closing JobSleuth leaves a question waiting; started again, it shows the s
   runs = createRuns(db); // JobSleuth starting again; afterEach closes this one
   const again = runs.answer().run!;
   expect(again).toMatchObject({ id: run.id, status: "waiting", question: run.question, startedAt: run.startedAt });
-  expect(runs.start("rank")).toBe("Rank is waiting for your answer.");
+  expect(runs.start("rank")).toBe("Score new jobs is waiting for your answer.");
   expect(recentRuns(db)).toEqual([]);
   expect(runs.answerQuestion(run.question!.id, ["No"])).toBeNull();
   expect(await ended(runs)).toMatchObject({ id: run.id, status: "finished", summary: `Carried on with: ${answerPrompt([REMOTE], ["No"])}` });

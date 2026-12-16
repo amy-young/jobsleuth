@@ -53,7 +53,7 @@ function read(html: string) {
 test("every number and name comes from the snapshot, and the fixed text stays the same", () => {
   const a = read(render(demo));
   expect(a.tiles).toEqual([
-    { tone: "violet", label: "Ranked matches", value: "6", caption: "Passed search criteria" },
+    { tone: "violet", label: "Scored matches", value: "6", caption: "Passed search criteria" },
     { tone: "mint", label: "Top fit score", value: "84", caption: "Northwind Analytics" },
     { tone: "amber", label: "Drafted applications", value: "2", caption: "Awaiting submission" },
     { tone: "blue", label: "Researched companies", value: "2", caption: "Benefits on file" },
@@ -72,7 +72,7 @@ test("every number and name comes from the snapshot, and the fixed text stays th
 
   const b = read(render(other));
   expect(b.tiles).toEqual([
-    { tone: "violet", label: "Ranked matches", value: "4", caption: "Passed search criteria" },
+    { tone: "violet", label: "Scored matches", value: "4", caption: "Passed search criteria" },
     { tone: "mint", label: "Top fit score", value: "91", caption: "Copperline Foods" },
     { tone: "amber", label: "Drafted applications", value: "5", caption: "Awaiting submission" },
     { tone: "blue", label: "Researched companies", value: "3", caption: "Benefits on file" },

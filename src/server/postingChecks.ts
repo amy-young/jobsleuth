@@ -27,7 +27,7 @@ const BUSY = "JobSleuth is checking job postings. Wait for it to finish.";
 const cut = (text: string) => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}…` : text);
 
 /**
- * What a read means for the hidden-text check. The guard's warning verdict is flagged, as AI Job Search's own Rank
+ * What a read means for the hidden-text check. The guard's warning verdict is flagged, as AI Job Search's own /rank
  * treats it. Its clean verdict is clean: the guard says clean only of text it judged, and says refused when it had none.
  * Anything else couldn't be checked: a posting that didn't load or wasn't read (postingWasRead), a timeout, a
  * slow-down, no reader, a refusal.

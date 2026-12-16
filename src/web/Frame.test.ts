@@ -23,10 +23,13 @@ test("the job matches show in the JobSleuth frame: mark, name, toggle, and a hea
   expect(html).toContain("Northwind Analytics");
   const head = header(html);
   expect(head).toStartWith(
-    '<div class="headtitle"><h1>Job matches</h1><p class="headsummary"><span>6 ranked</span><span> · <strong>0 new today</strong></span><span> · 3 close within 30 days</span></p></div>',
+    '<div class="headtitle"><h1>Job matches</h1><p class="headsummary"><span>6 scored</span><span> · <strong>0 new today</strong></span><span> · 3 close within 30 days</span></p></div>',
   );
-  // Name, pill, Find jobs, Rank: the order they are read and tabbed through.
-  expect(head).toMatch(new RegExp(`<div class="headactions">${demoPill}<div class="runbuttons"><button [^>]*>Find jobs</button><button [^>]*>Rank</button>`));
+  // Name, pill, Find jobs, Score new jobs: the order they are read and tabbed through. The demo has one job found but not
+  // yet scored and one posting to try again, and fewer than one run scores, so no hint.
+  expect(head).toMatch(
+    new RegExp(`<div class="headactions">${demoPill}<div class="runbuttons"><button [^>]*>Find jobs</button><button [^>]*aria-label="Score new jobs, 2 waiting">Score new jobs \\(2\\)</button><span [^>]*>Checking…</span></div>`),
+  );
   // The run panel and the screen come after the header.
   expect(html.indexOf("</header>")).toBeLessThan(html.indexOf('<div id="view">'));
 });
@@ -65,7 +68,8 @@ test("a problem shows in the frame with no screen header, and the run buttons ab
   const html = render({ problem: "Snapshot file not found.", path: "/home/someone/snapshot.json" });
   expect(html).toContain("JobSleuth");
   expect(html).not.toContain("<header>");
-  expect(html).toMatch(/<div id="view"><div class="runbuttons"><button [^>]*>Find jobs<\/button><button [^>]*>Rank<\/button>/);
+  // No usable snapshot, so no count: the button is named by its text alone.
+  expect(html).toMatch(/<div id="view"><div class="runbuttons"><button [^>]*>Find jobs<\/button><button type="button" class="secondary" disabled="" aria-describedby="[^"]*">Score new jobs<\/button><span/);
 });
 
 test("the snapshot's today shows as the same calendar day whatever the local zone, and as given when it is not a date", () => {

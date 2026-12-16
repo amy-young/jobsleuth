@@ -46,7 +46,7 @@ test("a hidden job isn't counted in the Show buttons, the work styles, the heade
   const { snapshot } = withHidden(loaded(), [row(BLUEFIN)]);
   expect(showCounts(snapshot, "", "any")).toEqual({ all: 5, newToday: 0, topOnly: 2 });
   expect(workStyleCounts(snapshot.jobs, "").any).toBe(5);
-  expect(screenSummary("jobs", snapshot)!.map((part) => part.text)).toEqual(["5 ranked", "0 new today", "2 close within 30 days"]);
+  expect(screenSummary("jobs", snapshot)!.map((part) => part.text)).toEqual(["5 scored", "0 new today", "2 close within 30 days"]);
   expect(overviewFrom(withHidden(loaded(), [row(NORTHWIND)]).snapshot).tiles[1]).toMatchObject({ value: "78", caption: "Larkspur Health AI" });
 });
 

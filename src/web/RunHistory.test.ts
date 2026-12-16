@@ -34,6 +34,7 @@ test("with no runs saved, the history says so plainly", () => {
   const html = view([]);
   expect(html).toContain("<h2>Last 20 runs, newest first</h2>");
   expect(html).toContain(`<p class="notice">${historyEmptyText}</p>`);
+  expect(historyEmptyText).toBe("No runs yet. Runs you start with Find jobs, Score new jobs or Apply show here.");
   expect(html).not.toContain("<ol");
 });
 
@@ -42,13 +43,13 @@ test("each run shows its name, focus, how it ended, when it started and how long
     past({ id: "b", type: "scrape", focus: "product manager", status: "failed", problem: "It broke." }),
     past({ id: "a", status: "interrupted", endedAt: null, summary: "Ranked 2 jobs." }),
   ]);
-  expect([...html.matchAll(/<h3>(.*?)<\/h3>/g)].map((m) => m[1])).toEqual(['Find jobs<span class="focus"> “product manager”</span>', "Rank"]);
+  expect([...html.matchAll(/<h3>(.*?)<\/h3>/g)].map((m) => m[1])).toEqual(['Find jobs<span class="focus"> “product manager”</span>', "Score new jobs"]);
   expect(html).toContain('<span class="pill">Failed</span>');
   expect(html).toContain('<span class="pill interrupted">Interrupted</span>');
   expect(html).toContain("Started Nov 20, 2026, 11:00 PM · took 3m 05s");
   expect(html).toContain("Started Nov 20, 2026, 11:00 PM · cut off when JobSleuth ended unexpectedly");
   expect(html).toContain("<p>It broke.</p>");
-  expect(html).toContain(`<div class="summary" role="region" aria-label="Claude&#x27;s summary: Rank, ${pastRunTimeText(past({ status: "interrupted", endedAt: null }))}" tabindex="0"><p>Ranked 2 jobs.</p></div>`);
+  expect(html).toContain(`<div class="summary" role="region" aria-label="Claude&#x27;s summary: Score new jobs, ${pastRunTimeText(past({ status: "interrupted", endedAt: null }))}" tabindex="0"><p>Ranked 2 jobs.</p></div>`);
 });
 
 test("a past run's summary shows formatted from its Markdown, as in the run panel", () => {
@@ -72,7 +73,7 @@ test("a saved Apply run shows its posting under its head; one that drafted then 
   expect(old).not.toContain("draftresult");
 });
 
-test("a stand-in Rank run's refused steps show nothing while it goes, then the closed block in the panel and in Runs once it ends", async () => {
+test("a stand-in Score new jobs run's refused steps show nothing while it goes, then the closed block in the panel and in Runs once it ends", async () => {
   const restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_DELAY_MS: "50", STAND_IN_RUN: "refused" });
   const db = openDb(":memory:");
   const runs = createRuns(db);

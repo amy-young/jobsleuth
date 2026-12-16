@@ -59,21 +59,21 @@ const summary = (snapshot: Snapshot) => screenSummary("jobs", snapshot)!.map((p)
 
 test("the job matches summary counts none, one and many of each, new today in bold", () => {
   const today = demo.today;
-  expect(summary(withClosing({ ...demo, jobs: [] }, [], 7))).toBe("0 ranked · [0 new today] · 0 close this week");
-  expect(summary(withClosing({ ...demo, jobs: jobs([today]) }, [item(3)], 7))).toBe("1 ranked · [1 new today] · 1 closes this week");
+  expect(summary(withClosing({ ...demo, jobs: [] }, [], 7))).toBe("0 scored · [0 new today] · 0 close this week");
+  expect(summary(withClosing({ ...demo, jobs: jobs([today]) }, [item(3)], 7))).toBe("1 scored · [1 new today] · 1 closes this week");
   expect(summary(withClosing({ ...demo, jobs: jobs([today, today, "2026-11-19", null]) }, [item(0), item(7), item(2)], 7))).toBe(
-    "4 ranked · [2 new today] · 3 close this week",
+    "4 scored · [2 new today] · 3 close this week",
   );
 });
 
 test("only a job ranked on the snapshot's day is new, and only what closes within the window counts", () => {
   const snapshot = withClosing({ ...demo, jobs: jobs(["2026-11-19", "2026-11-21", null]) }, [item(-1), item(8), item(7)], 7);
-  expect(summary(snapshot)).toBe("3 ranked · [0 new today] · 1 closes this week");
+  expect(summary(snapshot)).toBe("3 scored · [0 new today] · 1 closes this week");
 });
 
 test("a window that is not a week is worded by its days", () => {
   // The demo's window is 30 days; nothing in it is ranked on its own day.
-  expect(summary(demo)).toBe(`${demo.jobs.length} ranked · [0 new today] · 3 close within 30 days`);
+  expect(summary(demo)).toBe(`${demo.jobs.length} scored · [0 new today] · 3 close within 30 days`);
   expect(summary(withClosing(demo, [item(1)], 1))).toContain("1 closes within 1 day");
 });
 

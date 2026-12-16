@@ -493,10 +493,10 @@ test("Check them now sits under the notice, on when nothing is going, and off wi
   const on = view(checkedFixture.jobs, null);
   expect(on).toContain('<div class="uncheckedactions"><p class="checknow"><button type="button" class="secondary">Check them now</button></p>');
   expect(on).toMatch(/<div id="[^"]+" class="checkstatus" role="status"><\/div><\/div><\/div>$/);
-  const during = view(checkedFixture.jobs, null, "Rank is running.");
+  const during = view(checkedFixture.jobs, null, "Score new jobs is running.");
   const reasonId = during.match(/<button type="button" class="secondary" disabled="" aria-describedby="([^"]+)">Check them now<\/button>/)?.[1];
   expect(reasonId).toBeDefined();
-  expect(during).toContain(`<span id="${reasonId}">Rank is running.</span>`);
+  expect(during).toContain(`<span id="${reasonId}">Score new jobs is running.</span>`);
   // Job matches shows it in the notice, before Check for closed jobs; an older snapshot has nothing to check.
   expect(render({ source: "own", staleAfter, snapshot: checkedFixture })).toContain('Check them now</button></p><div id="');
   expect(view(demo.jobs, null)).toBe("");
