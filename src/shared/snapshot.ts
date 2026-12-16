@@ -208,13 +208,25 @@ export interface StaleAfter {
 /**
  * What GET /api/snapshot answers: the snapshot, where it came from, and the out-of-date threshold to judge it by. The
  * server leaves hidden jobs out of the snapshot's jobs and ranked closing items (src/server/hiddenJobs.ts) and lists
- * them in `hidden`; absent means none.
+ * them in `hidden`; absent means none. It lays JobSleuth's own posting checks over jobs whose check didn't run
+ * (src/server/postingChecks.ts), and lists what the flagged ones found in `postingChecks`; absent means none.
  */
 export interface LoadedSnapshot {
   source: SnapshotSource;
   snapshot: Snapshot;
   staleAfter: StaleAfter;
   hidden?: HiddenJob[];
+  postingChecks?: PostingFinding[];
+}
+
+/**
+ * What JobSleuth's own posting check found in one job's posting it flagged: the lines AI Job Search's posting guard
+ * found, as it wrote them, never markup.
+ */
+export interface PostingFinding {
+  jobId: Id;
+  found: string[];
+  checkedAt: string;
 }
 
 /** What GET /api/snapshot answers when the snapshot cannot be used: why, in one sentence, and which file. */
@@ -227,8 +239,11 @@ export interface SnapshotProblem {
 export type SnapshotAnswer = LoadedSnapshot | SnapshotProblem;
 
 /**
- * How many jobs still need Rank's hidden-text check on their posting: those whose check didn't run. The one place that
- * rule lives. A job with no `postingCheck` is unknown (an older snapshot) and doesn't count; `clean` and `flagged` were
- * checked and don't count either.
+ * The jobs that still need the hidden-text check on their posting: those whose check didn't run. The one place that
+ * rule lives. A job with no `postingCheck` is unknown (an older snapshot) and isn't one; `clean` and `flagged` were
+ * checked and aren't either.
  */
-export const uncheckedPostings = (jobs: Pick<Job, "postingCheck">[]) => jobs.filter((job) => job.postingCheck === "not_run").length;
+export const uncheckedJobs = <T extends Pick<Job, "postingCheck">>(jobs: readonly T[]) => jobs.filter((job) => job.postingCheck === "not_run");
+
+/** How many jobs still need the hidden-text check on their posting (uncheckedJobs). */
+export const uncheckedPostings = (jobs: readonly Pick<Job, "postingCheck">[]) => uncheckedJobs(jobs).length;

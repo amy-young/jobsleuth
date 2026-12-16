@@ -1,12 +1,14 @@
 import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { LoadedSnapshot, PayVerdict } from "../shared/snapshot";
+import type { PostingCheck } from "../shared/postingCheck";
+import type { Job, LoadedSnapshot, PayVerdict } from "../shared/snapshot";
 import { FIT_HINT, GAP_LEAD, TOP_MATCH } from "./fit";
 import { type MatchFilters, NO_FILTERS, WORK_STYLE_NOTE } from "./filterAndSortJobs";
 import { HiddenList, JobMatches, NoMatches, ShowRow } from "./JobMatches";
 import { focusTarget, rememberJob, UndoNotice, WhyForm } from "./MatchCards";
 import { PAY_VERDICTS } from "./pay";
+import { PostingCheckView } from "./PostingCheck";
 import { fixture, showsRawCode, staleAfter } from "./testHelpers";
 
 const render = (loaded: LoadedSnapshot) =>
@@ -60,7 +62,7 @@ test("each card shows its location with the pin icon and a location chip in plai
   const html = render({ source: "demo", staleAfter, snapshot: demo });
   const top = card(html, "AI Enablement Lead");
   expect(top).toContain('<span class="place"><span><svg class="ico"');
-  expect(top).toContain(`</svg>United States</span><span class="flag good">${FITS_ICON}Fits your preferences</span></span>`);
+  expect(top).toContain(`</svg>United States</span><span class="flag good">${FITS_ICON}Fits your location rules</span></span>`);
   const flagged = demo.jobs.find((job) => job.locationFlag?.category === "office days unstated")!;
   expect(card(html, flagged.title)).toContain(`<span class="flag check">${FLAG_ICON}`);
   expect(card(html, flagged.title)).toContain("</svg>Office days unstated</span>");
@@ -69,9 +71,9 @@ test("each card shows its location with the pin icon and a location chip in plai
 
 test("a card's chip leads with the work arrangement and office days when the snapshot states them", () => {
   const html = render({ source: "own", staleAfter, snapshot: arranged });
-  expect(card(html, "AI Enablement Lead")).toContain(`<span class="flag good">${FITS_ICON}Remote · fits your preferences</span>`);
-  expect(card(html, "Product Marketing Manager, AI")).toContain(`${FITS_ICON}Hybrid · 3 office days · fits your preferences</span>`);
-  expect(card(html, "Senior UX Researcher, AI Products")).toContain(`${FITS_ICON}Fits your preferences</span>`);
+  expect(card(html, "AI Enablement Lead")).toContain(`<span class="flag good">${FITS_ICON}Remote · fits your location rules</span>`);
+  expect(card(html, "Product Marketing Manager, AI")).toContain(`${FITS_ICON}Hybrid · 3 office days · fits your location rules</span>`);
+  expect(card(html, "Senior UX Researcher, AI Products")).toContain(`${FITS_ICON}Fits your location rules</span>`);
   expect(card(html, "AI Operations Program Manager")).toContain('<span class="flag check">');
   expect(card(html, "AI Operations Program Manager")).toContain("</svg>Hybrid · office days unstated</span>");
 });
@@ -93,7 +95,7 @@ test("an unchecked location is grey, and a job with no location still renders a 
   expect(card(html, "Unchecked")).toContain('<span class="flag none">Location not checked</span>');
   const nowhere = card(html, "Nowhere");
   for (const part of ['<span class="title">Nowhere</span>', '<span class="paychip accent">', "</svg>Location not listed</span>",
-    `<span class="flag good">${FITS_ICON}Fits your preferences</span>`]) expect(nowhere).toContain(part);
+    `<span class="flag good">${FITS_ICON}Fits your location rules</span>`]) expect(nowhere).toContain(part);
 });
 
 test("a match with no score says Not scored", () => {
@@ -220,15 +222,16 @@ const withFilters = (filters: Partial<MatchFilters>, snapshot = demo) =>
   renderToStaticMarkup(createElement(JobMatches, { source: "demo", staleAfter, snapshot, filters: { ...NO_FILTERS, ...filters }, onFiltersChange: () => {} }));
 const order = (html: string) => [...html.matchAll(/<span class="title">([^<]*)<\/span>/g)].map((m) => m[1]);
 
-test("a search box, a Work style choice and a sort open the screen, above the cards, each in its visible label", () => {
+test("a search box, a Work style choice and a sort open the screen after Check for closed jobs, above the cards, each in its visible label", () => {
   const html = render({ source: "demo", staleAfter, snapshot: demo });
   // Find jobs and Rank are in the header, not here.
-  expect(html).toStartWith('<div class="controls">');
+  expect(html).toStartWith('<div class="closedcheck">');
+  expect(html).toContain('</p></div><div class="controls">');
   expect(html.indexOf('<div class="controls">')).toBeLessThan(html.indexOf('<ol class="grid">'));
   expect(html).toContain('<label class="search"><span>Search the jobs below</span><input type="search" autoComplete="off" value=""/></label>');
   expect(html).toContain('<fieldset class="workstyle" aria-describedby="workstyle-note"><legend>Work style</legend>' +
     '<label><input type="radio" name="workstyle" checked="" value="any"/>Any <span class="count">(6)</span></label>' +
-    '<label><input type="radio" name="workstyle" value="fits"/>Fits my preferences <span class="count">(4)</span></label>' +
+    '<label><input type="radio" name="workstyle" value="fits"/>Fits my location rules <span class="count">(4)</span></label>' +
     '<label><input type="radio" name="workstyle" value="remote"/>Remote <span class="count">(0)</span></label>' +
     '<label><input type="radio" name="workstyle" value="hybrid"/>Hybrid <span class="count">(0)</span></label>' +
     '<label><input type="radio" name="workstyle" value="onsite"/>In office <span class="count">(0)</span></label></fieldset>');
@@ -252,6 +255,12 @@ test("when no job states its arrangement, missing or unstated, the note says whe
   expect(own).toContain('value="onsite"/>In office <span class="count">(2)</span>');
 });
 
+test("Fits my location rules shows its note under the row, tied to the Work style choice", () => {
+  const html = withFilters({ workStyle: "fits" }, arranged);
+  expect(html).toContain('<fieldset class="workstyle" aria-describedby="workstyle-note">');
+  expect(html).toContain('<p id="workstyle-note" class="sub">Jobs that pass your location, office-day and travel rules.</p><div class="show"');
+});
+
 test("each card keeps its fit rank under the pay and newest sorts", () => {
   const byPay = withFilters({ sort: "pay" });
   expect(order(byPay)[0]).toBe("AI Operations Program Manager");
@@ -267,7 +276,7 @@ test("a search and a work style narrow the cards together, which keep their fit 
   const html = withFilters({ query: "seattle", workStyle: "fits" });
   expect(order(html)).toEqual(["Product Marketing Manager, AI", "Consumer Insights Manager"]);
   expect(card(html, "Consumer Insights Manager")).toContain('<span class="rank">#6</span>');
-  expect(html).toContain('<input type="radio" name="workstyle" checked="" value="fits"/>Fits my preferences <span class="count">(2)</span>');
+  expect(html).toContain('<input type="radio" name="workstyle" checked="" value="fits"/>Fits my location rules <span class="count">(2)</span>');
   expect(html).toContain('value="any"/>Any <span class="count">(3)</span>');
 });
 
@@ -386,6 +395,12 @@ test("with jobs hidden, Hidden jobs (N) under the cards opens the list of them, 
   expect(html.match(/>Put back</g)?.length).toBe(2);
 });
 
+test("a job Check for closed jobs hid says the posting says it has closed, and when it was checked", () => {
+  const html = renderToStaticMarkup(createElement(HiddenList, { hidden: [{ job: demo.jobs[0]!, reason: "posting_closed", hiddenAt }], onPutBack: () => {} }));
+  expect(html).toContain(`The posting says it has closed · <time dateTime="${hiddenAt}">Checked `);
+  expect(html).toContain(">Put back</button>");
+});
+
 test("a job marked Not for me shows so in Hidden jobs, with what didn't work when it was said", () => {
   const [first, second] = demo.jobs;
   const html = renderToStaticMarkup(
@@ -459,7 +474,7 @@ test("a notice heads the screen when some postings still need the hidden-text ch
   const several = render({ source: "own", staleAfter, snapshot: checked });
   expect(several).toStartWith('<div class="notice unchecked" role="note" aria-labelledby="');
   expect(several).toContain("<strong>2 job postings still need a check</strong>");
-  expect(several).toContain("the check didn&#x27;t run on these 2. Their scores are probably fine.</p></div><div class=\"controls\">");
+  expect(several).toContain("the check didn&#x27;t run on these 2. Their scores are probably fine.</p><div class=\"uncheckedactions\">");
   // A search that hides every job leaves the count as it is.
   expect(renderToStaticMarkup(createElement(JobMatches, { source: "own", staleAfter, snapshot: checked, filters: { ...NO_FILTERS, query: "zzzz" }, onFiltersChange: () => {} }))).toContain(
     "2 job postings still need a check",
@@ -473,4 +488,65 @@ test("each card says how old its posting is against the snapshot's today, under 
   const snapshot = { ...demo, jobs: [{ ...first!, postedDate: "2026-10-09" }, ...demo.jobs.slice(1)] };
   const html = render({ source: "demo", staleAfter, snapshot });
   expect(card(html, first!.title)).toMatch(/<\/span><\/span><span class="posted">Posted 6 weeks ago<\/span><span class="paychip/);
+});
+
+/** Check them now with the notice, as the page shows it from what it is given. */
+const view = (jobs: Job[], check: PostingCheck | null, reason: string | null = null) =>
+  renderToStaticMarkup(createElement(PostingCheckView, { jobs, check, reason, problem: null, onCheck: () => {}, onOpen: () => {}, onClose: () => {} }));
+const checkedFixture = fixture("posting-check-snapshot.json");
+const notRun = checkedFixture.jobs.filter((j) => j.postingCheck === "not_run");
+const cleared = checkedFixture.jobs.map((j) => (j.postingCheck === "not_run" ? { ...j, postingCheck: "clean" as const } : j));
+const check = (over: Partial<PostingCheck>): PostingCheck => ({ id: "c1", status: "done", total: 2, at: 2, clear: 2, flagged: [], unloaded: [], ...over });
+
+test("Check them now sits under the notice, on when nothing is going, and off with the reason during a run", () => {
+  const on = view(checkedFixture.jobs, null);
+  expect(on).toContain('<div class="uncheckedactions"><p class="checknow"><button type="button" class="secondary">Check them now</button></p>');
+  expect(on).toMatch(/<div id="[^"]+" class="checkstatus" role="status"><\/div><\/div><\/div>$/);
+  const during = view(checkedFixture.jobs, null, "Rank is running.");
+  const reasonId = during.match(/<button type="button" class="secondary" disabled="" aria-describedby="([^"]+)">Check them now<\/button>/)?.[1];
+  expect(reasonId).toBeDefined();
+  expect(during).toContain(`<span id="${reasonId}">Rank is running.</span>`);
+  // Job matches shows it in the notice, before Check for closed jobs; an older snapshot has nothing to check.
+  expect(render({ source: "own", staleAfter, snapshot: checkedFixture })).toContain('Check them now</button></p><div id="');
+  expect(view(demo.jobs, null)).toBe("");
+});
+
+test("while it works, the status line says how far it has got, and the button stays focusable but off, described by it", () => {
+  const html = view(checkedFixture.jobs, check({ status: "checking", total: 10, at: 3, clear: 2 }));
+  const statusId = html.match(/<div id="([^"]+)" class="checkstatus" role="status"><p>Checking 3 of 10…<\/p><\/div>/)?.[1];
+  expect(statusId).toBeDefined();
+  expect(html).toContain(`<button type="button" class="secondary" aria-disabled="true" aria-describedby="${statusId}">Check them now</button></p>`);
+  expect(html).not.toContain(" disabled");
+});
+
+test("a check that cleared every posting says so, and its ending stays, with no count, until it is closed", () => {
+  const html = view(cleared, check({ total: 10, clear: 10 }));
+  expect(html).toStartWith('<div class="notice unchecked" role="note"><div class="uncheckedactions"><div id="');
+  expect(html).toContain('role="status"><p>All 10 are clear.</p><p><button type="button" class="secondary">Close</button></p></div></div></div>');
+  expect(html).not.toContain("still need");
+  expect(html).not.toContain("Check them now");
+  // Closed: the notice goes.
+  expect(view(cleared, null)).toBe("");
+});
+
+test("a flagged job is named as a button that opens its details, one that didn't load by name, and both combine", () => {
+  const [flagged, unloaded] = notRun.map(({ id, company, title }) => ({ id, company, title }));
+  const gone = { id: "j-gone", company: "Gone Co", title: "Gone role" };
+  const html = view(checkedFixture.jobs, check({ total: 10, clear: 7, flagged: [flagged!], unloaded: [unloaded!, gone] }));
+  expect(html).toContain(
+    `<p>7 are clear. 1 is worth a closer look:</p><ul class="checked"><li><button type="button" class="clear" aria-haspopup="dialog">${flagged!.company} — ${flagged!.title}</button></li></ul>`,
+  );
+  expect(html).toContain(
+    `<p>2 couldn&#x27;t be checked because the posting didn&#x27;t load. Read them yourself before you apply.</p><ul class="checked"><li><span>${unloaded!.company} — ${unloaded!.title}</span></li><li><span>Gone Co — Gone role</span></li></ul>`,
+  );
+  // A flagged job hidden since is named as text.
+  expect(view(checkedFixture.jobs, check({ clear: 1, flagged: [gone] }))).toContain('<ul class="checked"><li><span>Gone Co — Gone role</span></li></ul>');
+});
+
+test("the names a check ends with are text, whatever the snapshot put in them", () => {
+  const hostile = { id: "j-h", company: '<img src=x onerror="alert(1)">', title: "<script>alert(1)</script>" };
+  const html = view(checkedFixture.jobs, check({ clear: 0, flagged: [hostile], unloaded: [{ ...hostile, id: "j-h2" }] }));
+  expect(html).not.toContain("<img");
+  expect(html).not.toContain("<script");
+  expect(html).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt; — &lt;script&gt;alert(1)&lt;/script&gt;");
 });

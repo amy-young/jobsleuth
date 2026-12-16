@@ -11,6 +11,7 @@ import { createApp } from "../server/app";
 import { openDb } from "../server/db";
 import { createRuns } from "../server/runs";
 import { JOB_EVALUATION, SEARCH_QUERIES } from "../server/runPolicy";
+import { createWork } from "../server/work";
 import { MAX_QUOTED, troubleMessage } from "../server/runTrouble";
 import { ended, JOB_SEARCH, REPO, setEnv, STAND_IN, tempDir, until } from "../server/runTestHelpers";
 import { App, SnapshotScreen } from "./App";
@@ -485,8 +486,9 @@ afterEach(() => restoreEnv());
 test("the page starts a run, hears about it and stops it through the server's own routes", async () => {
   restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_RUN: "hang" });
   const db = openDb(":memory:");
-  const runs = createRuns(db);
-  const app = createApp(db, runs);
+  const work = createWork();
+  const runs = createRuns(db, work);
+  const app = createApp(db, work, runs);
   // A browser adds the Origin itself.
   const page = async (url: string, init?: RequestInit) => app.request(url, { ...init, headers: { ...(init?.headers as Record<string, string>), Origin: "http://localhost" } });
   try {
@@ -519,8 +521,9 @@ test("the page's Allow lets the request happen and its Deny refuses it, through 
   const temp = tempDir();
   const outcomes = join(temp.dir, "outcomes.jsonl");
   const db = openDb(":memory:");
-  const runs = createRuns(db);
-  const app = createApp(db, runs);
+  const work = createWork();
+  const runs = createRuns(db, work);
+  const app = createApp(db, work, runs);
   const page = async (url: string, init?: RequestInit) => app.request(url, { ...init, headers: { ...(init?.headers as Record<string, string>), Origin: "http://localhost" } });
   restoreEnv = setEnv({
     CLAUDE_PATH: STAND_IN,
@@ -702,8 +705,9 @@ test("once JobSleuth has closed, a waiting question still shows as waiting, and 
 test("the page answers Claude's question through the server's own route, and the run carries on with that answer", async () => {
   restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_RUN: "question", STAND_IN_DELAY_MS: "0" });
   const db = openDb(":memory:");
-  const runs = createRuns(db);
-  const app = createApp(db, runs);
+  const work = createWork();
+  const runs = createRuns(db, work);
+  const app = createApp(db, work, runs);
   const page = async (url: string, init?: RequestInit) => app.request(url, { ...init, headers: { ...(init?.headers as Record<string, string>), Origin: "http://localhost" } });
   try {
     await startRun("rank", {}, page);

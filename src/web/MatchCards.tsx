@@ -1,7 +1,7 @@
 import { type FormEvent, type MutableRefObject, type RefObject, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { HIDE_REASONS, type HideReason, isWhyChoice, NOT_FOR_ME_WHYS, WHY_WORDS_MAX } from "../shared/hidden";
-import type { IsoDate, Job, Snapshot } from "../shared/snapshot";
+import type { IsoDate, Job, PostingFinding, Snapshot } from "../shared/snapshot";
 import { FitChip, PayChip, PlaceLine, ScoreChip } from "./chips";
 import { FIT_HINT, fitLabel, TOP_MATCH } from "./fit";
 import type { RankedJob } from "./filterAndSortJobs";
@@ -18,6 +18,9 @@ export type Cards = MutableRefObject<Map<string, HTMLButtonElement>>;
 
 /** Starts a Remember run for this hidden job, named only by its id: the server reads the job, the reason and the rules. */
 export const rememberJob = (job: Job, start: RunState["start"]) => start("remember", { job: job.id });
+
+/** Opens a job's details in the cards' dialog from elsewhere on the screen; focus goes back to `from` when it closes. */
+export type Opener = MutableRefObject<((job: Job, from: HTMLElement) => void) | null>;
 
 /** Where focus goes when the dialog closes: the card for the job it showed, else the fallback. */
 export function focusTarget<T>(cards: ReadonlyMap<string, T>, jobId: string | null, fallback: T | null): T | null {
@@ -48,22 +51,27 @@ export function focusTarget<T>(cards: ReadonlyMap<string, T>, jobId: string | nu
 // stays hidden and focus goes to Undo. Undo puts the job back,
 // the form going with the notice, and focuses its card, else the fallback. The notice stays until another hide or
 // leaving the screen, and only while its job isn't among the snapshot's visible `jobs` again (undoStands), however it
-// came back. `cards` lets the screen above focus a card.
+// came back. `cards` lets the screen above focus a card, and `opener` lets it open a job's details from its own control.
+// A job JobSleuth's own posting check flagged shows what it found (`findings`).
 export function MatchCards({
   ranked,
   jobs,
   targets,
   today,
+  findings = [],
   fallbackFocus,
   cards: given,
+  opener,
 }: {
   ranked: RankedJob[];
   /** The snapshot's visible jobs, whatever is shown. */
   jobs: readonly Job[];
   targets: Snapshot["targets"];
   today: IsoDate;
+  findings?: readonly PostingFinding[];
   fallbackFocus?: RefObject<HTMLElement>;
   cards?: Cards;
+  opener?: Opener;
 }) {
   const [openJob, setOpenJob] = useState<Job | null>(null);
   const [hidden, setHidden] = useState<Hidden | null>(null);
@@ -81,6 +89,8 @@ export function MatchCards({
   const afterHide = useRef<RefObject<HTMLElement> | null>(null);
   const hintId = useId();
 
+  // The control outside the cards that opened the dialog, which focus goes back to; null when a card opened it.
+  const openedFrom = useRef<HTMLElement | null>(null);
   const open = (job: Job) => {
     openId.current = job.id;
     // The content is in place before showModal, so the dialog opens with focus on its close button.
@@ -91,9 +101,16 @@ export function MatchCards({
   // The card is gone once its job is hidden, so the dialog then hands focus to Undo or the form instead.
   const restoreFocus = () => {
     if (afterHide.current) afterHide.current.current?.focus();
+    else if (openedFrom.current?.isConnected) openedFrom.current.focus();
     else focusCard(openId.current);
     afterHide.current = null;
+    openedFrom.current = null;
   };
+  if (opener)
+    opener.current = (job, from) => {
+      open(job);
+      openedFrom.current = from;
+    };
   const hide = async (job: Job, reason: HideReason) => {
     const done = await hideMatch(job.id, reason);
     if ("problem" in done) return done.problem;
@@ -230,7 +247,7 @@ export function MatchCards({
         </>
       )}
       <dialog ref={dialogRef} aria-labelledby="detail-title" onClose={restoreFocus}>
-        {openJob && <JobDetails job={openJob} targets={targets} today={today} onHide={hide} />}
+        {openJob && <JobDetails job={openJob} targets={targets} today={today} finding={findings.find(({ jobId }) => jobId === openJob.id)} onHide={hide} />}
       </dialog>
     </>
   );

@@ -2,8 +2,8 @@ import type { Database } from "bun:sqlite";
 import { statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DECISIONS, type DecisionKind, decisionFor, isGoing, type ProfileChange, type Question, type QuestionItem, type RefusalReason, type Refresh, type Run, type RunAnswer, type RunType, RUN_TYPES } from "../shared/run";
-import { hiddenRows, interruptLeftovers, saveRun, waitingRun } from "./db";
-import { withHidden } from "./hiddenJobs";
+import { interruptLeftovers, saveRun, waitingRun } from "./db";
+import { pageSnapshot } from "./hiddenJobs";
 import { answerPrompt, claudeArgs, claudeProgram, decisionPrompt, EXPORTER, pythonProgram } from "./claudeCommand";
 import { type ClaudeTrouble, claudeReader, questionFrom, refusalFor, sessionId, wanted } from "./claudeStream";
 import { type Judge, openPermissions, type Reply } from "./permissionPrompt";
@@ -11,7 +11,9 @@ import { draftedDocuments } from "./documents";
 import { type Approval, decide, draftFilesIn, type ToolRequest } from "./runPolicy";
 import { claudeProblem, EXPORT_STOPPED, exportedElsewhere, exportFailed, exportUnusable, pythonProblem, troubleMessage } from "./runTrouble";
 import { uncheckedPostings } from "../shared/snapshot";
-import { EXPORTED_SNAPSHOT, jobSearchDir, readSnapshot, snapshotPath } from "./snapshot";
+import { DRAIN_MS, eachLine, endKeeper, type Keeper, startKeeper } from "./keeper";
+import { EXPORTED_SNAPSHOT, jobSearchDir, needsFolder, readSnapshot, snapshotPath } from "./snapshot";
+import { createWork, type Work } from "./work";
 
 // The one run: what is going on, starting it and stopping it. It lives here in the server, so the page can be
 // reloaded or closed without touching it. Claude Code runs under a keeper (runKeeper.ts); once it has finished, the
@@ -38,18 +40,6 @@ import { EXPORTED_SNAPSHOT, jobSearchDir, readSnapshot, snapshotPath } from "./s
  * has none: it starts with JobSleuth's own words and data (remember.ts).
  */
 const COMMANDS: Partial<Record<RunType, string>> = { rank: "/rank", scrape: "/job-scraper", apply: "/apply" };
-
-/**
- * JobSleuth's own folder, where a keeper starts. Never the job-search folder: Bun reads .env and bunfig.toml from
- * where it starts, so that folder could hand an API key to the run or have the keeper run code.
- */
-const ROOT = join(import.meta.dir, "../..");
-const KEEPER = join(import.meta.dir, "runKeeper.ts");
-
-/** How long Stop waits for a keeper to end its run before ending the keeper. Stop has 10 seconds in all. */
-const STOP_GRACE_MS = 8_000;
-/** How long to wait for the last of the output once the keeper has gone. */
-const DRAIN_MS = 1_000;
 
 export interface Runs {
   answer(): RunAnswer;
@@ -84,7 +74,7 @@ const endedAtQuestion = (question: Question) => `Ended while Claude waited for a
  * The run, for this server process. Any run saved as running or stopping belongs to an earlier one that was cut off:
  * interrupted. A run saved as waiting is the run again, still waiting.
  */
-export function createRuns(db: Database): Runs {
+export function createRuns(db: Database, work: Work = createWork()): Runs {
   interruptLeftovers(db);
   const saved = waitingRun(db);
   let run: Run | null = saved?.run ?? null;
@@ -109,11 +99,11 @@ export function createRuns(db: Database): Runs {
   /** The run's refusals by tool use id, so one reported again, by Claude Code or JobSleuth, shows once. */
   const refusals = new Map<string, Run["refused"][number]>();
 
-  const unavailable = () => (jobSearchDir() ? null : "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.");
+  const unavailable = needsFolder;
+  work.add(() => (run && isGoing(run) ? `${RUN_TYPES[run.type].name} ${run.status === "waiting" ? "is waiting for your answer" : "is running"}.` : null));
 
   function start(type: RunType, focus: string | null = null, input?: string): string | null {
-    if (run && isGoing(run)) return `${RUN_TYPES[run.type].name} ${run.status === "waiting" ? "is waiting for your answer" : "is running"}.`;
-    const reason = unavailable();
+    const reason = work.busy() ?? unavailable();
     if (reason !== null) return reason;
     const command = COMMANDS[type];
     const line = input ?? (command && (focus ? `${command} ${focus}` : command));
@@ -281,7 +271,7 @@ export function createRuns(db: Database): Runs {
     approved = null;
     settleAll("stopped");
     saveRun(db, going, session);
-    end(claude);
+    endKeeper(claude);
     return claude.exited.then(() => GONE);
   }
 
@@ -370,7 +360,7 @@ export function createRuns(db: Database): Runs {
     if ("problem" in answer) return { status: "failed", message: exportUnusable(path, answer.problem) };
     const read = snapshotPath().path;
     if (resolve(read) !== resolve(path)) return { status: "elsewhere", message: exportedElsewhere(path, read) };
-    return { status: "done", waiting: answer.snapshot.ranking.new, unchecked: uncheckedPostings(withHidden(answer, hiddenRows(db)).snapshot.jobs) };
+    return { status: "done", waiting: answer.snapshot.ranking.new, unchecked: uncheckedPostings(pageSnapshot(answer, db).snapshot.jobs) };
   }
 
   function stop(): boolean {
@@ -385,7 +375,7 @@ export function createRuns(db: Database): Runs {
     }
     going.status = "stopping";
     settleAll("stopped");
-    end(keeper!);
+    endKeeper(keeper!);
     return true;
   }
 
@@ -416,8 +406,6 @@ const proposalItem = (change: ProfileChange): QuestionItem => ({
   multiSelect: false,
 });
 
-type Keeper = ReturnType<typeof startKeeper>;
-
 /** How a run ends. */
 type Outcome = { status: "finished" | "stopped" | "failed"; problem: string | null };
 const FINISHED: Outcome = { status: "finished", problem: null };
@@ -432,29 +420,6 @@ function jobSearchFolder(): string {
   if (!found(folder)?.isDirectory()) throw new Error(troubleMessage("folderMissing", { path: folder }));
   if (!found(join(folder, EXPORTER))?.isFile()) throw new Error(troubleMessage("notJobSearch", { path: folder }));
   return folder;
-}
-
-/** Starts a keeper that starts this program in the folder, with `input` as the first line of its standard input. */
-function startKeeper(folder: string, program: string[], input: string, env: Record<string, string | undefined>) {
-  const keeper = Bun.spawn([process.execPath, KEEPER, folder, ...program], {
-    cwd: ROOT,
-    env,
-    stdin: "pipe",
-    stdout: "pipe",
-    stderr: "pipe",
-    windowsHide: true,
-  });
-  // Left open: the keeper ends the run when this closes.
-  keeper.stdin.write(`${input}\n`);
-  keeper.stdin.flush();
-  return keeper;
-}
-
-/** Has the keeper end its program and everything under it, and ends the keeper itself if it takes too long. */
-function end(keeper: Keeper): void {
-  void Promise.resolve(keeper.stdin.end()).catch(() => {}); // it had already gone
-  const overdue = setTimeout(() => keeper.kill("SIGKILL"), STOP_GRACE_MS);
-  void keeper.exited.then(() => clearTimeout(overdue));
 }
 
 /** Keeps the run up to date from its keeper's output until the keeper has ended, and says how Claude's part ended. */
@@ -497,15 +462,4 @@ function stopped(keeper: Keeper): Outcome {
     return { status: "failed", problem: "JobSleuth couldn't confirm that everything the run started has ended." };
   }
   return { status: "stopped", problem: null };
-}
-
-async function eachLine(stream: ReadableStream<Uint8Array>, onLine: (line: string) => void): Promise<void> {
-  const decoder = new TextDecoder();
-  let rest = "";
-  for await (const chunk of stream) {
-    const lines = (rest + decoder.decode(chunk, { stream: true })).split("\n");
-    rest = lines.pop()!;
-    lines.forEach(onLine);
-  }
-  if (rest) onLine(rest);
 }

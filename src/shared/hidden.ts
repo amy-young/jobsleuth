@@ -2,12 +2,13 @@ import type { Job } from "./snapshot";
 
 /**
  * Why a job was hidden from Job matches: the one list of reasons, with the words the Hidden jobs list shows for each,
- * whether the owner's page may ask for it, and whether hiding for it asks "What didn't work?" (HideWhy). The automatic
- * closed-job check adds its own reason here.
+ * the word it puts before the time ("Hidden Dec 14, 4:30 PM"), whether the owner's page may ask for it, and whether
+ * hiding for it asks "What didn't work?" (HideWhy). `posting_closed` is Check for closed jobs' (src/server/closedCheck.ts).
  */
 export const HIDE_REASONS = {
-  marked_closed: { words: "You marked it closed", byOwner: true, asksWhy: false },
-  not_for_me: { words: "You marked it Not for me", byOwner: true, asksWhy: true },
+  marked_closed: { words: "You marked it closed", when: "Hidden", byOwner: true, asksWhy: false },
+  not_for_me: { words: "You marked it Not for me", when: "Hidden", byOwner: true, asksWhy: true },
+  posting_closed: { words: "The posting says it has closed", when: "Checked", byOwner: false, asksWhy: false },
 } as const;
 
 export type HideReason = keyof typeof HIDE_REASONS;

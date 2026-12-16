@@ -2,13 +2,13 @@ import type { JobTypesAnswer, PastRun, RunAnswer, RunType } from "../shared/run"
 
 // The page's side of the run API. Each call answers with the run (or the run history) as the server has it, or
 // throws: an error whose message is the server's own reason when it gave one, or says JobSleuth isn't answering, and
-// what to do, when it gave none or couldn't be reached.
+// what to do, when it gave none or couldn't be reached. closedCheckClient.ts asks the same way.
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 const NOT_ANSWERING = "JobSleuth isn't answering. If it has closed, start it again.";
 
-async function ask<T = RunAnswer>(fetchFn: Fetch, url: string, init?: RequestInit): Promise<T> {
+export async function ask<T = RunAnswer>(fetchFn: Fetch, url: string, init?: RequestInit): Promise<T> {
   const res = await fetchFn(url, init).catch(() => null);
   const body = (await res?.json().catch(() => null)) as (T & { problem?: unknown }) | null;
   if (res?.ok && body) return body;

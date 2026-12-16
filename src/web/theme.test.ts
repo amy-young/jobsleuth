@@ -23,7 +23,7 @@ const PAIRS: [string, string, string][] = [
   ["ink", "panel", "brand name, header screen name and its summary's new-today count, match card title and company, details dialog text, search and sort field text, application company and role, research cards and benefits table, overview tile numbers, bar labels and scores, ask panel text, run panel and run history text, unchecked postings notice heading in the run panel, match card score hint, Show buttons"],
   ["muted", "panel", "header summary line, why a run button in the header is off, focus box hint, theme toggle, nav items, location line, application tracker fit and dates, follow-up details, research age, benefit basis, overview tile labels and captions, run time, run history times, unchecked postings notice in the run panel, search and sort field borders (3:1 needed), match card reason line"],
   ["accent", "tint", "Demo data pill; Rank; Target, Floor and Total comp pay chips; active nav item; application stage chip; run status pill and the run history's Finished, Stopped and Failed pills; Not researched pill; overview violet tile; Strong match and Good match fit labels"],
-  ["green", "good", "Up to date pill, score chip, Optimum pay chip, fits-your-preferences location chip, overview mint tile"],
+  ["green", "good", "Up to date pill, score chip, Optimum pay chip, fits-your-location-rules location chip, overview mint tile"],
   ["amber", "warn", "snapshot age pill; Below floor and Total comp, below floor pay chips; Follow-up due chip; research Stale and Unreadable pills; overview amber tile; run panel Refused pill; run history Interrupted pill"],
   ["blue", "check", "location flag chip, overview blue tile"],
   ["muted", "tint", "Not scored and Location not checked chips"],
@@ -98,6 +98,11 @@ test("each overview accent tile uses a tested token pair, never a raw colour", (
     expect(css).toContain(`\n.${tile}{background:var(--${bg});color:var(--${text})}`);
     expect(PAIRS.some(([t, b, where]) => t === text && b === bg && where.includes(`overview ${tile} tile`))).toBe(true);
   }
+});
+
+test("a flagged job's name in Check them now's ending keeps its bullet beside its first line when it wraps at 390 px", () => {
+  // The name is an inline-block button, which would line up by its last line; the PR records a browser check.
+  expect(css).toMatch(/\.unchecked ul\.checked \.clear\{[^}]*vertical-align:top/);
 });
 
 test("at 390 px the overview's tiles sit two to a row and each bar's label sits above its bar", () => {

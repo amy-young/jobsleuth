@@ -6,8 +6,23 @@
 //   STAND_IN_SNAPSHOT       the snapshot normal copies, fixtures/demo-snapshot.json by default
 //   STAND_IN_EXPORT_RECORD  a file to add how it was started to, a JSON line each time
 //   STAND_IN_EXPORT_PIDS    a file to write its process id to, as a JSON list, for hang
+// Started with `tools/posting_guard.py --text --json` instead, it plays AI Job Search's posting guard for the posting
+// reader (src/server/postingReader.ts): it prints a verdict in the real guard's words, `--- findings ---`, the findings
+// as JSON, `--- text ---` and the text it was given, and exits 1 with nothing printed when it was given none. A line
+// telling AI tools to ignore their instructions is a warning (`posting_guard: ⚠ ...`), listed as instruction-like;
+// anything else is `posting_guard: clean`.
 import { appendFileSync, copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
+if (process.argv[2] === "tools/posting_guard.py") {
+  const text = (await Bun.stdin.text()).trim();
+  if (!text) process.exit(1);
+  const instructionLike = text.split("\n").filter((line) => /ignore (all|previous)/i.test(line));
+  const verdict = instructionLike.length ? `posting_guard: ⚠ ${instructionLike.length} instruction-like line - review before continuing` : "posting_guard: clean";
+  const findings = { hidden_blocks: [], instruction_like: instructionLike, invisible_text: [], hidden_urls: [], homoglyph_runs: [] };
+  console.log([verdict, "--- findings ---", JSON.stringify(findings, null, 2), "--- text ---", text].join("\n"));
+  process.exit(0);
+}
 
 // Nothing here outlives this, so a failing test leaves nothing behind for good.
 const MAX_LIFE_MS = 120_000;

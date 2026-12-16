@@ -7,6 +7,7 @@ import type { Snapshot } from "../shared/snapshot";
 import { createApp } from "../server/app";
 import { openDb, recentRuns } from "../server/db";
 import { createRuns } from "../server/runs";
+import { createWork } from "../server/work";
 import { ended, JOB_SEARCH, setEnv, STAND_IN, until } from "../server/runTestHelpers";
 import { fetchHistory } from "./runClient";
 import { RunPanelView } from "./RunPanel";
@@ -106,8 +107,9 @@ test("a history that can't be read says so, and the page carries on", async () =
 test("markup in a saved run's focus, summary and problem shows as text, and never becomes a link", async () => {
   const restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_DELAY_MS: "0", STAND_IN_RUN: "hostile" });
   const db = openDb(":memory:");
-  const runs = createRuns(db);
-  const app = createApp(db, runs);
+  const work = createWork();
+  const runs = createRuns(db, work);
+  const app = createApp(db, work, runs);
   const page = async (url: string) => app.request(url, { headers: { Origin: "http://localhost" } });
   try {
     runs.start("scrape", "<img src=x onerror=alert(1)> <script>alert(1)</script>");
