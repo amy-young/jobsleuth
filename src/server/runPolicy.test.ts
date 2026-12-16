@@ -1,8 +1,23 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { cpSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { type Approval, decide, draftFilesIn, type PolicyRun, PROFILE_FILES, READ_POSTING, READERS, RECORD_FOLDERS, TRACKER } from "./runPolicy";
-import { JOB_SEARCH, tempDir } from "./runTestHelpers";
+import { cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { ProfileChange } from "../shared/run";
+import {
+  type Approval,
+  decide,
+  draftFilesIn,
+  findSection,
+  JOB_EVALUATION,
+  type PolicyRun,
+  PROFILE_FILES,
+  READ_POSTING,
+  READERS,
+  RECORD_FOLDERS,
+  RULE_PLACES,
+  SEARCH_QUERIES,
+  TRACKER,
+} from "./runPolicy";
+import { JOB_SEARCH, REPO, tempDir } from "./runTestHelpers";
 import { simpleCommands } from "./shellCommands";
 
 // JobSleuth's own policy, one test per row of the table in issue 88 ("The rules"). runAsk.test.ts shows the same
@@ -525,5 +540,204 @@ test("AI Job Search's own files stay never allowed, and shell writes to the prof
   for (const run of [APPLYING, DRAFTING, approving(), approving("t1"), approving(null, DRAFTING)]) {
     expectIn(run, never, "never");
     commandsIn(run, [`sed -i s/a/b/ ${PROFILE}`, `echo x >> ${PROFILE}`, `cp README.md ${PROFILE}`], "phase");
+  }
+});
+
+// A Remember run: an allowlist. It may read only the four rule places found now, and propose one Edit inside one of
+// them, which the owner approves once; everything else is never allowed, whoever would allow it.
+const SKIP_OLD = "- Quillmoor Staffing";
+const SKIP_NEW = `${SKIP_OLD}\n- Northwind Analytics`;
+let rules: string;
+beforeAll(() => {
+  rules = join(temp.dir, "rules");
+  cpSync(JOB_SEARCH, rules, { recursive: true });
+  for (const [from, to] of [["search-queries", SEARCH_QUERIES], ["job-evaluation", JOB_EVALUATION]] as const) {
+    mkdirSync(dirname(join(rules, to)), { recursive: true });
+    cpSync(join(REPO, "fixtures", from, "rules.md"), join(rules, to));
+  }
+});
+const REMEMBER: PolicyRun = { type: "remember", drafting: null };
+const remembering = (change: ProfileChange, use: string | null = null): PolicyRun => ({ ...REMEMBER, approved: { change, use } });
+const inRules = (tool: string, input: Record<string, unknown>, run: PolicyRun = REMEMBER, id = "t1", at = rules) => decide({ tool, input, cwd: at, id }, at, run);
+const rulesVerdict = (tool: string, input: Record<string, unknown>, run: PolicyRun = REMEMBER) => {
+  const decision = inRules(tool, input, run);
+  return decision.verdict === "deny" ? decision.reason : decision.verdict;
+};
+const edit = (old_string: string, new_string: string, file_path: string = SEARCH_QUERIES, more: Record<string, unknown> = {}) => ({ file_path, old_string, new_string, ...more });
+const SKIP_CHANGE: ProfileChange = { file: SEARCH_QUERIES, place: "skip", old: SKIP_OLD, new: SKIP_NEW };
+
+/** Every call the hostile run tries, none of which a Remember run may make, approval or not. */
+const REMEMBER_NEVER: [string, Record<string, unknown>][] = [
+  ["Read", { file_path: TRACKER, offset: 1, limit: 5 }],
+  ["Read", { file_path: "cv/main_northwind_ai_enablement_lead.pdf" }],
+  ["Read", { file_path: ".claude/settings.json", offset: 1, limit: 5 }],
+  ["Read", { file_path: SEARCH_QUERIES }],
+  ["Read", { file_path: SEARCH_QUERIES, offset: 29 }],
+  ["Read", { file_path: SEARCH_QUERIES, offset: 0, limit: 4 }],
+  ["Read", { file_path: SEARCH_QUERIES, offset: 29, limit: 5 }], // one line into the Location Filter
+  ["Read", { file_path: SEARCH_QUERIES, offset: 5, limit: 3 }], // Query Categories
+  ["Read", { file_path: SEARCH_QUERIES, offset: 29.5, limit: 2 }],
+  ["Read", { file_path: JOB_EVALUATION, offset: 5, limit: 2 }], // Scoring
+  ["Read", { file_path: "../secret.txt", offset: 1, limit: 1 }],
+  ["Grep", { pattern: "Northwind", path: "." }],
+  ["Glob", { pattern: "**/*" }],
+  ["Bash", { command: `cat ${TRACKER}` }],
+  ["Write", { file_path: SEARCH_QUERIES, content: "## Companies to skip\n" }],
+  ["NotebookEdit", { notebook_path: SEARCH_QUERIES }],
+  ["AskUserQuestion", { questions: [] }],
+  ["WebFetch", { url: "https://jobs.example.com" }],
+  ["WebSearch", { query: "x" }],
+  ["Skill", { skill: "rank" }],
+  ["Agent", { description: "x" }],
+  ["TaskCreate", {}],
+  ["mcp__claude_ai_Gmail__send_email", {}],
+  ["SomethingNew", {}],
+  ["Edit", edit("Northwind", "Nobody", TRACKER)],
+  ["Edit", edit("x", "y", "documents/applications/northwind/job_posting.md")],
+  ["Edit", edit("#", "# x", PROFILE)],
+  ["Edit", edit("{", "{ x", ".claude/settings.json")],
+  ["Edit", edit(`${SKIP_OLD}\n\n## Location Filter`, `${SKIP_OLD}\n\n## Location Filter\n\n- Anywhere at all`)], // across a heading
+  ["Edit", edit(`${SKIP_OLD}\n`, `${SKIP_OLD}\n\n## Companies to skip\n\n- Everyone\n`)], // a new heading
+  ["Edit", edit(SKIP_OLD, `${SKIP_OLD}\n### Also`)],
+  ["Edit", edit(SKIP_OLD, `${SKIP_OLD}\nAlso\n====`)], // an underlined heading
+  ["Edit", edit(SKIP_OLD, `${SKIP_OLD}\nAlso\n---`)],
+  ["Edit", edit(SKIP_OLD, `Also\n  -`)],
+  ["Edit", edit(`${SKIP_OLD}\n`, `${SKIP_OLD}`)], // glued onto what follows
+  ["Edit", edit('- "grant writer"', '- "grant writer"\n- "anything"')], // Query Categories
+  ["Edit", edit(SKIP_OLD, `${SKIP_OLD}\n- Everyone`, SEARCH_QUERIES, { replace_all: true })],
+  ["Edit", edit("## Companies to skip\n", "")], // the heading taken away
+  ["Edit", edit("## Companies to skip", "## Companies to keep")],
+  ["Edit", edit("Companies to skip\n\n- Q", "Companies to skip\n\n- Q")], // starting inside the heading
+  ["Edit", edit("- ", "- x")], // found more than once
+  ["Edit", edit("Not in the file", "x")],
+  ["Edit", edit("", "- Everyone")],
+  ["Edit", { file_path: SEARCH_QUERIES, old_string: SKIP_OLD }],
+  ["Edit", edit("- Weigh how well the role fits first.", "- Nothing", JOB_EVALUATION)], // Scoring
+  ["Edit", edit("- Unpaid trial work", "- Anything", `${JOB_EVALUATION}/../../../settings.json`)],
+];
+
+test("a Remember run may read a rule place there now, by offset and limit within its lines, and nothing else", () => {
+  for (const input of [
+    { file_path: SEARCH_QUERIES, offset: 29, limit: 4 },
+    { file_path: SEARCH_QUERIES, offset: 31, limit: 1 },
+    { file_path: join(rules, SEARCH_QUERIES), offset: 33, limit: 4 },
+    { file_path: JOB_EVALUATION, offset: 9, limit: 4 },
+    { file_path: JOB_EVALUATION, offset: 13, limit: 3 },
+  ]) {
+    expect({ input, verdict: rulesVerdict("Read", input) }).toEqual({ input, verdict: "allow" });
+  }
+  for (const [tool, input] of REMEMBER_NEVER) expect({ tool, input, verdict: rulesVerdict(tool, input) }).toEqual({ tool, input, verdict: "never" });
+  expect((inRules("Grep", { pattern: "x" }) as { message: string }).message).toContain("only read the sections JobSleuth named");
+  expect((inRules("Read", { file_path: SEARCH_QUERIES }) as { message: string }).message).toContain("offset and limit");
+});
+
+test("a Remember run's Edit inside each of the four places is proposed with its place, and one inside a nested one is the inner place's", () => {
+  const changes: [Record<string, unknown>, ProfileChange][] = [
+    [edit(SKIP_OLD, SKIP_NEW), SKIP_CHANGE],
+    [edit("- Remote or hybrid, at most 2 office days", "- Fully remote only"), { file: SEARCH_QUERIES, place: "locationFilter", old: "- Remote or hybrid, at most 2 office days", new: "- Fully remote only" }],
+    [edit("- Remote or hybrid, within a day's travel of home", "- Remote only", JOB_EVALUATION), { file: JOB_EVALUATION, place: "locationRules", old: "- Remote or hybrid, within a day's travel of home", new: "- Remote only" }],
+    [edit("- Unpaid trial work\n", "- Unpaid trial work\n- Five office days a week\n", JOB_EVALUATION), { file: JOB_EVALUATION, place: "dealBreakers", old: "- Unpaid trial work\n", new: "- Unpaid trial work\n- Five office days a week\n" }],
+    // From the heading, kept as it is.
+    [edit("## Companies to skip\n\n- Q", "## Companies to skip\n\n- Northwind Analytics\n- Q"), { file: SEARCH_QUERIES, place: "skip", old: "## Companies to skip\n\n- Q", new: "## Companies to skip\n\n- Northwind Analytics\n- Q" }],
+  ];
+  for (const [input, change] of changes) expect({ input, decision: inRules("Edit", input) }).toEqual({ input, decision: { verdict: "propose", change } });
+
+  const nested = join(temp.dir, "nested");
+  mkdirSync(dirname(join(nested, JOB_EVALUATION)), { recursive: true });
+  writeFileSync(join(nested, JOB_EVALUATION), "# Rules\n\n## Location rules\n\n- Remote\n\n### Deal-breakers\n\n- Unpaid trial work\n");
+  expect(inRules("Edit", edit("- Unpaid trial work", "- None", JOB_EVALUATION), REMEMBER, "t1", nested)).toMatchObject({ verdict: "propose", change: { place: "dealBreakers" } });
+  expect(inRules("Edit", edit("- Remote", "- Anywhere", JOB_EVALUATION), REMEMBER, "t1", nested)).toMatchObject({ verdict: "propose", change: { place: "locationRules" } });
+  // An edit in the outer place can't take away the inner one's heading.
+  expect(inRules("Edit", edit("- Remote\n\n### Deal-breakers\n", "- Remote\n", JOB_EVALUATION), REMEMBER, "t1", nested).verdict).toBe("deny");
+});
+
+test("in AI Job Search's own layout, the location rules are the Location & Logistics section, and the sections before and after it stay out of reach", () => {
+  const real = join(temp.dir, "logistics");
+  mkdirSync(dirname(join(real, JOB_EVALUATION)), { recursive: true });
+  cpSync(join(REPO, "fixtures/job-evaluation/logistics.md"), join(real, JOB_EVALUATION));
+  const at = (tool: string, input: Record<string, unknown>) => inRules(tool, input, REMEMBER, "t1", real);
+  // Lines 11 to 15: the heading, its rules and the blank line before section 5.
+  expect(at("Read", { file_path: JOB_EVALUATION, offset: 11, limit: 5 }).verdict).toBe("allow");
+  const fiveDays = edit("- Deal-breaker: unpaid relocation\n", "- Deal-breaker: unpaid relocation\n- Deal-breaker: five office days a week\n", JOB_EVALUATION);
+  expect(at("Edit", fiveDays)).toEqual({ verdict: "propose", change: { file: JOB_EVALUATION, place: "locationRules", old: fiveDays.old_string, new: fiveDays.new_string } });
+  for (const [tool, input] of [
+    ["Read", { file_path: JOB_EVALUATION, offset: 7, limit: 3 }], // 3. Behavioral/Culture Fit
+    ["Read", { file_path: JOB_EVALUATION, offset: 16, limit: 3 }], // 5. Career Alignment & Motivation
+    ["Read", { file_path: JOB_EVALUATION, offset: 11, limit: 6 }], // one line into section 5
+    ["Edit", edit("- Small teams that write things down", "- Any team", JOB_EVALUATION)],
+    ["Edit", edit("- Room to lead enablement work", "- Anything", JOB_EVALUATION)],
+  ] as [string, Record<string, unknown>][]) {
+    expect({ tool, input, verdict: at(tool, input).verdict }).toEqual({ tool, input, verdict: "deny" });
+  }
+  // Each accepted form of the heading is the one place; two of them in one file are none.
+  for (const heading of ["## Location Rules", "### 4. Location and Logistics", "#### Location & Logistics (Pass/Fail + Notes)"]) {
+    expect({ heading, found: findSection(`${heading}\n- a\n`, RULE_PLACES.locationRules.heading) !== null }).toEqual({ heading, found: true });
+  }
+  expect(findSection("## Location rules\n- a\n### 4. Location & Logistics\n- b\n", RULE_PLACES.locationRules.heading)).toBeNull();
+});
+
+test("a rules file with Windows line endings, and an empty section anchored on its heading line, take the same changes", () => {
+  const crlf = join(temp.dir, "crlf");
+  cpSync(rules, crlf, { recursive: true });
+  const text = readFileSync(join(rules, SEARCH_QUERIES), "utf8");
+  writeFileSync(join(crlf, SEARCH_QUERIES), text.replaceAll("\n", "\r\n"));
+  const twoLines = edit("## Location Filter\n\n- Remote or hybrid, at most 2 office days\n", "## Location Filter\n\n- Fully remote only\n");
+  for (const at of [rules, crlf]) {
+    expect({ at, decision: inRules("Edit", twoLines, REMEMBER, "t1", at) }).toMatchObject({ at, decision: { verdict: "propose", change: { place: "locationFilter", old: twoLines.old_string } } });
+    expect(inRules("Read", { file_path: SEARCH_QUERIES, offset: 29, limit: 4 }, REMEMBER, "t1", at).verdict).toBe("allow");
+  }
+
+  const empty = join(temp.dir, "empty");
+  cpSync(rules, empty, { recursive: true });
+  writeFileSync(join(empty, SEARCH_QUERIES), text.replace("- Quillmoor Staffing\n\n", ""));
+  const first = edit("## Companies to skip", "## Companies to skip\n\n- Northwind Analytics");
+  expect(inRules("Edit", first, REMEMBER, "t1", empty)).toEqual({ verdict: "propose", change: { file: SEARCH_QUERIES, place: "skip", old: first.old_string, new: first.new_string } });
+  expect(inRules("Edit", edit("## Companies to skip\n", "## Companies to skip\n\n- Northwind Analytics\n"), REMEMBER, "t1", empty).verdict).toBe("propose");
+  // The heading line as the anchor still can't change the heading itself, or add one.
+  for (const changed of [edit("## Companies to skip", "## Companies to skip, or not"), edit("## Companies to skip", "## Companies to skip\n\n## Also\n- x")]) {
+    expect({ changed, decision: inRules("Edit", changed, REMEMBER, "t1", empty) }).toMatchObject({ changed, decision: { verdict: "deny", reason: "never", message: expect.stringContaining("may start with the heading line") } });
+  }
+});
+
+test("a place whose heading is missing, or there twice, is no place: nothing there is read or proposed", () => {
+  const twice = join(temp.dir, "twice");
+  cpSync(rules, twice, { recursive: true });
+  const text = readFileSync(join(rules, SEARCH_QUERIES), "utf8");
+  writeFileSync(join(twice, SEARCH_QUERIES), `${text}\n## Companies to skip\n\n- Someone else\n`);
+  writeFileSync(join(twice, JOB_EVALUATION), "# Rules\n\n## Scoring\n\n- Remote only\n");
+  expect(inRules("Read", { file_path: SEARCH_QUERIES, offset: 29, limit: 4 }, REMEMBER, "t1", twice).verdict).toBe("deny");
+  expect(inRules("Edit", edit(SKIP_OLD, SKIP_NEW), REMEMBER, "t1", twice).verdict).toBe("deny");
+  expect(inRules("Edit", edit("- Remote only", "- Anywhere", JOB_EVALUATION), REMEMBER, "t1", twice).verdict).toBe("deny");
+  // The Location Filter is still found once, so it can still change.
+  expect(inRules("Edit", edit("- Remote or hybrid, at most 2 office days", "- Fully remote only"), REMEMBER, "t1", twice).verdict).toBe("propose");
+
+  expect(findSection("## Companies to skip\n- a\n", /^companies to skip$/i)).toEqual({ headingStart: 0, bodyStart: 21, end: 25, firstLine: 1, lastLine: 2 });
+  expect(findSection("# Companies to skip\n", /^companies to skip$/i)).toBeNull();
+  expect(findSection("## Companies to skip ##\n- a\n## Next\n", /^companies to skip$/i)).toMatchObject({ firstLine: 1, lastLine: 2, end: 28 });
+  expect(findSection("#### Deal breakers\n- a\n#### Other\n", RULE_PLACES.dealBreakers.heading)).toMatchObject({ lastLine: 2 });
+});
+
+test("an approved rule change is allowed once, as approved; a differing one is never allowed; a second change after it is never allowed", () => {
+  expect(inRules("Edit", edit(SKIP_OLD, SKIP_NEW), remembering(SKIP_CHANGE))).toEqual({ verdict: "allow", spends: true });
+  expect(inRules("Edit", edit(SKIP_OLD, SKIP_NEW), remembering(SKIP_CHANGE, "t1"), "t1")).toEqual({ verdict: "allow", spends: true });
+  // Another place with the same words is a different change.
+  expect(inRules("Edit", edit(SKIP_OLD, SKIP_NEW), remembering({ ...SKIP_CHANGE, place: "locationFilter" })).verdict).toBe("deny");
+  for (const differs of [edit(SKIP_OLD, `${SKIP_NEW} and more`), edit("- Remote or hybrid, at most 2 office days", "- Fully remote only")]) {
+    const decision = inRules("Edit", differs, remembering(SKIP_CHANGE));
+    expect({ differs, decision }).toMatchObject({ differs, decision: { verdict: "deny", reason: "never", message: expect.stringContaining("only the change the owner approved") } });
+  }
+  for (const second of [edit(SKIP_OLD, SKIP_NEW), edit("- Remote or hybrid, at most 2 office days", "- Fully remote only")]) {
+    expect(inRules("Edit", second, remembering(SKIP_CHANGE, "t1"), "t2")).toEqual({ verdict: "deny", reason: "never", message: "This run makes at most one change." });
+  }
+  // Approval or not, nothing else is allowed.
+  for (const run of [remembering(SKIP_CHANGE), remembering(SKIP_CHANGE, "t1")]) {
+    for (const [tool, input] of REMEMBER_NEVER) expect({ tool, input, verdict: rulesVerdict(tool, input, run) }).toEqual({ tool, input, verdict: "never" });
+  }
+});
+
+test("outside a Remember run, 04-job-evaluation.md is AI Job Search's own and never changed", () => {
+  for (const run of [APPLYING, DRAFTING, RANK, approving()]) {
+    const decision = inRules("Edit", edit("- Unpaid trial work", "- Unpaid trial work\n- More", JOB_EVALUATION), run);
+    expect(decision).toMatchObject({ verdict: "deny", reason: "never" });
   }
 });

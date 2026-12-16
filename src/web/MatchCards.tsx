@@ -6,14 +6,19 @@ import { FitChip, PayChip, PlaceLine, ScoreChip } from "./chips";
 import { FIT_HINT, fitLabel, TOP_MATCH } from "./fit";
 import type { RankedJob } from "./filterAndSortJobs";
 import { hideMatch, noteWhy, putBack } from "./hiddenClient";
-import { DONE, hiddenNotice, NOT_FOR_ME, notForMeLabel, SKIP, UNDO, undoStands, WHY_QUESTION, WHY_SAVED, WHY_WORDS_LABEL, whyToSave } from "./hiddenText";
+import { DONE, hiddenNotice, NOT_FOR_ME, notForMeLabel, REMEMBER, SKIP, UNDO, undoStands, WHY_QUESTION, WHY_SAVED, WHY_WORDS_LABEL, whyToSave } from "./hiddenText";
 import { JobDetails } from "./JobDetails";
 import { postedAgeText } from "./postedAge";
+import { type RunState, useRun } from "./RunContext";
+import { runButtonReason } from "./runText";
 import { TOP_MATCH_HINT } from "./topMatch";
 import { useSnapshotChange } from "./snapshotChange";
 
 /** The match cards on screen, by job id: what focus goes back to. */
 export type Cards = MutableRefObject<Map<string, HTMLButtonElement>>;
+
+/** Starts a Remember run for this hidden job, named only by its id: the server reads the job, the reason and the rules. */
+export const rememberJob = (job: Job, start: RunState["start"]) => start("remember", { job: job.id });
 
 /** Opens a job's details in the cards' dialog from elsewhere on the screen; focus goes back to `from` when it closes. */
 export type Opener = MutableRefObject<((job: Job, from: HTMLElement) => void) | null>;
@@ -43,8 +48,10 @@ export function focusTarget<T>(cards: ReadonlyMap<string, T>, jobId: string | nu
 // closes, and the Undo notice above the cards says which job was hidden, inside the status region, so the hide is
 // announced. Focus goes to its Undo, or, for a reason that asks (HIDE_REASONS' asksWhy), to the first choice of the
 // "What didn't work?" form (WhyForm) under the notice, outside the status region so its labels aren't read out as one.
-// Done saves what was said on the hidden job and adds "Saved what didn't work." to the notice; Skip, Escape or Done with
-// nothing said just close the form. Either way the job stays hidden and focus goes to Undo. Undo puts the job back,
+// Done saves what was said on the hidden job and adds "Saved what didn't work." to the notice, with Ask Claude what to
+// remember, which starts a Remember run for the job (off, with the reason beside it, while a run can't start; a
+// refusal shows in the notice's alert); Skip, Escape or Done with nothing said just close the form. Either way the job
+// stays hidden and focus goes to Undo. Undo puts the job back,
 // the form going with the notice, and focuses its card, else the fallback. The notice stays until another hide or
 // leaving the screen, and only while its job isn't among the snapshot's visible `jobs` again (undoStands), however it
 // came back. `cards` lets the screen above focus a card, and `opener` lets it open a job's details from its own control.
@@ -75,6 +82,7 @@ export function MatchCards({
   // A card's own Not for me refused, beside that card's button.
   const [refused, setRefused] = useState<{ jobId: string; problem: string } | null>(null);
   const change = useSnapshotChange();
+  const { answer, start } = useRun();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const undoRef = useRef<HTMLButtonElement>(null);
   const own = useRef(new Map<string, HTMLButtonElement>());
@@ -159,13 +167,26 @@ export function MatchCards({
     });
     focusCard(job.id);
   };
+  const remember = async (job: Job) => {
+    const refused = await rememberJob(job, start);
+    setHidden((h) => h && { ...h, problem: refused });
+  };
   const stands = hidden !== null && undoStands(hidden.job.id, jobs);
 
   return (
     <>
       {/* Always on the page, so screen readers announce what is put in it. */}
       <div className="undo" role="status">
-        {stands && <UndoNotice job={hidden.job} problem={hidden.problem} saved={hidden.saved} undoRef={undoRef} onUndo={() => void undo(hidden.job)} />}
+        {stands && (
+          <UndoNotice
+            job={hidden.job}
+            problem={hidden.problem}
+            saved={hidden.saved}
+            undoRef={undoRef}
+            onUndo={() => void undo(hidden.job)}
+            remember={{ off: runButtonReason(answer), onRemember: () => void remember(hidden.job) }}
+          />
+        )}
       </div>
       {stands && hidden.asking && (
         <WhyForm key={hidden.job.id} problem={hidden.whyProblem} firstRef={firstWhy} onDone={(form) => void saveWhy(hidden.job, form)} onSkip={() => closeWhy(false)} />
@@ -257,8 +278,9 @@ interface Hidden {
 }
 
 /**
- * Which job was just hidden, as text, with Undo, and why Undo failed when it did; once what didn't work is saved, that
- * it was. Hook-free.
+ * Which job was just hidden, as text, with Undo, and why Undo (or starting a Remember run) failed when it did; once
+ * what didn't work is saved, that it was, and Ask Claude what to remember, off with `remember.off` beside it while a
+ * run can't start.
  */
 export function UndoNotice({
   job,
@@ -266,13 +288,16 @@ export function UndoNotice({
   saved = false,
   undoRef,
   onUndo,
+  remember,
 }: {
   job: Job;
   problem: string | null;
   saved?: boolean;
   undoRef?: RefObject<HTMLButtonElement>;
   onUndo: () => void;
+  remember?: { off: string | null; onRemember: () => void };
 }) {
+  const offId = useId();
   return (
     <p className="notice">
       <span>{hiddenNotice(job)}</span>{" "}
@@ -280,6 +305,14 @@ export function UndoNotice({
         {UNDO}
       </button>
       {saved && <span> {WHY_SAVED}</span>}
+      {saved && remember && (
+        <span className="remember">
+          <button type="button" className="secondary" disabled={remember.off !== null} aria-describedby={remember.off === null ? undefined : offId} onClick={remember.onRemember}>
+            {REMEMBER}
+          </button>
+          {remember.off !== null && <span id={offId}>{remember.off}</span>}
+        </span>
+      )}
       {problem !== null && <span role="alert">{problem}</span>}
     </p>
   );

@@ -64,6 +64,53 @@ test("a job with no location still matches on title or company, and searching it
   expect(titles({ query: "x" }, [odd])).toEqual([]);
 });
 
+test("search ignores hyphens, dashes, slashes, apostrophes and extra spaces, typed or in the job", () => {
+  const jobs = [
+    job("fd", { title: "Forward-Deployed Engineer" }), job("fds", { title: "Forward Deployed Product Manager" }),
+    job("gtm", { title: "Go-to-Market Lead" }), job("ux", { title: "UX/UI Designer" }),
+    job("w1", { title: "Womens Health Analyst" }), job("w2", { title: "Women’s Health Analyst" }),
+  ];
+  const forward = ["Forward-Deployed Engineer", "Forward Deployed Product Manager"];
+  for (const query of ["forward-deployed", "forward deployed", "Forward–Deployed", "forward—deployed", "  forward   deployed "]) {
+    expect({ query, found: titles({ query }, jobs) }).toEqual({ query, found: forward });
+  }
+  expect(titles({ query: "go to market" }, jobs)).toEqual(["Go-to-Market Lead"]);
+  for (const query of ["ux/ui", "ux ui"]) expect(titles({ query }, jobs)).toEqual(["UX/UI Designer"]);
+  for (const query of ["women's", "womens", "women’s"]) {
+    expect(titles({ query }, jobs)).toEqual(["Womens Health Analyst", "Women’s Health Analyst"]);
+  }
+});
+
+test("search still finds the words typed, in order, and part of a word", () => {
+  const jobs = [job("a", { title: "AI Product Manager" }), job("b", { title: "Forward Deployed Product Manager" }),
+    job("c", { title: "Product Marketing Manager" })];
+  expect(titles({ query: "product manager" }, jobs)).toEqual(["AI Product Manager", "Forward Deployed Product Manager"]);
+  expect(titles({ query: "manager product" }, jobs)).toEqual([]);
+  expect(titles({ query: "prod" }, jobs)).toEqual(["AI Product Manager", "Forward Deployed Product Manager", "Product Marketing Manager"]);
+});
+
+test("C++ and C# search for themselves, and a search of only punctuation filters nothing", () => {
+  const jobs = [job("a", { title: "C++ Engineer" }), job("b", { title: "C# Developer" }), job("c", { title: "Cloud Lead" })];
+  expect(titles({ query: "c++" }, jobs)).toEqual(["C++ Engineer"]);
+  expect(titles({ query: "C#" }, jobs)).toEqual(["C# Developer"]);
+  for (const query of ["--", "–", "#", "+"]) expect(titles({ query })).toEqual(BY_FIT);
+});
+
+test("search finds letters of every language, accents included", () => {
+  const jobs = [job("fr", { title: "Ingénieur logiciel" }), job("ru", { title: "Инженер данных" }), job("ja", { title: "データエンジニア" })];
+  expect(titles({ query: "ingénieur" }, jobs)).toEqual(["Ingénieur logiciel"]);
+  expect(titles({ query: "ingénieur" }, jobs)).toEqual(["Ingénieur logiciel"]);
+  expect(titles({ query: "ИНЖЕНЕР" }, jobs)).toEqual(["Инженер данных"]);
+  expect(titles({ query: "エンジニア" }, jobs)).toEqual(["データエンジニア"]);
+});
+
+test("search looks in each field on its own, never across the end of one and the start of the next", () => {
+  const jobs = [job("a", { title: "Lead Data", company: "Analytics Co", location: null })];
+  expect(titles({ query: "data analytics" }, jobs)).toEqual([]);
+  expect(titles({ query: "lead-data" }, jobs)).toEqual(["Lead Data"]);
+  expect(titles({ query: "analytics co" }, jobs)).toEqual(["Lead Data"]);
+});
+
 test("Fits my location rules shows only passed locations, hiding flagged and unchecked ones", () => {
   expect(titles({ workStyle: "fits" })).toEqual(BY_FIT.filter((t) => t !== "Deployment Strategist" && t !== "AI Operations Program Manager"));
   const jobs = [job("pass", { locationVerdict: "PASS" }), job("flag", { locationVerdict: "FLAG" }), job("none")];
@@ -104,7 +151,7 @@ test("Remote, Hybrid and In office each show exactly the jobs with that arrangem
   for (const [workStyle, list] of Object.entries(expected) as [keyof typeof expected, string[]][]) {
     expect(titles({ workStyle }, arranged.jobs)).toEqual(list);
   }
-  for (const query of ["", "seattle", "zebra"]) {
+  for (const query of ["", "seattle", "zebra", "forward-deployed", "c++", "--"]) {
     const counts = workStyleCounts(arranged.jobs, query);
     for (const { key } of WORK_STYLES) expect({ query, key, count: counts[key] }).toEqual({ query, key, count: titles({ query, workStyle: key }, arranged.jobs).length });
   }
@@ -231,7 +278,7 @@ test("under New today and Top matches every card keeps its fit rank and Top matc
 });
 
 test("each Show count is the number of cards pressing only that button shows, under the search and the work style", () => {
-  for (const query of ["", "seattle", "denver", "zebra"]) {
+  for (const query of ["", "seattle", "denver", "zebra", "forward-deployed", "--"]) {
     for (const { key: workStyle } of WORK_STYLES) {
       const counts = showCounts({ jobs: showJobs, today: TODAY }, query, workStyle);
       expect({ query, workStyle, counts }).toEqual({ query, workStyle, counts: {

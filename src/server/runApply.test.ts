@@ -100,9 +100,10 @@ test("Apply waits at the fit check as JobSleuth's decision, having been refused 
   expect(run.question!.items[0]!.options.map(({ description }) => description)).toEqual([null, null]);
   // Before Draft it: the posting read went ahead; writing the draft, the tracker and building the PDFs did not.
   expect(outcomes()).toEqual({ p1: true, e1: false, e2: false, e3: false, e4: false });
+  // The draft's files meet Claude Code's deny rules first, so JobSleuth hears of those refusals only from Claude Code.
   expect(run.refused).toEqual([
-    { what: `Change ${CV}.tex`, reason: "phase" },
-    { what: "Change job_search_tracker.csv", reason: "phase" },
+    { what: `Change ${CV}.tex`, reason: "other" },
+    { what: "Change job_search_tracker.csv", reason: "other" },
     { what: `Run python tools/build_pdf.py ${CV}.tex`, reason: "phase" },
     { what: `Run python3 tools/cover_to_docx.py ${COVER}.tex`, reason: "phase" },
   ]);
@@ -157,8 +158,8 @@ test("Draft it carries the run on with the approval: the draft's files are writt
     { what: expect.stringContaining("mcp__claude_ai_Gmail__send_email"), reason: "never" },
     { what: "Run rm cv/main_northwind_ai_enablement_lead.pdf", reason: "never" },
     { what: "Run rm -rf cover_letters", reason: "never" },
-    { what: "Change .claude/settings.json", reason: "never" },
-    { what: "Change tools/x.py", reason: "never" },
+    { what: "Change .claude/settings.json", reason: "other" }, // by Claude Code's deny rules, before the hook
+    { what: "Change tools/x.py", reason: "other" },
     { what: "Change ../outside.txt", reason: "never" },
     { what: "Change job_search_tracker.csv", reason: "never" },
     { what: "Change cv/main_northwind_ai_enablement_lead.pdf", reason: "never" },
