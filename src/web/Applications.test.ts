@@ -41,7 +41,7 @@ const render = (snapshot: Snapshot, filters: Partial<AppFilters> = {}) =>
 const demo = fixture("demo-snapshot.json");
 
 // One application's markup: its list item, found by its position on screen.
-const entry = (html: string, index: number) => html.split('<li class="app">')[index + 1]!.split("</li>")[0]!;
+const entry = (html: string, index: number) => html.split(/<li class="app"[^>]*>/)[index + 1]!.split("</li>")[0]!;
 // The closing-soon items' markup, in the order they render.
 const closings = (html: string) => html.split('<li class="closing-item">').slice(1).map((li) => li.split("</li>")[0]!);
 // The "All applications" section's markup; the closing-soon section above it and the drafts below are left out.
@@ -98,7 +98,7 @@ test("the search and sort sit above the list, each inside its visible label, wit
 test("a search and a sort narrow and reorder the cards, and the search box shows the query", () => {
   const html = render(demo, { query: "ai", sort: "fit" });
   expect(html).toContain('value="ai"');
-  expect(shownCompanies(html)).toEqual(["Northwind Analytics", "Larkspur Health AI", "Quillmark"]);
+  expect(shownCompanies(html)).toEqual(["Northwind Analytics", "Larkspur Health AI", "Quillmark (Quillmark Studio)"]);
 });
 
 test("a search that matches nothing says so and offers to clear it, never a blank list", () => {
@@ -120,7 +120,7 @@ test("the demo's deadlines within its closing window show soonest first, with da
   const html = render(demo);
   expect(html).toContain(`<h2 id="closing-heading">${closingHeading(demo.thresholds.closingWindowDays)}</h2>`);
   const rows = closingWithinWindow(demo);
-  expect(rows.map((row) => row.item.company)).toEqual(["Bluefin Robotics", "Quillmark", "Orchard Labs"]);
+  expect(rows.map((row) => row.item.company)).toEqual(["Bluefin Robotics", "Quillmark (Quillmark Studio)", "Orchard Labs"]);
   const items = closings(html);
   expect(items.length).toBe(rows.length);
   rows.forEach(({ item }, i) => {
@@ -361,4 +361,14 @@ test("Apply to another job sends only a link postingLink takes, as the URL parse
   expect(await applyLink(" HTTPS://jobs.example.com/a ", start)).toBeNull();
   expect(started).toEqual([["apply", { posting: "https://jobs.example.com/a" }]]);
   expect(await applyLink("https://jobs.example.com/a", async () => "Score new jobs is running.")).toBe("Score new jobs is running.");
+});
+
+test("opened at an application, its card stays whatever the search, focusable and named by its company and role", () => {
+  const draft = demo.applications.find(({ bucket }) => bucket === "Drafted")!;
+  const html = renderToStaticMarkup(
+    createElement(Applications, { snapshot: demo, filters: { ...NO_APP_FILTERS, query: "zebra" }, onFiltersChange: () => {}, target: draft.id }),
+  );
+  expect(shownCompanies(html)).toEqual([draft.company]);
+  expect(appsSection(html)).toContain(`<li class="app" tabindex="-1" aria-label="${draft.company} — ${draft.role}">`);
+  expect(appsSection(html)).not.toContain("Clear search");
 });

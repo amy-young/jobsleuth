@@ -1,6 +1,6 @@
 import type { Application, Closing, Snapshot } from "../shared/snapshot";
-import { APPLICATION_MISSING, daysText, stageText } from "./applicationText";
-import { findApplication } from "./findApplication";
+import { APPLICATION_MISSING, applicationStageText, daysText } from "./applicationText";
+import { applicationForJob, findApplication } from "./findApplication";
 
 // Which of the snapshot's closingSoon items the applications screen lists, in what order, and how it words them.
 // The window is the snapshot's thresholds.closingWindowDays and the days left are each item's own `days`,
@@ -8,7 +8,10 @@ import { findApplication } from "./findApplication";
 
 export interface ClosingRow {
   item: Closing;
-  /** A tracker item's application, matched by id; null for a ranked item, and for a tracker item whose application is not in the snapshot. */
+  /**
+   * A tracker item's application, matched by id; a ranked item's, matched to its job by posting address
+   * (applicationForJob). Null when there is none in the snapshot.
+   */
   application: Application | null;
 }
 
@@ -20,8 +23,14 @@ export function closingWithinWindow(snapshot: Snapshot): ClosingRow[] {
     .sort((a, b) => a.days - b.days || (a.deadline < b.deadline ? -1 : a.deadline > b.deadline ? 1 : 0))
     .map((item) => ({
       item,
-      application: item.where === "tracker" ? findApplication(snapshot.applications, item.applicationId) : null,
+      application: item.where === "tracker" ? findApplication(snapshot.applications, item.applicationId) : rankedApplication(snapshot, item),
     }));
+}
+
+/** A ranked item's application: the one its job's posting address belongs to, or null when it has none or no job. */
+function rankedApplication(snapshot: Snapshot, item: Closing): Application | null {
+  const job = snapshot.jobs.find(({ id }) => id === item.jobId);
+  return job ? applicationForJob(job, snapshot.applications) : null;
 }
 
 export function daysLeftText(days: number): string {
@@ -29,12 +38,13 @@ export function daysLeftText(days: number): string {
 }
 
 /**
- * Where the item comes from: one of my applications (named by its stage), or a scored match I have not applied to.
- * A tracker item whose application is not in the snapshot says so; a ranked item has no application by design.
+ * Where the item comes from: one of my applications (named by its stage), whether the item is the tracker's or a scored
+ * match whose posting address is an application's, or a scored match with no application. A tracker item whose
+ * application is not in the snapshot says so.
  */
 export function closingSourceText(row: ClosingRow): string {
-  if (row.item.where === "ranked") return "Scored match, not applied";
-  return row.application ? `Your application · ${stageText(row.application)}` : APPLICATION_MISSING;
+  if (row.application) return applicationStageText(row.application);
+  return row.item.where === "ranked" ? "Scored match, not applied" : APPLICATION_MISSING;
 }
 
 export function closingHeading(windowDays: number): string {

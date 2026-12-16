@@ -1,5 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useState } from "react";
-import type { SnapshotAnswer } from "../shared/snapshot";
+import type { Id, SnapshotAnswer } from "../shared/snapshot";
 import { Applications } from "./Applications";
 import { fetchSnapshot } from "./fetchSnapshot";
 import { appFiltersFrom } from "./filterAndSortApplications";
@@ -13,7 +13,7 @@ import { Research } from "./Research";
 import { RunControls } from "./RunControls";
 import { RunHistory } from "./RunHistory";
 import { RunProvider, useRun } from "./RunContext";
-import { type ScreenKey, useHashScreen } from "./screens";
+import { type ScreenKey, useHashRoute } from "./screens";
 import { FILTER_KEYS, useSessionState } from "./sessionState";
 import { SnapshotNotices } from "./SnapshotNotices";
 import { SnapshotChange } from "./snapshotChange";
@@ -48,14 +48,16 @@ export function afterFetch(state: State, fetched: Fetched): State {
  * it in the same place whatever the screen, so it stays mounted while the screen changes, by the nav or the browser's back and forward
  * buttons. Each screen's filters are also kept in sessionStorage, so they survive a reload of this tab; a stored value
  * that is not valid falls back to the default, field by field.
+ * `application` is the one Applications opens at, when the route names one (Review draft).
  * `now` is the time the snapshot's age is judged at; tests pass a fixed one.
  */
 export function SnapshotScreen({
   now = new Date(),
   screen = "jobs",
+  application = null,
   refreshProblem = null,
   ...answer
-}: SnapshotAnswer & { now?: Date; screen?: ScreenKey; refreshProblem?: string | null }) {
+}: SnapshotAnswer & { now?: Date; screen?: ScreenKey; application?: Id | null; refreshProblem?: string | null }) {
   const [matchFilters, setMatchFilters] = useSessionState(FILTER_KEYS.jobs, matchFiltersFrom);
   const [appFilters, setAppFilters] = useSessionState(FILTER_KEYS.applications, appFiltersFrom);
   const [reportsBox, setReportsBox] = useSessionState(FILTER_KEYS.reports, reportsBoxFrom);
@@ -77,7 +79,7 @@ export function SnapshotScreen({
       body = <JobMatches {...answer} filters={matchFilters} onFiltersChange={setMatchFilters} />;
       break;
     case "applications":
-      body = <Applications snapshot={answer.snapshot} filters={appFilters} onFiltersChange={setAppFilters} />;
+      body = <Applications snapshot={answer.snapshot} filters={appFilters} onFiltersChange={setAppFilters} target={application} />;
       break;
     case "research":
       body = <Research snapshot={answer.snapshot} />;
@@ -108,7 +110,7 @@ export function SnapshotScreen({
 // with (SnapshotChange), routes between its screens by the URL's hash and renders whatever the server answered. New data arrives in the same SnapshotScreen, so the screen and its
 // searches and sorts stay as they were.
 function SnapshotPage() {
-  const screen = useHashScreen();
+  const { screen, application } = useHashRoute();
   const { snapshotRefreshes } = useRun();
   const [state, setState] = useState<State>({ status: "loading" });
   // A snapshot the server answered a change with replaces what is shown, as a fetched one does.
@@ -125,7 +127,7 @@ function SnapshotPage() {
   if (state.status === "error") return <Frame><p role="alert">Could not load the snapshot: {state.message}</p></Frame>;
   return (
     <SnapshotChange.Provider value={change}>
-      <SnapshotScreen {...state.data} screen={screen} refreshProblem={state.refreshProblem} />
+      <SnapshotScreen {...state.data} screen={screen} application={application} refreshProblem={state.refreshProblem} />
     </SnapshotChange.Provider>
   );
 }

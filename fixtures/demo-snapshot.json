@@ -182,7 +182,7 @@
    "locationVerdict": "PASS",
    "locationFlag": null,
    "languageFlag": null,
-   "tracked": "role"
+   "tracked": null
   },
   {
    "id": "ja3ad437c3508",
@@ -317,7 +317,7 @@
   {
    "id": "aedac3526d261",
    "date": "2026-11-15",
-   "company": "Quillmark",
+   "company": "Quillmark (Quillmark Studio)",
    "role": "Product Marketing Manager, AI",
    "sector": "Software",
    "roleType": "Marketing",
@@ -328,7 +328,7 @@
    "contact": null,
    "fit": 68,
    "notes": "Seattle hybrid; $140K-$185K",
-   "source": "https://jobs.example.com/quillmark/pmm-ai",
+   "source": "https://jobs.example.com/quillmark/product-marketing-manager-ai/",
    "deadline": "2026-11-27",
    "cv": {
     "path": "cv/main_quillmark_pmm_ai.pdf",
@@ -467,9 +467,9 @@
     "where": "tracker",
     "applicationId": "aedac3526d261",
     "jobId": null,
-    "company": "Quillmark",
+    "company": "Quillmark (Quillmark Studio)",
     "title": "Product Marketing Manager, AI",
-    "url": "https://jobs.example.com/quillmark/pmm-ai",
+    "url": "https://jobs.example.com/quillmark/product-marketing-manager-ai/",
     "status": "Drafted",
     "score": 68,
     "days": 7

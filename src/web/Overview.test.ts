@@ -30,6 +30,8 @@ const other: Snapshot = {
     tracked: null,
     locationVerdict: "PASS" as const,
   })),
+  // They keep the demo's posting addresses, so none of the demo's applications comes with them.
+  applications: [],
   stats: { ...demo.stats, buckets: { ...demo.stats.buckets, Drafted: 5 } },
   research: [...demo.research, demo.research[0]!],
 };
@@ -97,10 +99,11 @@ test("every number and name comes from the snapshot, and the fixed text stays th
   }
 });
 
-// The demo with every job untracked, every location passing and no pay below the floor, so every job, each a Good or Strong match,
+// The demo with every job untracked and no applications, every location passing and no pay below the floor, so every job, each a Good or Strong match,
 // qualifies; Larkspur's pay only meets the floor, so Bluefin (74, optimum) goes ahead of it (78) in Top match order.
 const qualifying: Snapshot = {
   ...demo,
+  applications: [],
   jobs: demo.jobs.map((j) => ({
     ...j,
     tracked: null,

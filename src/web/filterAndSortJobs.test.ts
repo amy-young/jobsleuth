@@ -23,7 +23,7 @@ import { fixture, verdictFor } from "./testHelpers";
 const demo = fixture("demo-snapshot.json");
 const arranged = fixture("work-arrangement-snapshot.json");
 const titles = (filters: Partial<MatchFilters>, jobs: readonly Job[] = demo.jobs, today = demo.today) =>
-  filterAndSortJobs({ jobs, today }, { ...NO_FILTERS, ...filters }).map(({ job }) => job.title);
+  filterAndSortJobs({ jobs, today, applications: demo.applications }, { ...NO_FILTERS, ...filters }).map(({ job }) => job.title);
 
 /** A test job; its fit verdict follows its score, as AI Job Search sets it, unless given. */
 function job(id: string, over: Partial<Job> = {}): Job {
@@ -120,7 +120,7 @@ test("Fits my location rules shows only passed locations, hiding flagged and unc
 test("under Fits my location rules with the Fit sort, remote jobs come first, then the rest, each in fit order, keeping their ranks", () => {
   // The fixture's lowest fit, an in-office job, made remote: it moves up ahead of every job that is not remote.
   const jobs = arranged.jobs.map((j) => (j.title === "Consumer Insights Manager" ? { ...j, workArrangement: "remote" as const } : j));
-  const list = (filters: Partial<MatchFilters>) => filterAndSortJobs({ jobs, today: arranged.today }, { ...NO_FILTERS, ...filters });
+  const list = (filters: Partial<MatchFilters>) => filterAndSortJobs({ jobs, today: arranged.today, applications: arranged.applications }, { ...NO_FILTERS, ...filters });
   const fits = list({ workStyle: "fits" });
   expect(fits.map(({ job }) => job.title)).toEqual(["AI Enablement Lead", "Consumer Insights Manager",
     "Product Marketing Manager, AI", "Senior UX Researcher, AI Products"]);
@@ -209,7 +209,7 @@ test("each job keeps its fit rank whatever the search, work style or sort", () =
 });
 
 const topIds = (jobs: readonly Job[], filters: Partial<MatchFilters> = {}) =>
-  filterAndSortJobs({ jobs, today: demo.today }, { ...NO_FILTERS, ...filters }).filter(({ top }) => top).map(({ job }) => job.id);
+  filterAndSortJobs({ jobs, today: demo.today, applications: demo.applications }, { ...NO_FILTERS, ...filters }).filter(({ top }) => top).map(({ job }) => job.id);
 
 test("the Top match tag is topMatches over the whole snapshot, whatever the fit rank", () => {
   // u1 is the highest fit but tracked as this role; u3 is tracked at the company only; u2 is flagged; u0 pays at target.
@@ -220,7 +220,7 @@ test("the Top match tag is topMatches over the whole snapshot, whatever the fit 
     job("u3", { score: 72, locationVerdict: "PASS", tracked: "company" }),
     job("u4", { score: 50, locationVerdict: "PASS" }),
   ];
-  expect(topIds(jobs).sort()).toEqual(topMatches(jobs).map(({ id }) => id).sort());
+  expect(topIds(jobs).sort()).toEqual(topMatches(jobs, demo.applications).map(({ id }) => id).sort());
   expect(topIds(jobs)).toEqual(["u3", "u0"]);
 });
 
@@ -232,7 +232,7 @@ test("a search, the work style or a sort never moves the Top match tag", () => {
   expect(all.size).toBe(5);
   expect(all.has("s6")).toBe(false);
   for (const filters of [{ sort: "pay" as const }, { sort: "newest" as const }, { query: "s6" }, { query: "Title s1" }, { workStyle: "fits" as const }]) {
-    for (const { job: j, top } of filterAndSortJobs({ jobs, today: demo.today }, { ...NO_FILTERS, ...filters })) expect({ id: j.id, top }).toEqual({ id: j.id, top: all.has(j.id) });
+    for (const { job: j, top } of filterAndSortJobs({ jobs, today: demo.today, applications: demo.applications }, { ...NO_FILTERS, ...filters })) expect({ id: j.id, top }).toEqual({ id: j.id, top: all.has(j.id) });
   }
 });
 
@@ -248,7 +248,7 @@ const showJobs = [90, 85, 80, 75, 70, 65, 60].map((score, i) =>
     locationVerdict: i % 2 ? "FLAG" : "PASS",
   }));
 const showIds = (filters: Partial<MatchFilters>) =>
-  filterAndSortJobs({ jobs: showJobs, today: TODAY }, { ...NO_FILTERS, ...filters }).map(({ job }) => job.id);
+  filterAndSortJobs({ jobs: showJobs, today: TODAY, applications: [] }, { ...NO_FILTERS, ...filters }).map(({ job }) => job.id);
 
 test("a job is new today when it was ranked on the snapshot's own day", () => {
   expect(isNewToday(job("a", { rankDate: TODAY }), TODAY)).toBe(true);
@@ -269,9 +269,9 @@ test("New today and Top matches each narrow the list, together, and with the sea
 });
 
 test("under New today and Top matches every card keeps its fit rank and Top match tag", () => {
-  const all = new Map(filterAndSortJobs({ jobs: showJobs, today: TODAY }, NO_FILTERS).map((r) => [r.job.id, r]));
+  const all = new Map(filterAndSortJobs({ jobs: showJobs, today: TODAY, applications: [] }, NO_FILTERS).map((r) => [r.job.id, r]));
   for (const filters of [{ newToday: true }, { topOnly: true }, { newToday: true, topOnly: true, sort: "pay" as const }]) {
-    for (const { job: j, rank, top } of filterAndSortJobs({ jobs: showJobs, today: TODAY }, { ...NO_FILTERS, ...filters })) {
+    for (const { job: j, rank, top } of filterAndSortJobs({ jobs: showJobs, today: TODAY, applications: [] }, { ...NO_FILTERS, ...filters })) {
       expect({ id: j.id, rank, top }).toEqual({ id: j.id, rank: all.get(j.id)!.rank, top: all.get(j.id)!.top });
     }
   }
@@ -280,7 +280,7 @@ test("under New today and Top matches every card keeps its fit rank and Top matc
 test("each Show count is the number of cards pressing only that button shows, under the search and the work style", () => {
   for (const query of ["", "seattle", "denver", "zebra", "forward-deployed", "--"]) {
     for (const { key: workStyle } of WORK_STYLES) {
-      const counts = showCounts({ jobs: showJobs, today: TODAY }, query, workStyle);
+      const counts = showCounts({ jobs: showJobs, today: TODAY, applications: [] }, query, workStyle);
       expect({ query, workStyle, counts }).toEqual({ query, workStyle, counts: {
         all: showIds({ query, workStyle }).length,
         newToday: showIds({ query, workStyle, newToday: true }).length,
@@ -288,7 +288,7 @@ test("each Show count is the number of cards pressing only that button shows, un
       } });
     }
   }
-  expect(showCounts({ jobs: showJobs, today: TODAY }, "", "any")).toEqual({ all: 7, newToday: 3, topOnly: 3 });
+  expect(showCounts({ jobs: showJobs, today: TODAY, applications: [] }, "", "any")).toEqual({ all: 7, newToday: 3, topOnly: 3 });
   // The demo was ranked days before its own date, so nothing in it is new today.
   // Of the demo's jobs only Orchard Labs qualifies: the others are tracked, flagged or paid below the floor.
   expect(showCounts(demo, "", "any")).toEqual({ all: 6, newToday: 0, topOnly: 1 });
@@ -302,7 +302,7 @@ test("with Top matches and the Fit sort the cards come in Top match order, each 
     job("f2", { score: 65, locationVerdict: "PASS", postedDate: "2026-11-10" }),
   ];
   const shown = (filters: Partial<MatchFilters>) =>
-    filterAndSortJobs({ jobs, today: TODAY }, { ...NO_FILTERS, ...filters }).map(({ job, rank }) => [job.id, rank, job.score]);
+    filterAndSortJobs({ jobs, today: TODAY, applications: [] }, { ...NO_FILTERS, ...filters }).map(({ job, rank }) => [job.id, rank, job.score]);
   expect(shown({})).toEqual([["f0", 1, 75], ["f1", 2, 72], ["f2", 3, 65]]);
   expect(shown({ topOnly: true })).toEqual([["f1", 2, 72], ["f0", 1, 75], ["f2", 3, 65]]);
   expect(shown({ topOnly: true, workStyle: "fits" })).toEqual(shown({ topOnly: true }));

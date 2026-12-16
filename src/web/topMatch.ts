@@ -1,4 +1,5 @@
-import type { Job, PayVerdict } from "../shared/snapshot";
+import type { Application, Job, PayVerdict } from "../shared/snapshot";
+import { applicationForJob } from "./findApplication";
 import { FIT_LABELS, fitLabel } from "./fit";
 import { LOCATION_PASS } from "./location";
 
@@ -30,17 +31,19 @@ export const TOP_MATCH_HINT = `One of your ${TOP_MATCH_COUNT} closest matches on
 /** What makes a job a Top match, in words, for when none qualifies. */
 export const TOP_MATCH_RULE =
   "A Top match is a Good or Strong match, fits your location rules, isn't below your pay floor " +
-  "(no pay listed is fine), has no language flag and isn't a role you've applied to.";
+  "(no pay listed is fine), has no language flag and isn't a role already in your applications.";
 
 /**
  * Whether a job can be a Top match: a Good or Strong match (fitLabel gives none without a score, so there is one to
- * order by), not tracked as an application for this role (another role at the same company is fine), a passed
- * location, posted pay not entirely below the floor (no pay listed is fine) and no language flag.
+ * order by), not already one of the owner's applications (none holds its posting address, applicationForJob, and the
+ * exporter doesn't track it for this role; another role at the same company is fine), a passed location, posted pay
+ * not entirely below the floor (no pay listed is fine) and no language flag.
  */
-function qualifies(job: Job): boolean {
+function qualifies(job: Job, applications: readonly Application[]): boolean {
   return (
     TOP_LABELS.has(fitLabel(job)?.text ?? "") &&
     job.tracked !== "role" &&
+    applicationForJob(job, applications) === null &&
     job.locationVerdict === "PASS" &&
     !(job.pay && LOW_PAY.has(job.pay.verdict)) &&
     !job.languageFlag
@@ -50,13 +53,13 @@ function qualifies(job: Job): boolean {
 const reachesTarget = (job: Job) => job.pay !== null && REACHES_TARGET.has(job.pay.verdict);
 
 /**
- * The Top matches among the jobs given (the snapshot's visible jobs), in Top match order: fit score plus TARGET_BONUS
+ * The Top matches among the jobs given (the snapshot's visible jobs), with the snapshot's applications, in Top match order: fit score plus TARGET_BONUS
  * when the pay reaches the target, then fit score, then snapshot order. At most TOP_MATCH_COUNT; the same job objects.
  */
-export function topMatches(jobs: readonly Job[]): Job[] {
+export function topMatches(jobs: readonly Job[], applications: readonly Application[]): Job[] {
   const order = (job: Job) => job.score! + (reachesTarget(job) ? TARGET_BONUS : 0);
   return jobs
-    .filter(qualifies)
+    .filter((job) => qualifies(job, applications))
     .map((job, i) => ({ job, i }))
     .sort((a, b) => order(b.job) - order(a.job) || b.job.score! - a.job.score! || a.i - b.i)
     .slice(0, TOP_MATCH_COUNT)
@@ -76,8 +79,8 @@ const lower = (words: string) => words[0]!.toLowerCase() + words.slice(1);
  * Why a job is a Top match among the snapshot's visible jobs, as one line for its details: its fit label, its location
  * and its pay, e.g. "Top match: strong match, fits your location rules, pay reaches your target." Null when it isn't one.
  */
-export function topMatchReason(job: Job, jobs: readonly Job[]): string | null {
-  if (!topMatches(jobs).some(({ id }) => id === job.id)) return null;
+export function topMatchReason(job: Job, jobs: readonly Job[], applications: readonly Application[]): string | null {
+  if (!topMatches(jobs, applications).some(({ id }) => id === job.id)) return null;
   const pay = job.pay ? PAY_WORDS[job.pay.verdict as keyof typeof PAY_WORDS] : "no pay listed";
   return `Top match: ${[lower(fitLabel(job)!.text), lower(LOCATION_PASS), pay].join(", ")}.`;
 }

@@ -1,4 +1,4 @@
-import type { Application } from "../shared/snapshot";
+import type { Application, Id } from "../shared/snapshot";
 import { ascending, descending } from "./compare";
 import { asRecord } from "./filterAndSortJobs";
 
@@ -34,10 +34,11 @@ export function appFiltersFrom(value: unknown): AppFilters {
  * Search matches the company or role, ignoring case and outer spaces. Most recent sorts by the application's date,
  * deadline soonest by its deadline, tracker fit by its fit; missing values go last and ties keep snapshot order.
  * Dates are YYYY-MM-DD (the schema check holds them to it), so they sort as text.
+ * The application with the id `keep` (the one the screen was opened at) is shown whatever the search, in its sorted place.
  */
-export function filterAndSortApplications(apps: readonly Application[], filters: AppFilters): Application[] {
+export function filterAndSortApplications(apps: readonly Application[], filters: AppFilters, keep: Id | null = null): Application[] {
   const needle = filters.query.trim().toLowerCase();
-  const shown = apps.filter((app) => [app.company, app.role].some((field) => field.toLowerCase().includes(needle)));
+  const shown = apps.filter((app) => app.id === keep || [app.company, app.role].some((field) => field.toLowerCase().includes(needle)));
   if (filters.sort === "recent") shown.sort((a, b) => descending(a.date, b.date));
   if (filters.sort === "deadline") shown.sort((a, b) => ascending(a.deadline, b.deadline));
   if (filters.sort === "fit") shown.sort((a, b) => descending(a.fit, b.fit));

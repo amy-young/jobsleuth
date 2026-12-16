@@ -5,7 +5,8 @@ import { fixture, verdictFor } from "./testHelpers";
 import { TOP_MATCH_RULE } from "./topMatch";
 
 const demo = fixture("demo-snapshot.json");
-const withJobs = (jobs: Job[]): Snapshot => ({ ...demo, jobs });
+// None of these test jobs is an application: they keep the demo's posting addresses, so the demo's applications go.
+const withJobs = (jobs: Job[]): Snapshot => ({ ...demo, jobs, applications: [] });
 // A job built on the demo's first (location passed, pay at target), untracked, with the verdict its score gets, so it is
 // a Top match when that is a Good or Strong match.
 const job = (id: string, score: number | null, over: Partial<Job> = {}): Job =>

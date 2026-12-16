@@ -871,7 +871,7 @@ test("an Apply run is about the snapshot job or application at its posting, else
   const shout = (url: string | null) => (url === "https://jobs.example.com/northwind/ai-enablement-lead" ? " HTTPS://Jobs.Example.com/northwind/ai-enablement-lead" : url);
   const shouting = { ...demo, jobs: demo.jobs.map((job) => ({ ...job, url: shout(job.url) })), applications: demo.applications.map((a) => ({ ...a, source: shout(a.source) })) };
   expect(runAbout(apply("https://jobs.example.com/northwind/ai-enablement-lead"), shouting)).toBe("· AI Enablement Lead at Northwind Analytics");
-  expect(runAbout(apply("https://jobs.example.com/quillmark/pmm-ai"), demo)).toBe("· Product Marketing Manager, AI at Quillmark");
+  expect(runAbout(apply("https://jobs.example.com/cedar-pine/rpm"), demo)).toBe("· Research Program Manager at Cedar & Pine Research");
   // A pasted link: its site until the export brings the job in, and with no snapshot on screen.
   expect(runAbout(apply("https://www.boards.example.org/acme/jobs/42"), demo)).toBe("· boards.example.org");
   expect(runAbout(apply("https://jobs.example.com/northwind/ai-enablement-lead"), null)).toBe("· jobs.example.com");

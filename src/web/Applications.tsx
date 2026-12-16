@@ -1,10 +1,11 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { documentHref } from "../shared/documents";
 import { RUN_TYPES } from "../shared/run";
 import { postingLink } from "../shared/safeLink";
-import type { Snapshot } from "../shared/snapshot";
+import type { Id, Snapshot } from "../shared/snapshot";
 import {
   APPLICATION_MISSING,
+  applicationName,
   dateLabel,
   daysQuietText,
   draftAgeText,
@@ -38,18 +39,26 @@ import { runButtonReason } from "./runText";
 // that open its CV and cover letter (DocumentLinks). The search and sort are one AppFilters value owned by the screen
 // above (SnapshotScreen), so they outlive a visit to another screen; they do not filter the drafts or the follow-ups. A
 // search that leaves nothing says so and offers to clear it (NoMatchNotice). Every snapshot string is React text.
+// Opened at one application (`target`, from the route Review draft sets), its card stays in the list whatever the search
+// and takes focus, named by its company and role, so the screen reader says which it is.
 export function Applications({
   snapshot,
   filters,
   onFiltersChange,
+  target = null,
 }: {
   snapshot: Snapshot;
   filters: AppFilters;
   onFiltersChange: (next: AppFilters) => void;
+  target?: Id | null;
 }) {
   const searchRef = useRef<HTMLInputElement>(null);
+  const cards = useRef(new Map<Id, HTMLLIElement>());
   const set = (change: Partial<AppFilters>) => onFiltersChange({ ...filters, ...change });
-  const shown = filterAndSortApplications(snapshot.applications, filters);
+  const shown = filterAndSortApplications(snapshot.applications, filters, target);
+  useEffect(() => {
+    if (target !== null) cards.current.get(target)?.focus();
+  }, [target]);
 
   return (
     <>
@@ -95,7 +104,16 @@ export function Applications({
             ) : (
               <ul className="apps">
                 {shown.map((app) => (
-                  <li key={app.id} className="app">
+                  <li
+                    key={app.id}
+                    className="app"
+                    tabIndex={-1}
+                    aria-label={applicationName(app)}
+                    ref={(el) => {
+                      if (el) cards.current.set(app.id, el);
+                      else cards.current.delete(app.id);
+                    }}
+                  >
                     <span className="company">{app.company}</span>
                     <span className="title">{app.role}</span>
                     <span className="stage">
