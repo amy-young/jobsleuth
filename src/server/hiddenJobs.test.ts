@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { LoadedSnapshot, Snapshot } from "../shared/snapshot";
 import { filterAndSortJobs, NO_FILTERS, showCounts, workStyleCounts } from "../web/filterAndSortJobs";
+import { noDeadlineText } from "../web/closingWindow";
 import { screenSummary } from "../web/headerText";
 import { overviewFrom } from "../web/overviewText";
 import { withHidden } from "./hiddenJobs";
@@ -46,8 +47,15 @@ test("a hidden job isn't counted in the Show buttons, the work styles, the heade
   const { snapshot } = withHidden(loaded(), [row(BLUEFIN)]);
   expect(showCounts(snapshot, "", "any")).toEqual({ all: 5, newToday: 0, topOnly: 1 });
   expect(workStyleCounts(snapshot.jobs, "").any).toBe(5);
-  expect(screenSummary("jobs", snapshot)!.map((part) => part.text)).toEqual(["5 scored", "0 new today", "2 close within 30 days"]);
+  expect(screenSummary("jobs", snapshot)!.map((part) => part.text)).toEqual(["5 scored", "0 new today", "2 close within 30 days", "4 list no deadline"]);
   expect(overviewFrom(withHidden(loaded(), [row(NORTHWIND)]).snapshot).tiles[1]).toMatchObject({ value: "78", caption: "Larkspur Health AI" });
+});
+
+test("a hidden job with no deadline isn't counted as listing none, in the header or the closing-soon note", () => {
+  // Northwind Analytics lists no deadline; the demo has four such jobs of six, and three of its four open applications list none.
+  const { snapshot } = withHidden(loaded(), [row(NORTHWIND)]);
+  expect(screenSummary("jobs", snapshot)!.map((part) => part.text)).toEqual(["5 scored", "0 new today", "3 close within 30 days", "3 list no deadline"]);
+  expect(noDeadlineText(snapshot)).toBe("No deadline is listed for 3 of 4 open applications and 3 of 5 scored jobs, so check those postings yourself.");
 });
 
 test("a hidden job isn't ranked, the ranks close up, and the next job that qualifies takes its Top match tag", () => {

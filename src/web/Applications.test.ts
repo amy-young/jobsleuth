@@ -26,6 +26,7 @@ import {
   closingSourceText,
   closingWithinWindow,
   daysLeftText,
+  noDeadlineText,
   noneClosingText,
 } from "./closingWindow";
 import { APP_SORTS, type AppFilters, filterAndSortApplications, NO_APP_FILTERS, noApplicationsMatchText } from "./filterAndSortApplications";
@@ -143,6 +144,22 @@ test("the heading and the empty notice name the snapshot's own window", () => {
   expect(html).toContain("within 7 days");
   expect(html).not.toContain("30 days");
   expect(html).not.toContain('class="closings"');
+});
+
+test("under the closing-soon list or its empty line, a muted sentence says what lists no deadline, and none shows when all do", () => {
+  const note = (snapshot: Snapshot) => `<p class="closingnote">${noDeadlineText(snapshot)}</p>`;
+  const listed = render(demo);
+  expect(listed).toContain(`</ul>${note(demo)}</section>`);
+  expect(noDeadlineText(demo)).toContain("3 of 4 open applications and 4 of 6 scored jobs");
+  const empty = withClosing(demo, [], 7);
+  expect(render(empty)).toContain(`</p>${note(empty)}</section>`);
+  const allListed = {
+    ...demo,
+    jobs: demo.jobs.map((j) => ({ ...j, deadline: "2026-12-24" })),
+    closingSoon: { ...demo.closingSoon, coverage: { ...demo.closingSoon.coverage, trackerWithDeadline: demo.closingSoon.coverage.trackerOpen } },
+  };
+  expect(render(allListed)).not.toContain("closingnote");
+  expect(render(allListed)).not.toContain("No deadline is listed");
 });
 
 test("a 1-day window reads in the singular on the page", () => {

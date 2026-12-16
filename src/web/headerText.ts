@@ -1,6 +1,6 @@
 import type { LoadedSnapshot, Snapshot } from "../shared/snapshot";
 import { daysText } from "./applicationText";
-import { closingWithinWindow } from "./closingWindow";
+import { closingWithinWindow, deadlineGaps, noDeadlinePart } from "./closingWindow";
 import { isNewToday } from "./filterAndSortJobs";
 import { formatExportTime, formatShortDate, formatSnapshotDate } from "./formatSnapshotDate";
 import type { ScreenKey } from "./screens";
@@ -47,8 +47,9 @@ export const SUMMARY_SEPARATOR = " · ";
 
 /**
  * The muted line under a screen's name, or null for a screen that has none. Job matches: "84 scored · 13 new today · 3
- * close this week": new today is a job ranked on the snapshot's own day (isNewToday, as the New today button counts),
- * and what closes is what the applications screen's closing-soon list shows, worded by its window.
+ * close this week · 78 list no deadline": new today is a job ranked on the snapshot's own day (isNewToday, as the New
+ * today button counts), what closes is what the applications screen's closing-soon list shows, worded by its window,
+ * and the last part, only when a scored job lists no deadline, is closingWindow.ts's count of them.
  */
 export function screenSummary(screen: ScreenKey, snapshot: Snapshot): SummaryPart[] | null {
   if (screen !== "jobs") return null;
@@ -56,9 +57,11 @@ export function screenSummary(screen: ScreenKey, snapshot: Snapshot): SummaryPar
   const closing = closingWithinWindow(snapshot).length;
   const windowDays = snapshot.thresholds.closingWindowDays;
   const when = windowDays === 7 ? "this week" : `within ${daysText(windowDays)}`;
+  const noDeadline = noDeadlinePart(deadlineGaps(snapshot).jobs.missing);
   return [
     { text: `${snapshot.jobs.length} scored`, strong: false },
     { text: `${newToday} new today`, strong: true },
     { text: `${closing} ${closing === 1 ? "closes" : "close"} ${when}`, strong: false },
+    ...(noDeadline === null ? [] : [{ text: noDeadline, strong: false }]),
   ];
 }

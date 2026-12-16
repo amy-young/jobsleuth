@@ -1,14 +1,16 @@
 import type { Snapshot } from "../shared/snapshot";
 import { PostingLink } from "./chips";
-import { closingHeading, closingSourceText, closingWithinWindow, daysLeftText, noneClosingText } from "./closingWindow";
+import { closingHeading, closingSourceText, closingWithinWindow, daysLeftText, noDeadlineText, noneClosingText } from "./closingWindow";
 import { formatSnapshotDate } from "./formatSnapshotDate";
 
 // The applications screen's closing-soon section: the snapshot's deadlines within its closing window, soonest first,
-// each with its days left as the snapshot counts them and where it comes from. Every snapshot string is React text;
+// each with its days left as the snapshot counts them and where it comes from, then, in muted text, how many open
+// applications and scored jobs list no deadline, when any does. Every snapshot string is React text;
 // the only attribute that takes one is the posting link's href, through PostingLink.
 export function ClosingSoon({ snapshot }: { snapshot: Snapshot }) {
   const windowDays = snapshot.thresholds.closingWindowDays;
   const rows = closingWithinWindow(snapshot);
+  const note = noDeadlineText(snapshot);
   return (
     <section className="closing" aria-labelledby="closing-heading">
       <h2 id="closing-heading">{closingHeading(windowDays)}</h2>
@@ -36,6 +38,7 @@ export function ClosingSoon({ snapshot }: { snapshot: Snapshot }) {
           ))}
         </ul>
       )}
+      {note && <p className="closingnote">{note}</p>}
     </section>
   );
 }

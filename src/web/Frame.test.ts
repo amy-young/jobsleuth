@@ -23,7 +23,7 @@ test("the job matches show in the JobSleuth frame: mark, name, toggle, and a hea
   expect(html).toContain("Northwind Analytics");
   const head = header(html);
   expect(head).toStartWith(
-    '<div class="headtitle"><h1>Job matches</h1><p class="headsummary"><span>6 scored</span><span> · <strong>0 new today</strong></span><span> · 3 close within 30 days</span></p></div>',
+    '<div class="headtitle"><h1>Job matches</h1><p class="headsummary"><span>6 scored</span><span> · <strong>0 new today</strong></span><span> · 3 close within 30 days</span><span> · 4 list no deadline</span></p></div>',
   );
   // Name, pill, Find jobs, Score new jobs: the order they are read and tabbed through. The demo has one job found but not
   // yet scored and one posting to try again, and fewer than one run scores, so no hint.

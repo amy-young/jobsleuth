@@ -53,7 +53,8 @@ test("an own snapshot past STALE_AFTER_DAYS says how old it is and its date, nev
 });
 
 const job = demo.jobs[0]!;
-const jobs = (rankDates: (string | null)[]) => rankDates.map((rankDate, i) => ({ ...job, id: `j${i}`, rankDate }));
+const jobs = (rankDates: (string | null)[], deadline: string | null = "2026-12-24") =>
+  rankDates.map((rankDate, i) => ({ ...job, id: `j${i}`, rankDate, deadline }));
 const item = (days: number): Closing => ({ ...first, days });
 const summary = (snapshot: Snapshot) => screenSummary("jobs", snapshot)!.map((p) => (p.strong ? `[${p.text}]` : p.text)).join(" · ");
 
@@ -73,8 +74,19 @@ test("only a job ranked on the snapshot's day is new, and only what closes withi
 
 test("a window that is not a week is worded by its days", () => {
   // The demo's window is 30 days; nothing in it is ranked on its own day.
-  expect(summary(demo)).toBe(`${demo.jobs.length} scored · [0 new today] · 3 close within 30 days`);
+  expect(summary(demo)).toBe(`${demo.jobs.length} scored · [0 new today] · 3 close within 30 days · 4 list no deadline`);
   expect(summary(withClosing(demo, [item(1)], 1))).toContain("1 closes within 1 day");
+});
+
+test("the summary says how many scored jobs list no deadline, singular for one, and leaves it out when none does", () => {
+  const listed = jobs([null, null, null]);
+  expect(summary(withClosing({ ...demo, jobs: listed }, [], 7))).toBe("3 scored · [0 new today] · 0 close this week");
+  expect(summary(withClosing({ ...demo, jobs: [...listed, ...jobs([null], null)] }, [], 7))).toBe(
+    "4 scored · [0 new today] · 0 close this week · 1 lists no deadline",
+  );
+  expect(summary(withClosing({ ...demo, jobs: jobs([null, null], null) }, [], 7))).toBe(
+    "2 scored · [0 new today] · 0 close this week · 2 list no deadline",
+  );
 });
 
 test("no screen but the job matches has a summary yet", () => {
