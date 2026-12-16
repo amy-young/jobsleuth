@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { DECISIONS, type DecisionKind, decisionFor, isGoing, type ProfileChange, type Question, type QuestionItem, type RefusalReason, type Refresh, type Run, type RunAnswer, type RunType, RUN_TYPES } from "../shared/run";
 import { interruptLeftovers, saveRun, waitingRun } from "./db";
 import { pageSnapshot } from "./hiddenJobs";
-import { answerPrompt, claudeArgs, claudeProgram, decisionPrompt, EXPORTER, pythonProgram } from "./claudeCommand";
+import { answerPrompt, changePrompt, claudeArgs, claudeProgram, decisionPrompt, EXPORTER, pythonProgram } from "./claudeCommand";
 import { type ClaudeTrouble, claudeReader, questionFrom, refusalFor, sessionId, wanted } from "./claudeStream";
 import { type Judge, openPermissions, type Reply } from "./permissionPrompt";
 import { draftedDocuments } from "./documents";
@@ -33,7 +33,9 @@ import { createWork, type Work } from "./work";
 // decision comes from Claude's Edit of a profile file, which the policy holds as a proposal: the same wait, with the
 // exact change. Approve carries the run on with the approval of that one change (`approved`); Decline carries it on
 // without. A Remember run's one change to the search rules waits the same way: Save this carries it on with the
-// approval, and Not now ends it here, as declining the posting or fit check does.
+// approval, and Not now ends it here, as declining the posting or fit check does. The words that carry a run on after
+// a change hold the change itself (changePrompt), since the conversation resumed has no record of the Edit; a run that
+// ends without making a change the owner approved says so (DECISIONS' `unmade`).
 
 /**
  * The command each run type gives Claude Code; a focus, or Apply's posting address, follows it after a space. Remember
@@ -88,6 +90,8 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
    * Never saved: a run that is closed while running is stopped, so nothing resumes it.
    */
   let approved: Approval | null = null;
+  /** The decision of an approval that ended unused in this run, so the run's ending says that change wasn't made. */
+  let unmade: "profile" | "rule" | null = null;
   let keeper: Keeper | null = null;
   /** The Claude Code that was ended for a question, so its end leaves the run waiting. */
   let parked: Keeper | null = null;
@@ -129,6 +133,7 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
     run = started;
     session = null;
     approved = null;
+    unmade = null;
     saveRun(db, started);
     refusals.clear();
     ended = launch(started, line);
@@ -169,16 +174,24 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
 
   /**
    * Every run ends here, whichever way it ends, and is saved as it ended. An Apply run that finished after Draft it is
-   * saved with the CV and cover letter it drafted, as the folder shows them.
+   * saved with the CV and cover letter it drafted, as the folder shows them. A run that never made a change the owner
+   * approved says so, whatever Claude wrote.
    */
   function finish(ending: Run, status: Outcome["status"], problem: string | null = null): void {
     if (status === "finished" && ending.type === "apply" && ending.drafting) ending.documents = draftedDocuments(folder, ending.drafting);
+    dropApproval();
+    const missed = unmade && DECISIONS[unmade].unmade;
     ending.status = status;
-    ending.problem = problem;
+    ending.problem = problem && missed ? `${problem} ${missed}` : (problem ?? missed);
     ending.question = null;
-    approved = null;
     ending.endedAt = new Date().toISOString();
     saveRun(db, ending);
+  }
+
+  /** Ends the owner's approval with the Claude Code it was for. One never used means its change wasn't made. */
+  function dropApproval(): void {
+    if (approved?.use === null) unmade = decisionFor(approved.change);
+    approved = null;
   }
 
   /** Records a refusal once. One JobSleuth only heard of from Claude Code takes the reason JobSleuth learns later. */
@@ -268,7 +281,7 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
           ...(proposal && { proposal }),
         }
       : { id: crypto.randomUUID(), items };
-    approved = null;
+    dropApproval();
     settleAll("stopped");
     saveRun(db, going, session);
     endKeeper(claude);
@@ -295,7 +308,7 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
     }
     const reason = unavailable();
     if (reason !== null) return reason;
-    const prompt = decision ? decisionPrompt(decision, declined ? "decline" : "go") : answerPrompt(items, answers);
+    const prompt = proposal ? changePrompt(proposal, declined ? "decline" : "go") : decision === "posting" || decision === "draft" ? decisionPrompt(decision) : answerPrompt(items, answers);
     // The approval to write the draft, with what it doesn't hand over, saved with the run before Claude Code carries on.
     if (decision === "draft") going.drafting = draftFilesIn(jobSearchDir()!);
     // The approval of this one proposed change, for the Claude Code carrying on.

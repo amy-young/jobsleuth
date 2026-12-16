@@ -37,7 +37,7 @@ export const PROFILE_FILES = [
 ];
 export const RECORD_FOLDERS = ["documents", "cv", "cover_letters"];
 /**
- * How jobs are judged, which Rank follows: its location rules and deal-breakers are two of the RULE_PLACES. Not a profile
+ * How jobs are judged, which Score new jobs follows: its location rules and deal-breakers are two of the RULE_PLACES. Not a profile
  * file: outside a Remember run it is AI Job Search's own, never changed.
  */
 export const JOB_EVALUATION = ".claude/skills/job-application-assistant/04-job-evaluation.md";

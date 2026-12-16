@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync
 import { dirname, join, relative } from "node:path";
 import type { Database } from "bun:sqlite";
 import { DECISIONS } from "../shared/run";
-import { decisionPrompt } from "./claudeCommand";
+import { changePrompt } from "./claudeCommand";
 import { hiddenRows, hideJob, noteWhy, openDb } from "./db";
 import { rememberInput } from "./remember";
 import { JOB_EVALUATION, SEARCH_QUERIES, TRACKER } from "./runPolicy";
@@ -117,8 +117,8 @@ test("Save this makes exactly that change once: a differing one and a second cha
   const run = await waiting();
   expect(runs.answerQuestion(run.question!.id, [DECISIONS.rule.go])).toBeNull();
   const done = await ended(runs);
-  expect(done).toMatchObject({ status: "finished", question: null, refresh: null, summary: "Saved: Find jobs and Rank will leave out Northwind Analytics." });
-  expect(records().map(({ stdin }) => stdin).slice(1)).toEqual([`${decisionPrompt("rule")}\n`]);
+  expect(done).toMatchObject({ status: "finished", question: null, refresh: null, problem: null, summary: "Saved: Find jobs and Score new jobs will leave out Northwind Analytics." });
+  expect(records().map(({ stdin }) => stdin).slice(1)).toEqual([`${changePrompt(run.question!.proposal!, "go")}\n`]);
   expect(outcomes()).toMatchObject({ x1: false, pr2: true, x2: false });
   expect(done.refused).toEqual([
     { what: `Change ${SEARCH_QUERIES}`, reason: "never" },
@@ -139,6 +139,17 @@ test("Not now ends the run with every file byte for byte as it was, without star
   const done = await ended(runs);
   expect(done).toMatchObject({ status: "finished", summary: DECISIONS.rule.ended, refresh: null, refused: [] });
   expect(records()).toHaveLength(1);
+  expect(changedSince(before)).toEqual([]);
+}, 60_000);
+
+test("a run that ends without making the change the owner chose to save says so, whatever Claude wrote", async () => {
+  const before = listing();
+  start("remember-unmade");
+  const run = await waiting();
+  expect(runs.answerQuestion(run.question!.id, [DECISIONS.rule.go])).toBeNull();
+  const done = await ended(runs);
+  expect(done).toMatchObject({ status: "finished", summary: "Saved: Find jobs and Score new jobs will leave out Northwind Analytics." });
+  expect(done.problem).toBe("The change you chose to save wasn't made. Your rules are as they were.");
   expect(changedSince(before)).toEqual([]);
 }, 60_000);
 

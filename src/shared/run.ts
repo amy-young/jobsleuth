@@ -99,7 +99,7 @@ export interface Run {
   question: Question | null;
   /** Claude's closing summary. */
   summary: string | null;
-  /** Why it failed. */
+  /** Why it failed; or, for a run that ended without making the change the owner approved, DECISIONS' `unmade`. */
   problem: string | null;
   /** What became of refreshing the snapshot once Claude finished. Null until then, and for a run that didn't finish. */
   refresh: Refresh | null;
@@ -197,12 +197,13 @@ export const decisionFor = (change: ProfileChange): "profile" | "rule" => (chang
  * profile file, held by JobSleuth's policy (no header): `go` lets that one change be made, and `decline` (no `ended`)
  * carries the run on without it. The fourth is a Remember run's one suggested change to the search rules, held the
  * same way: `go` (Save this) lets that one change be made, and `decline` (Not now) ends the run with nothing changed.
+ * For these two, `unmade` is what the run's ending says when the owner chose `go` and the run never made the change.
  */
-export const DECISIONS: Record<"posting" | "draft" | "profile" | "rule", { header: string | null; go: string; decline: string; ended: string | null }> = {
-  posting: { header: "Posting check", go: "Go on", decline: "Stop here", ended: "You chose not to go on after the posting check. Nothing was drafted." },
-  draft: { header: "Fit check", go: "Draft it", decline: "Not this one", ended: "You chose Not this one. Nothing was drafted." },
-  profile: { header: null, go: "Approve", decline: "Decline", ended: null },
-  rule: { header: null, go: "Save this", decline: "Not now", ended: "Not now. Nothing was saved." },
+export const DECISIONS: Record<"posting" | "draft" | "profile" | "rule", { header: string | null; go: string; decline: string; ended: string | null; unmade: string | null }> = {
+  posting: { header: "Posting check", go: "Go on", decline: "Stop here", ended: "You chose not to go on after the posting check. Nothing was drafted.", unmade: null },
+  draft: { header: "Fit check", go: "Draft it", decline: "Not this one", ended: "You chose Not this one. Nothing was drafted.", unmade: null },
+  profile: { header: null, go: "Approve", decline: "Decline", ended: null, unmade: "The addition you approved wasn't made to your profile." },
+  rule: { header: null, go: "Save this", decline: "Not now", ended: "Not now. Nothing was saved.", unmade: "The change you chose to save wasn't made. Your rules are as they were." },
 };
 export type DecisionKind = keyof typeof DECISIONS;
 

@@ -176,10 +176,10 @@ export const DECISION_HEADINGS: Record<Exclude<DecisionKind, "rule">, string> = 
  * lines it adds will do.
  */
 export const RULE_WORDS: Record<RulePlace, { ask: string; will: string }> = {
-  skip: { ask: "Skip this company from now on?", will: "Find jobs and Rank will leave out:" },
+  skip: { ask: "Skip this company from now on?", will: "Find jobs and Score new jobs will leave out:" },
   locationFilter: { ask: "Change where Find jobs looks?", will: "Find jobs will follow:" },
-  locationRules: { ask: "Change your location rules?", will: "Rank will follow:" },
-  dealBreakers: { ask: "Add a deal-breaker?", will: "Rank will rule out:" },
+  locationRules: { ask: "Change your location rules?", will: "Score new jobs will follow:" },
+  dealBreakers: { ask: "Add a deal-breaker?", will: "Score new jobs will rule out:" },
 };
 
 /** The rest of a suggestion card's words: what it takes out, the disclosure of the exact text, and a change of no lines. */

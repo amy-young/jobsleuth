@@ -444,9 +444,9 @@ test("once what didn't work is saved, the Undo notice says so, and offers Ask Cl
   expect(notice(true)).toContain('Undo</button><span> Saved what didn&#x27;t work.</span><span class="remember"><button type="button" class="secondary">Ask Claude what to remember</button></span></p>');
   expect(notice(false)).not.toContain("Saved");
   expect(notice(false)).not.toContain("Ask Claude");
-  const off = notice(true, "Rank is running.");
+  const off = notice(true, "Score new jobs is running.");
   const describedBy = off.match(/<button type="button" class="secondary" disabled="" aria-describedby="([^"]+)">Ask Claude what to remember<\/button>/)![1];
-  expect(off).toContain(`<span id="${describedBy}">Rank is running.</span>`);
+  expect(off).toContain(`<span id="${describedBy}">Score new jobs is running.</span>`);
   // Pressing it starts a Remember run for the job, named by its id alone.
   const started: unknown[] = [];
   expect(await rememberJob(job, async (...args) => (started.push(args), null))).toBeNull();

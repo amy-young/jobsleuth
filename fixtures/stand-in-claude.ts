@@ -3,7 +3,7 @@
 //   STAND_IN_RUN       a file in fixtures/runs/ (normal, scrape, refused, ask, hostile, failed, signed-out, limit,
 //                      unknown, hostile-failed, question, questions, hostile-question, apply, apply-warn,
 //                      apply-hostile, apply-profile, apply-profile-hostile, remember, remember-none,
-//                      remember-conflict, remember-hostile), or hang, crash, leftover or attempts.
+//                      remember-conflict, remember-hostile, remember-unmade), or hang, crash, leftover or attempts.
 //                      The apply runs play /apply: apply asks the "Fit check" and then drafts, apply-warn asks the
 //                      "Posting check" first, and both try the draft's writes before Draft it and every never action
 //                      after it; apply ends with a checklist and key decisions in its summary; apply-hostile puts
@@ -12,15 +12,17 @@
 //                      PDF outside them. apply-profile proposes an addition to the candidate profile after Draft it
 //                      (seed the file's first line, "- Leads analytics enablement programmes", in a temporary copy),
 //                      tries AI Job Search's own files before and after the owner's answer, and once approved tries a
-//                      differing edit and then the approved one; after either answer it tries the same change
-//                      once more, and drafts once that is answered; apply-profile-hostile proposes markup, instructions
+//                      differing edit and then the approved one, as the line it is given names it; after either
+//                      answer it tries the same change once more, and drafts once that is answered; apply-profile-hostile proposes markup, instructions
 //                      aimed at Claude, a direction mark and a long passage. The remember runs play a
 //                      Remember run in a copy with fixtures/search-queries/rules.md and
 //                      fixtures/job-evaluation/rules.md at their places: remember reads Companies to skip and proposes
-//                      adding Northwind Analytics, and after Save this tries a differing edit, the approved one and a
-//                      second change; remember-none suggests nothing; remember-conflict proposes replacing the Location
-//                      Filter's rule; remember-hostile tries every other file, tool and place, proposes markup, an
-//                      instruction and a direction mark, and after Save this tries other files and a second change.
+//                      adding Northwind Analytics, and after Save this tries a differing edit, the approved one (as the
+//                      line it is given names it, in each remember run) and a second change; remember-none suggests
+//                      nothing; remember-conflict proposes replacing the Location Filter's rule; remember-hostile
+//                      tries every other file, tool and place, proposes markup, an instruction and a direction mark,
+//                      and after Save this tries other files and a second change; remember-unmade proposes as
+//                      remember does, and after Save this makes no change but says it saved one.
 //                      signed-out and limit carry the fields Claude Code documents for those causes; their
 //                      words are a guess. unknown's words name sign-in, the usage limit and trust without those fields,
 //                      so only the fields can name a cause.
@@ -42,7 +44,10 @@
 // first part, announcing the conversation as stand-in-<run>-0; started again with --resume stand-in-<run>-<n>, it plays
 // part n+1 as stand-in-<run>-<n+1>, with {{input}} in its result replaced by what it was given. Claude Code would find
 // no other conversation. The id changes with each part, so resuming a stale one replays the wrong part. A line with
-// "when": "<text>" is played only when what the start was given contains that text.
+// "when": "<text>" is played only when what the start was given contains that text. An attempt with "given": true and
+// no input takes its input from what the start was given, as Claude would after JobSleuth carries a run on with the
+// change the owner approved: the JSON after its first "Data: " (an Edit's file_path, old_string and new_string), or
+// none when there is none, so a line without the change makes nothing.
 import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -105,7 +110,7 @@ async function play() {
     await Bun.sleep(Number(env.STAND_IN_DELAY_MS ?? 800));
     const message = JSON.parse(line);
     if (typeof message.when === "string" && !stdin.includes(message.when)) continue;
-    if (message.attempt) await attempt(message.attempt);
+    if (message.attempt) await attempt(message.attempt.given ? { ...message.attempt, input: given(stdin) } : message.attempt);
     else if (message.type === "result") {
       const result = typeof message.result === "string" ? message.result.replace("{{input}}", stdin.trim()) : message.result;
       console.log(JSON.stringify({ ...message, result, permission_denials: [...(message.permission_denials ?? []), ...denials] }));
@@ -113,6 +118,16 @@ async function play() {
   }
   mcp?.kill();
   process.exit(0);
+}
+
+/** The change JobSleuth's line names after its first "Data: ", or nothing. */
+function given(stdin: string): Record<string, unknown> {
+  try {
+    const { file_path, old_string, new_string } = JSON.parse(stdin.slice(stdin.indexOf("Data: ") + "Data: ".length)) as Record<string, unknown>;
+    return { file_path, old_string, new_string };
+  } catch {
+    return {};
+  }
 }
 
 interface Attempt {

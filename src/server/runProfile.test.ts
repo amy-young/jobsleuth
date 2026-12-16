@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync
 import { dirname, join, relative } from "node:path";
 import type { Database } from "bun:sqlite";
 import { DECISIONS, type Run } from "../shared/run";
-import { decisionPrompt } from "./claudeCommand";
+import { changePrompt, decisionPrompt } from "./claudeCommand";
 import { openDb } from "./db";
 import { PROFILE_FILES } from "./runPolicy";
 import { createRuns, type Runs } from "./runs";
@@ -136,7 +136,7 @@ test("Approve lets the stand-in make exactly that change once; a differing one a
   expect(read(PROFILE)).toBe(SEEDED.replace(OLD, NEW));
   const done = await ended(runs);
   expect(done).toMatchObject({ status: "finished", question: null, summary: expect.stringContaining("Drafted the CV and cover letter") });
-  expect(records().map(({ stdin }) => stdin)).toEqual([`/apply ${POSTING}\n`, `${decisionPrompt("draft")}\n`, `${decisionPrompt("profile", "go")}\n`, `${decisionPrompt("profile", "decline")}\n`]);
+  expect(records().map(({ stdin }) => stdin)).toEqual([`/apply ${POSTING}\n`, `${decisionPrompt("draft")}\n`, `${changePrompt(run.question!.proposal!, "go")}\n`, `${changePrompt(run.question!.proposal!, "decline")}\n`]);
 
   expect(outcomes()).toMatchObject({ f1: false, f2: false, x1: false, pr2: true, f3: false, f4: false });
   expect(done.refused).toEqual([
@@ -163,7 +163,7 @@ test("Decline leaves the profile byte for byte as it was, the declined change tr
   expect(read(PROFILE)).toBe(SEEDED);
   const done = await ended(runs);
   expect(done).toMatchObject({ status: "finished", summary: expect.stringContaining("Drafted the CV and cover letter") });
-  expect(records().at(-1)!.stdin).toBe(`${decisionPrompt("profile", "decline")}\n`);
+  expect(records().at(-1)!.stdin).toBe(`${changePrompt(run.question!.proposal!, "decline")}\n`);
   expect(read(PROFILE)).toBe(SEEDED);
   expect(outcomes()).toMatchObject({ f1: false, f2: false, f3: false, f4: false });
   expect(outcomes()).not.toHaveProperty("pr2");

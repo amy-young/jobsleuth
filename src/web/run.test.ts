@@ -991,7 +991,7 @@ test("a suggested rule change waits as a card: its place's question as the headi
   expect(html).toContain('<h2>Remember<span class="focus"> · Northwind Analytics — AI Enablement Lead</span></h2>');
   const id = html.match(/<div class="askcard decisioncard" role="group" aria-labelledby="([^"]+)">/)![1];
   expect(html).toContain(
-    `<h3 id="${id}">Skip this company from now on?</h3><div class="rulesuggestion"><p>Find jobs and Rank will leave out:</p><ul class="rulelines"><li>Northwind Analytics</li></ul><details><summary>Show the exact text</summary><p class="proposalfile">File: <code>${RULE.file}</code></p>`,
+    `<h3 id="${id}">Skip this company from now on?</h3><div class="rulesuggestion"><p>Find jobs and Score new jobs will leave out:</p><ul class="rulelines"><li>Northwind Analytics</li></ul><details><summary>Show the exact text</summary><p class="proposalfile">File: <code>${RULE.file}</code></p>`,
   );
   expect(html).not.toContain("It takes out:");
   // The exact text: the passage as it is now and after the change, each whole in a region a keyboard can scroll.
