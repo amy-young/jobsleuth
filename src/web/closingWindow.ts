@@ -54,3 +54,47 @@ export function closingHeading(windowDays: number): string {
 export function noneClosingText(windowDays: number): string {
   return `Nothing closes within ${daysText(windowDays)} of the snapshot's date.`;
 }
+
+/** How many of one kind list no deadline, out of how many there are. */
+export interface DeadlineGap {
+  missing: number;
+  total: number;
+}
+
+/**
+ * What lists no deadline: the open applications, from the exporter's coverage counts, and the scored jobs, counted
+ * from snapshot.jobs. The page's snapshot already has hidden jobs taken out (withHidden), so a hidden job is not
+ * counted, and the total is the summary line's "N scored".
+ */
+export function deadlineGaps(snapshot: Snapshot): { applications: DeadlineGap; jobs: DeadlineGap } {
+  const { trackerOpen, trackerWithDeadline } = snapshot.closingSoon.coverage;
+  return {
+    applications: { missing: Math.max(0, trackerOpen - trackerWithDeadline), total: trackerOpen },
+    jobs: { missing: snapshot.jobs.filter((job) => job.deadline === null).length, total: snapshot.jobs.length },
+  };
+}
+
+/** The summary line's part for the scored jobs with no deadline ("78 list no deadline"), or null when none lacks one. */
+export function noDeadlinePart(missing: number): string | null {
+  if (missing === 0) return null;
+  return `${missing} ${missing === 1 ? "lists" : "list"} no deadline`;
+}
+
+/**
+ * The closing-soon section's note on what lists no deadline, naming only the kinds that have some, applications first:
+ * "No deadline is listed for 5 of 5 open applications and 78 of 79 scored jobs, so check those postings yourself."
+ * Null when every open application and scored job has one.
+ */
+export function noDeadlineText(snapshot: Snapshot): string | null {
+  const { applications, jobs } = deadlineGaps(snapshot);
+  const clauses = [
+    gapClause(applications, "open application", "open applications"),
+    gapClause(jobs, "scored job", "scored jobs"),
+  ].filter((clause) => clause !== null);
+  if (clauses.length === 0) return null;
+  return `No deadline is listed for ${clauses.join(" and ")}, so check those postings yourself.`;
+}
+
+function gapClause({ missing, total }: DeadlineGap, one: string, many: string): string | null {
+  return missing === 0 ? null : `${missing} of ${total} ${total === 1 ? one : many}`;
+}

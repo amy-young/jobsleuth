@@ -6,6 +6,7 @@ import {
   closingSourceText,
   closingWithinWindow,
   daysLeftText,
+  noDeadlineText,
   noneClosingText,
 } from "./closingWindow";
 import { fixture, withClosing } from "./testHelpers";
@@ -82,4 +83,33 @@ test("a ranked item whose job is one of the applications by posting address name
   expect(closingSourceText(rows[0]!)).toBe("Your application · Drafted");
   // With no application at its address, it is still a scored match not applied to.
   expect(closingSourceText(closingWithinWindow(withClosing(demo, [bluefin]))[0]!)).toBe("Scored match, not applied");
+});
+
+// The demo with this many scored jobs listing no deadline out of jobCount, and this many open applications out of which
+// withDeadline list one.
+const gaps = (jobCount: number, jobsMissing: number, trackerOpen: number, trackerWithDeadline: number) => ({
+  ...demo,
+  jobs: Array.from({ length: jobCount }, (_, i) => ({ ...demo.jobs[0]!, id: `j${i}`, deadline: i < jobsMissing ? null : "2026-12-24" })),
+  closingSoon: { ...demo.closingSoon, coverage: { ...demo.closingSoon.coverage, trackerOpen, trackerWithDeadline } },
+});
+
+test("what lists no deadline names each kind that has some, applications first, and nothing when none is missing", () => {
+  expect(noDeadlineText(gaps(79, 0, 5, 5))).toBeNull();
+  expect(noDeadlineText(gaps(79, 78, 5, 2))).toBe(
+    "No deadline is listed for 3 of 5 open applications and 78 of 79 scored jobs, so check those postings yourself.",
+  );
+  expect(noDeadlineText(gaps(79, 79, 5, 0))).toBe(
+    "No deadline is listed for 5 of 5 open applications and 79 of 79 scored jobs, so check those postings yourself.",
+  );
+  expect(noDeadlineText(gaps(79, 0, 5, 4))).toBe("No deadline is listed for 1 of 5 open applications, so check those postings yourself.");
+  expect(noDeadlineText(gaps(79, 78, 5, 5))).toBe("No deadline is listed for 78 of 79 scored jobs, so check those postings yourself.");
+  expect(noDeadlineText(gaps(1, 1, 1, 0))).toBe(
+    "No deadline is listed for 1 of 1 open application and 1 of 1 scored job, so check those postings yourself.",
+  );
+});
+
+test("with no open applications only the scored jobs are named, and coverage over the open count names none", () => {
+  expect(noDeadlineText(gaps(3, 2, 0, 0))).toBe("No deadline is listed for 2 of 3 scored jobs, so check those postings yourself.");
+  expect(noDeadlineText(gaps(0, 0, 0, 0))).toBeNull();
+  expect(noDeadlineText(gaps(3, 0, 2, 3))).toBeNull();
 });
