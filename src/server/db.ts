@@ -6,16 +6,20 @@ import { DOCUMENT_KINDS, type DocumentKind } from "../shared/documents";
 import { type CheckResult, isCheckResult } from "../shared/closedCheck";
 import { HIDE_REASONS, type HideReason, type HideWhy, isHideReason, isWhyChoice, type WhyChoice } from "../shared/hidden";
 import {
+  CHANGE_OUTCOMES,
+  type ChangeSet,
   DECISIONS,
   decisionFor,
   HISTORY_LENGTH,
   isDrafted,
+  isProfileSection,
   isRulePlace,
   type PastRun,
   type ProfileChange,
   type Question,
   REFUSAL_REASONS,
   type Refusal,
+  type RulePlace,
   type Run,
   type RunChanges,
   type RunDocuments,
@@ -27,7 +31,7 @@ import {
 import { sessionId } from "./claudeStream";
 import type { StoredCheck } from "./postingChecks";
 import { type Baseline, readBaseline } from "./runChanges";
-import { PROFILE_FILES, RULE_PLACES } from "./runPolicy";
+import { PROFILE_FILES, PROFILE_SECTION_PLACES, RULE_PLACES } from "./runPolicy";
 
 // Every event the app records, named once. The server writes them and `bun run stats` reads them,
 // so both import this list instead of typing the strings. Add your product's events here.
@@ -296,6 +300,7 @@ type RunRow = {
   drafting: string | null;
   changes: string | null;
   waiting: string | null;
+  change: string | null;
 };
 
 /**
@@ -363,6 +368,26 @@ function readWaited(saved: string | null): Waited | null {
     const { ms, since } = waited ?? {};
     const fits = (ms === null || isTime(ms)) && (since === null || (typeof since === "string" && !Number.isNaN(Date.parse(since))));
     return fits ? { ms: ms as number | null, since: since as string | null } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A My profile change run's saved change set, when it has the shape saveRun gave it: its section, the request, each
+ * held edit in one of that section's places and that place's file, an outcome and a problem. Otherwise null: not known.
+ */
+function readChangeSet(saved: string | null): ChangeSet | null {
+  try {
+    const set = JSON.parse(saved ?? "null") as Record<string, unknown> | null;
+    if (!set || !isProfileSection(set.section) || typeof set.request !== "string" || !Array.isArray(set.edits)) return null;
+    if (!(CHANGE_OUTCOMES as readonly unknown[]).includes(set.outcome) || (set.problem !== null && typeof set.problem !== "string")) return null;
+    const places = PROFILE_SECTION_PLACES[set.section];
+    const fits = set.edits.every(
+      (edit: Record<string, unknown>) =>
+        places.includes(edit?.place as RulePlace) && edit.file === RULE_PLACES[edit.place as RulePlace].file && [edit.old, edit.new, edit.version].every((text) => typeof text === "string"),
+    );
+    return fits ? (set as unknown as ChangeSet) : null;
   } catch {
     return null;
   }
@@ -519,6 +544,7 @@ function pastRunOf(row: RunRow): PastRun {
     documents: readDocuments(row.documents),
     refused: readRefused(row.refused),
     suggestions: readSuggestions(row.suggestions),
+    change: readChangeSet(row.change),
     changes: readChanges(row.changes),
     ...waitedOf(row),
   };

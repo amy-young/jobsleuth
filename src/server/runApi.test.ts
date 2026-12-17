@@ -63,7 +63,7 @@ test("the run history is the runs that have ended, newest first, and none to beg
   expect(await history()).toEqual({ runs: [], ...none });
   await post("/api/run/stop");
   const { id, startedAt, endedAt } = await ended(runs);
-  const run = { id, type: "rank", focus: null, status: "stopped", startedAt, endedAt, summary: null, problem: null, documents: null, refused: [], suggestions: [], changes: null, waited: 0, asked: false };
+  const run = { id, type: "rank", focus: null, status: "stopped", startedAt, endedAt, summary: null, problem: null, documents: null, refused: [], suggestions: [], change: null, changes: null, waited: 0, asked: false };
   expect(await history()).toEqual({ runs: [run], ...none, counts: { all: 1, attention: 0 } });
   // One run by its id, wherever it is in the history; none for an id that names no ended run.
   expect(await (await app.request(`/api/run/history/${id}`, { headers: OWN })).json()).toEqual({ run });

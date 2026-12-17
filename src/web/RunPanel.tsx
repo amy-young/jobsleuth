@@ -26,7 +26,7 @@ import {
   uncheckedNews,
 } from "./runText";
 import { DisallowedSteps } from "./DisallowedSteps";
-import { RememberedChanges } from "./RememberedChanges";
+import { ChangedProfile, RememberedChanges } from "./RememberedChanges";
 import { DraftResult, RunPosting } from "./DraftResult";
 import { SummaryText } from "./SummaryText";
 import { UncheckedPostings } from "./UncheckedPostings";
@@ -280,7 +280,7 @@ function DecisionCard({
 
 // The run panel: what is running (with what it is about, runAbout's, and an Apply run's posting), for how long, what is
 // waiting for the owner, its latest step and Stop; or Claude's question (or one of JobSleuth's decisions) and End run, while the run waits for an answer; then how it ended: what
-// a finished Apply run drafted (DraftResult), what became of a Remember run's suggestions (RememberedChanges), the quiet block of steps JobSleuth doesn't allow (DisallowedSteps, only once it has
+// a finished Apply run drafted (DraftResult), what became of a Remember run's suggestions (RememberedChanges) and of a My profile change (ChangedProfile), the quiet block of steps JobSleuth doesn't allow (DisallowedSteps, only once it has
 // ended), Claude's closing summary, what became of the snapshot, how many postings a finished Score jobs run's snapshot still needs the
 // hidden-text check on (UncheckedPostings, through uncheckedNews) and Close. Everything Claude wrote, the focus and what the
 // owner types are React text; the summary's Markdown is built into elements (SummaryText), never parsed as HTML.
@@ -380,6 +380,7 @@ export function RunPanelView({
       {going && run.status !== "waiting" && <p className="step">{stepText(run)}</p>}
       {run.problem && <p>{run.problem}</p>}
       {!going && <RememberedChanges run={run} />}
+      {!going && <ChangedProfile run={run} />}
       {!going && <DisallowedSteps run={run} />}
       {run.summary && (
         <div className="summary" role="region" aria-label="Claude's summary" tabIndex={0}>

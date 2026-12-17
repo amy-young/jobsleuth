@@ -173,7 +173,7 @@ test("a run saved again replaces what was saved of it, and keeps its type, focus
   saveRun(db, run("r1", { type: "scrape", focus: "product", status: "running", endedAt: null }));
   saveRun(db, run("r1", { type: "scrape", focus: "product", status: "failed", summary: "Some of it.", problem: "It broke." }));
   expect(recentRuns(db)).toEqual([
-    { id: "r1", type: "scrape", focus: "product", status: "failed", startedAt: at(15, 9).toISOString(), endedAt: at(15, 10).toISOString(), summary: "Some of it.", problem: "It broke.", documents: null, refused: [], suggestions: [], changes: null, waited: 0, asked: false },
+    { id: "r1", type: "scrape", focus: "product", status: "failed", startedAt: at(15, 9).toISOString(), endedAt: at(15, 10).toISOString(), summary: "Some of it.", problem: "It broke.", documents: null, refused: [], suggestions: [], change: null, changes: null, waited: 0, asked: false },
   ]);
 });
 

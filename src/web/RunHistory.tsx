@@ -11,7 +11,7 @@ import { ScoreButton } from "./RunControls";
 import { runJobsHref } from "./screens";
 import { checkingText } from "./uncheckedText";
 import { RefusedSteps } from "./DisallowedSteps";
-import { RememberedChanges } from "./RememberedChanges";
+import { ChangedProfile, RememberedChanges } from "./RememberedChanges";
 import { DraftResult, RunPosting } from "./DraftResult";
 import { ReviewDraft } from "./ReviewDraft";
 import { SummaryText } from "./SummaryText";
@@ -268,6 +268,7 @@ function PastRunRow({
         <DraftResult run={run} />
         {run.problem && <p className="problem">{run.problem}</p>}
         <RememberedChanges run={run} />
+        <ChangedProfile run={run} />
         <ScoredJobs run={run} jobs={jobs} onOpen={onOpen} />
         {run.summary && (
           <div className="summary" role="region" aria-label={`${REPORT_HEADING}: ${named}`}>

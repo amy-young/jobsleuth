@@ -5,12 +5,12 @@ import { join, relative } from "node:path";
 import type { Database } from "bun:sqlite";
 import { isGoing, type Run } from "../shared/run";
 import { createApp } from "./app";
-import { openDb } from "./db";
+import { openDb, pastRuns } from "./db";
 import { BACKUPS } from "./folderWrites";
 import { CHANGED_SINCE, NO_LONGER_FITS, saveChange } from "./profileChange";
 import { changeInput } from "./remember";
 import { CLAUDE_MD, JOB_EVALUATION, SEARCH_QUERIES } from "./runPolicy";
-import { createRuns, HELD, type Runs } from "./runs";
+import { createRuns, type Runs } from "./runs";
 import { ended, JOB_SEARCH, placeLocationFiles, setEnv, STAND_IN, tempDir, until } from "./runTestHelpers";
 import { createWork } from "./work";
 
@@ -105,7 +105,6 @@ test("a change run starts with JobSleuth's words and the request and places as d
   // Claude Code saw the Edit refused, so even a stand-in that writes what it is allowed wrote nothing.
   expect(changedSince(before)).toEqual([]);
   expect(backups()).toEqual([]);
-  expect(HELD).toContain("isn't saved");
 });
 
 test("one place, then Approve: JobSleuth writes that one change, after a dated copy, and the change can't be answered again", async () => {
@@ -139,6 +138,10 @@ test("three places, then Approve: one approval writes every copy of the rule", a
   expect(read(CLAUDE_MD)).toBe(was.profile.replace(PROFILE.old, PROFILE.new));
   expect(changedSince(before)).toEqual([CLAUDE_MD, JOB_EVALUATION, SEARCH_QUERIES].sort());
   expect(backups()).toHaveLength(3);
+  // The history keeps what became of it, JobSleuth's own record; one saved unreadably is not known.
+  expect(pastRuns(db, [done.id])[0]!.change).toMatchObject({ outcome: "saved", request: REQUEST, edits: [{ place: "locationFilter" }, { place: "locationRules" }, { place: "candidateLocation" }] });
+  db.query("UPDATE runs SET change = ? WHERE id = ?").run(JSON.stringify({ ...runs.answer().run!.change, edits: [{ place: "skip", file: SEARCH_QUERIES, old: "a", new: "b", version: "v" }] }), done.id);
+  expect(pastRuns(db, [done.id])[0]!.change).toBeNull();
 });
 
 test("Decline and Change my request save nothing; Change my request gives the owner's words back", async () => {
