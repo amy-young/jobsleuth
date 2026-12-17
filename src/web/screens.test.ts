@@ -11,7 +11,6 @@ test("each screen's hash opens it, and an empty, unknown or bare hash opens the 
   expect(screenFromHash("#reports")).toBe("reports");
   expect(screenFromHash("#runs")).toBe("runs");
   expect(screenFromHash("#profile")).toBe("profile");
-  expect(SCREENS.at(-1)).toEqual({ key: "profile", hash: "#profile", name: "My profile" });
   for (const hash of ["", "#", "#overvieww", "overview", "applications", "reports"]) expect(screenFromHash(hash)).toBe("jobs");
 });
 

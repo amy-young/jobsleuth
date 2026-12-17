@@ -64,8 +64,6 @@ export interface ProfileFileRead {
 export interface DocumentsRead {
   problem: "missing" | "notReadable" | null;
   files: { name: string; modified: string }[];
-  /** How many more there are than are listed. */
-  more: number;
 }
 
 export interface Profile {

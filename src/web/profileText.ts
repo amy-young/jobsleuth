@@ -149,7 +149,6 @@ function profileProblems(files: ProfileFileRead[]): string | null {
 
 function documentsSummary(documents: DocumentsRead): CardSummary {
   if (documents.problem) return summary({ problem: problemText(documents.problem, DOCUMENTS_NAME) });
-  const total = documents.files.length + documents.more;
   const newest = [...documents.files].sort((a, b) => (a.modified < b.modified ? 1 : a.modified > b.modified ? -1 : 0)).slice(0, 2);
-  return summary({ big: count(total, "file", "files"), lines: newest.map(({ name, modified }) => `${name} · ${changedText(modified)}`) });
+  return summary({ big: count(documents.files.length, "file", "files"), lines: newest.map(({ name, modified }) => `${name} · ${changedText(modified)}`) });
 }

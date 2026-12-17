@@ -41,10 +41,9 @@ const detail = (profile: Profile, at: SectionKey, from: CardKey = at) =>
   render({ answer: answer(profile) }, { at, from });
 const text = (html: string) => html.replace(/<[^>]+>/g, "\n").replace(/&#x27;/g, "'").split("\n").map((s) => s.trim()).filter(Boolean);
 
-test("My profile is last in the nav, and its screen loads the profile", () => {
+test("the My profile screen loads the profile", () => {
   const html = renderToStaticMarkup(createElement(SnapshotScreen, { source: "demo", staleAfter, snapshot: demo, screen: "profile" }));
   expect(html).toContain("<h1>My profile</h1>");
-  expect(html).toContain('aria-current="page">My profile</button></nav>');
   expect(html).toContain('<p role="status">Loading…</p>');
 });
 

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { PAY_TARGETS } from "../shared/profile";
-import { locationChip, MAX_DOCUMENTS, PROFILE_PART_FILES, readProfile, TEMPLATE_TEXT, usedFor } from "./profile";
+import { locationChip, PROFILE_PART_FILES, readProfile, TEMPLATE_TEXT, usedFor } from "./profile";
 import { CANDIDATE_PROFILE, SEARCH_QUERIES, WRITING_STYLE } from "./runPolicy";
 import { placeProfile, REPO, tempDir } from "./runTestHelpers";
 
@@ -59,7 +59,7 @@ test("a full folder: pay, location lines with their chips, career areas, exclusi
   ]);
   // A part's body is as written, its own `###` headings and list markers kept.
   expect(profile.profile[0]!.parts[3]).toEqual({ heading: "Skills", text: "### Data\n\n- SQL, Python, spreadsheets\n\n### Writing\n\n- Explainers, grant proposals", usedFor: "scoresAndApplications", template: false });
-  expect(profile.documents).toEqual({ problem: "missing", files: [], more: 0 });
+  expect(profile.documents).toEqual({ problem: "missing", files: [] });
 });
 
 test("a blank folder: setup's template text is flagged, and its placeholder job types aren't names", () => {
@@ -166,7 +166,7 @@ const doc = (path: string, day: string) => {
 
 test("documents are listed by name and date, one folder down at most, without dotfiles; nothing is opened", () => {
   mkdirSync(join(folder, "documents"));
-  expect(readProfile(folder).documents).toEqual({ problem: null, files: [], more: 0 });
+  expect(readProfile(folder).documents).toEqual({ problem: null, files: [] });
   doc("resume.pdf", "2026-11-09T10:00:00Z");
   doc("linkedin/profile.pdf", "2026-11-10T10:00:00Z");
   doc("linkedin/.gitkeep", "2026-11-01T10:00:00Z");
@@ -179,16 +179,7 @@ test("documents are listed by name and date, one folder down at most, without do
       { name: "projects/plan.md", modified: "2026-12-01T10:00:00.000Z" },
       { name: "resume.pdf", modified: "2026-11-09T10:00:00.000Z" },
     ],
-    more: 0,
   });
-});
-
-test("past MAX_DOCUMENTS, the rest are counted", () => {
-  for (let i = 0; i < MAX_DOCUMENTS + 3; i++) write(`documents/${String(i).padStart(3, "0")}.txt`, "fictional");
-  const { files, more } = readProfile(folder).documents;
-  expect(files).toHaveLength(MAX_DOCUMENTS);
-  expect(files[0]!.name).toBe("000.txt");
-  expect(more).toBe(3);
 });
 
 test("documents/ through a junction, or a file in its place, isn't listed; a junction inside it is left out", () => {
@@ -200,7 +191,7 @@ test("documents/ through a junction, or a file in its place, isn't listed; a jun
 
   rmSync(join(folder, "documents"), { recursive: true });
   symlinkSync(join(folder, "elsewhere"), join(folder, "documents"), "junction");
-  expect(readProfile(folder).documents).toEqual({ problem: "notReadable", files: [], more: 0 });
+  expect(readProfile(folder).documents).toEqual({ problem: "notReadable", files: [] });
   rmSync(join(folder, "documents"), { recursive: true });
   write("documents", "a file");
   expect(readProfile(folder).documents.problem).toBe("notReadable");
@@ -216,11 +207,18 @@ test("a location line gets a chip only from its own label, and never a guess", (
     ["**Fits:** fully remote", "fits"],
     ["Excluded - relocation", "ruledOut"],
     ["Hybrid (case by case)", "depends"],
-    ["Fitness clubs nearby (fitness)", null],
+    ["Hybrid (excludes Fridays)", null],
     ["Remote: anywhere", null],
     ["Commutes over an hour are borderline", null],
     ["Too far: Westfield (acceptable if remote)", null],
     ["Fits: Eastmoor (fits)", "fits"],
+    // A fits or ruled-out label with a condition after it says "it depends" without saying so plainly.
+    ["Northgate (acceptable if hybrid)", null],
+    ["Acceptable only if remote: Westfield", null],
+    ["Fits if pay is over target: Eastmoor", null],
+    ["Relocation (excluded unless relocation paid)", null],
+    ["Hybrid in Fernhill (depends on pay)", "depends"],
+    ["Fits - 25 min by train", "fits"],
   ];
   for (const [line, chip] of cases) expect([line, locationChip(line)]).toEqual([line, chip]);
 });

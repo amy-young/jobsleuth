@@ -262,17 +262,14 @@ function Detail({ at, skills, profile, targets }: { at: SectionKey; skills: bool
       if (documents.problem) return <Note>{problemText(documents.problem, DOCUMENTS_NAME)}</Note>;
       if (documents.files.length === 0) return <p className="m">{NONE_LISTED}</p>;
       return (
-        <>
-          <ul className="ls">
-            {documents.files.map(({ name, modified }) => (
-              <li key={name}>
-                <span>{name}</span>
-                <span className="m">{changedText(modified)}</span>
-              </li>
-            ))}
-          </ul>
-          {documents.more > 0 && <p className="m">and {documents.more} more</p>}
-        </>
+        <ul className="ls">
+          {documents.files.map(({ name, modified }) => (
+            <li key={name}>
+              <span>{name}</span>
+              <span className="m">{changedText(modified)}</span>
+            </li>
+          ))}
+        </ul>
       );
     }
   }

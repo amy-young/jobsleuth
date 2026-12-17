@@ -39,28 +39,32 @@ const CHIP_WORDS: [LocationChip, string[]][] = [
   ["fits", ["fits", "acceptable"]],
 ];
 
+/** A condition after a chip word, which makes a fits or ruled-out label say "it depends" without saying so plainly. */
+const CONDITION = /\b(?:if|only|unless|when|but|except)\b/;
+
 /**
  * The chip a location line gets: only when a label of its own, a closing `( … )` or an opening `Label:` or `Label -`,
- * starts with one of CHIP_WORDS, and its labels don't say different things. Null otherwise: never a guess.
+ * starts with one of CHIP_WORDS, and its labels don't say different things. A fits or ruled-out label with a condition
+ * after it ("acceptable if hybrid") gives the line none. Null otherwise: never a guess.
  */
 export function locationChip(line: string): LocationChip | null {
   const plain = line.replaceAll("**", "").replaceAll("__", "").trim();
   const labels = [/\(([^()]*)\)$/.exec(plain)?.[1], /^([^:()]{1,40}?)\s*(?::|\s[-–—])\s/.exec(plain)?.[1]];
-  const chips = new Set(labels.flatMap((label) => (label === undefined ? [] : [chipOf(label.trim().toLowerCase())]).filter((chip) => chip !== null)));
-  return chips.size === 1 ? [...chips][0]! : null;
+  const said = labels.flatMap((label) => (label === undefined ? [] : [chipOf(label.trim().toLowerCase())])).filter((chip) => chip !== null);
+  const chips = new Set(said);
+  return chips.size === 1 && !chips.has("conditional") ? (said[0] as LocationChip) : null;
 }
 
-const chipOf = (label: string): LocationChip | null =>
-  CHIP_WORDS.find(([, words]) => words.some((word) => label === word || (label.startsWith(word) && !/[a-z]/.test(label[word.length]!))))?.[0] ?? null;
+function chipOf(label: string): LocationChip | "conditional" | null {
+  const chip = CHIP_WORDS.find(([, words]) => words.some((word) => label === word || (label.startsWith(word) && !/[a-z]/.test(label[word.length]!))))?.[0] ?? null;
+  return chip !== null && chip !== "depends" && CONDITION.test(label) ? "conditional" : chip;
+}
 
 /** The profile files My profile shows, part by part. */
 export const PROFILE_PART_FILES = [CANDIDATE_PROFILE, BEHAVIORAL_PROFILE, WRITING_STYLE];
 
 /** What a profile part is used for: writing style and headlines for applications only, the rest for scores too. */
 export const usedFor = (file: string, heading: string): UsedFor => (file === WRITING_STYLE || /headline/i.test(heading) ? "applicationsOnly" : "scoresAndApplications");
-
-/** The most documents listed; the rest are counted. */
-export const MAX_DOCUMENTS = 200;
 
 /** The section's name the page uses in its messages, by RULE_PLACES key. */
 const SECTION_NAMES: Record<"skip" | "rolesAndPay" | "locationFilter", string> = {
@@ -140,12 +144,12 @@ function readProfileFile(folder: string, file: string): ProfileFileRead {
 
 /**
  * The documents in documents/, by name only, nothing opened: regular files straight inside it or one folder down
- * (`documents/<slot>/<file>`), sorted by name, the first MAX_DOCUMENTS listed. Links, junctions, names starting with
+ * (`documents/<slot>/<file>`), sorted by name. Links, junctions, names starting with
  * `.` (setup keeps a `.gitkeep` in each slot) and anything deeper are left out. documents/ itself must be a folder
  * really there, with no link or junction on the way.
  */
 function readDocuments(folder: string): DocumentsRead {
-  const none = { files: [], more: 0 };
+  const none = { files: [] };
   const at = locate(DOCUMENTS, folder, folder);
   if (!at || at.rel !== caseless(DOCUMENTS)) return { ...none, problem: "notReadable" };
   const stat = statSync(at.real, { throwIfNoEntry: false });
@@ -168,5 +172,5 @@ function readDocuments(folder: string): DocumentsRead {
     return { ...none, problem: "notReadable" };
   }
   found.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  return { problem: null, files: found.slice(0, MAX_DOCUMENTS), more: Math.max(0, found.length - MAX_DOCUMENTS) };
+  return { problem: null, files: found };
 }
