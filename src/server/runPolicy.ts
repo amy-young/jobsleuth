@@ -2,6 +2,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSyn
 import { dirname, isAbsolute, join, parse, relative, resolve } from "node:path";
 import { DOCUMENT_KINDS } from "../shared/documents";
 import { OFFERED_WHYS } from "../shared/hidden";
+import { DOCUMENTS, type FileProblem, MAX_FILE_BYTES } from "../shared/profile";
 import { DECISIONS, type ProfileChange, RULE_PLACE_KEYS, type RulePlace, type RefusalReason as SharedRefusalReason, type Run, type RunType } from "../shared/run";
 import { programName, type SimpleCommand, simpleCommands, type Word } from "./shellCommands";
 
@@ -36,7 +37,7 @@ export const PROFILE_FILES = [
   ".claude/skills/job-application-assistant/07-interview-prep.md",
   SEARCH_QUERIES,
 ];
-export const RECORD_FOLDERS = ["documents", "cv", "cover_letters"];
+export const RECORD_FOLDERS = [DOCUMENTS, "cv", "cover_letters"];
 /**
  * How jobs are judged, which Score jobs follows: its location rules and deal-breakers are two of the RULE_PLACES. Not a profile
  * file: outside a Remember run it is AI Job Search's own, never changed.
@@ -524,15 +525,14 @@ export function findSection(text: string, heading: RegExp): { headingStart: numb
   if (lines.at(-1) === "") lines.pop();
   const starts: number[] = [];
   lines.reduce((offset, line) => (starts.push(offset), offset + line.length + 1), 0);
-  const level = (line: string) => /^ {0,3}(#{1,6})(?:[ \t]|$)/.exec(line)?.[1]!.length ?? 0;
   const matches = lines.flatMap((line, i) => {
     const m = /^ {0,3}(#{2,4})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(line);
     return m && heading.test(m[2]!.trim()) ? [i] : [];
   });
   if (matches.length !== 1) return null;
   const first = matches[0]!;
-  const own = level(lines[first]!);
-  const next = lines.findIndex((line, i) => i > first && level(line) > 0 && level(line) <= own);
+  const own = headingLevel(lines[first]!);
+  const next = lines.findIndex((line, i) => i > first && headingLevel(line) > 0 && headingLevel(line) <= own);
   const after = next === -1 ? lines.length : next;
   return {
     headingStart: starts[first]!,
@@ -543,29 +543,42 @@ export function findSection(text: string, heading: RegExp): { headingStart: numb
   };
 }
 
-/** The largest rule file read; a markdown file of search rules is far smaller. */
-const MAX_RULE_BYTES = 256 * 1024;
+/** A markdown heading line's level, `#` to `######`; 0 for any other line. The one rule of what a heading is. */
+const headingLevel = (line: string) => /^ {0,3}(#{1,6})(?:[ \t]|$)/.exec(line)?.[1]!.length ?? 0;
 
 /**
- * One of the RULE_PLACES as its file is now inside `folder`: the file's text, line endings folded, and where the section is in it; null when
- * the file is missing, unreadable, too large or not really there (a link or junction on the way), or the section isn't
- * found. Read-only. The policy and the start of a Remember run both read through this.
+ * A file inside `folder` as it is now: its text, line endings folded; or why not: nothing there ("missing"), not a
+ * regular file really there, with no link or junction on the way, or not read ("notReadable"), or larger than
+ * MAX_FILE_BYTES ("tooLarge"). Read-only. Every reader of the owner's job-search files reads through this.
+ */
+export function readFolderFile(folder: string, file: string): { text: string } | { problem: FileProblem } {
+  // The guard is one comparison, as in checkDocument: the part inside the folder `locate` finds equals the path as
+  // written only when no link or junction is on the way. Add no string checks beside it.
+  const at = locate(file, folder, folder);
+  if (!at || at.rel !== caseless(file)) return { problem: "notReadable" };
+  try {
+    const stat = statSync(at.real, { throwIfNoEntry: false });
+    if (!stat) return { problem: "missing" };
+    if (!stat.isFile()) return { problem: "notReadable" };
+    if (stat.size > MAX_FILE_BYTES) return { problem: "tooLarge" };
+    return { text: fold(readFileSync(at.real, "utf8")) };
+  } catch (err) {
+    console.error(`JobSleuth couldn't read ${at.real}:`, err);
+    return { problem: "notReadable" };
+  }
+}
+
+/**
+ * One of the RULE_PLACES as its file is now inside `folder` (readFolderFile): the file's text and where the section is
+ * in it; null when the file can't be read or the section isn't found. Read-only. The policy and the start of a Remember
+ * run both read through this.
  */
 export function readPlace(folder: string, place: RulePlace): { text: string; section: NonNullable<ReturnType<typeof findSection>> } | null {
   const { file, heading } = RULE_PLACES[place];
-  // The guard is one comparison, as in readJobTypes: the part inside the folder equals the path as written only when no
-  // link or junction is on the way.
-  const at = locate(file, folder, folder);
-  if (!at || at.rel !== caseless(file)) return null;
-  try {
-    const stat = statSync(at.real, { throwIfNoEntry: false });
-    if (!stat?.isFile() || stat.size > MAX_RULE_BYTES) return null;
-    const text = fold(readFileSync(at.real, "utf8"));
-    const section = findSection(text, heading);
-    return section && { text, section };
-  } catch {
-    return null;
-  }
+  const read = readFolderFile(folder, file);
+  if ("problem" in read) return null;
+  const section = findSection(read.text, heading);
+  return section && { text: read.text, section };
 }
 
 /** Whether a change takes nothing out of the file: an Edit whose new text keeps the text it replaces. */
