@@ -2,6 +2,8 @@
 
 > **Release:** second release · **Kind:** local web app · **Owner:** amy-young · **Status:** approved by the owner, 2026-12-10
 >
+> **Release 3 (`PRD-release-3.md`, approved 2026-12-16) changes parts of this plan:** other people may install their own copy, JobSleuth may write a few named files itself, and Phase 5's profile and search lines move there. It also sets the order for Phases 3 to 5. Where the two differ, release 3 wins.
+>
 > Release 1 (`PRD.md`) built the screens. Release 2 makes them do the work. All five phases are in scope; the phases only set the build order.
 
 ## Problem
@@ -178,15 +180,15 @@ Details that would otherwise be ambiguous:
 
 ## Non-goals
 
-- **Other people:** colleagues, accounts, sharing, hosting, API keys or other AI agents.
+- **Accounts, sharing, hosting, API keys or other AI agents.** Colleagues were a non-goal here; release 3 reverses that.
 - **`/html-report` and `/notion-sync`:** other ways to view the search, which is JobSleuth's job.
 - **`/add-portal` and `/add-template`:** rare setup that edits the framework itself.
 - **`/reset`:** it erases the profile or documents.
-- **First-time `/setup`:** AI Job Search is already set up.
+- **First-time `/setup`:** AI Job Search is already set up. Release 3 adds it.
 - **Submitting applications or sending messages.** The owner always does these.
 - **Scheduled or unattended runs.** Every run starts with a click.
 - **Editing the CV or cover letter inside JobSleuth.** The files open in their usual apps.
-- **A desktop app or installer.**
+- **A desktop app or installer.** Release 3 adds an installer.
 
 ## Open questions
 

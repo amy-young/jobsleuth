@@ -1,8 +1,8 @@
 # JobSleuth
 
-A local web app where one person runs their job search: it shows ranked matches, pay, applications, deadlines and research from an exported snapshot, and (release 2) runs AI Job Search's commands through the user's own installed Claude Code.
+A local web app where one person runs their job search: it shows ranked matches, pay, applications, deadlines and research from an exported snapshot, and (release 2) runs AI Job Search's commands through the user's own installed Claude Code. Release 3 adds installing it, and setting up and changing a profile on screen.
 
-- What we're building now and why: `PRD-release-2.md` (release 1, complete: `PRD.md`)
+- What we're building now and why: `PRD-release-3.md`, and the rest of `PRD-release-2.md` in the order release 3 sets (release 1, complete: `PRD.md`)
 - What's in and out of scope: `direction.md`
 - Stack, how it runs, and the shape: `architecture.md`
 - Conventions every change follows: `engineering.md`
