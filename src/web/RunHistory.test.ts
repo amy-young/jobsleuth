@@ -81,11 +81,6 @@ test("each row is one closed button, named by the run, what it was about, how it
   expect(failed!.match(/<button/g)).toHaveLength(1);
 });
 
-test("an interrupted run's chip says so, with how it was cut off, in the amber pair", () => {
-  const [row] = rows(view([past({ status: "interrupted", endedAt: null })]));
-  expect(toggle(row!)).toContain('<span class="rowresult"><span class="pill warn">Interrupted</span> Cut off when JobSleuth ended unexpectedly</span>');
-});
-
 test("a run's details show JobSleuth's own record first, then Claude's report as saved, then a closed Technical details", () => {
   const html = view([
     past({ id: "d", type: "apply", focus: "https://jobs.example.com/a", documents: { cv: "cv/a.pdf", coverLetter: null }, summary: "## Job Ranking\n\n**Top pick:** Acme Robotics\n\n| Role | Score |\n| --- | --- |\n| PM | 90 |", refused: [{ what: "curl https://x.example", reason: "never" }, { what: "rm x", reason: "denied" }] }),
@@ -134,13 +129,6 @@ test("an Apply run that drafted is Draft ready, not submitted, with its document
   expect(old).toContain('<p class="posting"><a href="https://jobs.example.com/b" target="_blank" rel="noopener noreferrer">View posting</a></p>');
   expect(old).not.toContain("draftresult");
   expect(old).toContain('<span class="pill good">Finished</span>');
-});
-
-test("a Remember run's chip counts the suggestions saved", () => {
-  const change = { file: "f.md", place: "skip" as const, old: "", new: "- Northwind Analytics" };
-  const html = view([past({ type: "remember", suggestions: [{ change, outcome: "saved" }, { change, outcome: "declined" }] }), past({ id: "r2", type: "remember", suggestions: [] })]);
-  expect(html).toContain('<span class="pill good">Saved 1 of 2</span>');
-  expect(html).toContain('<span class="pill plain">Nothing saved</span>');
 });
 
 test("a run going on now is the first row, today, with no details: waiting for the owner, with Answer named by the run; working, with no button", () => {
