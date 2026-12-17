@@ -14,6 +14,7 @@ import { createRuns } from "../server/runs";
 import { createWork } from "../server/work";
 import { ended, JOB_SEARCH, setEnv, STAND_IN, until } from "../server/runTestHelpers";
 import { fetchHistory } from "./runClient";
+import { type ActivityFilters, NO_ACTIVITY_FILTERS } from "./activity";
 import { RunPanelView } from "./RunPanel";
 import { RunHistoryView, ScoredJobs } from "./RunHistory";
 import { routeFromHash, runJobsHref } from "./screens";
@@ -48,7 +49,7 @@ const live = (change: Partial<Run> = {}): Run => ({
   id: "now", type: "scrape", status: "running", startedAt: "2026-11-21T01:00:00.000Z", endedAt: null, step: "Searching", focus: null, drafting: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null, suggestions: [], changes: null, waited: { ms: 0, since: null }, ...change,
 });
 /** Each row of the markup, its <li> whole. */
-const rows = (html: string) => [...html.matchAll(/<li class="box pastrun[^"]*">.*?<\/li>(?=<li class="box pastrun|<\/ol>)/g)].map((m) => m[0]);
+const rows = (html: string) => [...html.matchAll(/<li class="box pastrun[^"]*"[^>]*>.*?<\/li>(?=<li class="box pastrun|<\/ol>)/g)].map((m) => m[0]);
 /** A row's button and what follows it. */
 const toggle = (row: string) => row.match(/<button type="button" class="rowtoggle"[^>]*>(.*?)<\/button>/)![0];
 const demo = fixture("demo-snapshot.json");
@@ -156,6 +157,68 @@ test("a run going on now is the first row, today, with no details: waiting for t
   expect(view([], null, null, live())).not.toContain(historyEmptyText);
 });
 
+describe("Show, Type and older activity", () => {
+  /** Activity as loaded: these runs, whether there are more, and the server's counts, under these choices. */
+  const chosen = (runs: PastRun[], filters: ActivityFilters = NO_ACTIVITY_FILTERS, change: { more?: boolean; counts?: { all: number; attention: number }; live?: Run | null } = {}) =>
+    renderToStaticMarkup(
+      createElement(RunHistoryView, { runs, problem: null, snapshot: null, filters, more: change.more ?? false, counts: change.counts ?? { all: runs.length, attention: 0 }, lastFinished: {}, live: change.live ?? null }),
+    );
+  /** r1 the newest, each a minute older than the one before. */
+  const many = (n: number) => Array.from({ length: n }, (_, i) => past({ id: `r${i + 1}`, startedAt: new Date(Date.UTC(2026, 9, 2, 12, 30) + (n - i) * 60_000).toISOString() }));
+
+  test("over the rows, All and Needs attention with their counts, as Job matches' Show row, and Type with the saved choice", () => {
+    const html = chosen(many(3), { show: "attention", type: "remember" }, { counts: { all: 45, attention: 2 } });
+    expect(html).toContain(
+      '<div class="show" role="group" aria-label="Show"><button type="button" aria-pressed="false">All <span class="count">45</span></button><button type="button" aria-pressed="true">Needs attention <span class="count">2</span></button></div>',
+    );
+    expect(html).toContain('<label class="sort"><span>Type</span><select>');
+    expect([...html.matchAll(/<option value="([a-z]+)"( selected="")?>(.*?)<\/option>/g)].map((m) => `${m[3]}${m[2] ? " (chosen)" : ""}`)).toEqual([
+      "Any",
+      "Find jobs",
+      "Score jobs",
+      "Review fit and draft",
+      "Remember (chosen)",
+    ]);
+  });
+
+  test("a run going on now that waits for the owner counts toward Needs attention, and shows under it", () => {
+    const html = chosen([], { show: "attention", type: "any" }, { counts: { all: 3, attention: 0 }, live: live({ status: "waiting" }) });
+    expect(html).toContain('All <span class="count">4</span>');
+    expect(html).toContain('Needs attention <span class="count">1</span>');
+    expect(rows(html)).toHaveLength(1);
+    expect(html).not.toContain("Nothing needs your attention.");
+  });
+
+  test("Show older activity while there are more; once everything is shown, how far back the history goes; nothing under no rows", () => {
+    const first = chosen(many(20), NO_ACTIVITY_FILTERS, { more: true, counts: { all: 21, attention: 0 } });
+    expect(first).toContain('<div class="historyolder"><button type="button" class="secondary">Show older activity</button></div>');
+    expect(first).not.toContain("historyend");
+    const all = chosen(many(20));
+    expect(all).not.toContain("Show older activity");
+    expect(all).toContain('<p class="historyend" tabindex="-1">That&#x27;s everything, back to October 3, 2026.</p>');
+    const none = chosen([]);
+    expect(none).not.toContain("historyend");
+    expect(none).not.toContain("Show older activity");
+    expect(none).toContain(historyEmptyText);
+  });
+
+  test("rows carry their run's id, so focus can go to the first one Show older activity adds", () => {
+    expect(rows(chosen(many(2)))[1]).toContain('<li class="box pastrun" data-run="r2">');
+  });
+
+  test("a choice that leaves nothing says why, with Show all runs", () => {
+    for (const [filters, text] of [
+      [{ show: "attention", type: "any" }, "Nothing needs your attention."],
+      [{ show: "all", type: "remember" }, "No Remember runs yet."],
+      [{ show: "attention", type: "scrape" }, "No Find jobs runs need your attention."],
+    ] as const) {
+      const html = chosen([], filters, { counts: { all: 0, attention: 0 } });
+      expect(html).toContain(`<div class="notice" role="status"><p>${escape(text)}</p><button type="button" class="clear">Show all runs</button></div>`);
+      expect(html).not.toContain(historyEmptyText);
+    }
+  });
+});
+
 test("a stand-in Score jobs run's refused steps show nothing while it goes, then the closed block in the panel and Technical details in Activity once it ends", async () => {
   const restoreEnv = setEnv({ CLAUDE_PATH: STAND_IN, JOB_SEARCH_DIR: JOB_SEARCH, STAND_IN_DELAY_MS: "50", STAND_IN_RUN: "refused" });
   const db = openDb(":memory:");
@@ -186,7 +249,7 @@ test("a stand-in Score jobs run's refused steps show nothing while it goes, then
 }, 30_000);
 
 test("a history that can't be read says so, and the page carries on", async () => {
-  const problem = await fetchHistory(async () => new Response("<html>", { status: 500 })).then(() => null, (err: Error) => err.message);
+  const problem = await fetchHistory({}, async () => new Response("<html>", { status: 500 })).then(() => null, (err: Error) => err.message);
   expect(problem).toBe("JobSleuth isn't answering. If it has closed, start it again.");
   expect(view(null, problem)).toContain('<p class="notice" role="alert">The run history couldn&#x27;t be read. JobSleuth isn&#x27;t answering. If it has closed, start it again.</p>');
 });
@@ -207,7 +270,7 @@ test("markup in a saved run's focus, summary and problem shows as text, and neve
     process.env.STAND_IN_RUN = "hostile-failed";
     runs.start("rank");
     await ended(runs);
-    const history = await fetchHistory(page);
+    const { runs: history } = await fetchHistory({}, page);
     expect(history.map(({ status }) => status)).toEqual(["failed", "finished"]);
     expect([history[0]!.problem, history[1]!.summary, history[1]!.focus].every((text) => text?.includes("<img src=x onerror=alert(1)>"))).toBe(true);
     const html = view(history, null, fixture("hostile-snapshot.json"), live({ status: "waiting", focus: "<img src=x onerror=alert(1)>" }));
@@ -337,7 +400,7 @@ describe("what a Score jobs or Find jobs run did", () => {
     try {
       runs.start("rank");
       await ended(runs);
-      const [run] = await fetchHistory(async (url: string) => app.request(url, { headers: { Origin: "http://localhost" } }));
+      const [run] = (await fetchHistory({}, async (url: string) => app.request(url, { headers: { Origin: "http://localhost" } }))).runs;
       expect(run!.changes).toEqual({ kind: "scored", jobs: [ids[0]!, ids[1]!, ids[3]!], ruledOut: 0, nothingWaiting: false });
       expect(runOutcome(run!, demo.jobs)).toEqual({ chip: "3 scored", tone: "good", words: null });
       expect(nextStep(run!, demo)).toEqual({ kind: "seeJobs", count: 3 });

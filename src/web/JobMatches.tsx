@@ -24,7 +24,7 @@ import { ClosedCheck } from "./ClosedCheck";
 import { type Cards, focusTarget, MatchCards, type Opener } from "./MatchCards";
 import { NoMatchNotice } from "./NoMatchNotice";
 import { PostingCheck } from "./PostingCheck";
-import { fetchHistory } from "./runClient";
+import { fetchPastRun } from "./runClient";
 import { ALL_JOBS, fromRunText, notListedText, RUN_GONE } from "./runText";
 import { screenHref } from "./screens";
 import { useSnapshotChange } from "./snapshotChange";
@@ -32,21 +32,21 @@ import { useSnapshotChange } from "./snapshotChange";
 /** The Score jobs run Job matches shows the jobs of: still being read, found, not among Activity's runs, or unreadable. */
 export type RunLookup = "loading" | { run: PastRun | null } | { problem: string };
 
-/** The run with this id among Activity's runs, when it is one that scored jobs; else null. */
-export const scoredRun = (runs: readonly PastRun[], id: string): PastRun | null =>
-  runs.find((run) => run.id === id && run.changes?.kind === "scored") ?? null;
+/** The run, when it is one that scored jobs; else null. */
+export const scoredRun = (run: PastRun | null): PastRun | null => (run?.changes?.kind === "scored" ? run : null);
 
 /**
- * The Score jobs run a "#jobs/run/<id>" route names, from Activity's runs (GET /api/run/history): scoredRun's; null
- * when the route names no run. Read again when the route names another.
+ * The Score jobs run a "#jobs/run/<id>" route names, read by its id from the history (GET /api/run/history/:id), so a
+ * run from any page of Activity opens: scoredRun's; null when the route names no run. Read again when the route names
+ * another.
  */
 export function useScoredRun(id: string | null): RunLookup | null {
   const [found, setFound] = useState<{ id: string; lookup: RunLookup } | null>(null);
   useEffect(() => {
     if (id === null) return;
     let current = true;
-    fetchHistory().then(
-      (runs) => current && setFound({ id, lookup: { run: scoredRun(runs, id) } }),
+    fetchPastRun(id).then(
+      (run) => current && setFound({ id, lookup: { run: scoredRun(run) } }),
       (err: Error) => current && setFound({ id, lookup: { problem: err.message } }),
     );
     return () => {

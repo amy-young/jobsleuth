@@ -6,7 +6,6 @@ import {
   cleanLine,
   DECISIONS,
   type DecisionKind,
-  HISTORY_LENGTH,
   isDrafted,
   isGoing,
   type JobType,
@@ -20,6 +19,7 @@ import {
   type Run,
   type RunAnswer,
   type RunDocuments,
+  type RunType,
   type RulePlace,
   RUN_TYPES,
   SCORES_PER_RUN,
@@ -27,6 +27,7 @@ import {
   type SuggestionOutcome,
   TOP_JOB_TYPES,
 } from "../shared/run";
+import { uncheckedScored, waitsForOwner } from "../shared/attention";
 import type { HiddenJob } from "../shared/hidden";
 import { postingLink, safeLink } from "../shared/safeLink";
 import { type Application, type Job, type Snapshot, uncheckedJobs, waitingToScore } from "../shared/snapshot";
@@ -415,7 +416,27 @@ export function applyReason(answer: RunAnswer | null, url: string | null): strin
 }
 
 /** The line under Activity's name, over the runs. */
-export const historyHeading = `Last ${HISTORY_LENGTH} runs, newest first`;
+export const historyHeading = "Newest first";
+
+/** What adds the next page of Activity's runs under the rows. */
+export const SHOW_OLDER = "Show older activity";
+
+/** What Activity says under the rows once every run is shown: how far back the history goes, by the oldest one's local day. */
+export const endText = (oldest: string) =>
+  `That's everything, back to ${new Intl.DateTimeFormat("en-US", { dateStyle: "long" }).format(new Date(oldest))}.`;
+
+/** What goes back from Activity's Show and Type to every run. */
+export const ALL_RUNS = "Show all runs";
+
+/**
+ * What Activity says when its Show or Type leaves no run: "Nothing needs your attention.", "No Remember runs yet." or
+ * "No Find jobs runs need your attention.". Only for a choice other than All and Any; with neither, historyEmptyText.
+ */
+export function activityEmptyText({ show, type }: { show: "all" | "attention"; type: RunType | "any" }): string {
+  if (type === "any") return "Nothing needs your attention.";
+  const name = RUN_TYPES[type].name;
+  return show === "attention" ? `No ${name} runs need your attention.` : `No ${name} runs yet.`;
+}
 
 export const historyEmptyText = `No runs yet. Runs you start with ${RUN_TYPES.scrape.name}, ${RUN_TYPES.rank.name} or ${RUN_TYPES.apply.name} show here.`;
 
@@ -443,8 +464,7 @@ function counted(run: PastRun | Run, jobs: readonly Job[]) {
   const { changes } = run;
   if (run.status !== "finished" || changes === null) return null;
   if (changes.kind === "found") return changes;
-  const ids = new Set(changes.jobs);
-  return { ...changes, missed: uncheckedJobs(jobs).filter(({ id }) => ids.has(id)).length };
+  return { ...changes, missed: uncheckedScored(run, jobs) };
 }
 
 /**
@@ -459,7 +479,7 @@ function counted(run: PastRun | Run, jobs: readonly Job[]) {
  * `jobs` are the snapshot's visible jobs now.
  */
 export function runOutcome(run: PastRun | Run, jobs: readonly Job[] = []): { chip: string; tone: RowTone; words: string | null } {
-  if (run.status === "waiting" || (run.status === "running" && "asks" in run && run.asks.length > 0)) return { chip: WAITING_FOR_YOU, tone: "tint", words: null };
+  if (waitsForOwner(run)) return { chip: WAITING_FOR_YOU, tone: "tint", words: null };
   if (isGoing(run)) return { chip: statusText(run), tone: "tint", words: null };
   if (run.status === "failed") return { chip: statusText(run), tone: "warn", words: null };
   if (run.status === "interrupted") return { chip: statusText(run), tone: "warn", words: "Cut off when JobSleuth ended unexpectedly" };
@@ -525,8 +545,8 @@ export function fromRunText(run: Pick<PastRun, "type" | "startedAt">, n: number)
   return `The ${jobsText(n)} scored by ${runName(run)} on ${runDay(run.startedAt)} at ${time}.`;
 }
 
-/** What Job matches says when the run a link names is no longer in Activity's list. */
-export const RUN_GONE = `That run isn't among the last ${HISTORY_LENGTH} runs in Activity any more.`;
+/** What Job matches says when the run a link names isn't in the history. */
+export const RUN_GONE = "That run isn't in Activity any more.";
 
 /** What goes back from a run's jobs to all of them. */
 export const ALL_JOBS = "Show all jobs";

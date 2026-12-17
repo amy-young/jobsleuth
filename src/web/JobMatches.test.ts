@@ -616,7 +616,7 @@ test("opened from a Score jobs run, Job matches shows exactly the jobs it scored
 test("opened from a run that isn't in Activity any more, or while it is read, Job matches says so and shows no cards", () => {
   for (const [lookup, said] of [
     ["loading", "<p>Loading…</p>"],
-    [{ run: null }, `<p class="notice">That run isn&#x27;t among the last 20 runs in Activity any more.</p><a class="link" href="#jobs">Show all jobs</a>`],
+    [{ run: null }, `<p class="notice">That run isn&#x27;t in Activity any more.</p><a class="link" href="#jobs">Show all jobs</a>`],
     [{ problem: "JobSleuth isn't answering." }, `<p class="notice" role="alert">The run history couldn&#x27;t be read. JobSleuth isn&#x27;t answering.</p><a class="link" href="#jobs">Show all jobs</a>`],
   ] as const) {
     const html = fromRun(demo, lookup);
@@ -633,12 +633,11 @@ test("opened from a run, markup in its jobs shows as text", () => {
   expect(html).not.toMatch(/<(img|script|iframe)\b/);
 });
 
-test("the run a route names is the one with its id, and only when it scored jobs", () => {
+test("the run a route names is shown only when it scored jobs", () => {
   const ids = demo.jobs.map(({ id }) => id);
-  const other = { ...scoredRunFixture([ids[1]!]), id: "r0" };
   const named = scoredRunFixture([ids[0]!]);
   const found: PastRun = { ...named, id: "r2", type: "scrape", changes: { kind: "found", count: 3 } };
-  expect(scoredRun([other, named, found], "r1")).toBe(named);
-  expect(scoredRun([other, found], "r1")).toBeNull();
-  expect(scoredRun([other, named, found], "r2")).toBeNull();
+  expect(scoredRun(named)).toBe(named);
+  expect(scoredRun(null)).toBeNull();
+  expect(scoredRun(found)).toBeNull();
 });

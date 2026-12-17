@@ -405,6 +405,12 @@ ul.metrics,ol.bars{list-style:none;padding:0}
    minmax(0,1fr), so a row never grows to a report table's width: the table scrolls sideways in its .tablewrap. */
 .runday h2{margin:24px 0 10px;font-size:18px}
 .history>.muted{margin:0;color:var(--muted)}
+/* Over the rows, Type and the Show row (the .controls and .show of Job matches, wrapping at 390 px); under them, Show
+   older activity with any problem beside it, or the muted line saying how far back the history goes. */
+.history>.controls{margin:12px 0 0}
+.historyolder{margin:18px 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.historyolder p{margin:0}
+.historyend{margin:18px 0 0;color:var(--muted)}
 .pastruns{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;overflow-wrap:anywhere}
 .pastrun{padding:14px 16px}
 .rowhead{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 12px}

@@ -153,5 +153,5 @@ test("the sidebar's nav lists every screen and marks the current one, which the 
   const history = render({ source: "demo", staleAfter, snapshot: demo }, "runs");
   expect(navItems(history).filter((item) => item.current)).toEqual([{ name: "Activity", current: true }]);
   expect(history).toContain("<h1>Activity</h1>");
-  expect(history).toContain(`<p class="muted">Last 20 runs, newest first</p>`);
+  expect(history).toContain(`<p class="muted">Newest first</p>`);
 });

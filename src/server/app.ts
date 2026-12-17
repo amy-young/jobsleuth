@@ -2,10 +2,11 @@ import { type Context, Hono } from "hono";
 import type { Database } from "bun:sqlite";
 import { DOCUMENT_KINDS, isDocumentKind } from "../shared/documents";
 import { HIDE_REASONS, isHideReason, isOfferedWhy, WHY_WORDS_MAX } from "../shared/hidden";
-import { cleanLine, isRunType, type JobTypesAnswer, MAX_ANSWER, MAX_FOCUS, RUN_TYPES } from "../shared/run";
+import { cleanLine, type HistoryAnswer, isRunType, type JobTypesAnswer, MAX_ANSWER, MAX_FOCUS, RUN_TYPES } from "../shared/run";
 import { postingLink } from "../shared/safeLink";
 import { type Job, uncheckedJobs } from "../shared/snapshot";
-import { hideJob, noteWhy, putBackJob, recentRuns, recordEvent, runDocument } from "./db";
+import { hideJob, noteWhy, pastRuns, putBackJob, recordEvent, runDocument, runIndex } from "./db";
+import { historyPage, historyQuery, NOT_IN_HISTORY } from "./history";
 import { checkDocument, findDocument, type Found } from "./documents";
 import { snapshotAnswer } from "./hiddenJobs";
 import { readJobTypes } from "./jobTypes";
@@ -102,7 +103,7 @@ export function createApp(
     const folder = jobSearchDir();
     if (folder === null) return documentProblem(c, 409, NO_FOLDER);
     const path = runDocument(db, c.req.param("id"), kind);
-    if (path === undefined) return documentProblem(c, 404, "That run isn't in the history.");
+    if (path === undefined) return documentProblem(c, 404, NOT_IN_HISTORY);
     if (path === null) return documentProblem(c, 404, `This run drafted no ${DOCUMENT_KINDS[kind].label}.`);
     return documentAnswer(c, checkDocument(path, kind, folder));
   });
@@ -155,8 +156,20 @@ export function createApp(
       ? c.json(runs.answer())
       : c.json({ problem: "That request isn't waiting for an answer any more." }, 409);
   });
-  // The runs that have ended, newest first. A failed read goes to Hono's default error handler, which logs it and answers 500.
-  app.get("/api/run/history", (c) => c.json({ runs: recentRuns(db) }));
+  // One page of the runs that have ended, newest first, with counts over every saved run (history.ts). A malformed query
+  // is refused with `{ problem }`. Attention reads the snapshot's visible jobs; one that can't be read has none, so the
+  // history still answers. A failed read goes to Hono's default error handler, which logs it and answers 500.
+  app.get("/api/run/history", (c) => {
+    const query = historyQuery(new URL(c.req.url).searchParams);
+    if ("problem" in query) return c.json(query, 400);
+    const shown = snapshotAnswer(db);
+    const page = historyPage(runIndex(db), query, "problem" in shown ? [] : shown.snapshot.jobs);
+    if ("problem" in page) return c.json(page, 400);
+    const { ids, ...rest } = page;
+    return c.json({ runs: pastRuns(db, ids), ...rest } satisfies HistoryAnswer);
+  });
+  // One run that has ended, by its id, wherever it is in the history; `{ run: null }` when it names none.
+  app.get("/api/run/history/:id", (c) => c.json({ run: pastRuns(db, [c.req.param("id")])[0] ?? null }));
   // Stop, and End run for a run waiting at a question.
   app.post("/api/run/stop", (c) =>
     runs.stop() ? c.json(runs.answer(), 202) : c.json({ problem: "Nothing is running." }, 409),

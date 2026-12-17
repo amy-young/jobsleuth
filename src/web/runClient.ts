@@ -1,4 +1,4 @@
-import type { JobTypesAnswer, PastRun, RunAnswer, RunType } from "../shared/run";
+import type { HistoryAnswer, HistoryQuery, JobTypesAnswer, PastRun, RunAnswer, RunType } from "../shared/run";
 
 // The page's side of the run API. Each call answers with the run (or the run history) as the server has it, or
 // throws: an error whose message is the server's own reason when it gave one, or says JobSleuth isn't answering, and
@@ -37,8 +37,22 @@ export const answerQuestion = (id: string, answers: string[], fetchFn: Fetch = f
 /** Stops the run, or ends one waiting at a question. */
 export const stopRun = (fetchFn: Fetch = fetch) => ask(fetchFn, "/api/run/stop", { method: "POST" });
 
-/** The runs that have ended, newest first. */
-export const fetchHistory = async (fetchFn: Fetch = fetch) => (await ask<{ runs: PastRun[] }>(fetchFn, "/api/run/history")).runs;
+const FIRST_PAGE: HistoryQuery = { type: "any", show: "all", before: null };
+
+/** One page of the runs that have ended, newest first, with the counts over every saved run. Defaults are left out of the address. */
+export function fetchHistory(query: Partial<HistoryQuery> = {}, fetchFn: Fetch = fetch): Promise<HistoryAnswer> {
+  const { type, show, before } = { ...FIRST_PAGE, ...query };
+  const params = new URLSearchParams();
+  if (type !== FIRST_PAGE.type) params.set("type", type);
+  if (show !== FIRST_PAGE.show) params.set("show", show);
+  if (before !== null) params.set("before", before);
+  const search = params.toString();
+  return ask<HistoryAnswer>(fetchFn, `/api/run/history${search ? `?${search}` : ""}`);
+}
+
+/** One run that has ended, by its id; null when the history has no such run. */
+export const fetchPastRun = async (id: string, fetchFn: Fetch = fetch) =>
+  (await ask<{ run: PastRun | null }>(fetchFn, `/api/run/history/${encodeURIComponent(id)}`)).run;
 
 /** The owner's job types, in priority order, as the server reads them now. */
 export const fetchJobTypes = async (fetchFn: Fetch = fetch) => (await ask<JobTypesAnswer>(fetchFn, "/api/job-types")).types;

@@ -55,13 +55,31 @@ test("only a known type of run starts, only when runs are available, and only a 
 
 test("the run history is the runs that have ended, newest first, and none to begin with", async () => {
   const history = async () => (await app.request("/api/run/history", { headers: OWN })).json();
-  expect(await history()).toEqual({ runs: [] });
+  const none = { more: false, counts: { all: 0, attention: 0 }, lastFinished: {} };
+  expect(await history()).toEqual({ runs: [], ...none });
   await startRank();
-  expect(await history()).toEqual({ runs: [] });
+  expect(await history()).toEqual({ runs: [], ...none });
   await post("/api/run/stop");
   const { id, startedAt, endedAt } = await ended(runs);
-  expect(await history()).toEqual({ runs: [{ id, type: "rank", focus: null, status: "stopped", startedAt, endedAt, summary: null, problem: null, documents: null, refused: [], suggestions: [], changes: null, waited: 0, asked: false }] });
+  const run = { id, type: "rank", focus: null, status: "stopped", startedAt, endedAt, summary: null, problem: null, documents: null, refused: [], suggestions: [], changes: null, waited: 0, asked: false };
+  expect(await history()).toEqual({ runs: [run], ...none, counts: { all: 1, attention: 0 } });
+  // One run by its id, wherever it is in the history; none for an id that names no ended run.
+  expect(await (await app.request(`/api/run/history/${id}`, { headers: OWN })).json()).toEqual({ run });
+  expect(await (await app.request("/api/run/history/nope", { headers: OWN })).json()).toEqual({ run: null });
 }, 30_000);
+
+test("a read of the history that isn't one is refused with a plain sentence", async () => {
+  const refused = async (query: string) => {
+    const res = await app.request(`/api/run/history?${query}`, { headers: OWN });
+    return { status: res.status, body: await res.json() };
+  };
+  expect(await refused("limit=100")).toEqual({ status: 400, body: { problem: "That isn't a way to read the history." } });
+  expect(await refused("type=rank&type=apply")).toEqual({ status: 400, body: { problem: "That isn't a way to read the history." } });
+  expect(await refused("type=everything")).toEqual({ status: 400, body: { problem: "That isn't a type of run." } });
+  expect(await refused("show=some")).toEqual({ status: 400, body: { problem: "That isn't a way to show the history." } });
+  expect(await refused("before=nope")).toEqual({ status: 400, body: { problem: "That run isn't in the history." } });
+  expect((await app.request("/api/run/history?type=apply&show=attention", { headers: OWN })).status).toBe(200);
+});
 
 test("another website can't start or stop a run", async () => {
   const foreign: Record<string, string>[] = [{ Origin: "https://evil.example" }, {}, { Origin: "null" }, { Origin: "http://localhost:8080" }];
