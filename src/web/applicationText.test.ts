@@ -5,9 +5,11 @@ import {
   daysQuietText,
   draftAgeText,
   draftEntries,
+  draftToReview,
   followupsSentText,
   stageText,
   staleText,
+  reviewDraftLabel,
   reviewedFitText,
 } from "./applicationText";
 import { fixture } from "./testHelpers";
@@ -65,4 +67,24 @@ test("days quiet and follow-ups sent read as words, singular and plural", () => 
   expect(followupsSentText(0)).toBe("No follow-ups sent");
   expect(followupsSentText(1)).toBe("1 follow-up sent");
   expect(followupsSentText(2)).toBe("2 follow-ups sent");
+});
+
+test("a Review fit and draft run that drafted reviews the draft at its posting, compared as Job matches compares it, and nothing else does", () => {
+  const draft = demo.applications.find(({ id }) => id === "aedac3526d261")!;
+  expect(draft.bucket).toBe("Drafted");
+  const documents = { cv: "cv/a.pdf", coverLetter: null };
+  const drafted = (focus: string | null, change: Partial<{ type: "apply" | "rank"; documents: typeof documents | null }> = {}) => ({ type: "apply" as const, focus, documents, ...change });
+  // The application's source ends in a slash; the run's focus has none, and a fragment.
+  expect(draftToReview(drafted("https://jobs.example.com/quillmark/product-marketing-manager-ai#apply"), demo.applications)).toBe(draft);
+  // Northwind's application at that posting is Active: already sent, nothing to review.
+  expect(draftToReview(drafted("https://jobs.example.com/northwind/ai-enablement-lead"), demo.applications)).toBeNull();
+  expect(draftToReview(drafted("https://jobs.example.com/nowhere"), demo.applications)).toBeNull();
+  expect(draftToReview(drafted(draft.source, { type: "rank" }), demo.applications)).toBeNull();
+  expect(draftToReview(drafted(draft.source, { documents: null }), demo.applications)).toBeNull();
+  expect(draftToReview(drafted(null), demo.applications)).toBeNull();
+});
+
+test("Review draft is named by its application, and on an Activity row by its run too", () => {
+  expect(reviewDraftLabel(app({ company: "Quillmark", role: "Designer" }))).toBe("Review draft: Quillmark — Designer");
+  expect(reviewDraftLabel(app({ company: "Quillmark", role: "Designer" }), "Review fit and draft, 4:18 PM · 24m 00s")).toBe("Review draft: Quillmark — Designer, Review fit and draft, 4:18 PM · 24m 00s");
 });

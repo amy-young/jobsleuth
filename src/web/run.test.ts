@@ -34,6 +34,9 @@ import {
   disallowedSteps,
   disallowedText,
   elapsedText,
+  NOT_SUBMITTED_SHORT,
+  runOutcome,
+  runTimeText,
   type FocusChoice,
   focusChoices,
   missingDocumentText,
@@ -400,6 +403,44 @@ test("outside the opened list, nothing about a run says blocked, refused, never 
   const html = panel(ended) + renderToStaticMarkup(createElement(RunHistoryView, { runs: [{ ...run(ended), status: "finished" }], problem: null, snapshot: null }));
   expect(html.match(/<ul class="refusals"/g)).toHaveLength(2);
   expect(html.replace(/<ul class="refusals".*?<\/ul>/g, "")).not.toMatch(/blocked|refused|never allowed|for safety/i);
+});
+
+test("an Activity row's chip says how the run went, in its tone, with a few words, from JobSleuth's own record", () => {
+  const ended = (change: Partial<PastRun>): PastRun => ({ id: "p", type: "rank", focus: null, status: "finished", startedAt: START, endedAt: at(60).toISOString(), summary: null, problem: null, documents: null, refused: [], suggestions: [], ...change });
+  const saved = { change: { file: "f.md", old: "", new: "- A", place: "skip" as const }, outcome: "saved" as const };
+  const declined = { ...saved, outcome: "declined" as const };
+  const cases: [PastRun | Run, ReturnType<typeof runOutcome>][] = [
+    [ended({ type: "apply", documents: { cv: "cv/a.pdf", coverLetter: "cover_letters/a.pdf" } }), { chip: "Draft ready", tone: "good", words: NOT_SUBMITTED_SHORT }],
+    [ended({ type: "apply", documents: { cv: "cv/a.pdf", coverLetter: null } }), { chip: "Draft ready", tone: "warn", words: NOT_SUBMITTED_SHORT }],
+    [ended({ type: "apply" }), { chip: "Finished", tone: "good", words: null }],
+    [ended({}), { chip: "Finished", tone: "good", words: null }],
+    [ended({ status: "stopped" }), { chip: "Stopped", tone: "plain", words: null }],
+    [ended({ status: "failed" }), { chip: "Failed", tone: "warn", words: null }],
+    [ended({ status: "interrupted", endedAt: null }), { chip: "Interrupted", tone: "warn", words: "Cut off when JobSleuth ended unexpectedly" }],
+    [ended({ type: "remember", suggestions: [saved, declined] }), { chip: "Saved 1 of 2", tone: "good", words: null }],
+    [ended({ type: "remember", suggestions: [declined] }), { chip: "Saved 0 of 1", tone: "plain", words: null }],
+    [ended({ type: "remember", suggestions: [] }), { chip: "Nothing saved", tone: "plain", words: null }],
+    // Saved before suggestions were recorded: how many isn't known.
+    [ended({ type: "remember", suggestions: null }), { chip: "Finished", tone: "good", words: null }],
+    [run({ status: "waiting" }), { chip: "Waiting for you", tone: "tint", words: null }],
+    [run({ asks: [{ id: "a", kind: "command", what: "ls" }] }), { chip: "Waiting for you", tone: "tint", words: null }],
+    [run(), { chip: "Running", tone: "tint", words: null }],
+    [run({ status: "stopping" }), { chip: "Stopping…", tone: "tint", words: null }],
+  ];
+  for (const [given, outcome] of cases) expect({ given, outcome: runOutcome(given) }).toEqual({ given, outcome });
+});
+
+test("an Activity row's time is its local start and how long it took; an interrupted run's is its start, a live run's says Started", () => {
+  const savedTz = process.env.TZ;
+  process.env.TZ = "Pacific/Auckland";
+  try {
+    expect(runTimeText({ status: "finished", startedAt: START, endedAt: at(207).toISOString() })).toBe("11:00 PM · 3m 27s");
+    expect(runTimeText({ status: "interrupted", startedAt: START, endedAt: null })).toBe("11:00 PM");
+    expect(runTimeText(run())).toBe("Started 11:00 PM");
+  } finally {
+    if (savedTz === undefined) delete process.env.TZ;
+    else process.env.TZ = savedTz;
+  }
 });
 
 test("the time reads in seconds, minutes and hours, and never below zero", () => {
@@ -900,7 +941,7 @@ test("the run panel on a screen names its Apply run's job from the snapshot on t
 test("markup in the job a Review fit and draft run is about shows as text in the run panel and in Activity, and only the posting is a link", () => {
   const hostile = fixture("hostile-snapshot.json");
   const applying = finishedApply({ focus: "https://jobs.example.com/northwind/ai-enablement-lead", summary: null, documents: null });
-  const heading = "Review fit and draft<span class=\"focus\"> · &lt;img src=x onerror=alert(1)&gt; at Northwind Analytics javascript:alert(document.cookie)</span>";
+  const heading = "<span class=\"focus\"> · &lt;img src=x onerror=alert(1)&gt; at Northwind Analytics javascript:alert(document.cookie)</span>";
   for (const html of [panel(applying, hostile), renderToStaticMarkup(createElement(RunHistoryView, { runs: [{ ...applying, status: "finished" }], problem: null, snapshot: hostile }))]) {
     expect(html).toContain(heading);
     expect(html).not.toMatch(/<(img|script)/);
@@ -1035,7 +1076,7 @@ test("a suggestion about pay, the kind of role or seniority asks to leave out jo
 });
 
 test("once a Remember run has ended, it says how many suggestions were saved, what became of each, by its number, and what each was", () => {
-  expect(rememberedText([])).toEqual({ lead: "Nothing was saved. Claude suggested no change.", lines: [] });
+  expect(rememberedText([])).toEqual({ lead: "Nothing was saved. Claude suggested no change.", saved: 0, total: 0, lines: [] });
   const ended = rememberedText([
     { change: RULE, outcome: "saved" },
     { change: ROLES, outcome: "declined" },
@@ -1043,7 +1084,7 @@ test("once a Remember run has ended, it says how many suggestions were saved, wh
     { change: { ...RULE, new: `${RULE.old}  ` }, outcome: "unanswered" },
     { change: ROLES, outcome: "saved" },
   ]);
-  expect(ended.lead).toBe("Saved 2 of 5 suggestions.");
+  expect(ended).toMatchObject({ lead: "Saved 2 of 5 suggestions.", saved: 2, total: 5 });
   expect(ended.lines).toEqual([
     { label: "Suggestion 1", outcome: "Saved.", about: "Find jobs and Score jobs will leave out:", adds: ["Northwind Analytics"] },
     { label: "Suggestion 2", outcome: "Not saved: you chose Not now.", about: "In Roles and pay to avoid:", adds: ["Director-level roles"] },

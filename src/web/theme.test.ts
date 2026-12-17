@@ -22,12 +22,12 @@ const PAIRS: [string, string, string][] = [
   ["muted", "bg", "unchecked postings notice on Job matches, no-matches notice under the controls, Work style counts and note, research gaps notice"],
   ["ink", "panel", "brand name, header screen name and its summary's new-today count, match card title and company, details dialog text, the details' initial and reviewed fit, search and sort field text, application company and role, research cards and benefits table, overview tile numbers, bar labels and scores, ask panel text, run panel and run history text, unchecked postings notice heading in the run panel, match card score hint, Show buttons"],
   ["muted", "panel", "header summary line, why a run button in the header is off, focus box hint, theme toggle, nav items, location line, application reviewed fit and dates, the details' fit note, follow-up details, research age, benefit basis, overview tile labels and captions, run time, run history times, unchecked postings notice in the run panel, search and sort field borders (3:1 needed), search box hint, match card reason line"],
-  ["accent", "tint", "Demo data pill; Rank; Target, Floor and Total comp pay chips; active nav item; application stage chip; run status pill and the run history's Finished, Stopped and Failed pills; Not researched pill; overview violet tile; Strong match and Good match fit labels"],
-  ["green", "good", "Up to date pill, score chip, Optimum pay chip, fits-your-location-rules location chip, overview mint tile"],
-  ["amber", "warn", "snapshot age pill; Below floor and Total comp, below floor pay chips; Follow-up due chip; research Stale and Unreadable pills; overview amber tile; run panel Refused pill; run history Interrupted pill"],
+  ["accent", "tint", "Demo data pill; Rank; Target, Floor and Total comp pay chips; active nav item; application stage chip; run status pill and Activity's Waiting for you and Running chips; Not researched pill; overview violet tile; Strong match and Good match fit labels"],
+  ["green", "good", "Up to date pill, score chip, Optimum pay chip, fits-your-location-rules location chip, overview mint tile, Activity's Finished, Draft ready and Saved chips"],
+  ["amber", "warn", "snapshot age pill; Below floor and Total comp, below floor pay chips; Follow-up due chip; research Stale and Unreadable pills; overview amber tile; run panel Refused pill; Activity's Failed, Interrupted and incomplete Draft ready chips"],
   ["blue", "check", "location flag chip, overview blue tile"],
   ["muted", "tint", "Not scored and Location not checked chips"],
-  ["muted", "plain", "No pay listed chip; a run button that is off; Possible match and Stretch fit labels"],
+  ["muted", "plain", "No pay listed chip; a run button that is off; Possible match and Stretch fit labels; Activity's Stopped and Nothing saved chips"],
   ["accent", "panel", "posting link in the details dialog, research source and benefit links, overview Open Reports link, run summary links, Top match tag"],
   ["accent", "bg", "Clear search button in the applications no-match notice, overview View all link"],
   ["muted", "bg", "overview subtitle, why a run button above a snapshot problem is off"],
@@ -259,4 +259,20 @@ test("the theme is applied as the class the stylesheet switches on: html.dark", 
   applyTheme(false);
   expect(calls).toEqual([["dark", true], ["dark", false]]);
   expect(css).toContain("html.dark{");
+});
+
+test("Activity's chips take their colours from the tested pairs", () => {
+  for (const [tone, bg, text] of [["good", "good", "green"], ["warn", "warn", "amber"], ["plain", "plain", "muted"]]) {
+    expect(css).toContain(`\n.pill.${tone}{background:var(--${bg});color:var(--${text})}`);
+  }
+});
+
+test("only the run panel's report and steps list scroll up and down inside themselves; nothing in Activity does", () => {
+  const rules = [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selectors: m[1]!.trim().split(","), body: m[2]! }));
+  const vertical = (body: string) => /max-height|overflow(-y)?:(auto|scroll)/.test(body);
+  const scrolling = rules.filter(({ body }) => vertical(body)).flatMap(({ selectors }) => selectors);
+  expect(scrolling.filter((selector) => /\.summary|\.refusals/.test(selector)).sort()).toEqual([".runpanel .refusals", ".runpanel .summary"]);
+  expect(scrolling.filter((selector) => /\.history|\.runday|\.pastrun|\.rowdetails|\.technical/.test(selector))).toEqual([]);
+  // A report's table scrolls sideways only.
+  expect(css).toMatch(/\n\.summary \.tablewrap\{[^}]*overflow-x:auto;overflow-y:hidden/);
 });

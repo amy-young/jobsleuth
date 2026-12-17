@@ -7,6 +7,7 @@ import {
   DECISIONS,
   type DecisionKind,
   HISTORY_LENGTH,
+  isDrafted,
   isGoing,
   type JobType,
   type PastRun,
@@ -241,9 +242,14 @@ const OUTCOME_TEXT: Record<SuggestionOutcome, string> = {
  * What an ended Remember run says of its suggestions: a lead line counting those saved, then one line per suggestion,
  * by its number, with what became of it and what it was: for one saved with lines to add, what Find jobs or Score new
  * jobs will now do (its place's `will`); otherwise the place it was in (its `name`). Then the lines it adds, Claude's
- * text, which the page shows through `visible`.
+ * text, which the page shows through `visible`. With the counts the lead line is made of: how many were saved, of how many.
  */
-export function rememberedText(suggestions: Suggestion[]): { lead: string; lines: { label: string; outcome: string; about: string; adds: string[] }[] } {
+export function rememberedText(suggestions: Suggestion[]): {
+  lead: string;
+  saved: number;
+  total: number;
+  lines: { label: string; outcome: string; about: string; adds: string[] }[];
+} {
   const saved = suggestions.filter(({ outcome }) => outcome === "saved").length;
   const lead =
     suggestions.length === 0
@@ -255,7 +261,7 @@ export function rememberedText(suggestions: Suggestion[]): { lead: string; lines
     const about = outcome === "saved" && adds.length > 0 ? will : `In ${name}${adds.length > 0 ? ":" : "."}`;
     return { label: suggestionLabel(i + 1), outcome: OUTCOME_TEXT[outcome], about, adds };
   });
-  return { lead, lines };
+  return { lead, saved, total: suggestions.length, lines };
 }
 
 /** What sends the answers: one for each of Claude's questions. */
@@ -305,8 +311,9 @@ export function announcement(run: Run | null): string {
  * What heads a finished Review fit and draft run's drafts (DraftResult): JobSleuth never sends one, so the owner never takes a draft
  * for a sent application.
  */
+export const NOT_SUBMITTED_SHORT = "Not submitted";
 export const NOT_SUBMITTED = {
-  title: "Not submitted.",
+  title: `${NOT_SUBMITTED_SHORT}.`,
   text: "JobSleuth never sends an application: review the CV and cover letter, then submit it yourself from the posting.",
 };
 
@@ -406,18 +413,64 @@ export function applyReason(answer: RunAnswer | null, url: string | null): strin
   return runButtonReason(answer) ?? (safeLink(url) ? null : "This match has no posting link.");
 }
 
-/** The run history's heading. */
+/** The line under Activity's name, over the runs. */
 export const historyHeading = `Last ${HISTORY_LENGTH} runs, newest first`;
 
 export const historyEmptyText = `No runs yet. Runs you start with ${RUN_TYPES.scrape.name}, ${RUN_TYPES.rank.name} or ${RUN_TYPES.apply.name} show here.`;
 
+/** What heads Claude's report in an Activity row's details, and the closed part holding the steps JobSleuth doesn't allow. */
+export const REPORT_HEADING = "Claude's report";
+export const TECHNICAL_DETAILS = "Technical details";
+/** The button on Activity's row for a run waiting for the owner, which takes them to its question in the run panel. */
+export const ANSWER = "Answer";
+/** The chip of a run going on now that waits for the owner: the run Answer is for. */
+export const WAITING_FOR_YOU = "Waiting for you";
+
+/** An Activity chip's colour pair: green for a run that did its job, amber for one incomplete or failed, grey for stopped or nothing to do, the tint pair for a run still going. */
+export type RowTone = "good" | "warn" | "plain" | "tint";
+
 /**
- * When a past run started, in local time, and how long it took: "Started Dec 12, 2026, 10:05 AM · took 3m 05s". An
- * interrupted run's end is unknown, so it says how it ended instead.
+ * How an Activity row says a run went: its chip, the chip's tone, and a few words after it, or null. A run going on now
+ * is "Waiting for you" while it waits for the owner (a question, or a request on a card, as announcement counts it),
+ * else its status. A finished Review fit and draft run that drafted is "Draft ready" and not submitted, amber when a PDF
+ * wasn't found; a finished Remember run whose suggestions are known counts those saved (rememberedText). The one place
+ * that decides; JobSleuth's own record of the run only, never Claude's report.
  */
-export function pastRunTimeText(run: PastRun): string {
-  // Built per call, so a test that sets the zone sees it.
-  const started = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(run.startedAt));
-  const took = run.endedAt === null ? "cut off when JobSleuth ended unexpectedly" : `took ${elapsedText(run, new Date())}`;
-  return `Started ${started} · ${took}`;
+export function runOutcome(run: PastRun | Run): { chip: string; tone: RowTone; words: string | null } {
+  if (run.status === "waiting" || (run.status === "running" && "asks" in run && run.asks.length > 0)) return { chip: WAITING_FOR_YOU, tone: "tint", words: null };
+  if (isGoing(run)) return { chip: statusText(run), tone: "tint", words: null };
+  if (run.status === "failed") return { chip: statusText(run), tone: "warn", words: null };
+  if (run.status === "interrupted") return { chip: statusText(run), tone: "warn", words: "Cut off when JobSleuth ended unexpectedly" };
+  if (run.status === "stopped") return { chip: statusText(run), tone: "plain", words: null };
+  if (run.type === "apply" && run.documents !== null) return { chip: "Draft ready", tone: isDrafted(run) ? "good" : "warn", words: NOT_SUBMITTED_SHORT };
+  if (run.type === "remember" && run.suggestions !== null) {
+    const { saved, total } = rememberedText(run.suggestions);
+    return { chip: total > 0 ? `Saved ${saved} of ${total}` : "Nothing saved", tone: saved > 0 ? "good" : "plain", words: null };
+  }
+  return { chip: statusText(run), tone: "good", words: null };
+}
+
+/** A run's day, in local time, with the full date and year: "Wednesday, October 14, 2026". Built per call, so a test that sets the zone sees it. */
+export const runDay = (iso: string) => new Intl.DateTimeFormat("en-US", { dateStyle: "full" }).format(new Date(iso));
+
+/**
+ * When a run started, in local time, and how long it took (elapsedText): "4:18 PM · 3m 05s". An interrupted run's end
+ * is unknown, so it gives the start alone; a run going on now says "Started 4:18 PM", since the run panel shows its clock.
+ */
+export function runTimeText(run: Pick<Run, "status" | "startedAt" | "endedAt">): string {
+  const started = new Intl.DateTimeFormat("en-US", { timeStyle: "short" }).format(new Date(run.startedAt));
+  if (isGoing(run)) return `Started ${started}`;
+  return run.endedAt === null ? started : `${started} · ${elapsedText(run, new Date())}`;
+}
+
+/** Runs next to each other that started on the same local day (runDay), under that day, in the order given. */
+export function byDay<T extends { startedAt: string }>(runs: readonly T[]): { day: string; runs: T[] }[] {
+  const days: { day: string; runs: T[] }[] = [];
+  for (const run of runs) {
+    const day = runDay(run.startedAt);
+    const last = days.at(-1);
+    if (last?.day === day) last.runs.push(run);
+    else days.push({ day, runs: [run] });
+  }
+  return days;
 }
