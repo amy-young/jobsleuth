@@ -123,7 +123,7 @@ In File Explorer, open `job-search`, then `documents`, and copy your files in:
 Back in the Claude window from step 6, type `/setup` and press Enter. Choose **Path A**, which reads your documents. Then answer its questions in your own words, and look over each change before you approve it.
 
 - **Give your three pay figures when it asks.** They're marked optional, but JobSleuth needs them.
-- **When it asks about job boards,** LinkedIn and freehire are already installed. You can say those are enough.
+- **When it asks about job boards,** freehire is ready to use and lists mostly tech jobs. LinkedIn search is installed but switched off, because LinkedIn's terms don't allow automated searching. Web searches cover other sites. To use LinkedIn search anyway, open `.agents\skills\linkedin-search\SKILL.md` in your `job-search` folder with Notepad, read "Personal use only", and change `enabled: false` to `enabled: true`.
 - **If it warns that your folder came from a public GitHub page,** you can continue. Your profile stays on this computer unless you publish the folder yourself, so don't.
 
 **Check:** it says "Setup complete!" and a file named `pay_targets.json` is in your `job-search` folder. If the file is missing, type `/setup --section goals`.
@@ -151,6 +151,7 @@ Sometimes a card says what Claude wants to do, such as "Claude wants to run a co
 
 - **Allow** lets it do that one thing.
 - **Deny** refuses it, and the run carries on without it. If you aren't sure, choose Deny.
+- **Commands that start with `bun run .agents/skills/`** are the job searches, so allow those. If you see many of them, your folder may not be trusted yet: stop the run and do step 6 again.
 
 Some things are always refused, whatever you choose. You'll see those marked "Never allowed".
 
@@ -162,24 +163,30 @@ Some things are always refused, whatever you choose. You'll see those marked "Ne
 
 ## Update
 
-Stop JobSleuth first, then:
+1. Press Ctrl+C in the JobSleuth window to stop it.
+2. Run:
+
+   ```powershell
+   cd $HOME\jobsleuth
+   bun run update
+   ```
+
+This gets the newest JobSleuth and the newest job-search folder, then starts JobSleuth again. First it saves a copy of your job-search folder, with your profile and documents, in `JobSleuth backups` in your user folder. The copies stay on this computer, and you can delete old ones.
+
+If an update would change something you've personalized, your job-search folder is left as it is, and the message says so. JobSleuth still works. Report it.
+
+**If an update causes a problem,** stop JobSleuth and go back to the version before. Your profile and the jobs you've found are kept.
+
+```powershell
+bun run update --undo
+```
+
+**The first time,** if it says `Script not found "update"`, get it with these lines, then run `bun run update`:
 
 ```powershell
 cd $HOME\jobsleuth
 git pull
-bun install
-bun run build
-bun run start
 ```
-
-To update the job-search folder as well:
-
-```powershell
-cd $HOME\job-search
-git pull
-```
-
-If that says your local changes would be overwritten, nothing has changed and your profile is safe. Leave it and report it.
 
 ## If something goes wrong
 
