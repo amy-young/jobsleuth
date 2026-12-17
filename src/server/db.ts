@@ -487,15 +487,14 @@ export function interruptLeftovers(db: Database): void {
   }
 }
 
-/**
- * The latest runs to have ended, newest first. The one yet to end, going on or waiting, is the run panel's, not the
- * history's.
- */
-export function recentRuns(db: Database, limit = HISTORY_LENGTH): PastRun[] {
-  const rows = db
-    .query(`SELECT * FROM runs WHERE status NOT IN (${UNENDED.map(() => "?").join(", ")}) ORDER BY started_at DESC, rowid DESC LIMIT ?`)
-    .all(...UNENDED, limit) as RunRow[];
-  return rows.map((row) => ({
+/** The history holds only runs that have ended: the one yet to end, going on or waiting, is the run panel's. */
+const ENDED = `status NOT IN (${UNENDED.map(() => "?").join(", ")})`;
+/** The history's one order: newest start first, and of two that started at once, the one saved later first. */
+const HISTORY_ORDER = "ORDER BY started_at DESC, rowid DESC";
+
+/** A saved run as the history gives it. The one mapping from a row. */
+function pastRunOf(row: RunRow): PastRun {
+  return {
     id: row.id,
     type: row.type,
     focus: row.focus,
@@ -509,15 +508,38 @@ export function recentRuns(db: Database, limit = HISTORY_LENGTH): PastRun[] {
     suggestions: readSuggestions(row.suggestions),
     changes: readChanges(row.changes),
     ...waitedOf(row),
-  }));
+  };
 }
+
+/** One entry of the history's index: as much of an ended run as its place, its type and whether it needs attention read. */
+export type IndexedRun = Pick<PastRun, "id" | "type" | "status" | "startedAt" | "changes">;
+
+/** Every run to have ended, in the history's order, with only what its index needs. */
+export function runIndex(db: Database): IndexedRun[] {
+  const rows = db.query(`SELECT id, type, status, started_at, changes FROM runs WHERE ${ENDED} ${HISTORY_ORDER}`).all(...UNENDED) as Pick<
+    RunRow,
+    "id" | "type" | "status" | "started_at" | "changes"
+  >[];
+  return rows.map((row) => ({ id: row.id, type: row.type, status: row.status as PastRun["status"], startedAt: row.started_at, changes: readChanges(row.changes) }));
+}
+
+/** The ended runs with these ids, in the order given; an id that names none is left out. */
+export function pastRuns(db: Database, ids: readonly string[]): PastRun[] {
+  if (ids.length === 0) return [];
+  const rows = db.query(`SELECT * FROM runs WHERE id IN (${ids.map(() => "?").join(", ")}) AND ${ENDED}`).all(...ids, ...UNENDED) as RunRow[];
+  const byId = new Map(rows.map((row) => [row.id, pastRunOf(row)]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
+/** The latest runs to have ended, newest first, up to `limit`: the history's first page under no choice. */
+export const recentRuns = (db: Database, limit = HISTORY_LENGTH): PastRun[] => pastRuns(db, runIndex(db).slice(0, limit).map(({ id }) => id));
 
 /**
  * The path of the document of this kind that an ended run drafted, as saved: null when it drafted none of that kind,
  * undefined when there is no such run.
  */
 export function runDocument(db: Database, id: string, kind: DocumentKind): string | null | undefined {
-  const row = db.query(`SELECT documents FROM runs WHERE id = ? AND status NOT IN (${UNENDED.map(() => "?").join(", ")})`).get(id, ...UNENDED) as
+  const row = db.query(`SELECT documents FROM runs WHERE id = ? AND ${ENDED}`).get(id, ...UNENDED) as
     | { documents: string | null }
     | null;
   if (!row) return undefined;

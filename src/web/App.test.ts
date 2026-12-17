@@ -85,7 +85,7 @@ test("a loaded snapshot shows the match list by default, and the applications an
 });
 
 /** Renders with a fake sessionStorage holding the given entries, as a reload of a tab that stored them would. */
-function renderStored(entries: Record<string, string>, screen: "jobs" | "applications" | "reports", application: string | null = null): string {
+function renderStored(entries: Record<string, string>, screen: "jobs" | "applications" | "reports" | "runs", application: string | null = null): string {
   const snapshot = JSON.parse(readFileSync(join(import.meta.dir, "../../fixtures/demo-snapshot.json"), "utf8"));
   const answer = { source: "demo" as const, staleAfter: { days: 14, invalid: null }, snapshot, screen, application };
   const map = new Map(Object.entries(entries));
@@ -112,6 +112,15 @@ test("after a reload, each screen shows its stored search, sort and work style, 
   expect(jobs).toContain('<input type="radio" name="workstyle" checked="" value="hybrid"/>');
   const invalid = renderStored({ [FILTER_KEYS.jobs]: JSON.stringify({ query: "", workStyle: "Hybrid", sort: "pay" }) }, "jobs");
   expect(invalid).toContain('<input type="radio" name="workstyle" checked="" value="any"/>');
+});
+
+test("after a reload, Activity shows its stored Show and Type, and an invalid one falls back field by field", () => {
+  const stored = renderStored({ [FILTER_KEYS.runs]: JSON.stringify({ show: "attention", type: "apply" }) }, "runs");
+  expect(stored).toContain('<button type="button" aria-pressed="true">Needs attention</button>');
+  expect(stored).toContain('<option value="apply" selected="">');
+  const invalid = renderStored({ [FILTER_KEYS.runs]: JSON.stringify({ show: "attention", type: "everything" }) }, "runs");
+  expect(invalid).toContain('<button type="button" aria-pressed="true">Needs attention</button>');
+  expect(invalid).toContain('<option value="any" selected="">');
 });
 
 test("after a reload, the reports screen shows its stored question and the report it asks for, and an invalid one falls back to the empty box", () => {

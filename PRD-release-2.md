@@ -96,7 +96,7 @@ Details that would otherwise be ambiguous:
   - [ ] When Claude asks to do something not already allowed, the panel shows an Allow / Deny card with the exact action. Deny lets Claude continue without it. A request in the "never" row is refused automatically, and the panel says so.
   - [ ] **Stop** ends Claude and everything it started within 10 seconds, and the run shows as stopped. Closing JobSleuth does the same. A run cut off by a crash shows as interrupted the next time JobSleuth starts.
   - [ ] Each of these shows a plain message saying what to do, never a blank screen or endless spinner: Claude Code isn't installed; it isn't signed in; the job-search folder is missing or isn't an AI Job Search folder; the folder hasn't been trusted in Claude Code; the plan's usage limit is reached; the run fails; the exporter fails. If the exporter fails, the previous data stays on screen.
-  - [ ] Every finished, stopped or failed run is saved in JobSleuth's own data folder with its type, times, result and closing summary. A run history list shows the last 20.
+  - [ ] Every finished, stopped or failed run is saved in JobSleuth's own data folder with its type, times, result and closing summary. A run history list shows the last 20, and older ones 20 at a time.
   - [ ] `bun run stats` prints the two new lines.
 - **Before Phase 2 is filed:** Phase 1 is merged. On my own data, one Find jobs run and one Rank run finish from JobSleuth and the new matches appear. I've also seen the run panel during a real run and either accepted it or asked for changes.
 

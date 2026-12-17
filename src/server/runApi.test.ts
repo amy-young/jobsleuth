@@ -4,7 +4,9 @@ import { join } from "node:path";
 import type { Database } from "bun:sqlite";
 import { createServer } from "vite";
 import { createApp } from "./app";
-import { hideJob, noteWhy, openDb } from "./db";
+import { hideJob, noteWhy, openDb, saveRun } from "./db";
+import type { Run } from "../shared/run";
+import { fetchHistory } from "../web/runClient";
 import { createRuns, type Runs } from "./runs";
 import { SEARCH_QUERIES } from "./runPolicy";
 import { ended, freePort, JOB_SEARCH, REPO, setEnv, STAND_IN, tempDir, until } from "./runTestHelpers";
@@ -55,13 +57,52 @@ test("only a known type of run starts, only when runs are available, and only a 
 
 test("the run history is the runs that have ended, newest first, and none to begin with", async () => {
   const history = async () => (await app.request("/api/run/history", { headers: OWN })).json();
-  expect(await history()).toEqual({ runs: [] });
+  const none = { more: false, counts: { all: 0, attention: 0 }, lastFinished: {} };
+  expect(await history()).toEqual({ runs: [], ...none });
   await startRank();
-  expect(await history()).toEqual({ runs: [] });
+  expect(await history()).toEqual({ runs: [], ...none });
   await post("/api/run/stop");
   const { id, startedAt, endedAt } = await ended(runs);
-  expect(await history()).toEqual({ runs: [{ id, type: "rank", focus: null, status: "stopped", startedAt, endedAt, summary: null, problem: null, documents: null, refused: [], suggestions: [], changes: null, waited: 0, asked: false }] });
+  const run = { id, type: "rank", focus: null, status: "stopped", startedAt, endedAt, summary: null, problem: null, documents: null, refused: [], suggestions: [], changes: null, waited: 0, asked: false };
+  expect(await history()).toEqual({ runs: [run], ...none, counts: { all: 1, attention: 0 } });
+  // One run by its id, wherever it is in the history; none for an id that names no ended run.
+  expect(await (await app.request(`/api/run/history/${id}`, { headers: OWN })).json()).toEqual({ run });
+  expect(await (await app.request("/api/run/history/nope", { headers: OWN })).json()).toEqual({ run: null });
 }, 30_000);
+
+test("a read of the history that isn't one is refused with a plain sentence", async () => {
+  const refused = async (query: string) => {
+    const res = await app.request(`/api/run/history?${query}`, { headers: OWN });
+    return { status: res.status, body: await res.json() };
+  };
+  expect(await refused("limit=100")).toEqual({ status: 400, body: { problem: "That isn't a way to read the history." } });
+  expect(await refused("before=nope")).toEqual({ status: 400, body: { problem: "That run isn't in the history." } });
+});
+
+test("the page's read of the history sends its Type, Show and place, and attention reads the snapshot's jobs", async () => {
+  const restore = setEnv({ SNAPSHOT_PATH: join(REPO, "fixtures/posting-check-snapshot.json") });
+  try {
+    const saved = (id: string, minutes: number, change: Partial<Run> = {}) => {
+      const startedAt = new Date(Date.UTC(2026, 9, 3, 9) + minutes * 60_000).toISOString();
+      saveRun(db, { id, type: "scrape", focus: null, drafting: null, status: "failed", startedAt, endedAt: startedAt, step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null, suggestions: [], changes: null, waited: { ms: 0, since: null }, ...change });
+    };
+    const scored = (jobs: string[]) => ({ type: "rank" as const, status: "finished" as const, changes: { kind: "scored" as const, jobs, ruledOut: 0, nothingWaiting: false } });
+    saved("found", 1, { status: "finished" });
+    saved("s1", 2);
+    saved("checked", 3, scored(["j434bc92c9f58"]));
+    saved("unchecked", 4, scored(["jd9f33823ec3e"]));
+    saved("s2", 5);
+    saved("s3", 6);
+    const page = async (url: string) => app.request(url, { headers: OWN });
+    const ids = async (query: Parameters<typeof fetchHistory>[0]) => (await fetchHistory(query, page)).runs.map(({ id }) => id);
+    expect(await ids({ type: "scrape", show: "attention", before: "s3" })).toEqual(["s2", "s1"]);
+    const rank = await fetchHistory({ type: "rank", show: "attention" }, page);
+    expect(rank.runs.map(({ id }) => id)).toEqual(["unchecked"]);
+    expect(rank.counts).toEqual({ all: 2, attention: 1 });
+  } finally {
+    restore();
+  }
+});
 
 test("another website can't start or stop a run", async () => {
   const foreign: Record<string, string>[] = [{ Origin: "https://evil.example" }, {}, { Origin: "null" }, { Origin: "http://localhost:8080" }];

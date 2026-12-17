@@ -12,6 +12,7 @@ import { reportsBoxFrom } from "./reportText";
 import { Research } from "./Research";
 import { RunControls } from "./RunControls";
 import { RunHistory } from "./RunHistory";
+import { activityFiltersFrom } from "./activity";
 import { RunProvider, useRun } from "./RunContext";
 import { type ScreenKey, useHashRoute } from "./screens";
 import { FILTER_KEYS, useSessionState } from "./sessionState";
@@ -44,7 +45,7 @@ export function afterFetch(state: State, fetched: Fetched): State {
  * The screen for what GET /api/snapshot answered: the given screen of a loaded snapshot, or why the snapshot cannot be
  * used, with the run controls, since a run's export is how a missing or broken exported snapshot gets fixed.
  * It holds each screen's search and sort (the match list's search, work style, Show and sort, the applications' search
- * and sort, and the reports' question box; the overview and research have none), so they survive a visit to another screen: App renders
+ * and sort, the reports' question box, and Activity's Show and Type; the overview and research have none), so they survive a visit to another screen: App renders
  * it in the same place whatever the screen, so it stays mounted while the screen changes, by the nav or the browser's back and forward
  * buttons. Each screen's filters are also kept in sessionStorage, so they survive a reload of this tab; a stored value
  * that is not valid falls back to the default, field by field.
@@ -64,6 +65,7 @@ export function SnapshotScreen({
   const fromRun = useScoredRun(screen === "jobs" ? run : null);
   const [appFilters, setAppFilters] = useSessionState(FILTER_KEYS.applications, appFiltersFrom);
   const [reportsBox, setReportsBox] = useSessionState(FILTER_KEYS.reports, reportsBoxFrom);
+  const [runFilters, setRunFilters] = useSessionState(FILTER_KEYS.runs, activityFiltersFrom);
   if ("problem" in answer) {
     return (
       <Frame>
@@ -91,7 +93,7 @@ export function SnapshotScreen({
       body = <Reports snapshot={answer.snapshot} box={reportsBox} onBoxChange={setReportsBox} />;
       break;
     case "runs":
-      body = <RunHistory snapshot={answer.snapshot} hidden={answer.hidden} postingChecks={answer.postingChecks} />;
+      body = <RunHistory snapshot={answer.snapshot} hidden={answer.hidden} postingChecks={answer.postingChecks} filters={runFilters} onFiltersChange={setRunFilters} />;
       break;
     default:
       body = screen satisfies never;

@@ -285,8 +285,31 @@ export interface PastRun extends Pick<Run, "id" | "type" | "focus" | "startedAt"
   asked: boolean;
 }
 
-/** How many runs the history shows. */
+/** How many runs one read of the history gives, at most: Activity's first page, and each Show older activity. */
 export const HISTORY_LENGTH = 20;
+
+/**
+ * A read of the history: the runs of one type, or of any, all of them or only those that need attention
+ * (src/shared/attention.ts), after the run `before` names in the history's order, or from the newest.
+ */
+export interface HistoryQuery {
+  type: RunType | "any";
+  show: "all" | "attention";
+  before: string | null;
+}
+
+/**
+ * What GET /api/run/history answers: up to HISTORY_LENGTH runs, newest first; whether there are more after them; how
+ * many saved runs of the query's type there are in all and how many of those need attention, over every saved run, not
+ * only these; and when the latest finished run of each type started (lastFinishedOf), so the page judges attention as
+ * the server did.
+ */
+export interface HistoryAnswer {
+  runs: PastRun[];
+  more: boolean;
+  counts: { all: number; attention: number };
+  lastFinished: Partial<Record<RunType, string>>;
+}
 
 export interface RunAnswer {
   /** Why no run can start at all, or null when one can. */
