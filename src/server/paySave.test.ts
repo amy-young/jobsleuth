@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PAY_TARGETS, payProblem } from "../shared/profile";
+import { PAY_TARGETS } from "../shared/profile";
 import { BACKUPS } from "./folderWrites";
 import { NOT_LAID_OUT, payText, savePay } from "./paySave";
 import { readProfile } from "./profile";
@@ -47,15 +47,6 @@ test("equal figures are good pay, saved as floor, target and optimum", () => {
   expect(JSON.parse(file())).toEqual({ floor: 100, target: 100, optimum: 100 });
   expect(readProfile(folder).pay).toMatchObject({ problem: null, floor: 100, target: 100, optimum: 100 });
   expect(save("9999", "9999", "9999")).toEqual({ written: true });
-});
-
-test("the reader and the save hold pay to the same rule", () => {
-  expect(payProblem([90, 110, 130])).toBeNull();
-  expect(payProblem(["90", "110", "130"])).toBeNull();
-  expect(payProblem([0, 1, 2])).toBe(WHOLE);
-  expect(payProblem([90.5, 110, 130])).toBe(WHOLE);
-  expect(payProblem([10_000, 10_000, 10_000])).toBe(WHOLE);
-  expect(payProblem([120, 110, 130])).toBe(ORDER);
 });
 
 test("only the three numbers change: other keys, nested ones, spacing, Windows line endings and no final newline stay", () => {

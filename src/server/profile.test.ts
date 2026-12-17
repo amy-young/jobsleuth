@@ -156,7 +156,7 @@ test("a file too large, or a folder where a file should be, isn't read", () => {
 });
 
 test("pay is whole thousands going from lowest to highest, or none of it is shown", () => {
-  for (const text of ["not json", "null", "[]", '{"floor":90,"target":110}', '{"floor":90.5,"target":110,"optimum":130}', '{"floor":0,"target":1,"optimum":2}', '{"floor":120,"target":110,"optimum":130}', '{"floor":"90","target":110,"optimum":130}']) {
+  for (const text of ["not json", "null", "[]", '{"floor":90,"target":110}', '{"floor":90.5,"target":110,"optimum":130}', '{"floor":0,"target":1,"optimum":2}', '{"floor":120,"target":110,"optimum":130}', '{"floor":"90","target":110,"optimum":130}', '{"floor":10000,"target":10000,"optimum":10000}']) {
     write(PAY_TARGETS, text);
     expect(readProfile(folder).pay).toEqual({ file: PAY_TARGETS, problem: "notPay", floor: null, target: null, optimum: null, version: null });
   }

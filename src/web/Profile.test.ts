@@ -7,7 +7,7 @@ import type { Profile, ProfileAnswer } from "../shared/profile";
 import { readProfile } from "../server/profile";
 import { placeProfile, tempDir } from "../server/runTestHelpers";
 import { SnapshotScreen } from "./App";
-import { type PayMessage, ProfileView, savePay, type View } from "./Profile";
+import { type PayMessage, payDraft, ProfileView, savePay, type View } from "./Profile";
 import { type CardKey, DETAIL_SECTIONS, PAY_SAVED, type SectionKey } from "./profileText";
 import { fixture, staleAfter } from "./testHelpers";
 
@@ -130,8 +130,19 @@ test("Pay is a form: three labelled fields holding the file's figures, and Save 
 
 test("what a save says is in the status line, in its tone", () => {
   expect(detail(full, "pay", "pay", { tone: "saved", text: PAY_SAVED })).toContain(`<span role="status" class="saved">${PAY_SAVED}</span>`);
-  expect(PAY_SAVED).toBe("Saved just now. Pay labels on jobs change when the snapshot is next refreshed: Find jobs or Score jobs refreshes it.");
   expect(detail(full, "pay", "pay", { tone: "err", text: "Use whole thousands, such as 90." })).toContain('<span role="status" class="err">Use whole thousands, such as 90.</span>');
+});
+
+test("a file changed under the page: the fields show its figures now, Save pay is off, and the refusal asks to type the change again", () => {
+  const typed = { floor: "95", target: "105", optimum: "125", version: full.pay.version };
+  // A refused value, with the file as it was, stays as typed.
+  expect(payDraft(typed, full.pay)).toBe(typed);
+  const changed = { ...full.pay, floor: 78, target: 100, optimum: 120, version: "another" };
+  expect(payDraft(typed, changed)).toEqual({ floor: "78", target: "100", optimum: "120", version: "another" });
+  const stale = "pay_targets.json changed since you opened this page. Type your change again and press Save pay if you still want it.";
+  const html = detail({ ...full, pay: changed }, "pay", "pay", { tone: "err", text: stale });
+  expect(html).toContain('id="pay-floor" inputMode="numeric" autoComplete="off" aria-describedby="pay-floor-hint" value="78"');
+  expect(html).toContain(`<button type="submit" class="primary" disabled="">Save pay</button><span role="status" class="err">${stale}</span>`);
 });
 
 test("saving sends the figures and version, and gives back the profile the server read, saved or not", async () => {

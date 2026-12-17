@@ -328,8 +328,14 @@ function Detail({ at, skills, profile, targets, pay: controls }: { at: SectionKe
   }
 }
 
-type PayDraft = Record<(typeof PAY_FIELDS)[number]["key"], string> & { version: string | null };
+export type PayDraft = Record<(typeof PAY_FIELDS)[number]["key"], string> & { version: string | null };
 const draftOf = (pay: PayRead): PayDraft => ({ floor: String(pay.floor), target: String(pay.target), optimum: String(pay.optimum), version: pay.version });
+/**
+ * What the fields hold once the server has answered: as typed while the file is the version they were typed against (a
+ * refused value stays, to be put right); the file's figures once it is another version (after a save, or when it
+ * changed under the page, which the status line then asks to type again).
+ */
+export const payDraft = (draft: PayDraft, pay: PayRead): PayDraft => (draft.version === pay.version ? draft : draftOf(pay));
 
 /**
  * Minimum, target and ideal, as typed, and Save pay, which is off until one differs from the file. The server's
@@ -339,7 +345,8 @@ const draftOf = (pay: PayRead): PayDraft => ({ floor: String(pay.floor), target:
 function PayForm({ pay, targets, controls }: { pay: PayRead; targets: Targets; controls: PayControls }) {
   const [draft, setDraft] = useState(() => draftOf(pay));
   const [saving, setSaving] = useState(false);
-  if (draft.version !== pay.version) setDraft(draftOf(pay));
+  const next = payDraft(draft, pay);
+  if (next !== draft) setDraft(next);
   const { before, after } = moneyAround(targets);
   const changed = PAY_FIELDS.some(({ key }) => draft[key] !== String(pay[key]));
   const submit = async (e: FormEvent) => {

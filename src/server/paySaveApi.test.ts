@@ -5,7 +5,7 @@ import type { Database } from "bun:sqlite";
 import { PAY_TARGETS, type PaySave } from "../shared/profile";
 import { createApp } from "./app";
 import { openDb } from "./db";
-import { STALE } from "./folderWrites";
+import { PAY_STALE } from "./paySave";
 import { readProfile } from "./profile";
 import { createRuns, type Runs } from "./runs";
 import { ended, JOB_SEARCH, placeProfile, setEnv, STAND_IN, tempDir, until } from "./runTestHelpers";
@@ -75,7 +75,7 @@ test("a wrong value, or a body that isn't the form's, is refused and nothing is 
 test("a file changed since the page read it isn't overwritten: the answer shows what it holds now", async () => {
   const version = readProfile(folder).pay.version!;
   writeFileSync(join(folder, PAY_TARGETS), '{ "floor": 70, "target": 80, "optimum": 95 }\n');
-  expect(await put(body({ version }))).toEqual({ status: 409, said: { unavailable: null, profile: now(), saved: false, problem: STALE(PAY_TARGETS) } });
+  expect(await put(body({ version }))).toEqual({ status: 409, said: { unavailable: null, profile: now(), saved: false, problem: PAY_STALE } });
   expect(file()).toBe('{ "floor": 70, "target": 80, "optimum": 95 }\n');
 });
 

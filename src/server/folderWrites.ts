@@ -14,7 +14,8 @@ export const WRITABLE_FILES: readonly string[] = [PAY_TARGETS];
 /** Where the dated copies go, inside JobSleuth's own data folder. */
 export const BACKUPS = "backups";
 
-export const STALE = (file: string) => `${file} changed since this page read it. It now says what's shown here. Save again if you still want your change.`;
+/** The file changed since the page read it; the form that saves it says what to do next. */
+export const STALE = (file: string) => `${file} changed since you opened this page.`;
 const NOT_WRITTEN = (file: string) => `JobSleuth couldn't save ${file}. It is as it was.`;
 
 /** The file system calls a write makes, so a test can make one fail. */

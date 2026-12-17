@@ -1,5 +1,5 @@
 import { PAY_TARGETS, payProblem, type PaySave } from "../shared/profile";
-import { writeFolderFile } from "./folderWrites";
+import { STALE, writeFolderFile } from "./folderWrites";
 
 // Saving pay from My profile into pay_targets.json: the three figures, checked by the one pay rule (payProblem), and
 // written by the one writer (writeFolderFile), which changes only their three numbers in the file's own text.
@@ -7,6 +7,9 @@ import { writeFolderFile } from "./folderWrites";
 /** The keys AI Job Search reads pay from, in the order the page names them: Minimum, Target and Ideal. */
 const PAY_KEYS = ["floor", "target", "optimum"] as const;
 type Pay = Record<(typeof PAY_KEYS)[number], number>;
+
+/** A stale save: the page shows the file's figures now, so the owner types the change again. */
+export const PAY_STALE = `${STALE(PAY_TARGETS)} It now holds the figures shown here. Type your change again and press Save pay if you still want it.`;
 
 export const NOT_LAID_OUT = `${PAY_TARGETS} isn't laid out in a way JobSleuth can change safely. Change it with Claude or in a text editor.`;
 
@@ -75,5 +78,6 @@ export function savePay(folder: string, body: PaySave): { written: true } | { pr
   const problem = payProblem(fields);
   if (problem !== null) return { problem };
   const [floor, target, optimum] = fields.map(Number) as [number, number, number];
-  return writeFolderFile(folder, PAY_TARGETS, body.version, (raw) => payText(raw, { floor, target, optimum }));
+  const saved = writeFolderFile(folder, PAY_TARGETS, body.version, (raw) => payText(raw, { floor, target, optimum }));
+  return "stale" in saved ? { problem: PAY_STALE, stale: true } : saved;
 }
