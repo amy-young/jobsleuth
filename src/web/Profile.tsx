@@ -1,8 +1,10 @@
 import { type FormEvent, Fragment, type ReactNode, useEffect, useState } from "react";
-import type { PayRead, PaySave, PaySaved, Profile as ProfileData, ProfileAnswer, SectionRead } from "../shared/profile";
+import { AVOID_LISTS, type AvoidList, type AvoidSave, MAX_ENTRY, type PayRead, type PaySave, type Profile as ProfileData, type ProfileAnswer, type ProfileSaved, type SectionRead } from "../shared/profile";
 import type { Snapshot } from "../shared/snapshot";
 import { moneyAround } from "./pay";
 import {
+  ADD_ENTRY,
+  ADD_PLACEHOLDERS,
   AREAS_NOTE,
   boldRuns,
   card,
@@ -13,6 +15,8 @@ import {
   CHIP_WORDS,
   DETAIL_SECTIONS,
   DOCUMENTS_NAME,
+  ENTRY_ADDED,
+  ENTRY_REMOVED,
   NO_PARTS,
   NONE_LISTED,
   PAY_FIELDS,
@@ -20,6 +24,7 @@ import {
   PAY_SAVED,
   partBlocks,
   problemText,
+  REMOVE_ENTRY,
   SAVE_PAY,
   type SectionKey,
   skillsPart,
@@ -29,7 +34,8 @@ import {
 import { ask, NOT_ANSWERING } from "./runClient";
 
 // My profile: what the job search runs on now, read from the job-search folder (GET /api/profile). Pay is saved here
-// (PUT /api/profile/pay); nothing else is changed. Cards first; each opens one detail section, beside the list of
+// (PUT /api/profile/pay), and entries added to and removed from the two avoid lists (PUT /api/profile/avoid); nothing
+// else is changed. Cards first; each opens one detail section, beside the list of
 // sections, with a way back to the cards. Every string from the files is React text, never markup: parts keep their
 // line breaks as plain text.
 
@@ -39,27 +45,37 @@ type Loaded = { answer: ProfileAnswer } | { problem: string } | null;
 export type View = { at: null } | { at: SectionKey; from: CardKey };
 /**
  * Where focus goes after the view changes: the open section's heading, or the button of the card it came from; or,
- * once a pay save is answered, the Minimum field.
+ * once a save is answered, the Minimum field or the list's Add field.
  */
-type Focus = { to: "section" } | { to: "card"; card: CardKey } | { to: "pay" } | null;
-/** What the Pay section says about the last save, in its status line. */
-export type PayMessage = { tone: "saved" | "err"; text: string } | null;
-/** The Pay section's form: what it last said, saving, and that the owner typed again (which clears what it said). */
-export interface PayControls {
-  message: PayMessage;
-  onSave: (body: PaySave) => Promise<void>;
+type Focus = { to: "section" } | { to: "card"; card: CardKey } | { to: "pay" } | { to: "list"; list: AvoidList } | null;
+/** What a form says about its last save, in its status line. */
+export type SaveMessage = { tone: "saved" | "err"; text: string } | null;
+/** A form that saves: what it last said, saving (whether it saved), and that the owner typed again (which clears what it said). */
+export interface SaveControls<Body> {
+  message: SaveMessage;
+  onSave: (body: Body) => Promise<boolean>;
   onEdit: () => void;
 }
+export type PayControls = SaveControls<PaySave>;
+/** Each avoid list's form. */
+export type ListControls = Record<AvoidList, SaveControls<AvoidSave>>;
+/** Every form's last message, by what it saves. */
+type Messages = Record<"pay" | AvoidList, SaveMessage>;
 
 export const fetchProfile = (fetchFn: typeof fetch = fetch) => ask<ProfileAnswer>(fetchFn, "/api/profile");
 
 /**
- * Saves pay: whether it saved, or why not, and the profile as the folder now holds it, which the server sends with a
- * refusal too (a stale file, a value it won't take, a run going), so the page shows what is there.
+ * Saves a form (`path` under /api/profile): whether it saved, or why not, and the profile as the folder now holds it,
+ * which the server sends with a refusal too (a stale file, a value it won't take, a run going), so the page shows what
+ * is there.
  */
-export async function savePay(body: PaySave, fetchFn: typeof fetch = fetch): Promise<{ saved: boolean; problem: string | null; answer: ProfileAnswer | null }> {
-  const res = await fetchFn("/api/profile/pay", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
-  const said = (await res?.json().catch(() => null)) as Partial<PaySaved> | null;
+export async function saveProfile(
+  path: "pay" | "avoid",
+  body: PaySave | AvoidSave,
+  fetchFn: typeof fetch = fetch,
+): Promise<{ saved: boolean; problem: string | null; answer: ProfileAnswer | null }> {
+  const res = await fetchFn(`/api/profile/${path}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+  const said = (await res?.json().catch(() => null)) as Partial<ProfileSaved> | null;
   const answer = said?.profile ? { unavailable: said.unavailable ?? null, profile: said.profile } : null;
   if (res?.ok && said?.saved === true) return { saved: true, problem: null, answer };
   return { saved: false, problem: typeof said?.problem === "string" ? said.problem : NOT_ANSWERING, answer };
@@ -69,7 +85,7 @@ export function Profile({ targets }: { targets: Targets }) {
   const [loaded, setLoaded] = useState<Loaded>(null);
   const [view, setView] = useState<View>({ at: null });
   const [focus, setFocus] = useState<Focus>(null);
-  const [payMessage, setPayMessage] = useState<PayMessage>(null);
+  const [messages, setMessages] = useState<Messages>({ pay: null, skip: null, rolesAndPay: null });
   useEffect(() => {
     let current = true;
     fetchProfile().then(
@@ -82,7 +98,8 @@ export function Profile({ targets }: { targets: Targets }) {
   }, []);
   useEffect(() => {
     if (focus === null) return;
-    const target = focus.to === "section" ? "#profile-section" : focus.to === "pay" ? "#pay-floor" : `.profile [data-card="${focus.card}"]`;
+    const target =
+      focus.to === "section" ? "#profile-section" : focus.to === "pay" ? "#pay-floor" : focus.to === "list" ? `#add-${focus.list}` : `.profile [data-card="${focus.card}"]`;
     document.querySelector<HTMLElement>(target)?.focus();
     setFocus(null);
   }, [focus]);
@@ -94,17 +111,23 @@ export function Profile({ targets }: { targets: Targets }) {
     if (view.at !== null) setFocus({ to: "card", card: view.from });
     setView({ at: null });
   };
-  const pay: PayControls = {
-    message: payMessage,
+  /** A form's controls: each answer shows the profile the server read, says what happened, and moves focus to the form. */
+  const controls = <Body,>(key: keyof Messages, path: "pay" | "avoid", savedText: (body: Body) => string, then: Focus): SaveControls<Body> => ({
+    message: messages[key],
     onSave: async (body) => {
-      const { saved, problem, answer } = await savePay(body);
+      const { saved, problem, answer } = await saveProfile(path, body as PaySave | AvoidSave);
       if (answer) setLoaded({ answer });
-      setPayMessage(saved ? { tone: "saved", text: PAY_SAVED } : { tone: "err", text: problem ?? NOT_ANSWERING });
-      setFocus({ to: "pay" });
+      const message: SaveMessage = saved ? { tone: "saved", text: savedText(body) } : { tone: "err", text: problem ?? NOT_ANSWERING };
+      setMessages((all) => ({ ...all, [key]: message }));
+      setFocus(then);
+      return saved;
     },
-    onEdit: () => setPayMessage(null),
-  };
-  return <ProfileView loaded={loaded} targets={targets} view={view} onOpen={open} onBack={back} pay={pay} />;
+    onEdit: () => setMessages((all) => (all[key] === null ? all : { ...all, [key]: null })),
+  });
+  const pay = controls<PaySave>("pay", "pay", () => PAY_SAVED, { to: "pay" });
+  const said = (body: AvoidSave) => (body.add === undefined ? ENTRY_REMOVED : ENTRY_ADDED);
+  const lists = Object.fromEntries(AVOID_LISTS.map((list) => [list, controls<AvoidSave>(list, "avoid", said, { to: "list", list })])) as ListControls;
+  return <ProfileView loaded={loaded} targets={targets} view={view} onOpen={open} onBack={back} pay={pay} lists={lists} />;
 }
 
 export function ProfileView({
@@ -114,6 +137,7 @@ export function ProfileView({
   onOpen,
   onBack,
   pay,
+  lists,
 }: {
   loaded: Loaded;
   targets: Targets;
@@ -121,6 +145,7 @@ export function ProfileView({
   onOpen: (at: SectionKey, from: CardKey) => void;
   onBack: () => void;
   pay: PayControls;
+  lists: ListControls;
 }) {
   if (loaded === null) return <p role="status">Loading…</p>;
   if ("problem" in loaded) return <p role="alert">Could not load your profile: {loaded.problem}</p>;
@@ -155,7 +180,7 @@ export function ProfileView({
                   </p>
                 </div>
               </div>
-              <Detail at={view.at} skills={view.from === "skills"} profile={profile} targets={targets} pay={pay} />
+              <Detail at={view.at} skills={view.from === "skills"} profile={profile} targets={targets} pay={pay} lists={lists} />
             </section>
           </div>
         </>
@@ -211,8 +236,11 @@ function Marked({ text }: { text: string }) {
 /** A heading inside a profile part, one level under the part's file (`h3`): `###` is `h4`, deeper ones `h5` and `h6`. */
 const PART_HEADINGS = { 3: "h4", 4: "h5", 5: "h6", 6: "h6" } as const;
 
-/** A section's problem, or its template note, then its other lines as a muted note, then its entries, or that it lists none. */
-function SectionLines({ read, chips = [] }: { read: SectionRead; chips?: (ReactNode | null)[] }) {
+/**
+ * A section's problem, or its template note, then its other lines as a muted note, then its entries, each with what
+ * goes after it (a chip, a Remove), or that it lists none.
+ */
+function SectionLines({ read, after = [] }: { read: SectionRead; after?: (ReactNode | null)[] }) {
   if (read.problem) return <Note>{problemText(read.problem, read.file, read.heading)}</Note>;
   return (
     <>
@@ -231,7 +259,7 @@ function SectionLines({ read, chips = [] }: { read: SectionRead; chips?: (ReactN
               <span>
                 <Marked text={line.text} />
               </span>
-              {chips[i]}
+              {after[i]}
             </li>
           ))}
         </ul>
@@ -240,7 +268,21 @@ function SectionLines({ read, chips = [] }: { read: SectionRead; chips?: (ReactN
   );
 }
 
-function Detail({ at, skills, profile, targets, pay: controls }: { at: SectionKey; skills: boolean; profile: ProfileData; targets: Targets; pay: PayControls }) {
+function Detail({
+  at,
+  skills,
+  profile,
+  targets,
+  pay: controls,
+  lists,
+}: {
+  at: SectionKey;
+  skills: boolean;
+  profile: ProfileData;
+  targets: Targets;
+  pay: PayControls;
+  lists: ListControls;
+}) {
   switch (at) {
     case "pay": {
       const { pay } = profile;
@@ -250,7 +292,7 @@ function Detail({ at, skills, profile, targets, pay: controls }: { at: SectionKe
     case "location": {
       const { location } = profile;
       const chips = location.lines.map(({ chip }) => chip && <span className={`pill ${CHIP_WORDS[chip].tone}`}>{CHIP_WORDS[chip].text}</span>);
-      return <SectionLines read={location} chips={chips} />;
+      return <SectionLines read={location} after={chips} />;
     }
     case "careerAreas": {
       const { careerAreas: areas } = profile;
@@ -272,12 +314,7 @@ function Detail({ at, skills, profile, targets, pay: controls }: { at: SectionKe
       );
     }
     case "exclusions":
-      return [profile.skip, profile.rolesAndPay].map((read) => (
-        <div key={read.heading}>
-          <h3>{read.heading}</h3>
-          <SectionLines read={read} />
-        </div>
-      ));
+      return AVOID_LISTS.map((list) => <AvoidListForm key={list} list={list} read={profile[list]} controls={lists[list]} />);
     case "profile": {
       const open = skills ? skillsPart(profile.profile) : null;
       return profile.profile.map((file) => (
@@ -389,11 +426,81 @@ function PayForm({ pay, targets, controls }: { pay: PayRead; targets: Targets; c
         <button type="submit" className="primary" disabled={!changed || saving}>
           {SAVE_PAY}
         </button>
-        <span role="status" className={controls.message?.tone}>
-          {controls.message?.text}
-        </span>
+        <Status message={controls.message} />
       </div>
     </form>
+  );
+}
+
+/** A form's status line, which screen readers announce. */
+const Status = ({ message }: { message: SaveMessage }) => (
+  <span role="status" className={message?.tone}>
+    {message?.text}
+  </span>
+);
+
+/**
+ * One avoid list: its entries, each with Remove, then an Add field. A section that isn't there, or is there twice,
+ * gets its note only. The server's entryProblem is the only rule: nothing is checked here. What is typed stays until
+ * it is saved, so a refused entry can be put right or sent again.
+ */
+function AvoidListForm({ list, read, controls }: { list: AvoidList; read: SectionRead; controls: SaveControls<AvoidSave> }) {
+  const [typed, setTyped] = useState("");
+  const [saving, setSaving] = useState(false);
+  const heading = <h3>{read.heading}</h3>;
+  const { version } = read;
+  if (read.problem || version === null)
+    return (
+      <div>
+        {heading}
+        <SectionLines read={read} />
+      </div>
+    );
+  const send = async (change: { add: string } | { remove: number }) => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      if ((await controls.onSave({ list, version, ...change })) && "add" in change) setTyped("");
+    } finally {
+      setSaving(false);
+    }
+  };
+  const removes = read.lines.map((line, i) => (
+    <button type="button" className="remove" aria-label={`${REMOVE_ENTRY} ${line.text}`} disabled={saving} onClick={() => send({ remove: i })}>
+      {REMOVE_ENTRY}
+    </button>
+  ));
+  return (
+    <div>
+      {heading}
+      <SectionLines read={read} after={removes} />
+      <form
+        className="add"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send({ add: typed });
+        }}
+      >
+        <input
+          id={`add-${list}`}
+          aria-label={`${ADD_ENTRY} to ${read.heading}`}
+          maxLength={MAX_ENTRY}
+          autoComplete="off"
+          placeholder={ADD_PLACEHOLDERS[list]}
+          value={typed}
+          onChange={(e) => {
+            setTyped(e.target.value);
+            controls.onEdit();
+          }}
+        />
+        <button type="submit" className="secondary" disabled={saving}>
+          {ADD_ENTRY}
+        </button>
+      </form>
+      <div className="row">
+        <Status message={controls.message} />
+      </div>
+    </div>
   );
 }
 

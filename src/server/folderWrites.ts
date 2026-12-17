@@ -3,13 +3,17 @@ import { copyFileSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node
 import { basename, dirname, join } from "node:path";
 import { PAY_TARGETS } from "../shared/profile";
 import { dataDir } from "./db";
-import { readFolderRaw } from "./runPolicy";
+import { readFolderRaw, SEARCH_QUERIES } from "./runPolicy";
 
-// The only function that writes into the job-search folder (engineering.md, "Writing job-search files"). A later form
-// save adds its file to WRITABLE_FILES and brings its own edit; it never writes another way.
+// The only function that writes into the job-search folder (engineering.md, "Writing job-search files"). Each form
+// save names its file in WRITABLE_FILES and brings its own edit, which owns what in the file it changes (paySave.ts,
+// avoidLists.ts); none writes another way.
 
-/** The files JobSleuth itself may change, each at its place in the job-search folder, as written here. */
-export const WRITABLE_FILES: readonly string[] = [PAY_TARGETS];
+/**
+ * The files JobSleuth itself may change, each at its place in the job-search folder, as written here: pay, and the
+ * search rules whose two avoid lists My profile changes.
+ */
+export const WRITABLE_FILES: readonly string[] = [PAY_TARGETS, SEARCH_QUERIES];
 
 /** Where the dated copies go, inside JobSleuth's own data folder. */
 export const BACKUPS = "backups";
@@ -29,7 +33,8 @@ const FS: WriteIo = { copyFileSync, writeFileSync, renameSync };
 /**
  * Changes one of WRITABLE_FILES in `folder`, only when it is there, really inside the folder (readFolderRaw's guard),
  * and still the `version` the page read: `edit` gets its raw text and gives the whole new text, or why not. Before the
- * change, a dated copy of the file as it was goes to `backups/` in JobSleuth's data folder. The new text goes to a
+ * change, a dated copy of the file as it was goes to `backups/` in JobSleuth's data folder, named by the time and the
+ * file's path with `-` for each `/`. The new text goes to a
  * temporary file beside it, which then replaces it, so a failed write leaves the file whole. Never creates a file.
  */
 export function writeFolderFile(
@@ -49,8 +54,8 @@ export function writeFolderFile(
   try {
     const backups = join(dataDir(), BACKUPS);
     mkdirSync(backups, { recursive: true });
-    // No colons in the name, which Windows doesn't allow.
-    io.copyFileSync(read.real, join(backups, `${new Date().toISOString().replaceAll(":", "-")}-${file}`));
+    // No colons in the name, which Windows doesn't allow, and no folders: the copy is straight inside backups/.
+    io.copyFileSync(read.real, join(backups, `${new Date().toISOString().replaceAll(":", "-")}-${file.replaceAll("/", "-")}`));
     io.writeFileSync(temp, next, { encoding: "utf8", flag: "wx" });
     // Checked again just before the file is replaced: the same file, as it was.
     const now = readFolderRaw(folder, file);

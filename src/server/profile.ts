@@ -19,7 +19,7 @@ import { parseJobTypes, QUERY_CATEGORIES } from "./jobTypes";
 import { BEHAVIORAL_PROFILE, CANDIDATE_PROFILE, caseless, findSection, locate, readFolderFile, RULE_PLACES, SEARCH_QUERIES, sectionsOf, WRITING_STYLE } from "./runPolicy";
 
 // What My profile shows: the job-search folder as it is now, read each time. Read-only: nothing in this file writes
-// (saving pay is paySave.ts's), and every file is read through readFolderFile's guard. The files' own words are passed
+// (saving pay is paySave.ts's, the avoid lists avoidLists.ts's), and every file is read through readFolderFile's guard. The files' own words are passed
 // on as they are; the only rules of its own are which location line gets a chip (locationChip), what is setup's
 // template text (TEMPLATE_TEXT) and what each profile part is used for (usedFor).
 
@@ -110,23 +110,29 @@ function readPay(folder: string): PayRead {
 const LIST_ITEM = /^(?:[-*]|\d+\.)\s+/;
 
 /**
+ * Whether a line of a section is one of its entries (a list item), the one rule of it: the n-th entry the page shows is
+ * the n-th such line, which is what a Remove names (avoidLists.ts).
+ */
+export const isEntry = (line: string) => LIST_ITEM.test(line.trim());
+
+/**
  * A section's non-blank lines, trimmed: its list items, with their marker taken off and nothing else changed, and its
  * other lines as notes.
  */
 function linesOf(body: string): Pick<SectionRead, "notes" | "lines" | "template"> {
   const all = body.split("\n").map((line) => line.trim()).filter((line) => line !== "");
-  const lines = all.filter((line) => LIST_ITEM.test(line)).map((line) => line.replace(LIST_ITEM, "")).map((text) => ({ text, template: TEMPLATE_TEXT.test(text) }));
-  const notes = all.filter((line) => !LIST_ITEM.test(line));
+  const lines = all.filter(isEntry).map((line) => line.replace(LIST_ITEM, "")).map((text) => ({ text, template: TEMPLATE_TEXT.test(text) }));
+  const notes = all.filter((line) => !isEntry(line));
   return { notes, lines, template: lines.some((line) => line.template) || notes.some((note) => TEMPLATE_TEXT.test(note)) };
 }
 
 function readSection(queries: Read, place: keyof typeof SECTION_NAMES & RulePlace): SectionRead {
   const { file, heading } = RULE_PLACES[place];
-  const none = { file, heading: SECTION_NAMES[place], template: false, notes: [], lines: [] };
+  const none = { file, heading: SECTION_NAMES[place], template: false, notes: [], lines: [], version: null };
   if ("problem" in queries) return { ...none, problem: queries.problem };
   const section = findSection(queries.text, heading);
   if (!section) return { ...none, problem: "noSection" };
-  return { ...none, problem: null, ...linesOf(queries.text.slice(section.bodyStart, section.end)) };
+  return { ...none, problem: null, ...linesOf(queries.text.slice(section.bodyStart, section.end)), version: queries.version };
 }
 
 function readCareerAreas(queries: Read): CareerAreas {

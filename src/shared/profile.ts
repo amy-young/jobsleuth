@@ -30,6 +30,8 @@ export interface SectionRead<Line extends ProfileLine = ProfileLine> {
   /** The section's lines that aren't list items, trimmed, in order. */
   notes: string[];
   lines: Line[];
+  /** The version of its file as read (readFolderRaw), which a save sends back; null when the section wasn't found. */
+  version: string | null;
 }
 
 export type LocationRead = SectionRead<ProfileLine & { chip: LocationChip | null }>;
@@ -65,8 +67,26 @@ export interface PaySave {
   version: string;
 }
 
-/** PUT /api/profile/pay's answer: the profile as the folder holds it now, and whether it saved or why not. */
-export interface PaySaved extends ProfileAnswer {
+/** The sections of search-queries.md My profile changes, by their Profile and RULE_PLACES key: the one list of them. */
+export const AVOID_LISTS = ["skip", "rolesAndPay"] as const;
+export type AvoidList = (typeof AVOID_LISTS)[number];
+
+/** The most characters an entry added to an avoid list may have. */
+export const MAX_ENTRY = 200;
+
+/**
+ * PUT /api/profile/avoid: one list's change, against the version of search-queries.md the page read: an entry to add,
+ * as typed, or the place of one to remove among the entries the page shows (SectionRead.lines). Exactly one of the two.
+ */
+export interface AvoidSave {
+  list: AvoidList;
+  version: string;
+  add?: string;
+  remove?: number;
+}
+
+/** A save's answer (PUT /api/profile/pay or /avoid): the profile as the folder holds it now, and whether it saved or why not. */
+export interface ProfileSaved extends ProfileAnswer {
   saved: boolean;
   problem: string | null;
 }

@@ -1,5 +1,5 @@
 import { localDate } from "../shared/localDate";
-import { type DocumentsRead, type FileProblem, type LocationChip, MAX_FILE_BYTES, type Profile, type ProfileFileRead, type ProfilePart, type UsedFor } from "../shared/profile";
+import { type AvoidList, type DocumentsRead, type FileProblem, type LocationChip, MAX_FILE_BYTES, type Profile, type ProfileFileRead, type ProfilePart, type UsedFor } from "../shared/profile";
 import { RUN_TYPES } from "../shared/run";
 import type { Snapshot } from "../shared/snapshot";
 import { formatSnapshotDate } from "./formatSnapshotDate";
@@ -63,6 +63,18 @@ export const SAVE_PAY = "Save pay";
  * says which runs do.
  */
 export const PAY_SAVED = `Saved just now. Pay labels on jobs change when the snapshot is next refreshed: ${RUN_TYPES.scrape.name} or ${RUN_TYPES.rank.name} refreshes it.`;
+
+/** The avoid lists' forms: Add and Remove, each field's example, and what a save says. */
+export const ADD_ENTRY = "Add";
+export const REMOVE_ENTRY = "Remove";
+export const ADD_PLACEHOLDERS: Record<AvoidList, string> = {
+  skip: "Company name, and why if you like",
+  rolesAndPay: "For example: commission-only roles",
+};
+/** A list change reaches searches and scores at their next run, which read the file itself (RULE_PLACES). */
+const NEXT_RUN = `${RUN_TYPES.scrape.name} and ${RUN_TYPES.rank.name} use the list as it is now from their next run.`;
+export const ENTRY_ADDED = `Saved just now. ${NEXT_RUN}`;
+export const ENTRY_REMOVED = `Removed. ${NEXT_RUN}`;
 
 export const TEMPLATE_NOTE = "Still holds setup's template text, such as [YOUR_CITY]. Run setup to fill it in.";
 export const NONE_LISTED = "None listed";

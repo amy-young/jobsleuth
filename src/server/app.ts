@@ -4,13 +4,14 @@ import { DOCUMENT_KINDS, isDocumentKind } from "../shared/documents";
 import { HIDE_REASONS, isHideReason, isOfferedWhy, WHY_WORDS_MAX } from "../shared/hidden";
 import { cleanLine, type HistoryAnswer, isRunType, type JobTypesAnswer, MAX_ANSWER, MAX_FOCUS, RUN_TYPES } from "../shared/run";
 import { postingLink } from "../shared/safeLink";
-import type { PaySave, PaySaved, ProfileAnswer } from "../shared/profile";
+import { AVOID_LISTS, type AvoidSave, type PaySave, type ProfileAnswer, type ProfileSaved } from "../shared/profile";
 import { type Job, uncheckedJobs } from "../shared/snapshot";
 import { hideJob, noteWhy, pastRuns, putBackJob, recordEvent, runDocument, runIndex } from "./db";
 import { historyPage, historyQuery, NOT_IN_HISTORY } from "./history";
 import { checkDocument, findDocument, type Found } from "./documents";
 import { snapshotAnswer } from "./hiddenJobs";
 import { readJobTypes } from "./jobTypes";
+import { saveAvoidList } from "./avoidLists";
 import { savePay } from "./paySave";
 import { readProfile } from "./profile";
 import { rememberInput } from "./remember";
@@ -112,26 +113,41 @@ export function createApp(
   });
   // The owner's job types, for Find jobs' focus box: read now, from the one file jobTypes.ts reads, and never written.
   app.get("/api/job-types", (c) => c.json({ types: readJobTypes(jobSearchDir()) } satisfies JobTypesAnswer));
-  // My profile: what the job search uses now, read from the folder each time (profile.ts). Only pay is changed here.
+  // My profile: what the job search uses now, read from the folder each time (profile.ts). Pay and the two avoid lists
+  // are changed here.
   app.get("/api/profile", (c) => {
     const folder = jobSearchDir();
     return c.json({ unavailable: needsFolder(), profile: folder ? readProfile(folder) : null } satisfies ProfileAnswer);
   });
-  // Saves pay into pay_targets.json (paySave.ts). Every answer that got as far as the folder carries the profile as it
-  // is now, so the page shows what the file holds. From the body on, all of it is synchronous: no run starts between
-  // the check that nothing is going (a run may be changing the same file) and the file being replaced.
-  app.put("/api/profile/pay", async (c) => {
-    const body = (await c.req.json().catch(() => null)) as Partial<Record<keyof PaySave, unknown>> | null;
+  // A save into the job-search folder from My profile, once its body is checked. Every answer that got as far as the
+  // folder carries the profile as it is now, so the page shows what the file holds. All of it is synchronous: no run
+  // starts between the check that nothing is going (a run may be changing the same file) and the file being replaced.
+  const saveToFolder = (c: Context, again: string, save: (folder: string) => { written: true } | { problem: string; stale?: true }) => {
     const folder = jobSearchDir();
     if (folder === null) return c.json({ problem: needsFolder() }, 400);
-    const fields = [body?.floor, body?.target, body?.optimum, body?.version];
-    if (!fields.every((field) => typeof field === "string")) return c.json({ problem: "Send minimum, target and ideal pay as text." }, 400);
-    const answer = (saved: boolean, problem: string | null) => ({ unavailable: null, profile: readProfile(folder), saved, problem }) satisfies PaySaved;
+    const answer = (saved: boolean, problem: string | null) => ({ unavailable: null, profile: readProfile(folder), saved, problem }) satisfies ProfileSaved;
     const busy = work.busy();
-    if (busy !== null) return c.json(answer(false, `${busy} Save pay again once it has finished.`), 409);
-    const saved = savePay(folder, body as PaySave);
+    if (busy !== null) return c.json(answer(false, `${busy} ${again}`), 409);
+    const saved = save(folder);
     if ("written" in saved) return c.json(answer(true, null));
     return c.json(answer(false, saved.problem), saved.stale ? 409 : 400);
+  };
+  // Saves pay into pay_targets.json (paySave.ts).
+  app.put("/api/profile/pay", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as Partial<Record<keyof PaySave, unknown>> | null;
+    const fields = [body?.floor, body?.target, body?.optimum, body?.version];
+    if (!fields.every((field) => typeof field === "string")) return c.json({ problem: "Send minimum, target and ideal pay as text." }, 400);
+    return saveToFolder(c, "Save pay again once it has finished.", (folder) => savePay(folder, body as PaySave));
+  });
+  // Adds an entry to, or removes one from, Companies to skip or Roles and pay to avoid in search-queries.md (avoidLists.ts).
+  app.put("/api/profile/avoid", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as Partial<Record<keyof AvoidSave, unknown>> | null;
+    const list = AVOID_LISTS.find((name) => name === body?.list);
+    const add = typeof body?.add === "string";
+    const remove = Number.isInteger(body?.remove) && (body!.remove as number) >= 0;
+    const one = add ? body?.remove === undefined : remove && body?.add === undefined;
+    if (list === undefined || typeof body?.version !== "string" || !one) return c.json({ problem: "Send one list, its version, and one entry to add or remove." }, 400);
+    return saveToFolder(c, "Add or remove again once it has finished.", (folder) => saveAvoidList(folder, body as AvoidSave));
   });
   // The one run. Its state is the server's, so the page only ever asks for it. Every refusal is `{ problem }`.
   app.get("/api/run", (c) => c.json(runs.answer()));

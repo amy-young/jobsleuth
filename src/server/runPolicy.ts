@@ -517,7 +517,7 @@ function ruleChange(input: Record<string, unknown>, file: string, id: string, fo
 const HEADING_LINE = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|=+[ \t]*$|-+[ \t]*$)/m;
 
 /** Text with Windows line endings made `\n`, as the rule files are compared and their sections found. */
-const fold = (text: string) => text.replaceAll("\r\n", "\n");
+export const fold = (text: string) => text.replaceAll("\r\n", "\n");
 
 /**
  * Where a section is in a file's text, its line endings folded (fold): its heading line (`##` to `####`) whose text, trimmed and without a closing run

@@ -504,6 +504,12 @@ dialog::backdrop{background:#11132a88}
 .profile .ls>li{display:flex;gap:14px;justify-content:space-between;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
 .profile .ls>li:last-child{border-bottom:0}
 .profile .ls .pill{flex:none;font-weight:600}
+/* An avoid list (AvoidListForm): Remove beside each entry, then the Add field and its button, as the reference has them. */
+.profile .ls>li:has(.remove){align-items:center}
+.profile .ls .remove{color:var(--accent);font-weight:600;min-height:44px;padding:0 6px;flex:none}
+.profile .add{display:flex;gap:8px;margin-top:8px}
+.profile .add input{flex:1;min-width:0;width:100%;border:1px solid var(--muted);border-radius:8px;background:var(--panel);color:inherit;font:inherit;padding:10px 12px}
+.profile .add .secondary{min-height:44px}
 .profile .areas{margin:0 0 10px;padding-left:24px}
 .profile .areas li{margin:6px 0}
 .profile .sec h3{margin-top:18px}
