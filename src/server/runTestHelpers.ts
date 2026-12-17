@@ -1,8 +1,11 @@
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { isGoing } from "../shared/run";
+import { PAY_TARGETS } from "../shared/profile";
+import { PROFILE_PART_FILES } from "./profile";
+import { SEARCH_QUERIES } from "./runPolicy";
 import type { Runs } from "./runs";
 
 // Shared by the run tests only; nothing in the app imports this.
@@ -85,3 +88,16 @@ export function isAlive(pid: number): boolean {
 
 /** Waits for every one of these processes to end, within the 10 seconds Stop and closing JobSleuth are given. */
 export const allEnd = (pids: number[]) => until(`processes ${pids.join(", ")} end`, () => !pids.some(isAlive));
+
+/**
+ * Copies one of fixtures/profile's folders (`full`, `blank`, `hostile`) into `folder`, each file at its real place in a
+ * job-search folder. A file the fixture doesn't have is left out.
+ */
+export function placeProfile(name: string, folder: string): void {
+  for (const at of [PAY_TARGETS, SEARCH_QUERIES, ...PROFILE_PART_FILES]) {
+    const from = join(REPO, "fixtures/profile", name, at.split("/").at(-1)!);
+    if (!existsSync(from)) continue;
+    mkdirSync(dirname(join(folder, at)), { recursive: true });
+    cpSync(from, join(folder, at));
+  }
+}

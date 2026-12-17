@@ -6,6 +6,8 @@ import { readFolderFile, SEARCH_QUERIES } from "./runPolicy";
 
 /** `### Priority <number>: <name>`, with an optional closing run of `#`. A heading without a number isn't a job type. */
 const PRIORITY = /^###\s+Priority\s+(\d+)\s*:\s*(.*?)(?:\s+#+)?\s*$/i;
+/** The text of the `##` heading the job types are under. */
+export const QUERY_CATEGORIES = /^query categories$/i;
 /** A name setup hasn't filled in yet, such as `[YOUR_PRIMARY_ROLE_TYPE]`. */
 const PLACEHOLDER = /^\[[^\]]*\]$/;
 
@@ -18,7 +20,7 @@ const PLACEHOLDER = /^\[[^\]]*\]$/;
  */
 export function parseJobTypes(text: string): JobType[] {
   const lines = text.split(/\r?\n/).map((line) => line.trim());
-  const start = lines.findIndex((line) => /^##\s+Query Categories\s*$/i.test(line));
+  const start = lines.findIndex((line) => QUERY_CATEGORIES.test(/^##\s+(.*)$/.exec(line)?.[1]!.trim() ?? ""));
   if (start === -1) return [];
   const found: (JobType & { priority: number })[] = [];
   for (const line of lines.slice(start + 1)) {

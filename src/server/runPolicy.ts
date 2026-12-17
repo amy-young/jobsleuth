@@ -31,9 +31,11 @@ export const SEARCH_QUERIES = ".claude/skills/job-scraper/search-queries.md";
  * Not code, so not never: changed only by an Edit the owner approved, in an Apply run (`profileChange`). They sit
  * inside the framework's folder, and are checked before it.
  */
+export const CANDIDATE_PROFILE = ".claude/skills/job-application-assistant/01-candidate-profile.md";
+export const BEHAVIORAL_PROFILE = ".claude/skills/job-application-assistant/02-behavioral-profile.md";
 export const PROFILE_FILES = [
-  ".claude/skills/job-application-assistant/01-candidate-profile.md",
-  ".claude/skills/job-application-assistant/02-behavioral-profile.md",
+  CANDIDATE_PROFILE,
+  BEHAVIORAL_PROFILE,
   ".claude/skills/job-application-assistant/07-interview-prep.md",
   SEARCH_QUERIES,
 ];
@@ -43,6 +45,8 @@ export const RECORD_FOLDERS = [DOCUMENTS, "cv", "cover_letters"];
  * file: outside a Remember run it is AI Job Search's own, never changed.
  */
 export const JOB_EVALUATION = ".claude/skills/job-application-assistant/04-job-evaluation.md";
+/** How the owner writes, which drafting follows; My profile shows it. Not one of PROFILE_FILES: no run changes it. */
+export const WRITING_STYLE = ".claude/skills/job-application-assistant/03-writing-style.md";
 
 /**
  * The only places a Remember run may read, and change by Edits the owner approves one at a time (`decideRemember`):
@@ -545,6 +549,24 @@ export function findSection(text: string, heading: RegExp): { headingStart: numb
 
 /** A markdown heading line's level, `#` to `######`; 0 for any other line. The one rule of what a heading is. */
 const headingLevel = (line: string) => /^ {0,3}(#{1,6})(?:[ \t]|$)/.exec(line)?.[1]!.length ?? 0;
+
+/**
+ * The `##` parts of a file's text, line endings folded: each heading's text (trimmed, without a closing run of `#`) and
+ * its body as written, blank lines at its ends taken off, up to the next `#` or `##` heading or the end. Text before the
+ * first `##` is no part, and neither is a `##` with no text.
+ */
+export function sectionsOf(text: string): { heading: string; body: string }[] {
+  const parts: { heading: string; lines: string[] }[] = [];
+  for (const line of text.split("\n")) {
+    const level = headingLevel(line);
+    // A `#` heading ends the part before it and starts none (its heading is empty, so it is dropped below).
+    if (level === 1 || level === 2) parts.push({ heading: level === 1 ? "" : line.trim().replace(/^##\s*/, "").replace(/(?:\s+#+)?$/, ""), lines: [] });
+    else parts.at(-1)?.lines.push(line);
+  }
+  return parts
+    .filter(({ heading }) => heading !== "")
+    .map(({ heading, lines }) => ({ heading, body: lines.join("\n").replace(/^(?:[ \t]*\n)+/, "").trimEnd() }));
+}
 
 /**
  * A file inside `folder` as it is now: its text, line endings folded; or why not: nothing there ("missing"), not a

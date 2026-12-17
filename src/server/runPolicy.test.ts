@@ -17,6 +17,7 @@ import {
   RECORD_FOLDERS,
   RULE_PLACES,
   SEARCH_QUERIES,
+  sectionsOf,
   TRACKER,
 } from "./runPolicy";
 import { JOB_SEARCH, REPO, tempDir } from "./runTestHelpers";
@@ -785,4 +786,12 @@ test("outside a Remember run, 04-job-evaluation.md is AI Job Search's own and ne
     const decision = inRules("Edit", edit("- Unpaid trial work", "- Unpaid trial work\n- More", JOB_EVALUATION), run);
     expect(decision).toMatchObject({ verdict: "deny", reason: "never" });
   }
+});
+
+test("a file's parts are its `##` headings, each up to the next `#` or `##`, bodies as written", () => {
+  const text = "Before any part\n## One ##\n\n- a\n### Inner\n  b  \n\n# Title\nnot in a part\n##\nno heading\n## Two\n";
+  expect(sectionsOf(text)).toEqual([
+    { heading: "One", body: "- a\n### Inner\n  b" },
+    { heading: "Two", body: "" },
+  ]);
 });

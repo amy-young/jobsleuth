@@ -4,18 +4,20 @@ import { DOCUMENT_KINDS, isDocumentKind } from "../shared/documents";
 import { HIDE_REASONS, isHideReason, isOfferedWhy, WHY_WORDS_MAX } from "../shared/hidden";
 import { cleanLine, type HistoryAnswer, isRunType, type JobTypesAnswer, MAX_ANSWER, MAX_FOCUS, RUN_TYPES } from "../shared/run";
 import { postingLink } from "../shared/safeLink";
+import type { ProfileAnswer } from "../shared/profile";
 import { type Job, uncheckedJobs } from "../shared/snapshot";
 import { hideJob, noteWhy, pastRuns, putBackJob, recordEvent, runDocument, runIndex } from "./db";
 import { historyPage, historyQuery, NOT_IN_HISTORY } from "./history";
 import { checkDocument, findDocument, type Found } from "./documents";
 import { snapshotAnswer } from "./hiddenJobs";
 import { readJobTypes } from "./jobTypes";
+import { readProfile } from "./profile";
 import { rememberInput } from "./remember";
 import { ownPageOnly } from "./ownPage";
 import { createClosedCheck } from "./closedCheck";
 import { createPostingChecks } from "./postingChecks";
 import { createRuns } from "./runs";
-import { jobSearchDir, loadSnapshot } from "./snapshot";
+import { jobSearchDir, loadSnapshot, needsFolder } from "./snapshot";
 import { createWork } from "./work";
 
 /** Every document answer: a PDF only ever shows as one, and only JobSleuth's own page may embed it. */
@@ -109,6 +111,11 @@ export function createApp(
   });
   // The owner's job types, for Find jobs' focus box: read now, from the one file jobTypes.ts reads, and never written.
   app.get("/api/job-types", (c) => c.json({ types: readJobTypes(jobSearchDir()) } satisfies JobTypesAnswer));
+  // My profile: what the job search uses now, read from the folder each time (profile.ts), and never written.
+  app.get("/api/profile", (c) => {
+    const folder = jobSearchDir();
+    return c.json({ unavailable: needsFolder(), profile: folder ? readProfile(folder) : null } satisfies ProfileAnswer);
+  });
   // The one run. Its state is the server's, so the page only ever asks for it. Every refusal is `{ problem }`.
   app.get("/api/run", (c) => c.json(runs.answer()));
   app.post("/api/run", async (c) => {
