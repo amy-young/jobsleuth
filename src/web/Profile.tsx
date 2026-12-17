@@ -61,6 +61,8 @@ export type PayControls = SaveControls<PaySave>;
 export type ListControls = Record<AvoidList, SaveControls<AvoidSave>>;
 /** Every form's last message, by what it saves. */
 type Messages = Record<"pay" | AvoidList, SaveMessage>;
+/** No form has said anything: so it starts, and so it is again whenever another section, or the cards, open. */
+const NO_MESSAGES: Messages = { pay: null, skip: null, rolesAndPay: null };
 
 export const fetchProfile = (fetchFn: typeof fetch = fetch) => ask<ProfileAnswer>(fetchFn, "/api/profile");
 
@@ -85,7 +87,7 @@ export function Profile({ targets }: { targets: Targets }) {
   const [loaded, setLoaded] = useState<Loaded>(null);
   const [view, setView] = useState<View>({ at: null });
   const [focus, setFocus] = useState<Focus>(null);
-  const [messages, setMessages] = useState<Messages>({ pay: null, skip: null, rolesAndPay: null });
+  const [messages, setMessages] = useState<Messages>(NO_MESSAGES);
   useEffect(() => {
     let current = true;
     fetchProfile().then(
@@ -105,11 +107,13 @@ export function Profile({ targets }: { targets: Targets }) {
   }, [focus]);
   const open = (at: SectionKey, from: CardKey) => {
     setView({ at, from });
+    setMessages(NO_MESSAGES);
     setFocus({ to: "section" });
   };
   const back = () => {
     if (view.at !== null) setFocus({ to: "card", card: view.from });
     setView({ at: null });
+    setMessages(NO_MESSAGES);
   };
   /** A form's controls: each answer shows the profile the server read, says what happened, and moves focus to the form. */
   const controls = <Body,>(key: keyof Messages, path: "pay" | "avoid", savedText: (body: Body) => string, then: Focus): SaveControls<Body> => ({

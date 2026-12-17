@@ -106,8 +106,8 @@ function readPay(folder: string): PayRead {
   return { file: PAY_TARGETS, problem: null, floor: floor as number, target: target as number, optimum: optimum as number, version: read.version };
 }
 
-/** A list item's marker: `- `, `* ` or `1. `. */
-const LIST_ITEM = /^(?:[-*]|\d+\.)\s+/;
+/** A list item's marker: `- `, `* ` or `1. `, or one of them alone on its line (an empty item). */
+const LIST_ITEM = /^(?:[-*]|\d+\.)(?:\s+|$)/;
 
 /**
  * Whether a line of a section is one of its entries (a list item), the one rule of it: the n-th entry the page shows is
@@ -116,12 +116,18 @@ const LIST_ITEM = /^(?:[-*]|\d+\.)\s+/;
 export const isEntry = (line: string) => LIST_ITEM.test(line.trim());
 
 /**
+ * An entry's text: the line trimmed, with one list marker taken off and nothing else changed. The reader shows it, and
+ * the writer takes it from what the owner typed, so a typed `- Acme` is saved as `- Acme`, not `- - Acme`.
+ */
+export const entryText = (line: string) => line.trim().replace(LIST_ITEM, "");
+
+/**
  * A section's non-blank lines, trimmed: its list items, with their marker taken off and nothing else changed, and its
  * other lines as notes.
  */
 function linesOf(body: string): Pick<SectionRead, "notes" | "lines" | "template"> {
   const all = body.split("\n").map((line) => line.trim()).filter((line) => line !== "");
-  const lines = all.filter(isEntry).map((line) => line.replace(LIST_ITEM, "")).map((text) => ({ text, template: TEMPLATE_TEXT.test(text) }));
+  const lines = all.filter(isEntry).map(entryText).map((text) => ({ text, template: TEMPLATE_TEXT.test(text) }));
   const notes = all.filter((line) => !isEntry(line));
   return { notes, lines, template: lines.some((line) => line.template) || notes.some((note) => TEMPLATE_TEXT.test(note)) };
 }

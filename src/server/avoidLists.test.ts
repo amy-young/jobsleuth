@@ -56,6 +56,14 @@ test("an entry goes after the list's last entry, and nothing else in the file ch
   }
 });
 
+test("a list marker typed before the entry, as the instruction sentence asks, is not written twice", () => {
+  for (const typed of ["- Acme", "* Acme", "1. Acme"]) {
+    put(FULL);
+    expect({ typed, said: add("skip", typed) }).toEqual({ typed, said: { written: true } });
+    expect({ typed, file: file() }).toEqual({ typed, file: FULL.replace("- Brightwater Recruiting\n", "- Brightwater Recruiting\n- Acme\n") });
+  }
+});
+
 test("the first entry goes after AI Job Search's instruction sentence, one blank line between, the sentence as it was", () => {
   for (const [name, eol] of ENDINGS) {
     put(eol(BLANK));
@@ -130,6 +138,11 @@ test("an entry is one line of plain text, at most MAX_ENTRY characters, that can
     ["", ONE_LINE],
     ["   ", ONE_LINE],
     ["x".repeat(MAX_ENTRY + 1), ONE_LINE],
+    // One list marker typed before it is taken off first, so what is left is checked.
+    ["- # Acme", NO_HEADING],
+    ["-", ONE_LINE],
+    ["1.", ONE_LINE],
+    ["- \n Acme", ONE_LINE],
   ] as const) {
     expect({ bad, said: entryProblem(bad) }).toEqual({ bad, said: problem });
     expect({ bad, said: add("skip", bad) }).toEqual({ bad, said: { problem } });

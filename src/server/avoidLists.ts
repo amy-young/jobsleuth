@@ -1,11 +1,11 @@
 import { AVOID_LISTS, type AvoidList, type AvoidSave, MAX_ENTRY } from "../shared/profile";
 import { STALE, type WriteIo, writeFolderFile } from "./folderWrites";
-import { isEntry } from "./profile";
+import { entryText, isEntry } from "./profile";
 import { findSection, fold, RULE_PLACES, SEARCH_QUERIES } from "./runPolicy";
 
 // Adding and removing an entry of Companies to skip or Roles and pay to avoid from My profile: one line at a time, in
 // search-queries.md's own text, written by the one writer (writeFolderFile). Where each section is is RULE_PLACES' and
-// findSection's; what an entry is, profile.ts's isEntry. Every other line stays as it was, its line ending too.
+// findSection's; what an entry is and its text, profile.ts's isEntry and entryText. Every other line stays as it was, its line ending too.
 
 /** The section's name, as the page shows it. */
 const NAMES: Record<AvoidList, string> = { skip: "Companies to skip", rolesAndPay: "Roles and pay to avoid" };
@@ -24,12 +24,13 @@ export const AVOID_STALE = `${STALE(SEARCH_QUERIES)} It now holds the lists show
 const NOT_PLAIN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
 /**
- * What's wrong with an entry to add, its spaces at the ends taken off; null when it is good. The one rule of what an
- * entry may be: one line of plain text, at most MAX_ENTRY characters, that can't start a heading.
+ * What's wrong with an entry to add, as typed; null when it is good. The one rule of what an entry may be: one line of
+ * plain text, at most MAX_ENTRY characters once its spaces at the ends and one list marker are taken off (entryText),
+ * that can't start a heading.
  */
 export function entryProblem(text: string): string | null {
-  const entry = text.trim();
-  if (entry === "" || entry.length > MAX_ENTRY || NOT_PLAIN.test(entry)) return ONE_LINE;
+  const entry = entryText(text);
+  if (NOT_PLAIN.test(text.trim()) || entry === "" || entry.length > MAX_ENTRY) return ONE_LINE;
   return entry.startsWith("#") ? NO_HEADING : null;
 }
 
@@ -51,7 +52,7 @@ export function listText(raw: string, list: AvoidList, change: { add: string } |
   const entries = body.filter((i) => isEntry(text(lines[i]!)));
   const eol = ending(lines[heading]!) || (raw.includes("\r\n") ? "\r\n" : "\n");
   if ("add" in change) {
-    const entry = `- ${change.add.trim()}${eol}`;
+    const entry = `- ${entryText(change.add)}${eol}`;
     const last = entries.at(-1) ?? body.filter((i) => text(lines[i]!).trim() !== "").at(-1) ?? heading;
     if (ending(lines[last]!) === "") lines[last] += eol;
     lines.splice(last + 1, 0, ...(entries.length > 0 ? [entry] : [eol, entry]));
