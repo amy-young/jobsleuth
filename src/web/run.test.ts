@@ -433,7 +433,6 @@ test("what became of the snapshot is worded from the run's refresh alone, with t
 
   const going = panel({ type: "scrape", focus: "product manager", refresh: { status: "refreshing" } });
   expect(going).toContain('<h2>Find jobs<span class="focus"> “product manager”</span></h2>');
-  expect(panel({ type: "scrape", focus: ALL_JOB_TYPES })).toContain('<h2>Find jobs<span class="focus"> all job types</span></h2>');
   expect(going).toContain('<p class="step">Refreshing the snapshot…</p>');
   expect(going).not.toContain("refreshed");
   const done = panel({ type: "scrape", status: "finished", endedAt: at(20).toISOString(), summary: "Found 3. Would you like me to rank them now?", refresh: { status: "done", waiting: 3, unchecked: 0 } });

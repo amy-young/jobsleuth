@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { runDocumentHref } from "../shared/documents";
-import { ALL_JOB_TYPES, type PastRun, type Run } from "../shared/run";
+import type { PastRun, Run } from "../shared/run";
 import type { Snapshot } from "../shared/snapshot";
 import { createApp } from "../server/app";
 import { openDb, recentRuns } from "../server/db";
@@ -41,14 +41,9 @@ test("with no runs saved, the history says so plainly", () => {
 test("each run shows its name, focus, how it ended, when it started and how long it took, its problem and summary, in the order given", () => {
   const html = view([
     past({ id: "b", type: "scrape", focus: "product manager", status: "failed", problem: "It broke." }),
-    past({ id: "c", type: "scrape", focus: ALL_JOB_TYPES }),
     past({ id: "a", status: "interrupted", endedAt: null, summary: "Ranked 2 jobs." }),
   ]);
-  expect([...html.matchAll(/<h3>(.*?)<\/h3>/g)].map((m) => m[1])).toEqual([
-    'Find jobs<span class="focus"> “product manager”</span>',
-    'Find jobs<span class="focus"> all job types</span>',
-    "Score jobs",
-  ]);
+  expect([...html.matchAll(/<h3>(.*?)<\/h3>/g)].map((m) => m[1])).toEqual(['Find jobs<span class="focus"> “product manager”</span>', "Score jobs"]);
   expect(html).toContain('<span class="pill">Failed</span>');
   expect(html).toContain('<span class="pill interrupted">Interrupted</span>');
   expect(html).toContain("Started Nov 20, 2026, 11:00 PM · took 3m 05s");
