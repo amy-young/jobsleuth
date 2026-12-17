@@ -421,9 +421,17 @@ export const historyHeading = "Newest first";
 /** What adds the next page of Activity's runs under the rows. */
 export const SHOW_OLDER = "Show older activity";
 
-/** What Activity says under the rows once every run is shown: how far back the history goes, by the oldest one's local day. */
-export const endText = (oldest: string) =>
-  `That's everything, back to ${new Intl.DateTimeFormat("en-US", { dateStyle: "long" }).format(new Date(oldest))}.`;
+/**
+ * What Activity says under the rows once every run is shown. With All and Any, how far back the history goes, by the
+ * oldest run's local day: "That's everything, back to October 3, 2026."; under a choice, which runs these are, since the
+ * oldest of them isn't where the history starts: "That's every run that needs your attention.", "That's every Remember
+ * run." or "That's every Find jobs run that needs your attention.".
+ */
+export function endText({ show, type }: { show: "all" | "attention"; type: RunType | "any" }, oldest: string): string {
+  if (show === "all" && type === "any") return `That's everything, back to ${new Intl.DateTimeFormat("en-US", { dateStyle: "long" }).format(new Date(oldest))}.`;
+  const runs = type === "any" ? "run" : `${RUN_TYPES[type].name} run`;
+  return `That's every ${runs}${show === "attention" ? " that needs your attention" : ""}.`;
+}
 
 /** What goes back from Activity's Show and Type to every run. */
 export const ALL_RUNS = "Show all runs";

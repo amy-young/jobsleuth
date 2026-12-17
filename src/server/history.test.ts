@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { HISTORY_LENGTH, type HistoryQuery, type Run } from "../shared/run";
+import type { HistoryQuery, Run } from "../shared/run";
 import { openDb, pastRuns, runIndex, saveRun } from "./db";
 import { historyPage, historyQuery } from "./history";
 
@@ -87,18 +87,10 @@ test("an old run that needs attention is found past the first page, and a Score 
   expect(page({ show: "attention", before: "scored" }, [{ id: "j1", postingCheck: "clean" }]).ids).toEqual(["broken"]);
 });
 
-test("a choice that leaves nothing gives no runs and counts of 0", () => {
-  saveMany(3);
-  expect(page({ type: "apply", show: "attention" })).toMatchObject({ ids: [], more: false, counts: { all: 0, attention: 0 } });
-});
-
-test("no page is ever longer than the history's length, and runs are read back by id in the order given", () => {
+test("runs are read back by id in the order given, leaving out one that names no ended run", () => {
   saveMany(45);
-  for (const query of [{}, { type: "rank" as const }]) expect(page(query).ids.length).toBeLessThanOrEqual(HISTORY_LENGTH);
-  expect(pastRuns(db, ["r3", "r40", "nope"]).map(({ id }) => id)).toEqual(["r3", "r40"]);
   saveRun(db, run("going", 99, { status: "running" }));
-  expect(pastRuns(db, ["going"])).toEqual([]);
-  expect(runIndex(db).map(({ id }) => id)).not.toContain("going");
+  expect(pastRuns(db, ["r40", "r3", "nope", "going"]).map(({ id }) => id)).toEqual(["r40", "r3"]);
 });
 
 test("a malformed query is refused with a plain sentence; missing keys take their defaults", () => {

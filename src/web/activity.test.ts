@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { HistoryAnswer, PastRun, Run } from "../shared/run";
-import { activityFiltersFrom, type Loaded, mergeFresh, NO_ACTIVITY_FILTERS, showLive, TYPE_CHOICES, withLive, withOlder } from "./activity";
-import { activityEmptyText, endText } from "./runText";
+import { activityFiltersFrom, type Loaded, mergeFresh, NO_ACTIVITY_FILTERS, showLive, withLive, withOlder } from "./activity";
+import { endText } from "./runText";
 
 const savedTz = process.env.TZ;
 beforeAll(() => {
@@ -29,7 +29,6 @@ test("saved choices are read back field by field, an invalid one falling back to
   expect(activityFiltersFrom({ show: "Attention", type: "remember" })).toEqual({ show: "all", type: "remember" });
   expect(activityFiltersFrom({ show: "attention", type: "constructor" })).toEqual({ show: "attention", type: "any" });
   expect(activityFiltersFrom("attention")).toEqual(NO_ACTIVITY_FILTERS);
-  expect(TYPE_CHOICES.map(({ label }) => label)).toEqual(["Find jobs", "Score jobs", "Review fit and draft", "Remember"]);
 });
 
 test("a run that ends while 45 rows are loaded is added at the top, none dropped or repeated", () => {
@@ -73,12 +72,9 @@ test("the run going on now counts and shows where Show and Type let it through",
   expect(showLive(waiting, { show: "all", type: "apply" }, ctx)).toBe(false);
 });
 
-test("a choice that leaves nothing says why in a few words", () => {
-  expect(activityEmptyText({ show: "attention", type: "any" })).toBe("Nothing needs your attention.");
-  expect(activityEmptyText({ show: "all", type: "remember" })).toBe("No Remember runs yet.");
-  expect(activityEmptyText({ show: "attention", type: "scrape" })).toBe("No Find jobs runs need your attention.");
-});
-
-test("once everything is shown, the line says how far back the history goes, by the local day", () => {
-  expect(endText("2026-10-02T12:30:00.000Z")).toBe("That's everything, back to October 3, 2026.");
+test("once everything is shown, the line says how far back the history goes, or under a choice, which runs these are", () => {
+  expect(endText(NO_ACTIVITY_FILTERS, "2026-10-02T12:30:00.000Z")).toBe("That's everything, back to October 3, 2026.");
+  expect(endText({ show: "attention", type: "any" }, "2026-12-02T12:30:00.000Z")).toBe("That's every run that needs your attention.");
+  expect(endText({ show: "all", type: "remember" }, "2026-12-02T12:30:00.000Z")).toBe("That's every Remember run.");
+  expect(endText({ show: "attention", type: "scrape" }, "2026-12-02T12:30:00.000Z")).toBe("That's every Find jobs run that needs your attention.");
 });

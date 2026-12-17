@@ -128,6 +128,7 @@ export function RunHistoryView({
                   step={nextStep(run as PastRun, snapshot)}
                   checks={checks}
                   onOpen={onOpen}
+                  allRef={allRef}
                 />
               );
             })}
@@ -144,7 +145,7 @@ export function RunHistoryView({
       )}
       {runs && rows.length > 0 && !more && (
         <p className="historyend" tabIndex={-1}>
-          {endText(rows.at(-1)!.startedAt)}
+          {endText(filters, rows.at(-1)!.startedAt)}
         </p>
       )}
     </section>
@@ -217,6 +218,7 @@ function PastRunRow({
   step,
   checks,
   onOpen,
+  allRef,
 }: {
   run: PastRun;
   about: string | null;
@@ -225,14 +227,26 @@ function PastRunRow({
   step: NextStep;
   checks: CheckState;
   onOpen: (job: Job, from: HTMLElement) => void;
+  /** Activity's All button, where focus goes when this row leaves holding it and no row follows. */
+  allRef: RefObject<HTMLButtonElement>;
 }) {
   const [open, setOpen] = useState(false);
   const detailsId = useId();
   const toggleRef = useRef<HTMLButtonElement>(null);
+  const row = useRef<HTMLLIElement | null>(null);
+  // Stable, so React calls it with null only as the row is taken away (under Needs attention, once it needs none), while
+  // it is still on the page.
+  const rowRef = useCallback(
+    (el: HTMLLIElement | null) => {
+      if (el === null && row.current?.contains(document.activeElement)) keepFocusAfter(row.current, allRef);
+      row.current = el;
+    },
+    [allRef],
+  );
   const named = `${runName(run)}, ${runTimeText(run)}`;
   const steps = disallowedSteps(run.refused);
   return (
-    <li className="box pastrun" data-run={run.id}>
+    <li ref={rowRef} className="box pastrun" data-run={run.id}>
       <div className="rowhead">
         <button ref={toggleRef} type="button" className="rowtoggle" aria-expanded={open} aria-controls={detailsId} onClick={() => setOpen(!open)}>
           <span className="chev" aria-hidden="true">
@@ -274,6 +288,20 @@ function PastRunRow({
       </div>
     </li>
   );
+}
+
+/**
+ * Focus for a row leaving Activity while it holds focus, so it never falls to the page: once the rows have changed, the
+ * button of the first row that followed it and is still shown, else All.
+ */
+function keepFocusAfter(leaving: HTMLElement, allRef: RefObject<HTMLButtonElement>) {
+  const following = [...document.querySelectorAll<HTMLElement>(".history [data-run]")].filter(
+    (el) => leaving.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+  queueMicrotask(() => {
+    const next = following.find((el) => el.isConnected)?.querySelector<HTMLElement>(".rowtoggle");
+    (next ?? allRef.current)?.focus();
+  });
 }
 
 /**
