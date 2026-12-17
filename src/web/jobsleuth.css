@@ -398,7 +398,7 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .remembered .rulelines{list-style:circle}
 .remembered>ul>li{margin:4px 0}
 /* Activity (#runs): a muted line, then each local day's h2 over an ordered list of one .box per run. A row (.rowhead,
-   wrapping) is one button (.rowtoggle) holding a chevron and three lines: the run's name in bold and what it was about
+   wrapping) is one button (.rowtoggle) holding a chevron, in a square box so it stays inside the focus ring when turned, and three lines: the run's name in bold and what it was about
    muted, its chip (.pill, in the green, amber or grey pair, or the tint pair for a run going on) and a few words, then
    when in muted text; beside it, at most one .secondary button, which goes under the text at 480 px. Its details
    (.rowdetails) open under a line at the row's full width. Nothing here scrolls up or down inside itself; the column is
@@ -411,7 +411,7 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .rowtoggle,.rowtext{flex:1 1 280px;min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;row-gap:4px;padding:2px 0;text-align:left}
 .rowtext{grid-template-columns:minmax(0,1fr)}
 .rowtoggle>span:not(.chev){grid-column:2}
-.rowtoggle .chev{grid-row:1/4;align-self:start;width:1ch;text-align:center;color:var(--muted);font-size:20px;line-height:1.2}
+.rowtoggle .chev{grid-row:1/4;align-self:start;width:1.2em;height:1.2em;overflow:hidden;text-align:center;color:var(--muted);font-size:20px;line-height:1.2}
 .rowtoggle[aria-expanded=true] .chev{transform:rotate(90deg)}
 @media(prefers-reduced-motion:no-preference){.rowtoggle .chev{transition:transform .15s}}
 .rowname .focus{color:var(--muted)}
@@ -424,6 +424,22 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .rowdetails>.problem{margin:12px 0 0}
 .reporthead{margin:0 0 6px;font-size:15px}
 @media(max-width:480px){.rowtoggle{flex-basis:100%}}
+/* A row's next step: See the N jobs is a link styled as the .secondary button; Check them now or Score jobs sits in
+   .rowcheck with its reason or status beside and under it. A Score jobs run's details list the jobs it scored
+   (.scoredjobs), each an underlined accent text button that opens its details. */
+a.secondary{display:inline-block;text-decoration:none}
+.rowcheck{flex:0 1 auto;min-width:0}
+.rowcheck>.checknow{margin:0}
+.rowcheck [role=status] p,.rowcheck>[role=alert]{margin:6px 0 0}
+.scoredjobs{margin:12px 0 0}
+.scoredjobs h3{margin:0 0 6px;font-size:15px}
+.scoredjobs ol{margin:0;padding-left:1.4em}
+.scoredjobs li{margin:2px 0}
+.scoredjobs .clear{padding:2px 0;text-align:left;vertical-align:top;color:var(--accent);font-weight:600;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.scoredjobs>p{margin:6px 0 0}
+/* Job matches opened from a run: which run, and Show all jobs, in place of the search and sorts. */
+.fromrun{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin:0 0 18px}
+.fromrun>p{margin:0}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* The details dialog. Departs from the reference: it scrolls inside itself when long, long snapshot strings wrap
    instead of scrolling it sideways, the padding drops at 620 px so it fits a 390 px screen, and the section headings,

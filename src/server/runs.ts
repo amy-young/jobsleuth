@@ -30,6 +30,7 @@ import { uncheckedPostings, waitingToScore } from "../shared/snapshot";
 import { DRAIN_MS, eachLine, endKeeper, type Keeper, startKeeper } from "./keeper";
 import { EXPORTED_SNAPSHOT, jobSearchDir, needsFolder, readSnapshot, snapshotPath } from "./snapshot";
 import { createWork, type Work } from "./work";
+import { type Baseline, baselineOf, changesBetween } from "./runChanges";
 
 // The one run: what is going on, starting it and stopping it. It lives here in the server, so the page can be
 // reloaded or closed without touching it. Claude Code runs under a keeper (runKeeper.ts); once it has finished, the
@@ -102,6 +103,10 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
    * can arrive before the output says; a waiting run resumes it.
    */
   let session: string | null = saved?.session ?? null;
+  /** The snapshot before the run, for a type that counts what it changed (RUN_TYPES' tally); null when it couldn't be read. */
+  let baseline: Baseline | null = saved?.baseline ?? null;
+  /** When the first of the cards up now went up, in ms. */
+  let cardsSince = 0;
   /**
    * The owner's approval of a proposed change, for the Claude Code started with it, which may make that change once.
    * Never saved: a run that is closed while running is stopped, so nothing resumes it.
@@ -147,12 +152,15 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
       refresh: null,
       documents: null,
       suggestions: [],
+      changes: null,
+      waited: { ms: 0, since: null },
     };
     run = started;
     session = null;
     approved = null;
     unmade = false;
-    saveRun(db, started);
+    baseline = RUN_TYPES[type].tally ? baselineNow() : null;
+    saveRun(db, started, null, baseline);
     refusals.clear();
     ended = launch(started, line);
     return null;
@@ -196,6 +204,7 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
    * owner approved says so, whatever Claude wrote; a suggestion still waiting was never answered.
    */
   function finish(ending: Run, status: Outcome["status"], problem: string | null = null): void {
+    endWait(ending);
     if (status === "finished" && ending.type === "apply" && ending.drafting) ending.documents = draftedDocuments(folder, ending.drafting);
     dropApproval();
     mark(ending, "waiting", "unanswered");
@@ -260,10 +269,14 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
     if (going.status !== "running") return GONE;
     return new Promise<Reply>((resolve) => {
       const id = crypto.randomUUID();
+      if (going.asks.length === 0) cardsSince = Date.now();
       going.asks.push({ id, ...wanted(request.tool, request.input) });
       const settle = (reply: Reply) => {
         waiting.delete(id);
+        const up = going.asks.length;
         going.asks = going.asks.filter((ask) => ask.id !== id);
+        // The last card answered ends the wait the first began, so cards up together count once.
+        if (up > 0 && going.asks.length === 0) addWait(going, cardsSince, Date.now());
         resolve(reply);
       };
       waiting.set(id, { request, settle });
@@ -309,6 +322,8 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
     dropApproval();
     if (proposal && decision === "rule") going.suggestions.push({ change: proposal, outcome: "waiting" });
     settleAll("stopped");
+    // Saved with the run, so the wait counts across JobSleuth closing.
+    going.waited.since = new Date().toISOString();
     saveRun(db, going, session);
     endKeeper(claude);
     return claude.exited.then(() => GONE);
@@ -321,6 +336,7 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
     const choice = decision ? DECISIONS[decision] : null;
     if (choice && (answers.length !== 1 || (answers[0] !== choice.go && answers[0] !== choice.decline))) return `Choose ${choice.go} or ${choice.decline}.`;
     if (answers.length !== items.length) return "Answer each of Claude's questions once.";
+    endWait(going);
     const declined = choice !== null && answers[0] === choice.decline;
     const summary = declined ? choice.ended : null;
     if (summary !== null) {
@@ -405,16 +421,21 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
       going.refresh = { status: "failed", message: EXPORT_STOPPED };
       return stopped(exporter);
     }
-    going.refresh = exported(exporter.exitCode, lastError);
+    going.refresh = exported(going, exporter.exitCode, lastError);
     return FINISHED;
   }
 
-  /** What became of an export that ended by itself with this code. */
-  function exported(code: number | null, lastError: string): Refresh {
+  /**
+   * What became of an export that ended by itself with this code. Once it is usable, what the run changed is counted
+   * against the snapshot before it (changesBetween), for a type that counts and when that one could be read.
+   */
+  function exported(going: Run, code: number | null, lastError: string): Refresh {
     if (code !== 0) return { status: "failed", message: exportFailed(lastError) };
     const path = join(folder, EXPORTED_SNAPSHOT);
     const answer = readSnapshot(path, "own");
     if ("problem" in answer) return { status: "failed", message: exportUnusable(path, answer.problem) };
+    const { tally } = RUN_TYPES[going.type];
+    going.changes = tally && baseline ? changesBetween(tally, baseline, answer.snapshot) : null;
     const read = snapshotPath().path;
     if (resolve(read) !== resolve(path)) return { status: "elsewhere", message: exportedElsewhere(path, read) };
     return { status: "done", waiting: waitingToScore(answer.snapshot), unchecked: uncheckedPostings(pageSnapshot(answer, db).snapshot.jobs) };
@@ -442,6 +463,24 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
   }
 
   return { answer: () => ({ unavailable: unavailable(), run }), start, answerAsk, answerQuestion, stop, close };
+}
+
+/** The exported snapshot as it is now, as a run's baseline; null when it can't be read. */
+function baselineNow(): Baseline | null {
+  const answer = readSnapshot(join(jobSearchDir()!, EXPORTED_SNAPSHOT), "own");
+  return "problem" in answer ? null : baselineOf(answer.snapshot);
+}
+
+/** Adds the time from `from` to `to`, in ms, to what the run waited, unless that isn't known; a clock gone back adds nothing. */
+function addWait(run: Run, from: number, to: number): void {
+  if (run.waited.ms !== null) run.waited.ms += Math.max(0, to - from);
+}
+
+/** Ends the run's wait at a question, if it is at one, counting it up to now. */
+function endWait(run: Run): void {
+  if (run.waited.since === null) return;
+  addWait(run, Date.parse(run.waited.since), Date.now());
+  run.waited.since = null;
 }
 
 /**

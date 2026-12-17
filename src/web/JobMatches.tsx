@@ -1,6 +1,7 @@
-import { type MutableRefObject, type RefObject, useId, useRef, useState } from "react";
+import { type MutableRefObject, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { HIDE_REASONS, type HiddenJob } from "../shared/hidden";
+import type { PastRun } from "../shared/run";
 import type { LoadedSnapshot } from "../shared/snapshot";
 import {
   clearMatchFilters,
@@ -8,6 +9,7 @@ import {
   filtersActive,
   hasArrangements,
   type MatchFilters,
+  NO_FILTERS,
   noMatchesText,
   showCounts,
   SORTS,
@@ -22,7 +24,79 @@ import { ClosedCheck } from "./ClosedCheck";
 import { type Cards, focusTarget, MatchCards, type Opener } from "./MatchCards";
 import { NoMatchNotice } from "./NoMatchNotice";
 import { PostingCheck } from "./PostingCheck";
+import { fetchHistory } from "./runClient";
+import { ALL_JOBS, fromRunText, notListedText, RUN_GONE } from "./runText";
+import { screenHref } from "./screens";
 import { useSnapshotChange } from "./snapshotChange";
+
+/** The Score jobs run Job matches shows the jobs of: still being read, found, not among Activity's runs, or unreadable. */
+export type RunLookup = "loading" | { run: PastRun | null } | { problem: string };
+
+/** The run with this id among Activity's runs, when it is one that scored jobs; else null. */
+export const scoredRun = (runs: readonly PastRun[], id: string): PastRun | null =>
+  runs.find((run) => run.id === id && run.changes?.kind === "scored") ?? null;
+
+/**
+ * The Score jobs run a "#jobs/run/<id>" route names, from Activity's runs (GET /api/run/history): scoredRun's; null
+ * when the route names no run. Read again when the route names another.
+ */
+export function useScoredRun(id: string | null): RunLookup | null {
+  const [found, setFound] = useState<{ id: string; lookup: RunLookup } | null>(null);
+  useEffect(() => {
+    if (id === null) return;
+    let current = true;
+    fetchHistory().then(
+      (runs) => current && setFound({ id, lookup: { run: scoredRun(runs, id) } }),
+      (err: Error) => current && setFound({ id, lookup: { problem: err.message } }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [id]);
+  if (id === null) return null;
+  return found?.id === id ? found.lookup : "loading";
+}
+
+/**
+ * Over the jobs one Score jobs run scored, in place of the search and sorts: which run they are from, how many of them
+ * aren't shown (gone from the snapshot or hidden since), and Show all jobs; or why they can't be shown. Hook-free.
+ */
+export function FromRun({ lookup, shown, allRef }: { lookup: RunLookup; shown: number; allRef?: RefObject<HTMLAnchorElement> }) {
+  const all = (
+    <a ref={allRef} className="link" href={screenHref("jobs")}>
+      {ALL_JOBS}
+    </a>
+  );
+  if (lookup === "loading") return <p>Loading…</p>;
+  if ("problem" in lookup || lookup.run === null) {
+    return (
+      <div className="fromrun">
+        <p className="notice" role={"problem" in lookup ? "alert" : undefined}>
+          {"problem" in lookup ? `The run history couldn't be read. ${lookup.problem}` : RUN_GONE}
+        </p>
+        {all}
+      </div>
+    );
+  }
+  const { run } = lookup;
+  const total = run.changes?.kind === "scored" ? run.changes.jobs.length : 0;
+  return (
+    <div className="fromrun">
+      <p>
+        {fromRunText(run, total)}
+        {total > shown && ` ${notListedText(total - shown)}`}
+      </p>
+      {all}
+    </div>
+  );
+}
+
+/** The jobs a run scored that are on Job matches now: every match filter off, so each keeps its fit rank, Top match tag and fit order. */
+function runJobs(snapshot: LoadedSnapshot["snapshot"], lookup: RunLookup) {
+  if (lookup === "loading" || "problem" in lookup || lookup.run?.changes?.kind !== "scored") return [];
+  const ids = new Set(lookup.run.changes.jobs);
+  return filterAndSortJobs(snapshot, NO_FILTERS).filter(({ job }) => ids.has(job.id));
+}
 
 /** What the list says when it is empty: with Clear filters when the search, work style or Show emptied it. Hook-free. */
 export function NoMatches({
@@ -105,74 +179,83 @@ export function ShowRow({
 // its jobs and holds the run buttons. The cards and their details dialog are MatchCards; closing the dialog puts focus
 // back on the card for that job, or on the search box when a search has since hidden it.
 // Under the cards, when any job is hidden, "Hidden jobs (N)" opens the list of them (HiddenJobs).
+// Opened from a Score jobs run (See the N jobs on Activity, `fromRun`), the cards are exactly the jobs it scored that are
+// on Job matches now, and FromRun takes the place of the search, work style, sort and Show row, which keep their values.
 export function JobMatches({
   snapshot,
   hidden = [],
   postingChecks = [],
   filters,
   onFiltersChange,
-}: LoadedSnapshot & { filters: MatchFilters; onFiltersChange: (next: MatchFilters) => void }) {
+  fromRun = null,
+}: LoadedSnapshot & { filters: MatchFilters; onFiltersChange: (next: MatchFilters) => void; fromRun?: RunLookup | null }) {
   const searchRef = useRef<HTMLInputElement>(null);
+  const allRef = useRef<HTMLAnchorElement>(null);
+  // Where focus goes when what had it goes: the search box, or over a run's jobs, Show all jobs.
+  const fallback = fromRun ? allRef : searchRef;
   const cards: Cards = useRef(new Map());
   const opener: Opener = useRef(null);
   const set = (change: Partial<MatchFilters>) => onFiltersChange({ ...filters, ...change });
 
-  const shown = filterAndSortJobs(snapshot, filters);
+  const shown = fromRun ? runJobs(snapshot, fromRun) : filterAndSortJobs(snapshot, filters);
   const counts = workStyleCounts(snapshot.jobs, filters.query);
   const arranged = hasArrangements(snapshot.jobs);
   const note = workStyleNote(filters, arranged);
 
   return (
     <>
-      <PostingCheck jobs={snapshot.jobs} onOpen={(job, from) => opener.current?.(job, from)} fallbackFocus={searchRef} />
+      <PostingCheck jobs={snapshot.jobs} onOpen={(job, from) => opener.current?.(job, from)} fallbackFocus={fallback} />
       <ClosedCheck jobs={snapshot.jobs} onOpen={(job, from) => opener.current?.(job, from)} />
-      <div className="controls">
-        <label className="search">
-          <span>Filter this list</span>
-          <input
-            ref={searchRef}
-            type="search"
-            placeholder="Job title, company or location"
-            value={filters.query}
-            onChange={(e) => set({ query: e.target.value })}
-            autoComplete="off"
-          />
-        </label>
-        <fieldset className="workstyle" aria-describedby={note ? "workstyle-note" : undefined}>
-          <legend>Work style</legend>
-          {WORK_STYLES.map(({ key, label }) => (
-            <label key={key}>
-              <input
-                type="radio"
-                name="workstyle"
-                value={key}
-                checked={filters.workStyle === key}
-                onChange={() => set({ workStyle: key })}
-              />
-              {label} <span className="count">({counts[key]})</span>
-            </label>
-          ))}
-        </fieldset>
-        <label className="sort">
-          <span>Sort by</span>
-          <select value={filters.sort} onChange={(e) => set({ sort: e.target.value as SortKey })}>
-            {SORTS.map(({ key, label }) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
+      {fromRun && <FromRun lookup={fromRun} shown={shown.length} allRef={allRef} />}
+      {!fromRun && (
+        <div className="controls">
+          <label className="search">
+            <span>Filter this list</span>
+            <input
+              ref={searchRef}
+              type="search"
+              placeholder="Job title, company or location"
+              value={filters.query}
+              onChange={(e) => set({ query: e.target.value })}
+              autoComplete="off"
+            />
+          </label>
+          <fieldset className="workstyle" aria-describedby={note ? "workstyle-note" : undefined}>
+            <legend>Work style</legend>
+            {WORK_STYLES.map(({ key, label }) => (
+              <label key={key}>
+                <input
+                  type="radio"
+                  name="workstyle"
+                  value={key}
+                  checked={filters.workStyle === key}
+                  onChange={() => set({ workStyle: key })}
+                />
+                {label} <span className="count">({counts[key]})</span>
+              </label>
             ))}
-          </select>
-        </label>
-        {note && (
-          <p id="workstyle-note" className="sub">
-            {note}
-          </p>
-        )}
-        <ShowRow filters={filters} counts={showCounts(snapshot, filters.query, filters.workStyle)} onFiltersChange={onFiltersChange} />
-      </div>
-      {shown.length === 0 && <NoMatches filters={filters} arranged={arranged} onFiltersChange={onFiltersChange} searchRef={searchRef} />}
-      <MatchCards ranked={shown} jobs={snapshot.jobs} applications={snapshot.applications} targets={snapshot.targets} today={snapshot.today} findings={postingChecks} fallbackFocus={searchRef} cards={cards} opener={opener} />
-      <HiddenJobs hidden={hidden} cards={cards} fallbackFocus={searchRef} />
+          </fieldset>
+          <label className="sort">
+            <span>Sort by</span>
+            <select value={filters.sort} onChange={(e) => set({ sort: e.target.value as SortKey })}>
+              {SORTS.map(({ key, label }) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {note && (
+            <p id="workstyle-note" className="sub">
+              {note}
+            </p>
+          )}
+          <ShowRow filters={filters} counts={showCounts(snapshot, filters.query, filters.workStyle)} onFiltersChange={onFiltersChange} />
+        </div>
+      )}
+      {!fromRun && shown.length === 0 && <NoMatches filters={filters} arranged={arranged} onFiltersChange={onFiltersChange} searchRef={searchRef} />}
+      <MatchCards ranked={shown} jobs={snapshot.jobs} applications={snapshot.applications} targets={snapshot.targets} today={snapshot.today} findings={postingChecks} fallbackFocus={fallback} cards={cards} opener={opener} />
+      <HiddenJobs hidden={hidden} cards={cards} fallbackFocus={fallback} />
     </>
   );
 }

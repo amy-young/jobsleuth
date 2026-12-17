@@ -2,10 +2,11 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { PostingCheck } from "../shared/postingCheck";
+import type { PastRun } from "../shared/run";
 import type { Job, LoadedSnapshot, PayVerdict } from "../shared/snapshot";
 import { FIT_HINT, TOP_MATCH } from "./fit";
 import { type MatchFilters, NO_FILTERS, WORK_STYLE_NOTE } from "./filterAndSortJobs";
-import { HiddenList, JobMatches, NoMatches, ShowRow } from "./JobMatches";
+import { HiddenList, JobMatches, NoMatches, type RunLookup, scoredRun, ShowRow } from "./JobMatches";
 import { focusTarget, rememberJob, UndoNotice, WhyForm } from "./MatchCards";
 import { PAY_VERDICTS } from "./pay";
 import { PostingCheckView } from "./PostingCheck";
@@ -590,4 +591,54 @@ test("the names a check ends with are text, whatever the snapshot put in them", 
   expect(html).not.toContain("<img");
   expect(html).not.toContain("<script");
   expect(html).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt; — &lt;script&gt;alert(1)&lt;/script&gt;");
+});
+
+const scoredRunFixture = (jobs: string[]): PastRun => ({
+  id: "r1", type: "rank", focus: null, status: "finished", startedAt: "2026-11-20T10:00:00.000Z", endedAt: "2026-11-20T10:03:00.000Z", summary: null, problem: null, documents: null, refused: [], suggestions: [],
+  changes: { kind: "scored", jobs, ruledOut: 0, nothingWaiting: false }, waited: 0, asked: false,
+});
+const fromRun = (snapshot: LoadedSnapshot["snapshot"], lookup: RunLookup) =>
+  renderToStaticMarkup(createElement(JobMatches, { source: "demo", staleAfter, snapshot, filters: { ...NO_FILTERS, query: "zzz" }, onFiltersChange: () => {}, fromRun: lookup }));
+/** The ranks of the cards shown, in order. */
+const cardRanks = (html: string) => [...html.matchAll(/<li><button type="button" class="job"[^>]*>.*?<span class="rank">#(\d+)<\/span>/g)].map((m) => Number(m[1]));
+
+test("opened from a Score jobs run, Job matches shows exactly the jobs it scored that are still there, in fit order with their ranks, which run they are from, and the way back", () => {
+  const ids = demo.jobs.map(({ id }) => id);
+  // The search kept for the session would hide every job; the run's jobs show whatever it says.
+  const html = fromRun(demo, { run: scoredRunFixture([ids[3]!, ids[0]!, "jgone"]) });
+  // The first and fourth by fit, each keeping the rank it has among all jobs.
+  expect(cardRanks(html)).toEqual([1, 4]);
+  expect(html).toMatch(/<div class="fromrun"><p>The 3 jobs scored by Score jobs on \w+day, November 20, 2026 at [^.]+\. 1 of them isn&#x27;t in your job matches now\.<\/p><a class="link" href="#jobs">Show all jobs<\/a><\/div>/);
+  expect(html).not.toContain('class="controls"');
+  expect(html).not.toContain("Clear filters");
+});
+
+test("opened from a run that isn't in Activity any more, or while it is read, Job matches says so and shows no cards", () => {
+  for (const [lookup, said] of [
+    ["loading", "<p>Loading…</p>"],
+    [{ run: null }, `<p class="notice">That run isn&#x27;t among the last 20 runs in Activity any more.</p><a class="link" href="#jobs">Show all jobs</a>`],
+    [{ problem: "JobSleuth isn't answering." }, `<p class="notice" role="alert">The run history couldn&#x27;t be read. JobSleuth isn&#x27;t answering.</p><a class="link" href="#jobs">Show all jobs</a>`],
+  ] as const) {
+    const html = fromRun(demo, lookup);
+    expect(html).toContain(said);
+    expect(cardRanks(html)).toEqual([]);
+  }
+});
+
+test("opened from a run, markup in its jobs shows as text", () => {
+  const hostile = fixture("hostile-snapshot.json");
+  const html = fromRun(hostile, { run: scoredRunFixture(hostile.jobs.map(({ id }) => id)) });
+  expect(cardRanks(html)).toEqual([1, 2, 3, 4, 5, 6]);
+  expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
+  expect(html).not.toMatch(/<(img|script|iframe)\b/);
+});
+
+test("the run a route names is the one with its id, and only when it scored jobs", () => {
+  const ids = demo.jobs.map(({ id }) => id);
+  const other = { ...scoredRunFixture([ids[1]!]), id: "r0" };
+  const named = scoredRunFixture([ids[0]!]);
+  const found: PastRun = { ...named, id: "r2", type: "scrape", changes: { kind: "found", count: 3 } };
+  expect(scoredRun([other, named, found], "r1")).toBe(named);
+  expect(scoredRun([other, found], "r1")).toBeNull();
+  expect(scoredRun([other, named, found], "r2")).toBeNull();
 });

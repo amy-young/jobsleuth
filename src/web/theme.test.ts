@@ -276,3 +276,23 @@ test("only the run panel's report and steps list scroll up and down inside thems
   // A report's table scrolls sideways only.
   expect(css).toMatch(/\n\.summary \.tablewrap\{[^}]*overflow-x:auto;overflow-y:hidden/);
 });
+
+/** The declarations of a rule, by its selector exactly as written in jobsleuth.css. */
+function rule(selector: string): Record<string, string> {
+  const at = css.indexOf(`\n${selector}{`);
+  if (at < 0) throw new Error(`no ${selector} rule in jobsleuth.css`);
+  const block = css.slice(at + selector.length + 2, css.indexOf("}", at));
+  return Object.fromEntries(block.split(";").filter(Boolean).map((d) => [d.slice(0, d.indexOf(":")), d.slice(d.indexOf(":") + 1)]));
+}
+
+test("an open Activity row's turned chevron stays inside its button, so the focus ring is a plain rectangle", () => {
+  const chev = rule(".rowtoggle .chev");
+  // A square box turns into itself; its glyph's own overflow is clipped to it.
+  expect(chev.width).toBe(chev.height!);
+  expect(chev.overflow).toBe("hidden");
+});
+
+test("a row's Check them now and Score jobs sit at the height of See the N jobs and Review draft: no paragraph margin from .box p", () => {
+  expect(rule(".box p").margin).toBe("5px 0");
+  expect(rule(".rowcheck>.checknow").margin).toBe("0");
+});

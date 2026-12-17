@@ -29,7 +29,8 @@ import {
 } from "../shared/run";
 import type { HiddenJob } from "../shared/hidden";
 import { postingLink, safeLink } from "../shared/safeLink";
-import type { Snapshot } from "../shared/snapshot";
+import { type Application, type Job, type Snapshot, uncheckedJobs, waitingToScore } from "../shared/snapshot";
+import { draftToReview } from "./applicationText";
 import { hiddenName } from "./hiddenText";
 import { uncheckedHeading } from "./uncheckedText";
 
@@ -51,7 +52,7 @@ export const runName = (run: Pick<Run, "type">) => RUN_TYPES[run.type].name;
  * whose posting is the run's, else from the application whose source is, else "· <site>" (the posting's host without
  * "www."), so a pasted link shows its site until the export brings the job in. For Remember, "· <company> — <title>" of
  * the job it is about, hidden or put back, by its id (none once the snapshot no longer has it). For Find jobs' focus
- * ALL_JOB_TYPES, ALL_TYPES_TITLE unquoted, however the run was started; for any other focus, the focus in quotes; null
+ * ALL_JOB_TYPES, "· " and ALL_TYPES_TITLE unquoted, as the other runs' titles read, however the run was started; for any other focus, the focus in quotes; null
  * for none. Links are compared as postingLink writes them, as the server did when it made the focus. Every part is
  * shown as text.
  */
@@ -62,7 +63,7 @@ export function runAbout(run: Pick<Run, "type" | "focus">, snapshot: Snapshot | 
     const job = snapshot?.jobs.find(({ id }) => id === focus) ?? hidden.find(({ job }) => job.id === focus)?.job;
     return job ? `· ${hiddenName(job)}` : null;
   }
-  if (run.type !== "apply") return focus === ALL_JOB_TYPES ? ALL_TYPES_TITLE : `“${focus}”`;
+  if (run.type !== "apply") return focus === ALL_JOB_TYPES ? `· ${ALL_TYPES_TITLE}` : `“${focus}”`;
   const isRun = (url: string | null) => {
     const link = postingLink(url);
     return "url" in link && link.url === focus;
@@ -429,14 +430,35 @@ export const WAITING_FOR_YOU = "Waiting for you";
 /** An Activity chip's colour pair: green for a run that did its job, amber for one incomplete or failed, grey for stopped or nothing to do, the tint pair for a run still going. */
 export type RowTone = "good" | "warn" | "plain" | "tint";
 
+/** "10 jobs", "1 job". */
+const jobsText = (n: number) => (n === 1 ? "1 job" : `${n} jobs`);
+
+/**
+ * What a finished run that counts what it changed (RunChanges) did, by JobSleuth's own count: for Score jobs, how many
+ * jobs it scored and how many of them still need the hidden-text check now (uncheckedJobs over `jobs`, the snapshot's
+ * visible jobs, so a check done since takes them off); for Find jobs, how many it found to score. Null for every other
+ * run, and when the count isn't known.
+ */
+function counted(run: PastRun | Run, jobs: readonly Job[]) {
+  const { changes } = run;
+  if (run.status !== "finished" || changes === null) return null;
+  if (changes.kind === "found") return changes;
+  const ids = new Set(changes.jobs);
+  return { ...changes, missed: uncheckedJobs(jobs).filter(({ id }) => ids.has(id)).length };
+}
+
 /**
  * How an Activity row says a run went: its chip, the chip's tone, and a few words after it, or null. A run going on now
  * is "Waiting for you" while it waits for the owner (a question, or a request on a card, as announcement counts it),
  * else its status. A finished Review fit and draft run that drafted is "Draft ready" and not submitted, amber when a PDF
- * wasn't found; a finished Remember run whose suggestions are known counts those saved (rememberedText). The one place
- * that decides; JobSleuth's own record of the run only, never Claude's report.
+ * wasn't found; a finished Remember run whose suggestions are known counts those saved (rememberedText). A finished
+ * Score jobs run whose count is known says how many it scored ("10 scored", with how many more the owner's rules ruled
+ * out), or, while some of them still need the hidden-text check, "10 checks missed" in amber; "No new jobs" when it
+ * scored none, saying when nothing was waiting. A finished Find jobs run says how many it found to score ("28 to
+ * score"), or "No new jobs". The one place that decides; JobSleuth's own record of the run only, never Claude's report;
+ * `jobs` are the snapshot's visible jobs now.
  */
-export function runOutcome(run: PastRun | Run): { chip: string; tone: RowTone; words: string | null } {
+export function runOutcome(run: PastRun | Run, jobs: readonly Job[] = []): { chip: string; tone: RowTone; words: string | null } {
   if (run.status === "waiting" || (run.status === "running" && "asks" in run && run.asks.length > 0)) return { chip: WAITING_FOR_YOU, tone: "tint", words: null };
   if (isGoing(run)) return { chip: statusText(run), tone: "tint", words: null };
   if (run.status === "failed") return { chip: statusText(run), tone: "warn", words: null };
@@ -447,20 +469,96 @@ export function runOutcome(run: PastRun | Run): { chip: string; tone: RowTone; w
     const { saved, total } = rememberedText(run.suggestions);
     return { chip: total > 0 ? `Saved ${saved} of ${total}` : "Nothing saved", tone: saved > 0 ? "good" : "plain", words: null };
   }
+  const count = counted(run, jobs);
+  if (count?.kind === "found") {
+    return count.count > 0 ? { chip: `${count.count} new ${count.count === 1 ? "job" : "jobs"}`, tone: "good", words: null } : { chip: NO_NEW_JOBS, tone: "plain", words: null };
+  }
+  if (count?.kind === "scored") {
+    const n = count.jobs.length;
+    if (n === 0) return { chip: NO_NEW_JOBS, tone: "plain", words: count.nothingWaiting ? "Nothing was waiting to be scored" : null };
+    const ruledOut = count.ruledOut > 0 ? `${count.ruledOut} ruled out by your rules` : null;
+    if (count.missed > 0) return { chip: `${count.missed} ${count.missed === 1 ? "check" : "checks"} missed`, tone: "warn", words: [`${n} scored`, ruledOut].filter(Boolean).join(", ") };
+    return { chip: `${n} scored`, tone: "good", words: ruledOut };
+  }
   return { chip: statusText(run), tone: "good", words: null };
 }
+
+const NO_NEW_JOBS = "No new jobs";
+
+/**
+ * An Activity row's one next step, beside its button: Review draft for a draft that is one of the snapshot's
+ * applications (draftToReview); Check them now while jobs a Score jobs run scored still need the hidden-text check,
+ * checking every visible job that needs it (uncheckedJobs over `jobs`), not only the run's, as on Job matches;
+ * else See the N jobs it scored; Score jobs after a Find jobs run that found jobs, while jobs wait to be scored now
+ * (waitingToScore, which the button's words count); or none. The one place that decides, from runOutcome's count and
+ * the snapshot on screen.
+ */
+export type NextStep = { kind: "review"; app: Application } | { kind: "checkNow"; jobs: Job[] } | { kind: "seeJobs"; count: number } | { kind: "score"; waiting: number } | null;
+
+export function nextStep(run: PastRun, snapshot: Pick<Snapshot, "jobs" | "applications" | "ranking"> | null): NextStep {
+  const jobs = snapshot?.jobs ?? [];
+  const app = draftToReview(run, snapshot?.applications ?? []);
+  if (app) return { kind: "review", app };
+  const count = counted(run, jobs);
+  const waiting = snapshot ? waitingToScore(snapshot) : 0;
+  if (count?.kind === "found") return count.count > 0 && waiting > 0 ? { kind: "score", waiting } : null;
+  if (!count || count.jobs.length === 0) return null;
+  return count.missed > 0 ? { kind: "checkNow", jobs: uncheckedJobs(jobs) } : { kind: "seeJobs", count: count.jobs.length };
+}
+
+/** What opens Job matches at the jobs a Score jobs run scored: "See the 10 jobs". */
+export const seeJobsText = (n: number) => `See the ${jobsText(n)}`;
+
+/** What heads the jobs a Score jobs run scored, in its details. */
+export const SCORED_HEADING = "Jobs it scored";
+
+/** A job a run scored, as its details list it: "84 · Title · Company · Location". */
+export const scoredJobText = (job: Pick<Job, "score" | "title" | "company" | "location">) =>
+  [job.score, job.title, job.company, job.location].filter((part) => part !== null).join(" · ");
+
+/** How many of the jobs a run scored aren't shown, being gone from the snapshot or hidden since. */
+export const notListedText = (n: number) => `${n} of them ${n === 1 ? "isn't" : "aren't"} in your job matches now.`;
+
+/** What Job matches says over the jobs a Score jobs run scored: which run they are from. */
+export function fromRunText(run: Pick<PastRun, "type" | "startedAt">, n: number): string {
+  const time = new Intl.DateTimeFormat("en-US", { timeStyle: "short" }).format(new Date(run.startedAt));
+  return `The ${jobsText(n)} scored by ${runName(run)} on ${runDay(run.startedAt)} at ${time}.`;
+}
+
+/** What Job matches says when the run a link names is no longer in Activity's list. */
+export const RUN_GONE = `That run isn't among the last ${HISTORY_LENGTH} runs in Activity any more.`;
+
+/** What goes back from a run's jobs to all of them. */
+export const ALL_JOBS = "Show all jobs";
 
 /** A run's day, in local time, with the full date and year: "Wednesday, October 14, 2026". Built per call, so a test that sets the zone sees it. */
 export const runDay = (iso: string) => new Intl.DateTimeFormat("en-US", { dateStyle: "full" }).format(new Date(iso));
 
+/** A length of time, for an Activity row: "26 s", "3 min 27 s", "3 min", "7 h 41 min", "7 h". Seconds only under an hour. */
+export function durationText(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  const minutes = Math.floor(seconds / 60);
+  if (seconds < 60) return `${seconds} s`;
+  if (minutes < 60) return seconds % 60 === 0 ? `${minutes} min` : `${minutes} min ${seconds % 60} s`;
+  return minutes % 60 === 0 ? `${Math.floor(minutes / 60)} h` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
 /**
- * When a run started, in local time, and how long it took (elapsedText): "4:18 PM · 3m 05s". An interrupted run's end
- * is unknown, so it gives the start alone; a run going on now says "Started 4:18 PM", since the run panel shows its clock.
+ * When a run started, in local time, and how long it worked, without the time it waited for the owner: "4:18 PM · 14
+ * min, plus 7 h 41 min waiting for you", or the first part alone when it didn't wait a second. A run whose waiting time
+ * isn't known (one saved before it was kept) gives its whole time, "including time waiting for you" when it is known to
+ * have asked. An interrupted run's end is unknown, so it gives the start alone; a run going on now says "Started 4:18
+ * PM", since the run panel shows its clock.
  */
-export function runTimeText(run: Pick<Run, "status" | "startedAt" | "endedAt">): string {
+export function runTimeText(run: Pick<PastRun, "status" | "startedAt" | "endedAt" | "waited" | "asked"> | Pick<Run, "status" | "startedAt" | "endedAt">): string {
   const started = new Intl.DateTimeFormat("en-US", { timeStyle: "short" }).format(new Date(run.startedAt));
   if (isGoing(run)) return `Started ${started}`;
-  return run.endedAt === null ? started : `${started} · ${elapsedText(run, new Date())}`;
+  if (run.endedAt === null) return started;
+  const total = Math.max(0, Date.parse(run.endedAt) - Date.parse(run.startedAt));
+  const waited = "asked" in run ? run.waited : null;
+  if (waited === null) return `${started} · ${durationText(total)}${"asked" in run && run.asked ? ", including time waiting for you" : ""}`;
+  const working = `${started} · ${durationText(total - waited)}`;
+  return waited < 1000 ? working : `${working}, plus ${durationText(waited)} waiting for you`;
 }
 
 /** Runs next to each other that started on the same local day (runDay), under that day, in the order given. */

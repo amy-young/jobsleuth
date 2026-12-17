@@ -80,6 +80,17 @@ test("a request the rules don't cover waits on a card with its full text; Allow 
   expect(outcomes()).toEqual({ t1: "allowed by prompt" });
 }, 30_000);
 
+test("the time a card waits for an answer counts as waiting", async () => {
+  const startedAt = Date.now();
+  start([bash("t1", "ls job_scraper && ls cv")]);
+  const ask = await card();
+  await Bun.sleep(300);
+  runs.answerAsk(ask.id, true);
+  const run = await ended(runs);
+  expect(run.waited.ms).toBeGreaterThanOrEqual(300);
+  expect(run.waited.ms).toBeLessThan(Date.now() - startedAt);
+}, 30_000);
+
 test("Deny refuses it, says so, and Claude carries on to the end", async () => {
   start([{ id: "t1", tool: "Write", input: { file_path: "notes.md" } }, { id: "t2", tool: "Read", input: { file_path: "job_scraper/seen_jobs.json" } }]);
   const ask = await card();

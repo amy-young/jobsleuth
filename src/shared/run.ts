@@ -1,18 +1,21 @@
 import type { DocumentKind } from "./documents";
+import type { Id } from "./snapshot";
 
 // A run: one AI Job Search command, started from JobSleuth. The shapes GET /api/run answers with.
 
 /**
  * The one list of run types, with what each takes after its command: a focus the owner types, a posting address, a
  * hidden job (Remember, which has no command: JobSleuth starts it with its own words and data), or nothing; and
- * whether AI Job Search's exporter refreshes the snapshot once the run has finished. The browser names one of these and
- * nothing else; the command each stands for is the server's.
+ * whether AI Job Search's exporter refreshes the snapshot once the run has finished; and what JobSleuth counts of what
+ * the run changed, by comparing the snapshot before it with the one its export made (RunChanges' kind): the jobs it
+ * scored, the jobs it found to score, or nothing. The browser names one of these and nothing else; the command each
+ * stands for is the server's.
  */
 export const RUN_TYPES = {
-  rank: { name: "Score jobs", takes: null, exports: true },
-  scrape: { name: "Find jobs", takes: "focus", exports: true },
-  apply: { name: "Review fit and draft", takes: "posting", exports: true },
-  remember: { name: "Remember", takes: "hidden", exports: false },
+  rank: { name: "Score jobs", takes: null, exports: true, tally: "scored" },
+  scrape: { name: "Find jobs", takes: "focus", exports: true, tally: "found" },
+  apply: { name: "Review fit and draft", takes: "posting", exports: true, tally: null },
+  remember: { name: "Remember", takes: "hidden", exports: false, tally: null },
 } as const;
 export type RunType = keyof typeof RUN_TYPES;
 
@@ -71,6 +74,24 @@ export const UNENDED = ["running", "stopping", "waiting"] as const;
  */
 export type RunStatus = (typeof UNENDED)[number] | "finished" | "stopped" | "failed" | "interrupted";
 
+/**
+ * What a run changed, by JobSleuth's own count, never Claude's report: the snapshot just before the run against the one
+ * its export made. `scored`: the ids of the jobs it scored (a score that is new, or whose score or scoring date changed),
+ * which the page ranks from the snapshot it shows; how many more jobs the snapshot counts as ruled out by the owner's rules; and whether
+ * nothing was waiting to be scored when it started. `found`: how many more jobs wait to be scored than before.
+ */
+export type RunChanges = { kind: "scored"; jobs: Id[]; ruledOut: number; nothingWaiting: boolean } | { kind: "found"; count: number };
+
+/**
+ * The time a run has spent waiting for the owner: `ms`, the waits already over (null when not known: a run left waiting
+ * by a JobSleuth from before this was kept), and `since`, when the question it waits at now was asked, or null. Saved
+ * with the run, so a wait across JobSleuth closing counts.
+ */
+export interface Waited {
+  ms: number | null;
+  since: string | null;
+}
+
 export interface Run {
   id: string;
   type: RunType;
@@ -114,6 +135,9 @@ export interface Run {
    * back to keeps them, and the history shows them. Empty for every other run type.
    */
   suggestions: Suggestion[];
+  /** What the run changed (RunChanges): null until a counted run's export has been read, and when either snapshot couldn't be. */
+  changes: RunChanges | null;
+  waited: Waited;
 }
 
 /**
@@ -253,6 +277,12 @@ export interface PastRun extends Pick<Run, "id" | "type" | "focus" | "startedAt"
   status: Exclude<RunStatus, (typeof UNENDED)[number]>;
   /** Null only for an interrupted run, whose end is unknown. */
   endedAt: string | null;
+  /** As the run's: null when not known, as for every run saved before they were counted. */
+  changes: RunChanges | null;
+  /** How long, in ms, the run waited for the owner; null when not known, as for a run saved before it was kept. */
+  waited: number | null;
+  /** Whether the run is known to have waited for the owner: what `waited` says, or for an older run, what it saved. */
+  asked: boolean;
 }
 
 /** How many runs the history shows. */
