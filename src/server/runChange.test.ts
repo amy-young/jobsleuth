@@ -100,7 +100,7 @@ test("a change run starts with JobSleuth's words and the request and places as d
   expect(data.places.map(({ place, found, offset, limit, lines }) => ({ place, found, offset, limit, lines: lines?.map(({ line }) => line) }))).toEqual([
     { place: "locationFilter", found: true, offset: 33, limit: 4, lines: undefined },
     { place: "locationRules", found: true, offset: 9, limit: 4, lines: undefined },
-    { place: "flexibility", found: true, offset: undefined, limit: undefined, lines: [19] },
+    { place: "flexibility", found: true, offset: undefined, limit: undefined, lines: [21] },
     { place: "candidateLocation", found: true, offset: undefined, limit: undefined, lines: [10, 15, 21, 22, 23] },
   ]);
   expect(data.places.at(-1)!.lines![3]).toEqual({ line: 22, text: "- 5 office days a week, at any pay" });

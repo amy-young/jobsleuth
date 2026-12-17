@@ -319,6 +319,8 @@ test("markup in the request and in Claude's change shows as text", () => {
   expect(html).not.toContain("<script>");
   expect(html).not.toContain("<b>bold");
   expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
-  expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
-  expect(html).toContain("&lt;b&gt;bold&lt;/b&gt;\\u{202e}");
+  // The changed words are marked inside the text; without the marks, it is the text as given.
+  const text = html.replaceAll(/<\/?(?:del|ins)>/g, "");
+  expect(text).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+  expect(text).toContain("&lt;b&gt;bold&lt;/b&gt;\\u{202e}");
 });

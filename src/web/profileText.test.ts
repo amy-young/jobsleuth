@@ -141,22 +141,40 @@ test("a change's places are named in plain words, and the review card counts eve
   ]);
 });
 
-test("the words a change takes out and puts in are marked inside the whole lines, by whole words", () => {
-  expect(changedParts("- Hybrid, at most 2 office days", "- Hybrid, at most 3 office days")).toEqual({ start: "- Hybrid, at most ", old: "2", new: "3", end: " office days" });
-  expect(changedParts("- Lakeport (including Westbay, Northfield)", "- Lakeport (including Westbay)")).toEqual({ start: "- Lakeport (including ", old: "Westbay, Northfield)", new: "Westbay)", end: "" });
-  expect(changedParts("- 5 office days a week", "- 4 or more office days a week")).toEqual({ start: "- ", old: "5", new: "4 or more", end: " office days a week" });
-  expect(changedParts("same", "same")).toEqual({ start: "same", old: "", new: "", end: "" });
-  expect(changedParts("- two words", "- one")).toEqual({ start: "- ", old: "two words", new: "one", end: "" });
-  expect(changedParts("- at most 2 days", "- at most 2 office days")).toEqual({ start: "- at most 2 ", old: "", new: "office ", end: "days" });
+// A change's two versions with their marked words in brackets.
+const marks = (before: string, after: string) => {
+  const parts = changedParts(before, after);
+  const show = (side: typeof parts.was) => side.map(({ text, marked }) => (marked ? `[${text}]` : text)).join("");
+  return { was: show(parts.was), now: show(parts.now) };
+};
+
+test("only the words a change takes out and puts in are marked, line by line", () => {
+  expect(marks("- Hybrid, at most 2 office days", "- Hybrid, at most 3 office days")).toEqual({ was: "- Hybrid, at most [2] office days", now: "- Hybrid, at most [3] office days" });
+  expect(marks("- Lakeport (including Westbay, Northfield)", "- Lakeport (including Westbay)")).toEqual({ was: "- Lakeport (including Westbay[, Northfield])", now: "- Lakeport (including Westbay)" });
+  expect(marks("- 5 office days a week", "- 4 or more office days a week")).toEqual({ was: "- [5] office days a week", now: "- [4 or more] office days a week" });
+  expect(marks("- two words", "- one")).toEqual({ was: "- [two words]", now: "- [one]" });
+  expect(marks("same", "same")).toEqual({ was: "same", now: "same" });
+  // A list of places grown by one: the words in between stay unmarked, and the next line isn't reached.
+  const area = (places: string) => `- **Location:** ${places}\n- **Work arrangement:** hybrid`;
+  expect(marks(area("Lakeport, Westbay or Northfield"), area("Lakeport, Westbay, Northfield or Eastvale"))).toEqual({
+    was: area("Lakeport, Westbay [or] Northfield"),
+    now: area("Lakeport, Westbay[,] Northfield [or Eastvale]"),
+  });
+  for (const [before, after] of [[area("a b"), area("c d")], ["x\ny", "z"], ["one", "two\nthree"]]) {
+    const { was, now } = changedParts(before!, after!);
+    for (const part of [...was, ...now]) expect({ part, crosses: part.marked && part.text.includes("\n") }).toEqual({ part, crosses: false });
+  }
 });
 
-test("a change that only adds a line, or words at the end or start of a line, strikes nothing and marks only what it adds", () => {
+test("a change that only adds a line, or words at the end, start or middle of a line, strikes nothing and marks only what it adds", () => {
   const line = "- Remote or hybrid, at most 2 office days";
-  expect(changedParts(line, `${line}\n- On-site within 5 miles of home`)).toEqual({ start: line, old: "", new: "\n- On-site within 5 miles of home", end: "" });
-  expect(changedParts(line, `${line} a week`)).toEqual({ start: line, old: "", new: " a week", end: "" });
-  expect(changedParts("remote or hybrid", "Fully remote or hybrid")).toEqual({ start: "", old: "", new: "Fully ", end: "remote or hybrid" });
-  expect(changedParts("- 2 office days", "- At most 2 office days")).toEqual({ start: "- ", old: "", new: "At most ", end: "2 office days" });
+  expect(marks(line, `${line}\n- On-site within 5 miles of home`)).toEqual({ was: line, now: `${line}\n[- On-site within 5 miles of home]` });
+  expect(marks(line, `${line} a week`)).toEqual({ was: line, now: `${line} [a week]` });
+  expect(marks("remote or hybrid", "Fully remote or hybrid")).toEqual({ was: "remote or hybrid", now: "[Fully] remote or hybrid" });
+  expect(marks("- 2 office days", "- At most 2 office days")).toEqual({ was: "- 2 office days", now: "- [At most] 2 office days" });
+  expect(marks("- at most 2 days", "- at most 2 office days")).toEqual({ was: "- at most 2 days", now: "- at most 2 [office] days" });
 });
+
 
 test("the status line says what became of the latest change run, and Change my request gives the words back to the box", () => {
   const said = (outcome: Parameters<typeof changeStatus>[0]["change"]["outcome"], status: "running" | "finished" | "stopped" = "finished", problem: string | null = null) =>

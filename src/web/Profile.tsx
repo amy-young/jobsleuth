@@ -622,17 +622,9 @@ function ChangeRequest({ controls }: { controls: ChangeControls }) {
               <div key={i} className="edit">
                 <h4>{changePlaceName(edit.place)}</h4>
                 <p className="lbl">{CHANGE_REVIEW.now}</p>
-                <p className="was">
-                  {parts.start}
-                  {parts.old && <del>{parts.old}</del>}
-                  {parts.end}
-                </p>
+                <p className="was">{parts.was.map(({ text, marked }, j) => (marked ? <del key={j}>{text}</del> : text))}</p>
                 <p className="lbl">{CHANGE_REVIEW.becomes}</p>
-                <p className="now">
-                  {parts.start}
-                  {parts.new && <ins>{parts.new}</ins>}
-                  {parts.end}
-                </p>
+                <p className="now">{parts.now.map(({ text, marked }, j) => (marked ? <ins key={j}>{text}</ins> : text))}</p>
               </div>
             );
           })}

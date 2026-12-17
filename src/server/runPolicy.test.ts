@@ -832,7 +832,7 @@ test("a Location change run may read its places, CLAUDE.md only at its location 
   for (const input of [
     { file_path: SEARCH_QUERIES, offset: 33, limit: 4 }, // Location Filter
     { file_path: JOB_EVALUATION, offset: 9, limit: 4 }, // Location rules
-    { file_path: JOB_EVALUATION, offset: 19, limit: 1 }, // Flexibility
+    { file_path: JOB_EVALUATION, offset: 21, limit: 1 }, // Flexibility
     { file_path: CLAUDE_MD, offset: 10, limit: 1 }, // Identity's Location
     { file_path: CLAUDE_MD, offset: 15, limit: 1 }, // Work arrangement
     { file_path: CLAUDE_MD, offset: 21, limit: 3 }, // three Deal-breakers
@@ -849,8 +849,8 @@ test("a Location change run may read its places, CLAUDE.md only at its location 
     { file_path: CLAUDE_MD, offset: 18, limit: 1 }, // the Deal-breakers heading
     { file_path: CLAUDE_MD, offset: 1, limit: 27 },
     { file_path: CLAUDE_MD },
-    { file_path: JOB_EVALUATION, offset: 20, limit: 1 }, // Schedule
-    { file_path: JOB_EVALUATION, offset: 17, limit: 3 }, // Life situation alignment's heading
+    { file_path: JOB_EVALUATION, offset: 22, limit: 1 }, // Professional development
+    { file_path: JOB_EVALUATION, offset: 19, limit: 3 }, // the Life situation alignment line, Security and Flexibility
     { file_path: SEARCH_QUERIES, offset: 29, limit: 4 }, // Companies to skip: not Location's
     { file_path: JOB_EVALUATION, offset: 13, limit: 3 }, // Deal-breakers: not Location's
     { file_path: "AGENTS.md", offset: 1, limit: 1 },
@@ -898,7 +898,8 @@ test("in a Location change run, every other part of CLAUDE.md, and every place n
     ["Edit", edit(ARRANGEMENT, "## Location: new heading", CLAUDE_MD)],
     ["Edit", edit(`${ARRANGEMENT}\n`, ARRANGEMENT, CLAUDE_MD)], // glued onto the next line
     ["Edit", edit(ARRANGEMENT, ARRANGEMENT, CLAUDE_MD, { replace_all: true })],
-    ["Edit", edit("- **Schedule**: Done by 3pm on school days", "- **Schedule**: any time", JOB_EVALUATION)], // beside Flexibility
+    ["Edit", edit("- **Security**: A steady team, not a short contract", "- **Security**: any team", JOB_EVALUATION)], // beside Flexibility
+    ["Edit", edit("**Life situation alignment:** Consider personal constraints:", "**Life situation alignment:** Remote only:", JOB_EVALUATION)], // its label line
     ["Edit", edit(FLEXIBILITY, "- Anything goes", JOB_EVALUATION)], // Flexibility no longer
     ["Write", { file_path: CLAUDE_MD, content: "# Mine now\n" }],
     ["NotebookEdit", { notebook_path: CLAUDE_MD }],
@@ -948,8 +949,25 @@ test("CLAUDE.md's location lines are every one in Candidate Profile, wherever it
   expect(lines("- **Name:** A\nLocation: not a list item\n")).toBeNull();
   expect(findPlace("## Elsewhere\n- **Location:** B\n", "candidateLocation")).toBeNull();
   expect(findPlace(`${profile("- **Location:** B\n")}\n## Candidate Profile\n- **Location:** C\n`, "candidateLocation")).toBeNull();
-  // The Flexibility line, under Life situation alignment in AI Job Search's numbered form too.
-  expect(findPlace("## Scoring\n\n### 2. Life Situation Alignment (Notes)\n\n- **Family**: x\n- **Flexibility**: hybrid\n", "flexibility")?.lines).toEqual([6]);
+});
+
+test("the Flexibility line is found under Life situation alignment as a bold label, as AI Job Search's file has it, or as a heading", () => {
+  const flexibility = (text: string) => findPlace(text, "flexibility")?.lines ?? null;
+  const kit = "## Scoring\n\n**Life situation alignment:** Consider personal constraints:\n- **Security**: x\n- **Flexibility**: hybrid\n- **Professional development**: y\n";
+  expect(flexibility(kit)).toEqual([5]);
+  expect(flexibility(kit.replace("alignment:**", "alignment**:"))).toEqual([5]);
+  expect(flexibility(kit.replace("alignment:** Consider personal constraints:", "alignment**"))).toEqual([5]);
+  // The list may be loose; the paragraph ends at a heading, a new bold label, or a paragraph after a blank line.
+  expect(flexibility(kit.replace("- **Flexibility**", "\n- **Flexibility**"))).toEqual([6]);
+  for (const before of ["\nWeigh these last.\n", "**Other factors:** z\n", "### Other\n"]) {
+    expect({ before, found: flexibility(kit.replace("- **Flexibility**", `${before}- **Flexibility**`)) }).toEqual({ before, found: null });
+  }
+  expect(flexibility("- **Flexibility**: hybrid\n")).toBeNull();
+  // In the numbered heading form too; both forms at once, or the label twice, is no place.
+  const headed = "## Scoring\n\n### 2. Life Situation Alignment (Notes)\n\n- **Family**: x\n- **Flexibility**: hybrid\n";
+  expect(flexibility(headed)).toEqual([6]);
+  expect(flexibility(`${headed}\n${kit}`)).toBeNull();
+  expect(flexibility(`${kit}\n${kit}`)).toBeNull();
 });
 
 test("several edits to one file are made together against its text as it is, and two touching the same line are none", () => {

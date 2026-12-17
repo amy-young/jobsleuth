@@ -274,29 +274,72 @@ export function changeSummary({ edits, missing }: Pick<ChangeSet, "edits" | "mis
   return [changes, ...missing.map(({ place, file }) => `${file}: ${PLACE_WORDS[place].none}, so it won't change.`)];
 }
 
+/** A run of text in a change's lines, marked when it is taken out (of the lines now) or put in (the lines after). */
+export type MarkedPart = { text: string; marked: boolean };
+
 /**
- * Two versions of the same lines split where they differ: what both start and end with, cut at a space so whole words
- * are marked, and the part of each between. Text only; the page marks the parts.
+ * Two versions of the same lines with the words that differ marked: the lines both start and end with are left
+ * unmarked, the lines between are paired in order and the words of each pair compared (wordMarks), and a line with no
+ * pair is marked whole. A mark never reaches across a line break. Text only; the page marks the parts.
  */
-export function changedParts(before: string, after: string): { start: string; old: string; new: string; end: string } {
-  // A cut between two characters is at a word boundary when the character before it is a space or line break, or
-  // when both lines go on with one (or end) after it.
-  const space = (text: string, at: number) => at < 0 || at >= text.length || /\s/.test(text[at]!);
+export function changedParts(before: string, after: string): { was: MarkedPart[]; now: MarkedPart[] } {
+  const [was, now] = [before.split("\n"), after.split("\n")];
   let head = 0;
-  while (head < before.length && head < after.length && before[head] === after[head]) head++;
-  const headKept = head === before.length || head === after.length || head === 0 || space(before, head - 1) || (space(before, head) && space(after, head));
-  if (!headKept) head = Math.max(0, before.slice(0, head).search(/\s\S*$/) + 1);
+  while (head < was.length && head < now.length && was[head] === now[head]) head++;
   let tail = 0;
-  while (tail < before.length - head && tail < after.length - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++;
-  const from = before.length - tail;
-  const tailKept =
-    tail === 0 || from === head || after.length - tail === head || space(before, from) || (space(before, from - 1) && space(after, after.length - tail - 1));
-  if (!tailKept) {
-    const cut = before.slice(from).search(/\s/);
-    tail = cut === -1 ? 0 : tail - cut;
+  while (tail < was.length - head && tail < now.length - head && was[was.length - 1 - tail] === now[now.length - 1 - tail]) tail++;
+  const [wasParts, nowParts] = [was, now].map((lines) => lines.map((text) => [{ text, marked: false }]));
+  for (let i = head; i < Math.max(was.length, now.length) - tail; i++) {
+    const [old, made] = wordMarks(i < was.length - tail ? was[i]! : null, i < now.length - tail ? now[i]! : null);
+    if (old) wasParts![i] = old;
+    if (made) nowParts![i] = made;
   }
-  return { start: before.slice(0, head), old: before.slice(head, before.length - tail), new: after.slice(head, after.length - tail), end: before.slice(before.length - tail) };
+  const join = (lines: MarkedPart[][]) => merge(lines.flatMap((line, i) => (i > 0 ? [{ text: "\n", marked: false }, ...line] : line)));
+  return { was: join(wasParts!), now: join(nowParts!) };
 }
+
+/**
+ * A line as it was and as it became (null for none) split into runs of text: each word and mark of punctuation marked
+ * when it isn't among the longest run of them the two lines share in order, and each space between two marked ones
+ * marked with them. So a line without a pair is marked whole.
+ */
+function wordMarks(before: string | null, after: string | null): [MarkedPart[] | null, MarkedPart[] | null] {
+  const [x, y] = [tokensOf(before ?? ""), tokensOf(after ?? "")];
+  const [a, b] = [x.filter(isWord), y.filter(isWord)];
+  // kept[i][j]: how many words a[i…] and b[j…] share, in order, at most.
+  const kept = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) kept[i]![j] = a[i] === b[j] ? kept[i + 1]![j + 1]! + 1 : Math.max(kept[i + 1]![j]!, kept[i]![j + 1]!);
+  const [gone, added] = [a.map(() => true), b.map(() => true)];
+  for (let i = 0, j = 0; i < a.length && j < b.length; ) {
+    if (a[i] === b[j]) gone[i++] = added[j++] = false;
+    else if (kept[i + 1]![j]! >= kept[i]![j + 1]!) i++;
+    else j++;
+  }
+  return [before === null ? null : marked(x, gone), after === null ? null : marked(y, added)];
+}
+
+const isWord = (token: string) => !/^\s/.test(token);
+
+/** A line's tokens with its words marked as given, in order, and each space marked when the words on both sides are. */
+function marked(tokens: string[], words: boolean[]): MarkedPart[] {
+  let w = 0;
+  const parts = tokens.map((text) => ({ text, marked: isWord(text) && words[w++]! }));
+  for (const [i, part] of parts.entries()) if (!isWord(part.text)) part.marked = parts[i - 1]?.marked === true && parts[i + 1]?.marked === true;
+  return parts;
+}
+
+/** A line's words (letters, digits, `_`, `'` and `-` together), its runs of space, and each other mark on its own. */
+const tokensOf = (line: string) => line.match(/[\p{L}\p{N}_'’-]+|\s+|[^\p{L}\p{N}_'’\s-]/gu) ?? [];
+
+/** Runs of text with each two next to each other and marked alike made one, and empty ones left out. */
+const merge = (parts: MarkedPart[]) =>
+  parts.reduce<MarkedPart[]>((all, part) => {
+    const last = all.at(-1);
+    if (part.text === "") return all;
+    if (last && last.marked === part.marked) last.text += part.text;
+    else all.push({ ...part });
+    return all;
+  }, []);
 
 /**
  * What the Location section's status line says of the latest change run for it: working, ready to review, or what

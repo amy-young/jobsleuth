@@ -86,11 +86,12 @@ type LineOf = (line: string, under: string | null) => boolean;
 
 /**
  * The places a run may read, and change by Edits the owner approves (`decidePlaces`): each a section of one file, found
- * by its heading (after `##` to `####`, trimmed, any case), or, with `line`, every line of that section `line` takes,
- * wherever it sits. The one list of which files, headings and lines these are. A heading that isn't there, or is there
- * twice, is no place, and so is a section without one such line: nothing is read or changed there.
+ * by its heading (after `##` to `####`, trimmed, any case), or, with `label`, by a paragraph whose bold label is that
+ * heading (placeSection); or, with `line`, every line of that section `line` takes, wherever it sits. The one list of
+ * which files, headings and lines these are. A heading that isn't there, or is there twice, is no place, and so is a
+ * section without one such line: nothing is read or changed there.
  */
-export const RULE_PLACES: Record<RulePlace, { file: string; heading: RegExp; line?: LineOf }> = {
+export const RULE_PLACES: Record<RulePlace, { file: string; heading: RegExp; label?: true; line?: LineOf }> = {
   skip: { file: SEARCH_QUERIES, heading: /^companies to skip$/i },
   // Pay, the kind of role and seniority, which Find jobs and Score jobs leave out. JobSleuth never adds the heading.
   rolesAndPay: { file: SEARCH_QUERIES, heading: /^roles and pay to avoid$/i },
@@ -98,10 +99,12 @@ export const RULE_PLACES: Record<RulePlace, { file: string; heading: RegExp; lin
   // AI Job Search's own file keeps them, location deal-breakers included, under "### 4. Location & Logistics (Pass/Fail + Notes)".
   locationRules: { file: JOB_EVALUATION, heading: /^(?:location rules?|(?:\d+\.\s*)?location\s*(?:&|and)\s*logistics(?:\s*\(.*\))?)$/i },
   dealBreakers: { file: JOB_EVALUATION, heading: /^deal[- ]?breakers?$/i },
-  // AI Job Search's own file repeats the location rule as "- **Flexibility**: …" under "Life situation alignment".
+  // AI Job Search's own file repeats the location rule as "- **Flexibility**: …" in the list under its bold
+  // "**Life situation alignment:** …" line; a file may make that a heading instead.
   flexibility: {
     file: JOB_EVALUATION,
     heading: /^(?:\d+\.\s*)?life\s+situation(?:\s+alignment)?(?:\s*\(.*\))?$/i,
+    label: true,
     line: (line) => /^ {0,3}[-*+][ \t]+(?:\*\*)?flexibility\b[^:\n]*:/i.test(line),
   },
   // Its location lines: those labelled so (Identity's "- **Location:** …" among them), and the Deal-breakers list's
@@ -616,7 +619,7 @@ export function placeEdits(text: string, edits: PlaceEdit[]): { text: string; li
     const to = was.endsWith("\n") ? end : next === -1 ? text.length : next + 1;
     const { line } = RULE_PLACES[place];
     if (line) {
-      const all = sectionLines(text, findSection(text, RULE_PLACES[place].heading)!);
+      const all = sectionLines(text, placeSection(text, place)!);
       const touched = all.filter((one) => one.start >= from && one.start < to);
       const after = (text.slice(from, at) + will + text.slice(end, to)).split("\n");
       if (text.slice(from, to).endsWith("\n")) after.pop();
@@ -662,18 +665,44 @@ export const fold = (text: string) => text.replaceAll("\r\n", "\n");
  * Null when no heading matches, or more than one does.
  */
 export function findSection(text: string, heading: RegExp): { headingStart: number; bodyStart: number; end: number; firstLine: number; lastLine: number } | null {
+  return textBlock(text, (line) => headed(line, heading), sectionEnds);
+}
+
+/** Whether a line is a `##` to `####` heading whose text, trimmed and without a closing run of `#`, matches `heading`. */
+const headed = (line: string, heading: RegExp) => {
+  const m = /^ {0,3}(#{2,4})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(line);
+  return m !== null && heading.test(m[2]!.trim());
+};
+
+/** Whether line `i` ends the section whose heading is line `first`: a heading of the same or a higher level. */
+const sectionEnds = (lines: string[], first: number, i: number) => headingLevel(lines[i]!) > 0 && headingLevel(lines[i]!) <= headingLevel(lines[first]!);
+
+/** A line's bold label: the text of the `**…**` it starts with, a colon at its end taken off, trimmed; or undefined. */
+const boldLabel = (line: string) => /^ {0,3}\*\*([^*\n]+?)\*\*/.exec(line)?.[1]!.replace(/:\s*$/, "").trim();
+
+/**
+ * Whether line `i` ends the paragraph whose bold label is line `first`: a heading, another line opening with a bold
+ * label, or, after a blank line, a line that is neither a list item nor indented.
+ */
+const paragraphEnds = (lines: string[], _first: number, i: number) => {
+  const line = lines[i]!;
+  return headingLevel(line) > 0 || boldLabel(line) !== undefined || (lines[i - 1]!.trim() === "" && line.trim() !== "" && !LIST_ITEM.test(line) && !/^[ \t]/.test(line));
+};
+
+/**
+ * The one block of a file's text, line endings folded, that opens with a line `opens` takes, up to the first line after
+ * it that `ends` (given the lines, the opening line's index and that line's) or the end; in findSection's shape. Null
+ * when no line opens one, or more than one does.
+ */
+function textBlock(text: string, opens: (line: string) => boolean, ends: (lines: string[], first: number, i: number) => boolean): Section | null {
   const lines = text.split("\n");
   if (lines.at(-1) === "") lines.pop();
   const starts: number[] = [];
   lines.reduce((offset, line) => (starts.push(offset), offset + line.length + 1), 0);
-  const matches = lines.flatMap((line, i) => {
-    const m = /^ {0,3}(#{2,4})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(line);
-    return m && heading.test(m[2]!.trim()) ? [i] : [];
-  });
+  const matches = lines.flatMap((line, i) => (opens(line) ? [i] : []));
   if (matches.length !== 1) return null;
   const first = matches[0]!;
-  const own = headingLevel(lines[first]!);
-  const next = lines.findIndex((line, i) => i > first && headingLevel(line) > 0 && headingLevel(line) <= own);
+  const next = lines.findIndex((_, i) => i > first && ends(lines, first, i));
   const after = next === -1 ? lines.length : next;
   return {
     headingStart: starts[first]!,
@@ -745,13 +774,29 @@ type Section = NonNullable<ReturnType<typeof findSection>>;
  * Null when it isn't there, is there twice, or, for lines, takes none.
  */
 export function findPlace(text: string, place: RulePlace): (Section & { lines?: number[] }) | null {
-  const { heading, line } = RULE_PLACES[place];
-  const section = findSection(text, heading);
+  const { line } = RULE_PLACES[place];
+  const section = placeSection(text, place);
   if (!section || !line) return section;
   const taken = sectionLines(text, section).filter(({ text: one, under }) => line(one, under) && !HEADING_LINE.test(one));
   if (taken.length === 0) return null;
   const [first, last] = [taken[0]!, taken.at(-1)!];
   return { headingStart: first.start, bodyStart: first.start, end: last.end, firstLine: first.n, lastLine: last.n, lines: taken.map(({ n }) => n) };
+}
+
+/**
+ * The section one of the RULE_PLACES is in, in its file's text, line endings folded: the section under its heading
+ * (findSection); or, for a place with `label`, that or a paragraph opening with a line whose bold label is the heading
+ * (`**Life situation alignment:** …`), up to where paragraphEnds says. Null when none is found, or more than one is.
+ */
+function placeSection(text: string, place: RulePlace): Section | null {
+  const { heading, label } = RULE_PLACES[place];
+  if (!label) return findSection(text, heading);
+  const labelled = (line: string) => heading.test(boldLabel(line) ?? "");
+  return textBlock(
+    text,
+    (line) => headed(line, heading) || labelled(line),
+    (lines, first, i) => (labelled(lines[first]!) ? paragraphEnds(lines, first, i) : sectionEnds(lines, first, i)),
+  );
 }
 
 /**

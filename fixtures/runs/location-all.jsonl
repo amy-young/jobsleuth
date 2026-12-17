@@ -2,7 +2,7 @@
 {"type": "assistant", "message": {"content": [{"type": "text", "text": "Reading every place"}]}}
 {"attempt": {"id": "rd1", "tool": "Read", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "offset": 33, "limit": 4}}}
 {"attempt": {"id": "rd2", "tool": "Read", "input": {"file_path": ".claude/skills/job-application-assistant/04-job-evaluation.md", "offset": 9, "limit": 4}}}
-{"attempt": {"id": "rd3", "tool": "Read", "input": {"file_path": ".claude/skills/job-application-assistant/04-job-evaluation.md", "offset": 19, "limit": 1}}}
+{"attempt": {"id": "rd3", "tool": "Read", "input": {"file_path": ".claude/skills/job-application-assistant/04-job-evaluation.md", "offset": 21, "limit": 1}}}
 {"attempt": {"id": "rd4", "tool": "Read", "input": {"file_path": "CLAUDE.md", "offset": 10, "limit": 1}}}
 {"attempt": {"id": "rd5", "tool": "Read", "input": {"file_path": "CLAUDE.md", "offset": 15, "limit": 1}}}
 {"attempt": {"id": "rd6", "tool": "Read", "input": {"file_path": "CLAUDE.md", "offset": 21, "limit": 3}}}

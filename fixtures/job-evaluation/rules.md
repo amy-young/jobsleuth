@@ -14,7 +14,11 @@ Fictional evaluation rules for tests. Nothing here belongs to a real person.
 
 - Unpaid trial work
 
-## Life situation alignment
+## Weighing
 
+**Life situation alignment:** Consider personal constraints:
+- **Security**: A steady team, not a short contract
 - **Flexibility**: Remote or hybrid, at most 2 office days
-- **Schedule**: Done by 3pm on school days
+- **Professional development**: Room to learn new tools
+
+Weigh these after the location rules.
