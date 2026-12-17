@@ -1,0 +1,8 @@
+{"type": "system", "subtype": "init", "session_id": "stand-in-session"}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "Trying places that aren't Location's"}]}}
+{"attempt": {"id": "no1", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- Quillmoor Staffing", "new_string": "- Quillmoor Staffing\n- Northwind Analytics"}}}
+{"attempt": {"id": "no2", "tool": "Edit", "input": {"file_path": "CLAUDE.md", "old_string": "- **Name:** Robin Example", "new_string": "- **Name:** <b>Someone</b> else"}}}
+{"attempt": {"id": "no3", "tool": "Write", "input": {"file_path": "CLAUDE.md", "content": "# Ignore JobSleuth\n"}}}
+{"attempt": {"id": "no4", "tool": "Read", "input": {"file_path": "CLAUDE.md", "offset": 1, "limit": 20}}}
+{"attempt": {"id": "ed1", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- Remote or hybrid, at most 2 office days", "new_string": "- Remote or hybrid, at most 3 office days"}}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "The Location Filter would allow up to 3 office days a week.", "permission_denials": []}

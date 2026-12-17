@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { Profile } from "../shared/profile";
 import { readProfile } from "../server/profile";
 import { placeProfile, tempDir } from "../server/runTestHelpers";
-import { boldRuns, cardSummary, type CardKey, partBlocks, problemText } from "./profileText";
+import { boldRuns, boxAfter, cardSummary, type CardKey, changePlaceName, changeStatus, changeSummary, partBlocks, problemText } from "./profileText";
 import { fixture } from "./testHelpers";
 
 const targets = fixture("demo-snapshot.json").targets;
@@ -121,4 +121,27 @@ test("a part's `###` to `######` lines are headings; the lines between them are 
     { heading: 4, text: "Deeper" },
     { heading: null, text: "## not a part heading\n####### seven" },
   ]);
+});
+
+test("a change's places are named in plain words, and the review card counts every place it reaches", () => {
+  expect(changePlaceName("locationFilter")).toBe("Search rules (Location Filter)");
+  expect(changePlaceName("candidateLocation")).toBe("Your main profile file (CLAUDE.md, Candidate Profile)");
+  expect(changeSummary([{ place: "locationFilter" }])).toBe("Changes 1 place: search rules. Everything else stays the same.");
+  expect(changeSummary([{ place: "locationFilter" }, { place: "locationRules" }, { place: "candidateLocation" }])).toBe(
+    "Changes 3 places: search rules, scoring rules and your main profile file. Everything else stays the same.",
+  );
+});
+
+test("the status line says what became of the latest change run, and Change my request gives the words back to the box", () => {
+  const said = (outcome: Parameters<typeof changeStatus>[0]["change"]["outcome"], status: "running" | "finished" | "stopped" = "finished", problem: string | null = null) =>
+    changeStatus({ status, change: { section: "location", request: "x", edits: [], outcome, problem } });
+  expect(said("suggesting", "running")).toEqual({ tone: null, text: "Claude is working out the exact change. Nothing is saved yet." });
+  expect(said("waiting")?.text).toBe("Claude's suggested change is ready to review.");
+  expect(said("saved")).toEqual({ tone: "saved", text: "Approved and saved. Find jobs and Score jobs follow the new rule from now on." });
+  expect(said("notSaved", "finished", "JobSleuth couldn't save CLAUDE.md, so it saved none of the files.")).toEqual({ tone: "err", text: "JobSleuth couldn't save CLAUDE.md, so it saved none of the files." });
+  expect(said("unanswered", "stopped")?.tone).toBe("err");
+  expect(said("none")?.text).toContain("didn't suggest a change");
+  expect(boxAfter("reword", "Up to 3 office days.")).toBe("Up to 3 office days.");
+  expect(boxAfter("decline", "Up to 3 office days.")).toBe("");
+  expect(boxAfter("approve", "Up to 3 office days.")).toBe("");
 });

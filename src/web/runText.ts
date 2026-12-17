@@ -8,6 +8,7 @@ import {
   type DecisionKind,
   isDrafted,
   isGoing,
+  isProfileSection,
   type JobType,
   type PastRun,
   type ProfileChange,
@@ -34,6 +35,7 @@ import { type Application, type Job, type Snapshot, uncheckedJobs, waitingToScor
 import { draftToReview } from "./applicationText";
 import { hiddenName } from "./hiddenText";
 import { uncheckedHeading } from "./uncheckedText";
+import { card } from "./profileText";
 
 // The words about a run.
 
@@ -60,6 +62,7 @@ export const runName = (run: Pick<Run, "type">) => RUN_TYPES[run.type].name;
 export function runAbout(run: Pick<Run, "type" | "focus">, snapshot: Snapshot | null, hidden: readonly HiddenJob[] = []): string | null {
   const { focus } = run;
   if (focus === null) return null;
+  if (run.type === "change") return isProfileSection(focus) ? `· ${card(focus).title}` : null;
   if (run.type === "remember") {
     const job = snapshot?.jobs.find(({ id }) => id === focus) ?? hidden.find(({ job }) => job.id === focus)?.job;
     return job ? `· ${hiddenName(job)}` : null;
@@ -190,6 +193,8 @@ export const RULE_WORDS: Record<RulePlace, { ask: string; will: string; name: st
   locationFilter: { ask: "Change where Find jobs looks?", will: `${RUN_TYPES.scrape.name} will follow:`, name: "the Location Filter" },
   locationRules: { ask: "Change your location rules?", will: `${RUN_TYPES.rank.name} will follow:`, name: "your location rules" },
   dealBreakers: { ask: "Add a deal-breaker?", will: `${RUN_TYPES.rank.name} will rule out:`, name: "your deal-breakers" },
+  // Never a Remember run's place: only a My profile change run reaches it.
+  candidateLocation: { ask: "Change the location lines of your main profile?", will: `${RUN_TYPES.rank.name} will follow:`, name: "the location lines of CLAUDE.md" },
 };
 
 /** The rest of a suggestion card's words: what it takes out, the disclosure of the exact text, and a change of no lines. */

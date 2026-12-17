@@ -36,7 +36,8 @@ const DENIED_INSIDE = ["settings*", "commands/**", "agents/**", "hooks/**"];
 
 /**
  * The deny rules a run of this type starts with. Claude Code applies them before the hook, so none may cover a file
- * this type may change with the owner's approval (APPROVED_CHANGES: Apply's profile files, Remember's rule files) or a
+ * this type may change with the owner's approval (APPROVED_CHANGES: Apply's profile files, Remember's rule files, a My
+ * profile change run's, CLAUDE.md among them, of which the hook allows only the Candidate Profile's location lines) or a
  * folder above one: the hook could never propose that change. Such a file's framework folder is denied only at
  * DENIED_INSIDE, and the hook, runPolicy.ts, is the wall below it: it proposes those changes, allows only the one
  * approved, and refuses every other file there as never. Once the owner has chosen Draft it (`drafting`), the rules
@@ -49,10 +50,11 @@ export function denyRules(type: RunType, drafting: boolean): { covers: Covers; r
   const others = [...new Set(Object.values(APPROVED_CHANGES).flat())].filter((file) => !changes.includes(file));
   const frameworkFolder = (folder: string) => (changes.some((file) => file.startsWith(`${folder}/`)) ? DENIED_INSIDE.map((inside) => `${folder}/${inside}`) : [`${folder}/**`]);
   return [
-    ...deny("framework", changing(...FRAMEWORK_FOLDERS.flatMap(frameworkFolder), ...FRAMEWORK_FILES)),
+    // CLAUDE.md is left out only where this type may change part of it (a My profile change run's location lines).
+    ...deny("framework", changing(...FRAMEWORK_FOLDERS.flatMap(frameworkFolder), ...FRAMEWORK_FILES.filter((file) => !changes.includes(file)))),
     ...deny("framework", changing(...SCRIPT_EXTENSIONS.map((ext) => `*.${ext}`))),
     ...deny("records", changing(...(drafting ? [] : [TRACKER, ...RECORD_FOLDERS.map((folder) => `${folder}/**`)]), ...others.filter((file) => PROFILE_FILES.includes(file)))),
-    ...deny("framework", changing(...others.filter((file) => !PROFILE_FILES.includes(file)))),
+    ...deny("framework", changing(...others.filter((file) => !PROFILE_FILES.includes(file) && !FRAMEWORK_FILES.includes(file)))),
     // A program by name, as a .exe, and by a path.
     ...REFUSED_PROGRAMS.flatMap(({ covers, programs }) =>
       deny(covers, programs.filter((name) => !drafting || name !== CLEANUP_PROGRAM).flatMap((name) => [`Bash(${name} *)`, `Bash(${name}.exe *)`, `Bash(*/${name} *)`])),
@@ -70,8 +72,11 @@ export function denyRules(type: RunType, drafting: boolean): { covers: Covers; r
 
 /** The tools each run type has. A list of what exists, so a tool Claude Code adds later does not arrive by itself. */
 const RUN_TOOLS = ["Agent", "AskUserQuestion", "Bash", "Edit", "Glob", "Grep", "Read", "Skill", "WebFetch", "WebSearch", "Write"];
-/** A Remember run reads named sections and proposes one Edit; its policy (runPolicy.ts) refuses everything else anyway. */
-const TOOLS: Record<RunType, string[]> = { rank: RUN_TOOLS, scrape: RUN_TOOLS, apply: RUN_TOOLS, remember: ["Read", "Edit"] };
+/**
+ * A Remember run, and a My profile change run, read named places and propose Edits; their policy (runPolicy.ts) refuses
+ * everything else anyway.
+ */
+const TOOLS: Record<RunType, string[]> = { rank: RUN_TOOLS, scrape: RUN_TOOLS, apply: RUN_TOOLS, remember: ["Read", "Edit"], change: ["Read", "Edit"] };
 
 /** Where a /rank run keeps its scores while it works. */
 export const RANK_RESULTS = "job_scraper/rank-results.json";
@@ -85,6 +90,7 @@ const ALLOW: Record<RunType, string[]> = {
   scrape: ["WebFetch", "WebSearch"],
   apply: ["WebFetch", "WebSearch"],
   remember: [],
+  change: [],
 };
 
 export function runTools(type: RunType): string {

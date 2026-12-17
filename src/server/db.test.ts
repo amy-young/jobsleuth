@@ -64,7 +64,7 @@ test("opens across several days count each day once", () => {
 
 /** A run as runs.ts keeps it; only what is saved matters here. */
 const run = (id: string, change: Partial<Run> = {}): Run => ({
-  id, type: "rank", focus: null, drafting: null, status: "finished", startedAt: at(15, 9).toISOString(), endedAt: at(15, 10).toISOString(), step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null, suggestions: [], changes: null, waited: { ms: 0, since: null }, ...change,
+  id, type: "rank", focus: null, drafting: null, status: "finished", startedAt: at(15, 9).toISOString(), endedAt: at(15, 10).toISOString(), step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null, suggestions: [], change: null, changes: null, waited: { ms: 0, since: null }, ...change,
 });
 
 test("a database from before run history keeps its opens and gains an empty runs table", () => {

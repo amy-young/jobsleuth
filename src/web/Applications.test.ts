@@ -355,7 +355,7 @@ const withRuns = (answer: RunAnswer | null) =>
   renderToStaticMarkup(
     createElement(
       RunContext.Provider,
-      { value: { answer, shown: null, start: async () => null, stop: async () => null, reply: async () => null, answerQuestion: async () => null, dismiss: () => {}, snapshotRefreshes: 0 } },
+      { value: { answer, shown: null, start: async () => null, stop: async () => null, reply: async () => null, answerQuestion: async () => null, answerChange: async () => null, dismiss: () => {}, snapshotRefreshes: 0 } },
       createElement(Applications, { snapshot: demo, filters: NO_APP_FILTERS, onFiltersChange: () => {} }),
     ),
   );

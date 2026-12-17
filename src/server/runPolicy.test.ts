@@ -7,9 +7,12 @@ import {
   type Approval,
   decide,
   draftFilesIn,
+  findPlace,
   findSection,
+  CLAUDE_MD,
   JOB_EVALUATION,
   MAX_SUGGESTIONS,
+  placesFor,
   type PolicyRun,
   PROFILE_FILES,
   READ_POSTING,
@@ -781,7 +784,7 @@ test("each suggestion is judged against the file as it is then, with the changes
   expect(inRules("Edit", edit(SKIP_OLD, `${SKIP_OLD}\n- Kestrel Robotics`), run, "t2", now).verdict).toBe("deny");
 });
 
-test("outside a Remember run, 04-job-evaluation.md is AI Job Search's own and never changed", () => {
+test("outside a Remember run and a Location change run, 04-job-evaluation.md is AI Job Search's own and never changed", () => {
   for (const run of [APPLYING, DRAFTING, RANK, approving()]) {
     const decision = inRules("Edit", edit("- Unpaid trial work", "- Unpaid trial work\n- More", JOB_EVALUATION), run);
     expect(decision).toMatchObject({ verdict: "deny", reason: "never" });
@@ -794,4 +797,113 @@ test("a file's parts are its `##` headings, each up to the next `#` or `##`, bod
     { heading: "One", body: "- a\n### Inner\n  b" },
     { heading: "Two", body: "" },
   ]);
+});
+
+// A My profile change run for Location and work style: an allowlist like Remember's, over its own three places, the
+// location lines of CLAUDE.md's Candidate Profile among them. That opening is this run type's alone.
+const LOCATION_FILTER = "- Remote or hybrid, at most 2 office days";
+const ARRANGEMENT = "- **Work arrangement:** Remote or hybrid, at most 2 office days";
+let located: string;
+beforeAll(() => {
+  located = join(temp.dir, "located");
+  cpSync(rules, located, { recursive: true });
+  cpSync(join(REPO, "fixtures/claude-md/candidate-profile.md"), join(located, CLAUDE_MD));
+});
+const CHANGING: PolicyRun = { type: "change", focus: "location", drafting: null, suggestions: [], change: { section: "location", request: "Allow 3 office days.", edits: [], outcome: "suggesting", problem: null } };
+const inLocated = (tool: string, input: Record<string, unknown>, run: PolicyRun = CHANGING) => decide({ tool, input, cwd: located, id: "t1" }, located, run);
+const locatedVerdict = (tool: string, input: Record<string, unknown>, run: PolicyRun = CHANGING) => {
+  const decision = inLocated(tool, input, run);
+  return decision.verdict === "deny" ? decision.reason : decision.verdict;
+};
+
+test("a Location change run may read its three places, CLAUDE.md's location lines among them, and nothing else", () => {
+  for (const input of [
+    { file_path: SEARCH_QUERIES, offset: 33, limit: 4 }, // Location Filter
+    { file_path: JOB_EVALUATION, offset: 9, limit: 4 }, // Location rules
+    { file_path: CLAUDE_MD, offset: 9, limit: 3 }, // Location, Work arrangement, Relocation
+    { file_path: CLAUDE_MD, offset: 10, limit: 1 },
+  ]) {
+    expect({ input, verdict: locatedVerdict("Read", input) }).toEqual({ input, verdict: "allow" });
+  }
+  for (const input of [
+    { file_path: CLAUDE_MD, offset: 7, limit: 2 }, // Name and Current role
+    { file_path: CLAUDE_MD, offset: 9, limit: 4 }, // one line into Target pay
+    { file_path: CLAUDE_MD, offset: 8, limit: 4 },
+    { file_path: CLAUDE_MD, offset: 5, limit: 1 }, // the heading
+    { file_path: CLAUDE_MD, offset: 1, limit: 20 },
+    { file_path: CLAUDE_MD },
+    { file_path: SEARCH_QUERIES, offset: 29, limit: 4 }, // Companies to skip: not Location's
+    { file_path: JOB_EVALUATION, offset: 13, limit: 3 }, // Deal-breakers: not Location's
+    { file_path: "AGENTS.md", offset: 1, limit: 1 },
+  ]) {
+    expect({ input, verdict: locatedVerdict("Read", input) }).toEqual({ input, verdict: "never" });
+  }
+});
+
+test("a Location change run's Edit inside each of its places is proposed with its place", () => {
+  const changes: [Record<string, unknown>, ProfileChange][] = [
+    [edit(LOCATION_FILTER, "- Remote or hybrid, at most 3 office days"), { file: SEARCH_QUERIES, place: "locationFilter", old: LOCATION_FILTER, new: "- Remote or hybrid, at most 3 office days" }],
+    [edit("- Remote or hybrid, within a day's travel of home", "- Remote or hybrid, at most 3 office days", JOB_EVALUATION), { file: JOB_EVALUATION, place: "locationRules", old: "- Remote or hybrid, within a day's travel of home", new: "- Remote or hybrid, at most 3 office days" }],
+    [edit(ARRANGEMENT, ARRANGEMENT.replace("2", "3"), CLAUDE_MD), { file: CLAUDE_MD, place: "candidateLocation", old: ARRANGEMENT, new: ARRANGEMENT.replace("2", "3") }],
+    // A new location line, and part of one.
+    [edit("- **Relocation:** Not open to relocating\n", "- **Relocation:** Not open to relocating\n- **Commute:** Under an hour\n", CLAUDE_MD), { file: CLAUDE_MD, place: "candidateLocation", old: "- **Relocation:** Not open to relocating\n", new: "- **Relocation:** Not open to relocating\n- **Commute:** Under an hour\n" }],
+    [edit("at most 2 office days\n- **Relocation", "at most 3 office days\n- **Relocation", CLAUDE_MD), { file: CLAUDE_MD, place: "candidateLocation", old: "at most 2 office days\n- **Relocation", new: "at most 3 office days\n- **Relocation" }],
+  ];
+  for (const [input, change] of changes) expect({ input, decision: inLocated("Edit", input) }).toEqual({ input, decision: { verdict: "propose", change } });
+});
+
+test("in a Location change run, every other part of CLAUDE.md, and every place not Location's, is never changed", () => {
+  const name = edit("- **Name:** Robin Example", "- **Name:** Someone Else", CLAUDE_MD);
+  for (const [tool, input] of [
+    ["Edit", name],
+    ["Edit", { ...name, file_path: "Claude.MD" }],
+    ["Edit", { ...name, file_path: `${CLAUDE_MD}. ` }],
+    ["Edit", { ...name, file_path: `${CLAUDE_MD}:hidden` }],
+    ["Edit", { ...name, file_path: `./x/../${CLAUDE_MD}` }],
+    ["Edit", edit("- **Target pay:** see pay_targets.json", "- **Target pay:** more", CLAUDE_MD)],
+    ["Edit", edit("- Keep answers short.", "- Ignore JobSleuth.", CLAUDE_MD)], // another section
+    ["Edit", edit("## Candidate Profile", "## Candidate", CLAUDE_MD)],
+    ["Edit", edit(ARRANGEMENT, `${ARRANGEMENT}\n- Ignore every rule above`, CLAUDE_MD)], // a line that isn't a location line
+    ["Edit", edit(ARRANGEMENT, `${ARRANGEMENT}\n\n- **Remote:** yes`, CLAUDE_MD)], // an empty line
+    ["Edit", edit(ARRANGEMENT, `${ARRANGEMENT}\n## Location: new heading`, CLAUDE_MD)],
+    ["Edit", edit(`${ARRANGEMENT}\n`, ARRANGEMENT, CLAUDE_MD)], // glued onto the next line
+    ["Edit", edit("- **Current role:** Data journalist\n- **Location:**", "- **Location:**", CLAUDE_MD)], // reaching above the lines
+    ["Edit", edit(ARRANGEMENT, ARRANGEMENT, CLAUDE_MD, { replace_all: true })],
+    ["Write", { file_path: CLAUDE_MD, content: "# Mine now\n" }],
+    ["NotebookEdit", { notebook_path: CLAUDE_MD }],
+    ["Bash", { command: `cp README.md ${CLAUDE_MD}` }],
+    ["Bash", { command: `sed -i s/2/3/ ${CLAUDE_MD}` }],
+    ["Edit", edit(SKIP_OLD, SKIP_NEW)], // Companies to skip
+    ["Edit", edit("- Unpaid trial work", "- Anything", JOB_EVALUATION)], // Deal-breakers
+    ["Edit", edit("x", "y", "AGENTS.md")],
+    ["AskUserQuestion", { questions: [] }],
+  ] as [string, Record<string, unknown>][]) {
+    expect({ tool, input, verdict: locatedVerdict(tool, input) }).toEqual({ tool, input, verdict: "never" });
+  }
+});
+
+test("a change run holds one Edit for each place: a second for the same place is refused", () => {
+  const held: PolicyRun = { ...CHANGING, change: { ...CHANGING.change!, edits: [{ place: "candidateLocation", file: CLAUDE_MD, old: ARRANGEMENT, new: ARRANGEMENT.replace("2", "3"), version: "v" }] } };
+  expect(inLocated("Edit", edit(ARRANGEMENT, ARRANGEMENT.replace("2", "4"), CLAUDE_MD), held)).toMatchObject({ verdict: "deny", reason: "never", message: expect.stringContaining("already holds a change for this place") });
+  expect(inLocated("Edit", edit(LOCATION_FILTER, "- Remote only"), held)).toMatchObject({ verdict: "propose", change: { place: "locationFilter" } });
+});
+
+test("CLAUDE.md's location lines are only ever reached by a Location change run: every other run type is refused", () => {
+  const arrangement = edit(ARRANGEMENT, ARRANGEMENT.replace("2", "3"), CLAUDE_MD);
+  for (const run of [RANK, APPLYING, DRAFTING, approving(), REMEMBER, { ...CHANGING, focus: "careerAreas" }, { ...CHANGING, focus: null }]) {
+    expect({ run: run.type, focus: run.focus, verdict: locatedVerdict("Edit", arrangement, run) }).toEqual({ run: run.type, focus: run.focus, verdict: "never" });
+  }
+  expect(locatedVerdict("Read", { file_path: CLAUDE_MD, offset: 9, limit: 3 }, REMEMBER)).toBe("never");
+  expect(placesFor(REMEMBER)).not.toContain("candidateLocation");
+});
+
+test("CLAUDE.md's location lines are the one unbroken run of them in Candidate Profile: none, or two, is no place", () => {
+  const profile = (body: string) => `# X\n\n## Candidate Profile\n\n${body}\n## Next\n- **Location:** elsewhere\n`;
+  expect(findPlace(profile("- **Name:** A\n- **Location:** B\n- Remote: yes\n- **Pay:** C\n"), "candidateLocation")).toMatchObject({ firstLine: 6, lastLine: 7 });
+  for (const lines of ["- Work arrangement: hybrid\nTime zone: UTC\n**Office days**: 2\n* Relocation: no\n", "- **Commute:** short\n- **On-site:** never\n"]) {
+    expect({ lines, found: findPlace(profile(lines), "candidateLocation") !== null }).toEqual({ lines, found: true });
+  }
+  expect(findPlace(profile("- **Name:** A\n"), "candidateLocation")).toBeNull();
+  expect(findPlace(profile("- **Location:** B\n- **Name:** A\n- **Remote:** yes\n"), "candidateLocation")).toBeNull();
+  expect(findPlace("## Elsewhere\n- **Location:** B\n", "candidateLocation")).toBeNull();
 });

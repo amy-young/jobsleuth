@@ -4,7 +4,17 @@ import { dirname, isAbsolute, join, parse, relative, resolve } from "node:path";
 import { DOCUMENT_KINDS } from "../shared/documents";
 import { OFFERED_WHYS } from "../shared/hidden";
 import { DOCUMENTS, type FileProblem, MAX_FILE_BYTES } from "../shared/profile";
-import { DECISIONS, type ProfileChange, RULE_PLACE_KEYS, type RulePlace, type RefusalReason as SharedRefusalReason, type Run, type RunType } from "../shared/run";
+import {
+  DECISIONS,
+  isProfileSection,
+  type ProfileChange,
+  type ProfileSection,
+  RULE_PLACE_KEYS,
+  type RulePlace,
+  type RefusalReason as SharedRefusalReason,
+  type Run,
+  type RunType,
+} from "../shared/run";
 import { programName, type SimpleCommand, simpleCommands, type Word } from "./shellCommands";
 
 // JobSleuth's policy for what a run may do: the one owner of which programs, files and tools are refused, allowed or
@@ -48,14 +58,28 @@ export const RECORD_FOLDERS = [DOCUMENTS, "cv", "cover_letters"];
 export const JOB_EVALUATION = ".claude/skills/job-application-assistant/04-job-evaluation.md";
 /** How the owner writes, which drafting follows; My profile shows it. Not one of PROFILE_FILES: no run changes it. */
 export const WRITING_STYLE = ".claude/skills/job-application-assistant/03-writing-style.md";
+/**
+ * AI Job Search's own instructions, at the top of its folder: never changed, but for the location lines of its Candidate
+ * Profile section (`candidateLocation`), and those only by a My profile change for Location and work style.
+ */
+export const CLAUDE_MD = "CLAUDE.md";
 
 /**
- * The only places a Remember run may read, and change by Edits the owner approves one at a time (`decideRemember`):
- * each a section of one file, found by its heading (after `##` to `####`, trimmed, any case). The one list of which
- * files and headings these are. A heading that isn't there, or is there twice, is no place: nothing is read or changed
- * there.
+ * A location line of CLAUDE.md's Candidate Profile section, as `- **Location:** Denver` or `Work arrangement: hybrid`:
+ * an optional list marker and `**`, then a label before `:` that starts with location, work arrangement or style,
+ * remote, hybrid, on-site or in office, office days, relocation, commute or time zone, in any case. Untried against a
+ * real CLAUDE.md: the format is assumed.
  */
-export const RULE_PLACES: Record<RulePlace, { file: string; heading: RegExp }> = {
+export const LOCATION_LINE =
+  /^ {0,3}(?:[-*+][ \t]+)?(?:\*\*)?(?:locations?|work[ -]?(?:arrangement|style)|remote|hybrid|on[- ]?site|in[- ]office|office days|relocat\w*|commut\w*|time[ -]?zones?)\b[^:\n]*:/i;
+
+/**
+ * The places a run may read, and change by Edits the owner approves (`decidePlaces`): each a section of one file, found
+ * by its heading (after `##` to `####`, trimmed, any case), or, with `line`, the one unbroken run of lines matching it
+ * inside that section. The one list of which files, headings and lines these are. A heading that isn't there, or is
+ * there twice, is no place, and so is a section with no such run of lines, or two: nothing is read or changed there.
+ */
+export const RULE_PLACES: Record<RulePlace, { file: string; heading: RegExp; line?: RegExp }> = {
   skip: { file: SEARCH_QUERIES, heading: /^companies to skip$/i },
   // Pay, the kind of role and seniority, which Find jobs and Score jobs leave out. JobSleuth never adds the heading.
   rolesAndPay: { file: SEARCH_QUERIES, heading: /^roles and pay to avoid$/i },
@@ -63,24 +87,45 @@ export const RULE_PLACES: Record<RulePlace, { file: string; heading: RegExp }> =
   // AI Job Search's own file keeps them, location deal-breakers included, under "### 4. Location & Logistics (Pass/Fail + Notes)".
   locationRules: { file: JOB_EVALUATION, heading: /^(?:location rules?|(?:\d+\.\s*)?location\s*(?:&|and)\s*logistics(?:\s*\(.*\))?)$/i },
   dealBreakers: { file: JOB_EVALUATION, heading: /^deal[- ]?breakers?$/i },
+  candidateLocation: { file: CLAUDE_MD, heading: /^candidate profile$/i, line: LOCATION_LINE },
 };
+
+/** The places a Remember run may read and change. Never CLAUDE.md's. */
+export const REMEMBER_PLACES: readonly RulePlace[] = ["skip", "rolesAndPay", "locationFilter", "locationRules", "dealBreakers"];
+
+/**
+ * The places a My profile change run for each section may read and change: every copy of that section's rules, so one
+ * approval changes them all. A section adds its own here; the rules a change run is held to don't change.
+ */
+export const PROFILE_SECTION_PLACES: Record<ProfileSection, readonly RulePlace[]> = {
+  location: ["locationFilter", "locationRules", "candidateLocation"],
+};
+
+/** The places this run may read and change: none, but for a Remember run and a My profile change run (by its section). */
+export function placesFor(run: Pick<Run, "type"> & Partial<Pick<Run, "focus">>): readonly RulePlace[] {
+  if (run.type === "remember") return REMEMBER_PLACES;
+  return run.type === "change" && isProfileSection(run.focus) ? PROFILE_SECTION_PLACES[run.focus] : [];
+}
+
+const filesOf = (places: readonly RulePlace[]) => [...new Set(places.map((place) => RULE_PLACES[place].file))];
 
 /**
  * The files in AI Job Search's own folders that a run of each type may change, each change only once the owner has
- * approved it: Apply's profile additions (profileChange) and Remember's rule changes (ruleChange). Claude Code applies
- * its deny rules before the hook that proposes these changes, so runRules.ts keeps its rules off them and off every
- * folder that holds them.
+ * approved it: Apply's profile additions (profileChange), Remember's rule changes and a My profile change run's
+ * (ruleChange). Claude Code applies its deny rules before the hook that proposes these changes, so runRules.ts keeps
+ * its rules off them and off every folder that holds them.
  */
 export const APPROVED_CHANGES: Record<RunType, string[]> = {
   rank: [],
   scrape: [],
   apply: PROFILE_FILES,
-  remember: [...new Set(Object.values(RULE_PLACES).map(({ file }) => file))],
+  remember: filesOf(REMEMBER_PLACES),
+  change: filesOf(Object.values(PROFILE_SECTION_PLACES).flat()),
 };
 /** AI Job Search's instructions, agents, tools and settings. */
 export const FRAMEWORK_FOLDERS = [".claude", ".agents", ".github", ".git", "tools", "templates", "tests", "node_modules"];
 /** Matched by name anywhere in the folder. */
-export const FRAMEWORK_FILES = ["CLAUDE.md", "AGENTS.md", ".mcp.json", ".env", ".env.*", ".npmrc", "bunfig.toml", "package.json"];
+export const FRAMEWORK_FILES = [CLAUDE_MD, "AGENTS.md", ".mcp.json", ".env", ".env.*", ".npmrc", "bunfig.toml", "package.json"];
 /** No new scripts either. Running a saved file is refused by what it is (see judgePart); this keeps the folder free of them. */
 export const SCRIPT_EXTENSIONS = ["py", "ts", "js", "mjs", "sh", "ps1", "cmd", "bat"];
 /** Where searching, scoring and research save their results. */
@@ -234,6 +279,9 @@ const REMEMBER_READS =
 const RULE_INSIDE =
   "JobSleuth lets this run change only the inside of one named section: one Edit with old_string found once there, keeping the section's heading as it is and adding no heading. " +
   "old_string may start with the heading line itself (as for an empty section), when new_string starts with the same heading line.";
+const LINES_INSIDE =
+  "JobSleuth lets this run change only the named lines: one Edit with old_string found once inside them, after which every line it touches is still one of those lines, none empty and none a heading.";
+const ONE_PER_PLACE = "This run already holds a change for this place; finish now or change another place.";
 const SUGGESTED_BEFORE = "This change was already suggested in this run; don't suggest it again.";
 const NO_MORE = "This run has made as many suggestions as it may. Finish now.";
 const UNREADABLE =
@@ -262,9 +310,10 @@ export const MAX_SUGGESTIONS = OFFERED_WHYS.length;
 
 /**
  * What a decision depends on about the run: its type; once the owner has chosen Draft it, the draft's files that were
- * there then; a Remember run's suggestions so far; and the change the owner approved, if any.
+ * there then; a Remember run's suggestions so far; a change run's section (`focus`) and the edits it holds; and the
+ * change the owner approved, if any.
  */
-export type PolicyRun = Pick<Run, "type" | "drafting" | "suggestions"> & { approved?: Approval | null };
+export type PolicyRun = Pick<Run, "type" | "drafting" | "suggestions"> & Partial<Pick<Run, "focus" | "change">> & { approved?: Approval | null };
 
 /**
  * What JobSleuth says to a request in this job-search folder, during this run. Deny first, then allow; anything else
@@ -272,7 +321,7 @@ export type PolicyRun = Pick<Run, "type" | "drafting" | "suggestions"> & { appro
  */
 export function decide(request: ToolRequest, folder: string, run: PolicyRun): Decision {
   // An allowlist: nothing from the general rules below applies.
-  if (run.type === "remember") return decideRemember(request, folder, run);
+  if (run.type === "remember" || run.type === "change") return decidePlaces(request, folder, run, placesFor(run));
   const { tool, input } = request;
   const cwd = request.cwd || folder;
   const text = (value: unknown) => (typeof value === "string" ? value : undefined);
@@ -442,72 +491,99 @@ function approvedOrProposed(change: ProfileChange, id: string, run: PolicyRun): 
 }
 
 /**
- * What a Remember run may do: Read inside one of the RULE_PLACES that is there now, with an offset and limit within
- * its lines, and Edits inside them, each proposed to the owner on its own (ruleChange). Everything else is never
- * allowed, AskUserQuestion included, so there is no chat. The places are found in the files as they are now (readPlace), never as Claude was told.
+ * What a run with places may do (a Remember run, and a My profile change run): Read inside one of its places that is
+ * there now, with an offset and limit within its lines, and Edits inside them, each proposed to the owner (ruleChange).
+ * Everything else is never allowed, AskUserQuestion included, so there is no chat, and so is every place that isn't
+ * the run's. The places are found in the files as they are now (readPlace), never as Claude was told.
  */
-function decideRemember({ tool, input, cwd, id }: ToolRequest, folder: string, run: PolicyRun): Decision {
-  const at = typeof input.file_path === "string" ? ruleFile(input.file_path, cwd || folder, folder) : undefined;
+function decidePlaces({ tool, input, cwd, id }: ToolRequest, folder: string, run: PolicyRun, places: readonly RulePlace[]): Decision {
+  const at = typeof input.file_path === "string" ? ruleFile(input.file_path, cwd || folder, folder, places) : undefined;
   if (tool === "Read") {
     const { offset, limit } = input;
     const whole = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0;
     if (at === undefined || !whole(offset) || !whole(limit)) return refuse("outside", REMEMBER_READS);
     const last = offset + limit - 1;
-    const inside = placesIn(folder, at).some(({ section }) => offset >= section.firstLine && last <= section.lastLine);
+    const inside = placesIn(folder, at, places).some(({ section }) => offset >= section.firstLine && last <= section.lastLine);
     return inside ? ALLOW : refuse("outside", REMEMBER_READS);
   }
-  if (tool === "Edit") return at === undefined ? refuse("framework", RULE_INSIDE) : ruleChange(input, at, id, folder, run);
+  if (tool === "Edit") return at === undefined ? refuse("framework", RULE_INSIDE) : ruleChange(input, at, id, folder, run, places);
   return refuse("framework", REMEMBER_ONLY);
 }
 
-/** Which of the RULE_PLACES' files a path is, really there (as readPlace finds it), or undefined. */
-function ruleFile(path: string, cwd: string, folder: string): string | undefined {
+/** Which of these places' files a path is, really there (as readPlace finds it), or undefined. */
+function ruleFile(path: string, cwd: string, folder: string, places: readonly RulePlace[]): string | undefined {
   const place = locate(path, cwd, folder);
-  return place ? Object.values(RULE_PLACES).find(({ file }) => place.rel === caseless(file))?.file : undefined;
+  return place ? filesOf(places).find((file) => place.rel === caseless(file)) : undefined;
 }
 
-/** The places in this file that are there now. */
-const placesIn = (folder: string, file: string) =>
-  RULE_PLACE_KEYS.filter((place) => RULE_PLACES[place].file === file).flatMap((place) => {
+/** Those of these places in this file that are there now. */
+const placesIn = (folder: string, file: string, places: readonly RulePlace[]) =>
+  RULE_PLACE_KEYS.filter((place) => places.includes(place) && RULE_PLACES[place].file === file).flatMap((place) => {
     const found = readPlace(folder, place);
     return found ? [{ place, ...found }] : [];
   });
 
 /**
- * A Remember run's Edit: one plain Edit (not every match) whose old_string is in the file once, as it is now (with
- * the changes saved earlier in the run), inside one place there now, the innermost when one place is inside another.
- * It may begin with that place's heading line only if new_string begins with the same line; otherwise neither may hold
- * a heading line, and a change ending a line keeps ending one, so nothing joins the next heading. Then it is the
- * owner's to approve, once (approvedOrProposed). A proposal is never allowed when the run has suggested the same change
- * before, whatever became of it (so a declined change, or a spent approval, comes back as a refusal), or when the run
- * has made MAX_SUGGESTIONS suggestions already.
+ * An Edit in a run with places: one plain Edit (not every match) whose old_string is in the file once, as it is now,
+ * inside one of the run's places there now, the innermost when one place is inside another, that stays inside it
+ * (placeEdit). Then, in a Remember run, it is the owner's to approve, once (approvedOrProposed); a proposal is never
+ * allowed when the run has suggested the same change before, whatever became of it (so a declined change, or a spent
+ * approval, comes back as a refusal), or when the run has made MAX_SUGGESTIONS suggestions already. A change run's is
+ * proposed, to be held with the others, unless the run holds one for that place already.
  */
-function ruleChange(input: Record<string, unknown>, file: string, id: string, folder: string, run: PolicyRun): Decision {
+function ruleChange(input: Record<string, unknown>, file: string, id: string, folder: string, run: PolicyRun, places: readonly RulePlace[]): Decision {
   const { old_string: old, new_string: next } = input;
   if (typeof old !== "string" || old === "" || typeof next !== "string" || input.replace_all === true) return refuse("framework", RULE_INSIDE);
   // Compared as readPlace gives the text, with Windows line endings folded; the change keeps Claude's own strings.
   const [was, will] = [fold(old), fold(next)];
-  const places = placesIn(folder, file);
-  const text = places[0]?.text;
+  const there = placesIn(folder, file, places);
+  const text = there[0]?.text;
   const at = text?.indexOf(was) ?? -1;
-  if (text === undefined || at === -1 || text.indexOf(was, at + 1) !== -1) return refuse("framework", RULE_INSIDE);
-  const inside = places.filter(({ section }) => at >= section.headingStart && at + was.length <= section.end);
+  const inside = there.filter(({ section }) => at !== -1 && at >= section.headingStart && at + was.length <= section.end);
   const found = inside.sort((a, b) => b.section.headingStart - a.section.headingStart)[0];
   if (!found) return refuse("framework", RULE_INSIDE);
-  const { headingStart, bodyStart } = found.section;
-  // The heading line without its line ending, which may be where the change starts (as in an empty section).
-  const heading = text!.slice(headingStart, bodyStart).replace(/\n$/, "");
-  const rest = (part: string) => (at < bodyStart ? part.slice(heading.length) : part);
-  const keepsHeading = at >= bodyStart || (at === headingStart && was.startsWith(heading) && will.startsWith(heading) && /^(\n|$)/.test(rest(will)));
-  if (!keepsHeading || HEADING_LINE.test(rest(was)) || HEADING_LINE.test(rest(will)) || (was.endsWith("\n") && !will.endsWith("\n"))) {
-    return refuse("framework", RULE_INSIDE);
-  }
-  const decision = approvedOrProposed({ file, place: found.place, old, new: next }, id, run);
+  if (placeEdit(text!, found.place, was, will) === null) return refuse("framework", RULE_PLACES[found.place].line ? LINES_INSIDE : RULE_INSIDE);
+  const change = { file, place: found.place, old, new: next };
+  if (run.type === "change") return run.change?.edits.some(({ place }) => place === found.place) ? refuse("framework", ONE_PER_PLACE) : { verdict: "propose", change };
+  const decision = approvedOrProposed(change, id, run);
   if (decision.verdict !== "propose") return decision;
   const same = ({ change }: { change: ProfileChange }) => change.file === file && change.place === found.place && fold(change.old) === was && fold(change.new) === will;
   if (run.suggestions.some(same)) return refuse("framework", SUGGESTED_BEFORE);
   if (run.suggestions.length >= MAX_SUGGESTIONS) return refuse("framework", NO_MORE);
   return decision;
+}
+
+/**
+ * A file's text (line endings folded) with one change made inside one place, both strings folded too; null when the
+ * change wouldn't stay there. `was` must be found once in the whole text, inside the place as the text holds it. In a
+ * section, the change may begin with its heading line only if `will` begins with the same line; otherwise neither may
+ * hold a heading line. In a run of lines (`line`), every line the change touches, taken whole, must still be such a
+ * line afterwards, none empty and none a heading. Either way a change ending a line keeps ending one, so nothing joins
+ * what follows. The one rule of what a change to a place may be: the policy judges each Edit by it, and the save after
+ * Approve makes each held edit with it (profileChange.ts).
+ */
+export function placeEdit(text: string, place: RulePlace, was: string, will: string): string | null {
+  const section = findPlace(text, place);
+  const at = text.indexOf(was);
+  if (!section || was === "" || at === -1 || text.indexOf(was, at + 1) !== -1) return null;
+  const end = at + was.length;
+  if (at < section.headingStart || end > section.end || (was.endsWith("\n") && !will.endsWith("\n"))) return null;
+  const changed = text.slice(0, at) + will + text.slice(end);
+  const { line } = RULE_PLACES[place];
+  if (line) {
+    // The lines touched, whole: from the start of the first to the end of the last, as they read after the change.
+    const from = text.lastIndexOf("\n", at - 1) + 1;
+    const after = was.endsWith("\n") ? end : text.indexOf("\n", end) === -1 ? text.length : text.indexOf("\n", end) + 1;
+    const lines = changed.slice(from, after + will.length - was.length).split("\n");
+    if (lines.at(-1) === "") lines.pop();
+    return lines.every((one) => one.trim() !== "" && line.test(one) && !HEADING_LINE.test(one)) ? changed : null;
+  }
+  const { headingStart, bodyStart } = section;
+  // The heading line without its line ending, which may be where the change starts (as in an empty section).
+  const heading = text.slice(headingStart, bodyStart).replace(/\n$/, "");
+  const rest = (part: string) => (at < bodyStart ? part.slice(heading.length) : part);
+  const keepsHeading = at >= bodyStart || (at === headingStart && was.startsWith(heading) && will.startsWith(heading) && /^(\n|$)/.test(rest(will)));
+  return keepsHeading && !HEADING_LINE.test(rest(was)) && !HEADING_LINE.test(rest(will)) ? changed : null;
 }
 
 /**
@@ -600,16 +676,44 @@ export function readFolderFile(folder: string, file: string): { text: string; ve
   return "problem" in read ? read : { text: fold(read.raw), version: read.version };
 }
 
+type Section = NonNullable<ReturnType<typeof findSection>>;
+
 /**
- * One of the RULE_PLACES as its file is now inside `folder` (readFolderFile): the file's text and where the section is
- * in it; null when the file can't be read or the section isn't found. Read-only. The policy and the start of a Remember
- * run both read through this.
+ * Where one of the RULE_PLACES is in its file's text, line endings folded: its section (findSection), or for a run of
+ * lines (`line`), those lines in the section, in the same shape, with no heading of its own (headingStart and bodyStart
+ * are where the lines start). Null when it isn't there, or is there twice.
  */
-export function readPlace(folder: string, place: RulePlace): { text: string; section: NonNullable<ReturnType<typeof findSection>> } | null {
-  const { file, heading } = RULE_PLACES[place];
-  const read = readFolderFile(folder, file);
+export function findPlace(text: string, place: RulePlace): Section | null {
+  const { heading, line } = RULE_PLACES[place];
+  const section = findSection(text, heading);
+  if (!section || !line) return section;
+  const lines = text.slice(section.bodyStart, section.end).split("\n");
+  /** Each unbroken run of matching lines, as its first and last line's index in the section's body. */
+  const runs: [number, number][] = [];
+  lines.forEach((one, i) => {
+    if (!line.test(one) || HEADING_LINE.test(one)) return;
+    const last = runs.at(-1);
+    if (last && last[1] === i - 1) last[1] = i;
+    else runs.push([i, i]);
+  });
+  if (runs.length !== 1) return null;
+  const [first, last] = runs[0]!;
+  const offset = (i: number) => section.bodyStart + lines.slice(0, i).reduce((sum, one) => sum + one.length + 1, 0);
+  const start = offset(first);
+  const end = Math.min(text.length, offset(last + 1));
+  // The section's body starts on the line after its heading.
+  return { headingStart: start, bodyStart: start, end, firstLine: section.firstLine + 1 + first, lastLine: section.firstLine + 1 + last };
+}
+
+/**
+ * One of the RULE_PLACES as its file is now inside `folder` (readFolderFile): the file's text and where the place is
+ * in it (findPlace); null when the file can't be read or the place isn't found. Read-only. The policy and the start of
+ * a run with places both read through this.
+ */
+export function readPlace(folder: string, place: RulePlace): { text: string; section: Section } | null {
+  const read = readFolderFile(folder, RULE_PLACES[place].file);
   if ("problem" in read) return null;
-  const section = findSection(read.text, heading);
+  const section = findPlace(read.text, place);
   return section && { text: read.text, section };
 }
 

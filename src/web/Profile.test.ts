@@ -7,7 +7,8 @@ import type { Profile, ProfileAnswer } from "../shared/profile";
 import { readProfile } from "../server/profile";
 import { placeProfile, tempDir } from "../server/runTestHelpers";
 import { SnapshotScreen } from "./App";
-import { type ListControls, payDraft, ProfileView, type SaveMessage, saveProfile, type View } from "./Profile";
+import type { ChangeSet, Run } from "../shared/run";
+import { type ChangeControls, type ListControls, payDraft, ProfileView, type SaveMessage, saveProfile, type View } from "./Profile";
 import { type CardKey, DETAIL_SECTIONS, ENTRY_ADDED, PAY_SAVED, type SectionKey } from "./profileText";
 import { fixture, staleAfter } from "./testHelpers";
 
@@ -38,8 +39,9 @@ afterAll(() => temp.remove());
 
 const answer = (profile: Profile | null, unavailable: string | null = null): ProfileAnswer => ({ unavailable, profile });
 const controls = (message: SaveMessage = null) => ({ message, onSave: async () => true, onEdit: () => {} });
-const render = (loaded: Parameters<typeof ProfileView>[0]["loaded"], view: View = { at: null }, message: SaveMessage = null, lists: ListControls = { skip: controls(), rolesAndPay: controls() }) =>
-  renderToStaticMarkup(createElement(ProfileView, { loaded, targets: demo.targets, view, onOpen: () => {}, onBack: () => {}, pay: controls(message), lists }));
+const NO_CHANGE: ChangeControls = { run: null, off: null, onAsk: async () => null, onAnswer: async () => null };
+const render = (loaded: Parameters<typeof ProfileView>[0]["loaded"], view: View = { at: null }, message: SaveMessage = null, lists: ListControls = { skip: controls(), rolesAndPay: controls() }, change = NO_CHANGE) =>
+  renderToStaticMarkup(createElement(ProfileView, { loaded, targets: demo.targets, view, onOpen: () => {}, onBack: () => {}, pay: controls(message), lists, change }));
 const detail = (profile: Profile, at: SectionKey, from: CardKey = at, message: SaveMessage = null) =>
   render({ answer: answer(profile) }, { at, from }, message);
 const text = (html: string) => html.replace(/<[^>]+>/g, "\n").replace(/&#x27;/g, "'").split("\n").map((s) => s.trim()).filter(Boolean);
@@ -252,4 +254,69 @@ test("the hostile folder's markup shows as text in every card and section", () =
   expect(pages).toContain('aria-label="Remove &lt;a href=&quot;javascript:alert(1)&quot;&gt;click&lt;/a&gt;"');
   // A card's preview shows a line's bold as bold, around the markup as text.
   expect(render({ answer: answer(hostile) })).toContain("<p class=\"l2\"><strong>&lt;img src=x onerror=alert(1)&gt;</strong> (fits)</p>");
+});
+
+/** A My profile change run for Location, ended, with this change set. */
+const changeRun = (change: Partial<ChangeSet>, status: Run["status"] = "finished"): ChangeControls["run"] => ({
+  id: "c1", type: "change", focus: "location", drafting: null, status, startedAt: "2026-12-17T10:00:00.000Z", endedAt: null, step: null, asks: [], refused: [], question: null,
+  summary: null, problem: null, refresh: null, documents: null, suggestions: [], changes: null, waited: { ms: 0, since: null },
+  change: { section: "location", request: "Up to 3 office days.", edits: [], outcome: "waiting", problem: null, ...change },
+});
+const location = (run: ChangeControls["run"], profile = full) =>
+  render({ answer: answer(profile) }, { at: "location", from: "location" }, null, undefined, { ...NO_CHANGE, run });
+const EDITS: ChangeSet["edits"] = [
+  { place: "locationFilter", file: ".claude/skills/job-scraper/search-queries.md", old: "- Remote or hybrid, at most 2 office days", new: "- Remote or hybrid, at most 3 office days", version: "a" },
+  { place: "locationRules", file: ".claude/skills/job-application-assistant/04-job-evaluation.md", old: "- Remote, within a day's travel", new: "- Remote, at most 3 office days", version: "b" },
+  { place: "candidateLocation", file: "CLAUDE.md", old: "- **Work arrangement:** at most 2 office days", new: "- **Work arrangement:** at most 3 office days", version: "c" },
+];
+
+test("Location and work style has a request box under its rules, with a status line", () => {
+  const html = location(null);
+  expect(html).toContain('<label for="change-location">Change a rule or add an exception</label>');
+  expect(html).toContain("Say it in your own words. You see the exact change before anything is saved.");
+  expect(html).toContain('<textarea id="change-location" rows="2" maxLength="1000" aria-describedby="change-location-hint"');
+  expect(html).toContain(">Ask Claude</button>");
+  expect(html).toContain('<p role="status" class="changestatus ">');
+  expect(html.indexOf("change-location")).toBeGreaterThan(html.indexOf('class="ls"'));
+  // While a run can't start, the button is off and says why.
+  expect(render({ answer: answer(full) }, { at: "location", from: "location" }, null, undefined, { ...NO_CHANGE, off: "Score jobs is running." })).toContain('<span id="change-location-off" class="m">Score jobs is running.</span>');
+});
+
+test("once Claude has finished, the review card shows the request, every place now and as it would become, and the three choices", () => {
+  const html = location(changeRun({ edits: EDITS }));
+  expect(html).not.toContain("<textarea");
+  expect(text(html)).toEqual(expect.arrayContaining([
+    "Review the change",
+    "You asked",
+    "Up to 3 office days.",
+    "Search rules (Location Filter)",
+    "Scoring rules (location rules)",
+    "Your main profile file (CLAUDE.md, Candidate Profile)",
+    "Now",
+    "Would become",
+    "- Remote or hybrid, at most 2 office days",
+    "- Remote or hybrid, at most 3 office days",
+    "Changes 3 places: search rules, scoring rules and your main profile file. Everything else stays the same.",
+    "Approve",
+    "Change my request",
+    "Decline",
+    "Claude's suggested change is ready to review.",
+  ]));
+});
+
+test("what became of the latest change run shows in the status line", () => {
+  expect(location(changeRun({ outcome: "suggesting" }, "running"))).toContain("Claude is working out the exact change. Nothing is saved yet.");
+  expect(location(changeRun({ outcome: "saved" }))).toContain('<p role="status" class="changestatus saved">Approved and saved. Find jobs and Score jobs follow the new rule from now on.</p>');
+  expect(location(changeRun({ outcome: "stale", problem: "CLAUDE.md changed since Claude suggested this. Nothing was saved. Ask Claude again." }))).toContain("CLAUDE.md changed since Claude suggested this.");
+  expect(location(changeRun({ outcome: "declined" }))).toContain("Declined. Nothing was changed.");
+});
+
+test("markup in the request and in Claude's change shows as text", () => {
+  const html = location(changeRun({ request: "<img src=x onerror=alert(1)>", edits: [{ ...EDITS[0]!, old: "<script>alert(1)</script>", new: "<b>bold</b>‮" }] }), hostile);
+  expect(html).not.toContain("<img src=x");
+  expect(html).not.toContain("<script>");
+  expect(html).not.toContain("<b>bold");
+  expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
+  expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+  expect(html).toContain("&lt;b&gt;bold&lt;/b&gt;\\u{202e}");
 });

@@ -16,7 +16,7 @@ const past = (id: string, change: Partial<PastRun> = {}): PastRun => ({
   id, type: "rank", focus: null, status: "finished", startedAt: "2026-11-20T10:00:00.000Z", endedAt: "2026-11-20T10:03:05.000Z", summary: null, problem: null, documents: null, refused: [], suggestions: [], changes: null, waited: 0, asked: false, ...change,
 });
 const live = (change: Partial<Run> = {}): Run => ({
-  id: "now", type: "scrape", status: "running", startedAt: "2026-11-21T01:00:00.000Z", endedAt: null, step: null, focus: null, drafting: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null, suggestions: [], changes: null, waited: { ms: 0, since: null }, ...change,
+  id: "now", type: "scrape", status: "running", startedAt: "2026-11-21T01:00:00.000Z", endedAt: null, step: null, focus: null, drafting: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null, suggestions: [], change: null, changes: null, waited: { ms: 0, since: null }, ...change,
 });
 const answer = (runs: PastRun[], change: Partial<HistoryAnswer> = {}): HistoryAnswer => ({ runs, more: false, counts: { all: runs.length, attention: 0 }, lastFinished: {}, ...change });
 /** r1 the newest. */

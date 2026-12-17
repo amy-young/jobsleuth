@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { isGoing } from "../shared/run";
 import { PAY_TARGETS } from "../shared/profile";
 import { PROFILE_PART_FILES } from "./profile";
-import { SEARCH_QUERIES } from "./runPolicy";
+import { CLAUDE_MD, JOB_EVALUATION, SEARCH_QUERIES } from "./runPolicy";
 import type { Runs } from "./runs";
 
 // Shared by the run tests only; nothing in the app imports this.
@@ -99,5 +99,16 @@ export function placeProfile(name: string, folder: string): void {
     if (!existsSync(from)) continue;
     mkdirSync(dirname(join(folder, at)), { recursive: true });
     cpSync(from, join(folder, at));
+  }
+}
+
+/**
+ * Puts the rules fixtures at their places in `folder` (fixtures/search-queries/rules.md and fixtures/job-evaluation/rules.md)
+ * and the pretend CLAUDE.md (fixtures/claude-md/candidate-profile.md), never kept under that name in the repository.
+ */
+export function placeLocationFiles(folder: string): void {
+  for (const [from, to] of [["search-queries/rules.md", SEARCH_QUERIES], ["job-evaluation/rules.md", JOB_EVALUATION], ["claude-md/candidate-profile.md", CLAUDE_MD]] as const) {
+    mkdirSync(dirname(join(folder, to)), { recursive: true });
+    cpSync(join(REPO, "fixtures", from), join(folder, to));
   }
 }

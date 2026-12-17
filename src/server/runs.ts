@@ -2,10 +2,12 @@ import type { Database } from "bun:sqlite";
 import { statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
+  type ChangeChoice,
   DECISIONS,
   type DecisionKind,
   decisionFor,
   isGoing,
+  isProfileSection,
   type ProfileChange,
   type Question,
   type QuestionItem,
@@ -24,7 +26,8 @@ import { answerPrompt, changePrompt, claudeArgs, claudeProgram, decisionPrompt, 
 import { type ClaudeTrouble, claudeReader, questionFrom, refusalFor, sessionId, wanted } from "./claudeStream";
 import { type Judge, openPermissions, type Reply } from "./permissionPrompt";
 import { draftedDocuments } from "./documents";
-import { type Approval, decide, draftFilesIn, type ToolRequest } from "./runPolicy";
+import { type Approval, decide, draftFilesIn, readFolderRaw, type ToolRequest } from "./runPolicy";
+import { saveChange } from "./profileChange";
 import { claudeProblem, EXPORT_STOPPED, exportedElsewhere, exportFailed, exportUnusable, pythonProblem, troubleMessage } from "./runTrouble";
 import { uncheckedPostings, waitingToScore } from "../shared/snapshot";
 import { DRAIN_MS, eachLine, endKeeper, type Keeper, startKeeper } from "./keeper";
@@ -54,6 +57,12 @@ import { type Baseline, baselineOf, changesBetween } from "./runChanges";
 // carry a run on after a change hold the change itself (changePrompt; rememberCarryOn, with every suggestion so far),
 // since the conversation resumed has no record of the Edit; an Apply run that ends without making a change the owner
 // approved says so (DECISIONS' `unmade`), and a Remember run's suggestion says `unmade`.
+//
+// A My profile change run (`change`) never waits and never writes: each Edit the policy would propose is held on the
+// run's change set instead (`hold`), with the version of its file, and Claude is told it is held and carries on. Once
+// Claude has finished, the set waits for the owner, who answers it once (`answerChange`): Approve has JobSleuth make
+// every held edit itself, all or none (profileChange.ts); Change my request and Decline save nothing. Any other ending,
+// Stop and closing JobSleuth among them, leaves the files as they were.
 
 /**
  * The command each run type gives Claude Code; a focus, or Apply's posting address, follows it after a space. Remember
@@ -66,9 +75,12 @@ export interface Runs {
   /**
    * Starts a run, with a focus already cleaned, a posting address already checked or a hidden job's id (or null); or
    * says why it can't, when one is going already or runs are unavailable. `input`, when given, is Claude Code's first
-   * line in place of the command and focus; a type with no command needs it.
+   * line in place of the command and focus; a type with no command needs it. A My profile change run is given its
+   * section as its focus and the owner's request, already cleaned.
    */
-  start(type: RunType, focus?: string | null, input?: string): string | null;
+  start(type: RunType, focus?: string | null, input?: string, request?: string): string | null;
+  /** The owner's answer to the change set the ended change run `id` holds; or why it can't be taken. */
+  answerChange(id: string, choice: ChangeChoice): string | null;
   /** The owner's answer to a waiting request; false when no such request is waiting. */
   answerAsk(id: string, allow: boolean): boolean;
   /**
@@ -86,6 +98,10 @@ const DENIED = "The owner denied this. Carry on without it.";
 const GONE: Reply = { allow: false, message: "The run is ending." };
 const NOT_ASKED = "JobSleuth couldn't pass this question on to the owner. Make your best judgement and carry on.";
 const NOT_WAITING = "That question isn't waiting for an answer any more.";
+const CHANGE_NOT_WAITING = "That change isn't waiting for an answer any more.";
+/** What Claude is told of an Edit held in a change run, which it sees as refused. */
+export const HELD =
+  "JobSleuth holds this change for the owner to approve with the others. It isn't saved. Make the Edit for each other place that holds this rule, then finish.";
 
 /** Why a run ended at a question was stopped, for the history. */
 const endedAtQuestion = (question: Question) => `Ended while Claude waited for an answer to “${question.items[0]!.question}”.`;
@@ -124,11 +140,13 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
   const waiting = new Map<string, { request: ToolRequest; settle: (reply: Reply) => void }>();
   /** The run's refusals by tool use id, so one reported again, by Claude Code or JobSleuth, shows once. */
   const refusals = new Map<string, Run["refused"][number]>();
+  /** The tool use ids of a change run's held edits: each held once, and never listed as refused. */
+  const held = new Set<string>();
 
   const unavailable = needsFolder;
   work.add(() => (run && isGoing(run) ? `${RUN_TYPES[run.type].name} ${run.status === "waiting" ? "is waiting for your answer" : "is running"}.` : null));
 
-  function start(type: RunType, focus: string | null = null, input?: string): string | null {
+  function start(type: RunType, focus: string | null = null, input?: string, request?: string): string | null {
     const reason = work.busy() ?? unavailable();
     if (reason !== null) return reason;
     const command = COMMANDS[type];
@@ -152,9 +170,11 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
       refresh: null,
       documents: null,
       suggestions: [],
+      change: type === "change" && isProfileSection(focus) && request ? { section: focus, request, edits: [], outcome: "suggesting", problem: null } : null,
       changes: null,
       waited: { ms: 0, since: null },
     };
+    if (type === "change" && !started.change) return `${RUN_TYPES.change.name} needs a section and a request.`;
     run = started;
     session = null;
     approved = null;
@@ -162,6 +182,7 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
     baseline = RUN_TYPES[type].tally ? baselineNow() : null;
     saveRun(db, started, null, baseline);
     refusals.clear();
+    held.clear();
     ended = launch(started, line);
     return null;
   }
@@ -208,6 +229,7 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
     if (status === "finished" && ending.type === "apply" && ending.drafting) ending.documents = draftedDocuments(folder, ending.drafting);
     dropApproval();
     mark(ending, "waiting", "unanswered");
+    if (ending.change?.outcome === "suggesting") ending.change.outcome = status !== "finished" ? "unanswered" : ending.change.edits.length > 0 ? "waiting" : "none";
     const missed = unmade ? DECISIONS.profile.unmade : null;
     ending.status = status;
     ending.problem = problem && missed ? `${problem} ${missed}` : (problem ?? missed);
@@ -227,7 +249,7 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
 
   /** Records a refusal once. One JobSleuth only heard of from Claude Code takes the reason JobSleuth learns later. */
   function refuse(id: string, what: string, reason: RefusalReason): void {
-    if (!run) return;
+    if (!run || held.has(id)) return;
     const known = id ? refusals.get(id) : undefined;
     if (known) {
       if (known.reason === "other") known.reason = reason;
@@ -250,6 +272,7 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
     session = sessionId(request.session) ?? session;
     if (decision.verdict === "propose") {
       if (going.status !== "running") return GONE;
+      if (going.change) return hold(going.change, request.id, decision.change);
       if (session !== null) return park(going, [proposalItem(decision.change)], decisionFor(decision.change), decision.change);
       refuse(request.id, refusalFor(request.tool, request.input), "other");
       return { allow: false, message: NOT_ASKED };
@@ -283,6 +306,38 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
       cancelled.addEventListener("abort", () => settle(GONE));
     });
   };
+
+  /**
+   * Holds a change run's Edit on its change set, once for each tool call (the hook and the prompt tool judge the same
+   * one), with the version of its file as it is now, and tells Claude it is held: Claude Code sees a refusal, so nothing
+   * is written.
+   */
+  function hold(change: NonNullable<Run["change"]>, id: string, edit: ProfileChange): Reply {
+    if (!held.has(id)) {
+      const read = readFolderRaw(folder, edit.file);
+      if ("problem" in read) return { allow: false, message: `JobSleuth couldn't read ${edit.file}, so it can't hold this change.` };
+      held.add(id);
+      change.edits.push({ place: edit.place!, file: edit.file, old: edit.old, new: edit.new, version: read.version });
+    }
+    return { allow: false, message: HELD };
+  }
+
+  /**
+   * The owner's answer to the change set of the change run that has ended, once, while it waits: Approve saves every
+   * held edit, all or none (saveChange), and records whether it did; Change my request and Decline save nothing. The
+   * one setter of an answered change's outcome.
+   */
+  function answerChange(id: string, choice: ChangeChoice): string | null {
+    const change = run?.id === id && !isGoing(run) ? run.change : null;
+    if (change?.outcome !== "waiting") return CHANGE_NOT_WAITING;
+    if (choice === "approve") {
+      const saved = saveChange(folder, change);
+      change.outcome = "written" in saved ? "saved" : "stale" in saved ? "stale" : "notSaved";
+      change.problem = "written" in saved ? null : saved.problem;
+    } else change.outcome = choice === "reword" ? "reworded" : "declined";
+    saveRun(db, run!);
+    return null;
+  }
 
   function answerAsk(id: string, allow: boolean): boolean {
     const card = waiting.get(id);
@@ -462,7 +517,7 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
     await ended;
   }
 
-  return { answer: () => ({ unavailable: unavailable(), run }), start, answerAsk, answerQuestion, stop, close };
+  return { answer: () => ({ unavailable: unavailable(), run }), start, answerChange, answerAsk, answerQuestion, stop, close };
 }
 
 /** The exported snapshot as it is now, as a run's baseline; null when it can't be read. */

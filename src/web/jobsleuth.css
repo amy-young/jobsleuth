@@ -537,6 +537,22 @@ details.part .parttext,details.part .warnb{margin:0 0 16px 17px}
 .parttext :is(h4,h5,h6){font-size:15px;font-weight:650;margin:14px 0 4px;white-space:normal}
 .parttext>:first-child{margin-top:0}
 .profile .sectionnote{margin:0 0 8px}
+/* Location's request box (.ask) and the change Claude suggests (.rev): the owner's words (.said) and each place's text now
+   (.was) and as it would become (.now), kept as written, in the reference's plain and green pairs; then the status line. */
+.profile .ask{border-top:1px solid var(--line);margin-top:18px;padding-top:16px}
+.profile .ask label{font-weight:600;display:block;margin-bottom:4px}
+.profile .ask textarea{display:block;width:100%;box-sizing:border-box;margin-top:8px;border:1px solid var(--muted);border-radius:8px;background:var(--panel);color:inherit;font:inherit;padding:10px 12px;resize:vertical}
+.profile .rev{border:1px solid var(--accent);border-radius:10px;padding:16px;margin-top:16px}
+.profile .rev h4{font-size:14.5px;font-weight:650;margin:14px 0 6px}
+.profile .rev h3+h4{margin-top:10px}
+.profile .rev .lbl{font-size:13.5px;color:var(--muted);margin:8px 0 4px}
+.profile :is(.was,.now,.said){padding:10px 12px;border-radius:7px;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}
+.profile :is(.was,.said){background:var(--plain)}
+.profile .now{background:var(--good);color:var(--green)}
+.profile .rev>.m{margin-top:12px}
+.profile .rev .secondary{min-height:44px}
+.profile .changestatus{margin-top:10px}
+.profile .changestatus:empty{display:none}
 @media(max-width:1150px){aside{width:185px}
 main{margin-left:185px}
 .grid{grid-template-columns:repeat(2,minmax(0,1fr))}

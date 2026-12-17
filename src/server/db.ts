@@ -68,9 +68,10 @@ export function openDb(path: string): Database {
   // asked to do and was refused (Run.refused), as JSON; what became of each change a Remember run suggested
   // (Run.suggestions), as JSON; and, for issue-211, for a run whose type counts what it changed (RUN_TYPES' tally), the
   // snapshot before it as runChanges.ts's Baseline, written once as it starts, and what it changed (Run.changes), both
-  // JSON; and the time every run waited for the owner (Run.waited), as JSON. All three are NULL for runs saved before.
+  // JSON; and the time every run waited for the owner (Run.waited), as JSON; and a My profile change run's change set
+  // (Run.change), as JSON. All are NULL for runs saved before.
   const columns = new Set((db.query("PRAGMA table_info(runs)").all() as { name: string }[]).map((column) => column.name));
-  const added = ["session", "question", "drafting", "documents", "refused", "suggestions", "baseline", "changes", "waiting"];
+  const added = ["session", "question", "drafting", "documents", "refused", "suggestions", "baseline", "changes", "waiting", "change"];
   for (const [column, type] of added.map((name) => [name, "TEXT"])) {
     if (!columns.has(column!)) db.exec(`ALTER TABLE runs ADD COLUMN ${column} ${type};`);
   }
@@ -250,11 +251,11 @@ export function summarizeEvents(
 export function saveRun(db: Database, run: Run, session: string | null = null, baseline: Baseline | null = null): void {
   try {
     db.query(
-      `INSERT INTO runs (id, type, focus, status, started_at, ended_at, summary, problem, session, question, drafting, documents, refused, suggestions, baseline, changes, waiting)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO runs (id, type, focus, status, started_at, ended_at, summary, problem, session, question, drafting, documents, refused, suggestions, baseline, changes, waiting, change)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET status = excluded.status, ended_at = excluded.ended_at, summary = excluded.summary, problem = excluded.problem,
          session = excluded.session, question = excluded.question, drafting = excluded.drafting, documents = excluded.documents, refused = excluded.refused,
-         suggestions = excluded.suggestions, changes = excluded.changes, waiting = excluded.waiting`,
+         suggestions = excluded.suggestions, changes = excluded.changes, waiting = excluded.waiting, change = excluded.change`,
     ).run(
       run.id,
       run.type,
@@ -273,6 +274,7 @@ export function saveRun(db: Database, run: Run, session: string | null = null, b
       baseline && JSON.stringify(baseline),
       run.changes && JSON.stringify(run.changes),
       JSON.stringify(run.waited),
+      run.change && JSON.stringify(run.change),
     );
   } catch (err) {
     console.error("JobSleuth couldn't save the run:", err);
@@ -342,6 +344,7 @@ function readWaitingRun(db: Database): { run: Run; session: string; baseline: Ba
     refresh: null,
     documents: null,
     suggestions,
+    change: null,
     changes: null,
     waited: readWaited(row.waiting) ?? { ms: null, since: null },
   };
@@ -483,11 +486,15 @@ function readQuestion(saved: string | null): Question | null {
 
 /**
  * Marks every run saved as running or stopping as interrupted: called once as JobSleuth starts, when none of them can
- * be. A waiting run has no program to have lost, so it stays waiting.
+ * be. A waiting run has no program to have lost, so it stays waiting. A change set still being suggested or waiting
+ * for an answer can't be answered any more (only the run JobSleuth holds can be): it was never answered.
  */
 export function interruptLeftovers(db: Database): void {
   try {
     db.query("UPDATE runs SET status = 'interrupted' WHERE status IN ('running', 'stopping')").run();
+    db.query(
+      "UPDATE runs SET change = json_set(change, '$.outcome', 'unanswered') WHERE json_valid(change) AND json_extract(change, '$.outcome') IN ('suggesting', 'waiting')",
+    ).run();
   } catch (err) {
     console.error("JobSleuth couldn't mark the runs cut off last time as interrupted:", err);
   }

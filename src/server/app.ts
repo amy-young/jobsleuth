@@ -2,7 +2,7 @@ import { type Context, Hono } from "hono";
 import type { Database } from "bun:sqlite";
 import { DOCUMENT_KINDS, isDocumentKind } from "../shared/documents";
 import { HIDE_REASONS, isHideReason, isOfferedWhy, WHY_WORDS_MAX } from "../shared/hidden";
-import { cleanLine, type HistoryAnswer, isRunType, type JobTypesAnswer, MAX_ANSWER, MAX_FOCUS, RUN_TYPES } from "../shared/run";
+import { CHANGE_CHOICES, cleanLine, type HistoryAnswer, isProfileSection, isRunType, type JobTypesAnswer, MAX_ANSWER, MAX_FOCUS, MAX_REQUEST, RUN_TYPES } from "../shared/run";
 import { postingLink } from "../shared/safeLink";
 import { AVOID_LISTS, type AvoidSave, type PaySave, type ProfileAnswer, type ProfileSaved } from "../shared/profile";
 import { type Job, uncheckedJobs } from "../shared/snapshot";
@@ -14,7 +14,7 @@ import { readJobTypes } from "./jobTypes";
 import { saveAvoidList } from "./avoidLists";
 import { savePay } from "./paySave";
 import { readProfile } from "./profile";
-import { rememberInput } from "./remember";
+import { changeInput, rememberInput } from "./remember";
 import { ownPageOnly } from "./ownPage";
 import { createClosedCheck } from "./closedCheck";
 import { createPostingChecks } from "./postingChecks";
@@ -152,7 +152,7 @@ export function createApp(
   // The one run. Its state is the server's, so the page only ever asks for it. Every refusal is `{ problem }`.
   app.get("/api/run", (c) => c.json(runs.answer()));
   app.post("/api/run", async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { type?: unknown; focus?: unknown; job?: unknown; posting?: unknown } | null;
+    const body = (await c.req.json().catch(() => null)) as { type?: unknown; focus?: unknown; job?: unknown; posting?: unknown; section?: unknown; request?: unknown } | null;
     if (!isRunType(body?.type)) return c.json({ problem: "That isn't a kind of run." }, 400);
     const { name, takes } = RUN_TYPES[body.type];
     // A focus is one line of plain text, kept short; an empty one is none.
@@ -162,7 +162,18 @@ export function createApp(
     if (focus !== null && focus.length > MAX_FOCUS) return c.json({ problem: `The focus can be at most ${MAX_FOCUS} characters.` }, 400);
     let after = focus;
     let input: string | undefined;
-    if (takes === "hidden") {
+    let request: string | undefined;
+    if ((body.section != null || body.request != null) && takes !== "request") return c.json({ problem: `${name} doesn't take a request.` }, 400);
+    if (takes === "request") {
+      // A My profile change: one of the sections, and the owner's words as one line of plain text, which reach Claude as data.
+      if (body.job != null || body.posting != null || !isProfileSection(body.section)) return c.json({ problem: `${name} takes a section of My profile and your request.` }, 400);
+      request = typeof body.request === "string" ? cleanLine(body.request) : "";
+      if (request === "") return c.json({ problem: "Say what to change, in your own words." }, 400);
+      if (request.length > MAX_REQUEST) return c.json({ problem: `Your request can be at most ${MAX_REQUEST} characters.` }, 400);
+      const folder = jobSearchDir();
+      if (folder === null) return c.json({ problem: needsFolder() }, 400);
+      [after, input] = [body.section, changeInput(folder, body.section, request)];
+    } else if (takes === "hidden") {
       // Remember: the hidden job by its id alone. The server reads the job, the owner's words and the rules itself.
       if (body.posting != null || typeof body.job !== "string") return c.json({ problem: `${name} takes only a hidden job.` }, 400);
       const started = rememberInput(db, body.job);
@@ -176,8 +187,17 @@ export function createApp(
       if ("problem" in posting) return c.json({ problem: posting.problem }, 400);
       after = posting.url;
     }
-    const problem = runs.start(body.type, after, input);
+    const problem = runs.start(body.type, after, input, request);
     return problem === null ? c.json(runs.answer(), 202) : c.json({ problem }, 409);
+  });
+  // The owner's answer to the change set an ended My profile change run holds: Approve, Change my request or Decline.
+  // Approve is when JobSleuth writes the files (profileChange.ts); the run's change says what became of it.
+  app.post("/api/run/change", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { run?: unknown; choice?: unknown } | null;
+    const choice = CHANGE_CHOICES.find((one) => one === body?.choice);
+    if (typeof body?.run !== "string" || choice === undefined) return c.json({ problem: "Name the run and choose Approve, Change my request or Decline." }, 400);
+    const problem = runs.answerChange(body.run, choice);
+    return problem === null ? c.json(runs.answer()) : c.json({ problem }, 409);
   });
   // The owner's Allow or Deny for a waiting request, or their answers to Claude's waiting question: one line of plain
   // text for each of its questions, which reaches Claude only as the answer. ownPageOnly keeps other websites out, as

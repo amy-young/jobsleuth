@@ -1,6 +1,6 @@
 import { localDate } from "../shared/localDate";
 import { type AvoidList, type DocumentsRead, type FileProblem, type LocationChip, MAX_FILE_BYTES, type Profile, type ProfileFileRead, type ProfilePart, type UsedFor } from "../shared/profile";
-import { RUN_TYPES } from "../shared/run";
+import { type ChangeSet, type HeldEdit, isGoing, type RulePlace, type Run as AnyRun, RUN_TYPES } from "../shared/run";
 import type { Snapshot } from "../shared/snapshot";
 import { formatSnapshotDate } from "./formatSnapshotDate";
 import { money } from "./pay";
@@ -219,3 +219,76 @@ export function partBlocks(text: string): PartBlock[] {
     .map((block) => (block.heading === null ? { heading: null, text: block.text.replace(/^\n+|\n+$/g, "") } : block))
     .filter((block) => block.text !== "");
 }
+
+/** Location and work style's request box, as the design has it. */
+export const CHANGE_ASK = {
+  label: "Change a rule or add an exception",
+  hint: "Say it in your own words. You see the exact change before anything is saved.",
+  placeholder: "For example: I'd consider hybrid roles with 3 office days if the pay is right.",
+  button: "Ask Claude",
+};
+
+/** The review card's words: its heading, the owner's request, each place's two passages, and the three choices. */
+export const CHANGE_REVIEW = {
+  heading: "Review the change",
+  asked: "You asked",
+  now: "Now",
+  becomes: "Would become",
+  approve: "Approve",
+  reword: "Change my request",
+  decline: "Decline",
+};
+
+/** Each place a change can reach, in plain words: the kind of file it is in, and which part of it. */
+const PLACE_WORDS: Record<RulePlace, { where: string; part: string }> = {
+  skip: { where: "search rules", part: "Companies to skip" },
+  rolesAndPay: { where: "search rules", part: "Roles and pay to avoid" },
+  locationFilter: { where: "search rules", part: "Location Filter" },
+  locationRules: { where: "scoring rules", part: "location rules" },
+  dealBreakers: { where: "scoring rules", part: "deal-breakers" },
+  candidateLocation: { where: "your main profile file", part: "CLAUDE.md, Candidate Profile" },
+};
+
+/** A held edit's place, as its passages are headed: "Search rules (Location Filter)". */
+export function changePlaceName(place: RulePlace): string {
+  const { where, part } = PLACE_WORDS[place];
+  return `${where[0]!.toUpperCase()}${where.slice(1)} (${part})`;
+}
+
+/** What the review card says of every place a change set reaches: "Changes 3 places: search rules, scoring rules and your main profile file. …" */
+export function changeSummary(edits: Pick<HeldEdit, "place">[]): string {
+  const where = edits.map(({ place }) => PLACE_WORDS[place].where);
+  const list = where.length < 2 ? where.join("") : `${where.slice(0, -1).join(", ")} and ${where.at(-1)}`;
+  return `Changes ${edits.length === 1 ? "1 place" : `${edits.length} places`}: ${list}. Everything else stays the same.`;
+}
+
+/**
+ * What the Location section's status line says of the latest change run for it: working, ready to review, or what
+ * became of it; null for nothing to say. A save that failed says why, in the server's words.
+ */
+export function changeStatus(run: Pick<AnyRun, "status"> & { change: ChangeSet }): { tone: "saved" | "err" | null; text: string } | null {
+  const { outcome, problem } = run.change;
+  if (isGoing(run)) return { tone: null, text: "Claude is working out the exact change. Nothing is saved yet." };
+  switch (outcome) {
+    case "waiting":
+      return { tone: null, text: "Claude's suggested change is ready to review." };
+    case "none":
+      return { tone: "err", text: "Claude didn't suggest a change. The run panel says why; you can say it another way." };
+    case "saved":
+      return { tone: "saved", text: `Approved and saved. ${RUN_TYPES.scrape.name} and ${RUN_TYPES.rank.name} follow the new rule from now on.` };
+    case "declined":
+      return { tone: null, text: "Declined. Nothing was changed." };
+    case "reworded":
+      return { tone: null, text: "Change your request, then ask Claude again." };
+    case "stale":
+    case "notSaved":
+      return { tone: "err", text: problem ?? "Nothing was saved." };
+    case "unanswered":
+      return { tone: "err", text: "The run ended before you answered. Nothing was changed." };
+    case "suggesting":
+      return null;
+  }
+}
+
+/** What the request box holds once the owner has answered a change: their request again for Change my request, else nothing. */
+export const boxAfter = (choice: "approve" | "reword" | "decline", request: string) => (choice === "reword" ? request : "");

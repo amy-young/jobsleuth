@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { isGoing, type Run, type RunAnswer, type RunType } from "../shared/run";
-import { answerAsk, answerQuestion, fetchRun, type RunStart, startRun, stopRun } from "./runClient";
+import { type ChangeChoice, isGoing, type Run, type RunAnswer, type RunType } from "../shared/run";
+import { answerAsk, answerChange, answerQuestion, fetchRun, type RunStart, startRun, stopRun } from "./runClient";
 import { heard, keepAsking, missed, NOTHING_HEARD, onPage, refreshedRun } from "./runFollow";
 import { announcement } from "./runText";
 import { useSessionState } from "./sessionState";
@@ -19,6 +19,8 @@ export interface RunState {
   reply: (id: string, allow: boolean) => Promise<string | null>;
   /** Answers Claude's waiting question, one answer for each of its questions; resolves to why it wasn't taken, or null. */
   answerQuestion: (id: string, answers: string[]) => Promise<string | null>;
+  /** Answers the change set an ended My profile change run holds; resolves to why it wasn't taken, or null. */
+  answerChange: (run: string, choice: ChangeChoice) => Promise<string | null>;
   /** Closes the panel of a run that has ended. */
   dismiss: () => void;
   /** How many times a run this page watched has refreshed the snapshot; each change means fetch it again. */
@@ -32,6 +34,7 @@ export const RunContext = createContext<RunState>({
   stop: async () => null,
   reply: async () => null,
   answerQuestion: async () => null,
+  answerChange: async () => null,
   dismiss: () => {},
   snapshotRefreshes: 0,
 });
@@ -95,6 +98,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
   };
   const reply = (id: string, allow: boolean) => send(answerAsk(id, allow));
   const answerQuestionOf = (id: string, answers: string[]) => send(answerQuestion(id, answers));
+  const answerChangeOf = (run: string, choice: ChangeChoice) => send(answerChange(run, choice));
   const stop = () => send(stopRun());
   const answer = onPage(followed);
   const run = answer?.run ?? null;
@@ -111,7 +115,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
   const shown = run && run.id === dismissed && !isGoing(run) ? null : run;
 
   return (
-    <RunContext.Provider value={{ answer, shown, start, stop, reply, answerQuestion: answerQuestionOf, dismiss: () => setDismissed(run?.id ?? null), snapshotRefreshes }}>
+    <RunContext.Provider value={{ answer, shown, start, stop, reply, answerQuestion: answerQuestionOf, answerChange: answerChangeOf, dismiss: () => setDismissed(run?.id ?? null), snapshotRefreshes }}>
       {children}
       <div className="sr-only" role="status">
         {announcement(shown)}

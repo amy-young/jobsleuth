@@ -9,8 +9,8 @@ import { asRecord } from "./filterAndSortJobs";
 export type ActivityFilters = Pick<HistoryQuery, "show" | "type">;
 export const NO_ACTIVITY_FILTERS: ActivityFilters = { show: "all", type: "any" };
 
-/** Type's choices after Any, in the order the owner meets them: find, score, review and draft, remember. */
-export const TYPE_CHOICES = (["scrape", "rank", "apply", "remember"] as const satisfies readonly RunType[]).map((key) => ({ key, label: RUN_TYPES[key].name }));
+/** Type's choices after Any, in the order the owner meets them: find, score, review and draft, remember, change my profile. */
+export const TYPE_CHOICES = (["scrape", "rank", "apply", "remember", "change"] as const satisfies readonly RunType[]).map((key) => ({ key, label: RUN_TYPES[key].name }));
 
 /** Saved Activity choices, read back: each field that is not valid falls back to its default. */
 export function activityFiltersFrom(value: unknown): ActivityFilters {
