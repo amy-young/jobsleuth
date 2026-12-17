@@ -7,6 +7,7 @@ import { matchFiltersFrom } from "./filterAndSortJobs";
 import { Frame } from "./Frame";
 import { JobMatches, useScoredRun } from "./JobMatches";
 import { Overview } from "./Overview";
+import { Profile } from "./Profile";
 import { Reports } from "./Reports";
 import { reportsBoxFrom } from "./reportText";
 import { Research } from "./Research";
@@ -94,6 +95,9 @@ export function SnapshotScreen({
       break;
     case "runs":
       body = <RunHistory snapshot={answer.snapshot} hidden={answer.hidden} postingChecks={answer.postingChecks} filters={runFilters} onFiltersChange={setRunFilters} />;
+      break;
+    case "profile":
+      body = <Profile targets={answer.snapshot.targets} />;
       break;
     default:
       body = screen satisfies never;

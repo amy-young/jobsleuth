@@ -1,15 +1,13 @@
-import { readFileSync, statSync } from "node:fs";
 import { cleanLine, type JobType, MAX_FOCUS } from "../shared/run";
-import { caseless, locate, SEARCH_QUERIES } from "./runPolicy";
+import { readFolderFile, SEARCH_QUERIES } from "./runPolicy";
 
-// The owner's job types, which Find jobs' focus box offers by name. Read-only: nothing in this file writes, and it
-// reads one file only, SEARCH_QUERIES inside the job-search folder. Changing job types stays in AI Job Search.
-
-/** The largest search-queries.md read; a markdown file of job types is far smaller. */
-const MAX_BYTES = 256 * 1024;
+// The owner's job types, which Find jobs' focus box and My profile's career areas show by name. Read-only: nothing in
+// this file writes, and it reads one file only, SEARCH_QUERIES inside the job-search folder.
 
 /** `### Priority <number>: <name>`, with an optional closing run of `#`. A heading without a number isn't a job type. */
 const PRIORITY = /^###\s+Priority\s+(\d+)\s*:\s*(.*?)(?:\s+#+)?\s*$/i;
+/** The text of the `##` heading the job types are under. */
+export const QUERY_CATEGORIES = /^query categories$/i;
 /** A name setup hasn't filled in yet, such as `[YOUR_PRIMARY_ROLE_TYPE]`. */
 const PLACEHOLDER = /^\[[^\]]*\]$/;
 
@@ -22,7 +20,7 @@ const PLACEHOLDER = /^\[[^\]]*\]$/;
  */
 export function parseJobTypes(text: string): JobType[] {
   const lines = text.split(/\r?\n/).map((line) => line.trim());
-  const start = lines.findIndex((line) => /^##\s+Query Categories\s*$/i.test(line));
+  const start = lines.findIndex((line) => QUERY_CATEGORIES.test(/^##\s+(.*)$/.exec(line)?.[1]!.trim() ?? ""));
   if (start === -1) return [];
   const found: (JobType & { priority: number })[] = [];
   for (const line of lines.slice(start + 1)) {
@@ -50,17 +48,7 @@ export function parseJobTypes(text: string): JobType[] {
  */
 export function readJobTypes(folder: string | null): JobType[] {
   if (folder === null) return [];
-  // The guard is one comparison, as in checkDocument: the part inside the folder `locate` finds equals the path as
-  // written only when no link or junction is on the way. Add no string checks beside it.
-  const at = locate(SEARCH_QUERIES, folder, folder);
-  if (!at || at.rel !== caseless(SEARCH_QUERIES)) return [];
-  try {
-    const stat = statSync(at.real, { throwIfNoEntry: false });
-    if (!stat?.isFile() || stat.size > MAX_BYTES) return [];
-    return parseJobTypes(readFileSync(at.real, "utf8"));
-  } catch (err) {
-    // The box then works as it does without job types, so a failed read is logged rather than shown.
-    console.error(`JobSleuth couldn't read your job types (${at.real}):`, err);
-    return [];
-  }
+  // The box then works as it does without job types, so a file that can't be read gives none (a failed read is logged).
+  const read = readFolderFile(folder, SEARCH_QUERIES);
+  return "problem" in read ? [] : parseJobTypes(read.text);
 }

@@ -23,7 +23,7 @@ type Targets = Snapshot["targets"];
 const UNIT: Record<Targets["unit"], number> = { thousands: 1000 };
 
 /** An amount in the snapshot's currency and unit, for example $185K. */
-function money(n: number, targets: Targets): string {
+export function money(n: number, targets: Targets): string {
   const format = new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: targets.currency,

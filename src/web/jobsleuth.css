@@ -470,6 +470,59 @@ dialog::backdrop{background:#11132a88}
 #detail .fitparts p{margin:0}
 #detail .fitparts ul{margin:5px 0 0}
 #detail .fitparts .note{color:var(--muted)}
+/* My profile (design-reference/profile-page.html): cards in .two grids (.sec, each with its .ch icon and title, a .big
+   first line, .aff and a .go button), then one detail section at a time in .split, its .tabs beside it. Problems and
+   template notes are .warnb, in the amber pair. Profile parts are details.part, their text pre-wrapped (.parttext). */
+.profile h2{font-size:20px;letter-spacing:-.4px;margin:26px 0 12px}
+.profile>section:first-child>h2{margin-top:0}
+.profile h3{font-size:17.5px;margin:0}
+.profile .sec{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
+.profile .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.profile .two .wide{grid-column:1/-1}
+.profile .two .sec{display:flex;flex-direction:column}
+.profile .two .go{margin-top:auto}
+.profile .ch{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.profile .ch h2{margin:0;font-size:21px}
+.profile .ch h2:focus{outline:none}
+.profile .ic{width:38px;height:38px;border-radius:9px;background:var(--tint);color:var(--accent);display:grid;place-items:center;flex:none}
+.profile .ic svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.profile p{margin:0}
+.profile .big{font-size:24px;font-weight:650;letter-spacing:-.6px;line-height:1.2}
+.profile .m{color:var(--muted);font-size:14.5px}
+.profile .l2{margin-top:4px}
+.profile .aff{font-size:13.5px;color:var(--muted);margin-top:12px}
+.profile .ch .aff{margin:0}
+.profile .aff b{color:var(--ink);font-weight:600}
+.profile .go{align-self:flex-start;color:var(--accent);font-weight:600;min-height:44px;padding:6px 0;text-align:left}
+.profile .go:hover{text-decoration:underline}
+.profile .warnb{background:var(--warn);color:var(--amber);border-radius:8px;padding:11px 13px;font-size:14.5px;margin:10px 0}
+.profile .split{display:grid;grid-template-columns:220px minmax(0,1fr);gap:20px;align-items:start;margin-top:8px}
+.profile .tabs{display:grid;gap:3px}
+.profile .tab{text-align:left;padding:10px 12px;min-height:44px;border-radius:8px;font-weight:600}
+.profile .tab[aria-current]{background:var(--tint);color:var(--accent)}
+.profile .ls{list-style:none;margin:0;padding:0}
+.profile .ls>li{display:flex;gap:14px;justify-content:space-between;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
+.profile .ls>li:last-child{border-bottom:0}
+.profile .ls .pill{flex:none;font-weight:600}
+.profile .areas{margin:0 0 10px;padding-left:24px}
+.profile .areas li{margin:6px 0}
+.profile .sec h3{margin-top:18px}
+.profile .ch h3{margin-top:0}
+.profile .pay{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:10px 0 0}
+.profile .pay dt{font-size:14px;color:var(--muted)}
+.profile .pay dd{margin:4px 0 0;font-size:22px;font-weight:650}
+.profile .partfile h3{font-size:14.5px;font-weight:600;margin:18px 0 0}
+details.part{border-bottom:1px solid var(--line)}
+details.part:last-child{border-bottom:0}
+details.part summary{cursor:pointer;padding:13px 0;min-height:44px}
+details.part summary b{font-size:16px}
+details.part summary span{display:block;color:var(--muted);font-size:14px;margin-left:17px}
+details.part .parttext,details.part .warnb{margin:0 0 16px 17px}
+.parttext{white-space:pre-wrap}
+.parttext p{margin:0 0 10px}
+.parttext :is(h4,h5,h6){font-size:15px;font-weight:650;margin:14px 0 4px;white-space:normal}
+.parttext>:first-child{margin-top:0}
+.profile .sectionnote{margin:0 0 8px}
 @media(max-width:1150px){aside{width:185px}
 main{margin-left:185px}
 .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -485,6 +538,8 @@ nav button{white-space:nowrap;width:auto}
 main{margin:0}
 header{min-height:44px}
 .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+.profile .split{grid-template-columns:minmax(0,1fr)}
+.profile .tabs{display:flex;flex-wrap:wrap}
 }
 @media(max-width:620px){#view{padding:19px 14px}
 .runslot{padding:14px 14px 0}
@@ -499,4 +554,5 @@ nav button{font-size:14px;padding:8px}
 .box{padding:16px}
 .barrow{grid-template-columns:1fr 30px}
 .barlabel{grid-column:1/-1}
+.profile .two,.profile .pay{grid-template-columns:minmax(0,1fr)}
 }

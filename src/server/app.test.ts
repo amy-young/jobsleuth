@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
 import { createApp } from "./app";
+import { readProfile } from "./profile";
+import { placeProfile } from "./runTestHelpers";
 import { openDb, recordEvent, saveRun, summarizeEvents } from "./db";
 import { localDate } from "../shared/localDate";
 import type { Run } from "../shared/run";
@@ -276,6 +278,7 @@ test("a request another website started is refused, whatever it asks for; the pa
     expect({ headers, status: await asked(`${NORTHWIND}/cv`, headers) }).toEqual({ headers, status: 403 });
     expect(await asked("/api/snapshot", headers)).toBe(403);
     expect(await asked("/api/job-types", headers)).toBe(403);
+    expect(await asked("/api/profile", headers)).toBe(403);
   }
   const own: Record<string, string>[] = [{ "Sec-Fetch-Site": "same-origin" }, { "Sec-Fetch-Site": "none" }, {}, { Origin: "http://localhost" }];
   for (const headers of own) {
@@ -425,4 +428,15 @@ test("only JobSleuth's own page may hide a match or put it back", async () => {
     expect((await putBack(app, BLUEFIN_JOB, headers)).status).toBe(403);
   }
   expect((await putBack(app, BLUEFIN_JOB)).status).toBe(200);
+});
+
+test("My profile is read from the job-search folder each time, and says what to do without one", async () => {
+  const app = createApp(db);
+  const ask = async () => (await app.request("/api/profile")).json();
+  expect(await ask()).toEqual({ unavailable: "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.", profile: null });
+  process.env.JOB_SEARCH_DIR = dir;
+  placeProfile("full", dir);
+  expect(await ask()).toEqual({ unavailable: null, profile: JSON.parse(JSON.stringify(readProfile(dir))) });
+  writeFileSync(join(dir, "pay_targets.json"), '{"floor":1,"target":2,"optimum":3}');
+  expect((await ask()).profile.pay).toMatchObject({ floor: 1, target: 2, optimum: 3 });
 });
