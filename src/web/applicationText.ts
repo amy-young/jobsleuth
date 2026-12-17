@@ -1,5 +1,6 @@
+import type { PastRun } from "../shared/run";
 import type { Application, Draft, Snapshot } from "../shared/snapshot";
-import { findApplication } from "./findApplication";
+import { applicationForJob, findApplication } from "./findApplication";
 
 // How the applications screen words an application. The screen renders these as React text.
 
@@ -27,9 +28,20 @@ export function applicationName(app: Application): string {
   return `${app.company} — ${app.role}`;
 }
 
-/** Review draft's accessible name: the application it opens. */
-export function reviewDraftLabel(app: Application): string {
-  return `${REVIEW_DRAFT}: ${applicationName(app)}`;
+/** Review draft's accessible name: the application it opens, then, where several runs could offer it, the one it is on. */
+export function reviewDraftLabel(app: Application, from?: string): string {
+  return `${REVIEW_DRAFT}: ${applicationName(app)}${from ? `, ${from}` : ""}`;
+}
+
+/**
+ * The application a finished Review fit and draft run's draft is, for Review draft on its Activity row: the one whose
+ * posting is the run's (applicationForJob, as on Job matches), while it is still a draft. Null for a run that drafted
+ * nothing, for any other run, and when no draft in the snapshot is at its posting.
+ */
+export function draftToReview(run: Pick<PastRun, "type" | "focus" | "documents">, applications: readonly Application[]): Application | null {
+  if (run.type !== "apply" || run.documents === null || run.focus === null) return null;
+  const app = applicationForJob({ url: run.focus }, applications);
+  return app && isDraft(app) ? app : null;
 }
 
 /** What the application's date is: a draft has not been applied to yet. */
