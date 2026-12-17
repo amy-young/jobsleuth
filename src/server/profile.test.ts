@@ -212,11 +212,13 @@ test("a location line gets a chip only from its own label, and never a guess", (
     ["Commutes over an hour are borderline", null],
     ["Too far: Westfield (acceptable if remote)", null],
     ["Fits: Eastmoor (fits)", "fits"],
-    // A fits or ruled-out label with a condition after it says "it depends" without saying so plainly.
+    // A fits or ruled-out line with a condition anywhere in it says "it depends" without saying so plainly.
     ["Northgate (acceptable if hybrid)", null],
     ["Acceptable only if remote: Westfield", null],
     ["Fits if pay is over target: Eastmoor", null],
     ["Relocation (excluded unless relocation paid)", null],
+    ["Acceptable: Westfield, if hybrid", null],
+    ["Fits: Eastmoor, but not Fridays", null],
     ["Hybrid in Fernhill (depends on pay)", "depends"],
     ["Fits - 25 min by train", "fits"],
   ];

@@ -39,26 +39,24 @@ const CHIP_WORDS: [LocationChip, string[]][] = [
   ["fits", ["fits", "acceptable"]],
 ];
 
-/** A condition after a chip word, which makes a fits or ruled-out label say "it depends" without saying so plainly. */
+/** A condition anywhere in a line, which makes a fits or ruled-out line say "it depends" without saying so plainly. */
 const CONDITION = /\b(?:if|only|unless|when|but|except)\b/;
 
 /**
  * The chip a location line gets: only when a label of its own, a closing `( … )` or an opening `Label:` or `Label -`,
- * starts with one of CHIP_WORDS, and its labels don't say different things. A fits or ruled-out label with a condition
- * after it ("acceptable if hybrid") gives the line none. Null otherwise: never a guess.
+ * starts with one of CHIP_WORDS, and its labels don't say different things. A fits or ruled-out line with a condition
+ * anywhere in it ("Acceptable: Westfield, if hybrid") gets none. Null otherwise: never a guess.
  */
 export function locationChip(line: string): LocationChip | null {
-  const plain = line.replaceAll("**", "").replaceAll("__", "").trim();
+  const plain = line.replaceAll("**", "").replaceAll("__", "").trim().toLowerCase();
   const labels = [/\(([^()]*)\)$/.exec(plain)?.[1], /^([^:()]{1,40}?)\s*(?::|\s[-–—])\s/.exec(plain)?.[1]];
-  const said = labels.flatMap((label) => (label === undefined ? [] : [chipOf(label.trim().toLowerCase())])).filter((chip) => chip !== null);
-  const chips = new Set(said);
-  return chips.size === 1 && !chips.has("conditional") ? (said[0] as LocationChip) : null;
+  const chips = new Set(labels.flatMap((label) => (label === undefined ? [] : [chipOf(label.trim())])).filter((chip) => chip !== null));
+  const chip = chips.size === 1 ? [...chips][0]! : null;
+  return chip !== null && chip !== "depends" && CONDITION.test(plain) ? null : chip;
 }
 
-function chipOf(label: string): LocationChip | "conditional" | null {
-  const chip = CHIP_WORDS.find(([, words]) => words.some((word) => label === word || (label.startsWith(word) && !/[a-z]/.test(label[word.length]!))))?.[0] ?? null;
-  return chip !== null && chip !== "depends" && CONDITION.test(label) ? "conditional" : chip;
-}
+const chipOf = (label: string): LocationChip | null =>
+  CHIP_WORDS.find(([, words]) => words.some((word) => label === word || (label.startsWith(word) && !/[a-z]/.test(label[word.length]!))))?.[0] ?? null;
 
 /** The profile files My profile shows, part by part. */
 export const PROFILE_PART_FILES = [CANDIDATE_PROFILE, BEHAVIORAL_PROFILE, WRITING_STYLE];
