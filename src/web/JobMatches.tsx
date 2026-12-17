@@ -32,9 +32,13 @@ import { useSnapshotChange } from "./snapshotChange";
 /** The Score jobs run Job matches shows the jobs of: still being read, found, not among Activity's runs, or unreadable. */
 export type RunLookup = "loading" | { run: PastRun | null } | { problem: string };
 
+/** The run with this id among Activity's runs, when it is one that scored jobs; else null. */
+export const scoredRun = (runs: readonly PastRun[], id: string): PastRun | null =>
+  runs.find((run) => run.id === id && run.changes?.kind === "scored") ?? null;
+
 /**
- * The Score jobs run a "#jobs/run/<id>" route names, from Activity's runs (GET /api/run/history): one that scored jobs,
- * else none; null when the route names no run. Read again when the route names another.
+ * The Score jobs run a "#jobs/run/<id>" route names, from Activity's runs (GET /api/run/history): scoredRun's; null
+ * when the route names no run. Read again when the route names another.
  */
 export function useScoredRun(id: string | null): RunLookup | null {
   const [found, setFound] = useState<{ id: string; lookup: RunLookup } | null>(null);
@@ -42,7 +46,7 @@ export function useScoredRun(id: string | null): RunLookup | null {
     if (id === null) return;
     let current = true;
     fetchHistory().then(
-      (runs) => current && setFound({ id, lookup: { run: runs.find((run) => run.id === id && run.changes?.kind === "scored") ?? null } }),
+      (runs) => current && setFound({ id, lookup: { run: scoredRun(runs, id) } }),
       (err: Error) => current && setFound({ id, lookup: { problem: err.message } }),
     );
     return () => {

@@ -15,8 +15,7 @@ import { createWork } from "../server/work";
 import { ended, JOB_SEARCH, setEnv, STAND_IN, until } from "../server/runTestHelpers";
 import { fetchHistory } from "./runClient";
 import { RunPanelView } from "./RunPanel";
-import { RunHistoryView } from "./RunHistory";
-import { CheckNow } from "./PostingCheck";
+import { RunHistoryView, ScoredJobs } from "./RunHistory";
 import { routeFromHash, runJobsHref } from "./screens";
 import { DraftResult } from "./DraftResult";
 import { reviewDraftLabel } from "./applicationText";
@@ -247,6 +246,17 @@ describe("what a Score jobs or Find jobs run did", () => {
     expect(withReport.indexOf("scoredjobs")).toBeLessThan(withReport.indexOf('class="summary"'));
   });
 
+  test("pressing a job a run scored opens that job's details, focus coming back to the job pressed", () => {
+    type El = { props: { children: unknown; onClick?: (e: { currentTarget: unknown }) => void } };
+    const opened: [string, unknown][] = [];
+    const section = ScoredJobs({ run: past({ changes: scored([ids[3]!, ids[0]!]) }), jobs: demo.jobs, onOpen: (job, from) => opened.push([job.id, from]) }) as El;
+    const [, list] = section.props.children as El[];
+    const buttons = (list!.props.children as El[]).map((li) => li.props.children as El);
+    const from = { name: "the button pressed" };
+    buttons[1]!.props.onClick!({ currentTarget: from });
+    expect(opened).toEqual([[ids[3]!, from]]);
+  });
+
   test("a run that scored jobs some of which still need the hidden-text check offers the one Check them now, checking every job that needs it", () => {
     const checks = fixture("posting-check-snapshot.json");
     const unchecked = checks.jobs.filter(({ postingCheck }) => postingCheck === "not_run").map(({ id }) => id);
@@ -255,11 +265,9 @@ describe("what a Score jobs or Find jobs run did", () => {
     expect(toggle(row)).toContain('<span class="rowresult"><span class="pill warn">1 check missed</span> 2 scored</span>');
     expect(row).toMatch(/<\/button><div class="rowcheck"><p class="checknow"><button type="button" class="secondary">Check them now<\/button><\/p><div id="[^"]+" role="status"><\/div><\/div><\/div>/);
     expect(row).not.toContain("See the");
-    // Pressed, it checks every visible job that needs it, not only this run's.
-    const checked: string[][] = [];
-    const button = CheckNow({ jobs: checks.jobs, check: null, reason: null, onCheck: (jobIds) => checked.push(jobIds), statusId: "s" }) as { props: { children: { props: { onClick: () => void } }[] } };
-    button.props.children[0]!.props.onClick();
-    expect(checked).toEqual([unchecked]);
+    // The row's Check them now is given every visible job that needs it, not only this run's (nextStep's jobs).
+    const step = nextStep(run, checks.jobs, checks.applications);
+    expect(step?.kind === "checkNow" && step.jobs.map(({ id }) => id)).toEqual(unchecked);
     // Off while a run goes, with the reason; while a check goes, the status line says how far it is.
     const off = at(createElementView([run], checks, { check: null, reason: "Score jobs is running.", problem: null, start: () => {} }));
     expect(off).toMatch(/<button type="button" class="secondary" disabled="" aria-describedby="([^"]+)">Check them now<\/button><span id="\1">Score jobs is running.<\/span>/);

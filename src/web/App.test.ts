@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createApp } from "../server/app";
 import { openDb } from "../server/db";
 import { afterFetch, SnapshotScreen, type State } from "./App";
+import { routeFromHash, runJobsHref } from "./screens";
 import { fetchSnapshot } from "./fetchSnapshot";
 import { noReportText } from "./reportText";
 import { FILTER_KEYS } from "./sessionState";
@@ -49,6 +50,19 @@ test("a snapshot whose jobs is null shows the problem and the path, not a blank 
   expect(html).toContain("jobs");
   expect(html).toContain(path);
   expect(html).not.toContain("Job matches");
+});
+
+test("a route naming a run opens Job matches at that run's jobs, in place of the search and sorts; with none, the search and sorts", () => {
+  const snapshot = JSON.parse(readFileSync(join(import.meta.dir, "../../fixtures/demo-snapshot.json"), "utf8"));
+  const answer = { source: "demo" as const, staleAfter: { days: 14, invalid: null }, snapshot };
+  // Rendered once, the run is still being read.
+  const fromRun = renderToStaticMarkup(createElement(SnapshotScreen, { ...answer, ...routeFromHash(runJobsHref("r1")) }));
+  expect(fromRun).toContain("<p>Loading…</p>");
+  expect(fromRun).not.toContain('class="controls"');
+  expect(fromRun).not.toContain('class="grid"');
+  const all = renderToStaticMarkup(createElement(SnapshotScreen, { ...answer, ...routeFromHash("#jobs") }));
+  expect(all).toContain('class="controls"');
+  expect(all).not.toContain("Loading…");
 });
 
 test("a loaded snapshot shows the match list by default, and the applications and research screens their own lists", () => {

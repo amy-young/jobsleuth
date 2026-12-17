@@ -159,7 +159,7 @@ function PastRunRow({
             {seeJobsText(step.count)}
           </a>
         )}
-        {step?.kind === "checkNow" && <RowCheck jobs={jobs} checks={checks} toggleRef={toggleRef} />}
+        {step?.kind === "checkNow" && <RowCheck jobs={step.jobs} checks={checks} toggleRef={toggleRef} />}
         {step?.kind === "score" && <RowScore waiting={waiting} />}
       </div>
       <div className="rowdetails" id={detailsId} hidden={!open}>
@@ -193,7 +193,7 @@ function PastRunRow({
  * The jobs a finished Score jobs run scored, best first by their score now, each named by its score, title, company and
  * location, opening its details; then how many of them aren't shown, being gone from the snapshot or hidden since.
  */
-function ScoredJobs({ run, jobs, onOpen }: { run: PastRun; jobs: readonly Job[]; onOpen: (job: Job, from: HTMLElement) => void }) {
+export function ScoredJobs({ run, jobs, onOpen }: { run: PastRun; jobs: readonly Job[]; onOpen: (job: Job, from: HTMLElement) => void }) {
   if (run.changes?.kind !== "scored" || run.changes.jobs.length === 0) return null;
   const ids = new Set(run.changes.jobs);
   const listed = rankJobs(jobs.filter(({ id }) => ids.has(id)));
@@ -218,7 +218,7 @@ function ScoredJobs({ run, jobs, onOpen }: { run: PastRun; jobs: readonly Job[];
 }
 
 /**
- * Check them now on a row: the one Job matches has (CheckNow), checking every job that still needs it, with its status
+ * Check them now on a row: the one Job matches has (CheckNow), checking the jobs nextStep gives, with its status
  * line. Once the check is done and the row's step changes, focus goes from the button to the row's own button, so it
  * never falls to the page.
  */

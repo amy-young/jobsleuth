@@ -492,7 +492,11 @@ describe("what a Score jobs or Find jobs run did, by JobSleuth's own count", () 
 
   test("checks missed is about now: the run's jobs that still need the hidden-text check, back to scored once they are checked", () => {
     const run = ended(scored([a!, b!, c!], { ruledOut: 1 }));
-    expect(both(run, checked("not_run", a!, b!, demo.jobs[4]!.id))).toEqual({ outcome: { chip: "2 checks missed", tone: "warn", words: "3 scored" }, next: { kind: "checkNow" } });
+    // Check them now checks every job that needs it, the fifth too, which this run didn't score: the one check, as on Job matches.
+    const now = checked("not_run", a!, b!, demo.jobs[4]!.id);
+    const got = both(run, now);
+    expect(got.outcome).toEqual({ chip: "2 checks missed", tone: "warn", words: "3 scored" });
+    expect(got.next?.kind === "checkNow" && got.next.jobs.map(({ id }) => id)).toEqual([a!, b!, demo.jobs[4]!.id]);
     expect(both(run, checked("not_run", a!))).toMatchObject({ outcome: { chip: "1 check missed" } });
     expect(both(run, checked("clean", a!, b!))).toEqual({ outcome: { chip: "3 scored", tone: "good", words: "1 ruled out by your rules" }, next: { kind: "seeJobs", count: 3 } });
   });

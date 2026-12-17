@@ -113,7 +113,7 @@ export function SnapshotScreen({
 // with (SnapshotChange), routes between its screens by the URL's hash and renders whatever the server answered. New data arrives in the same SnapshotScreen, so the screen and its
 // searches and sorts stay as they were.
 function SnapshotPage() {
-  const { screen, application, run } = useHashRoute();
+  const route = useHashRoute();
   const { snapshotRefreshes } = useRun();
   const [state, setState] = useState<State>({ status: "loading" });
   // A snapshot the server answered a change with replaces what is shown, as a fetched one does.
@@ -130,7 +130,7 @@ function SnapshotPage() {
   if (state.status === "error") return <Frame><p role="alert">Could not load the snapshot: {state.message}</p></Frame>;
   return (
     <SnapshotChange.Provider value={change}>
-      <SnapshotScreen {...state.data} screen={screen} application={application} run={run} refreshProblem={state.refreshProblem} />
+      <SnapshotScreen {...state.data} {...route} refreshProblem={state.refreshProblem} />
     </SnapshotChange.Provider>
   );
 }

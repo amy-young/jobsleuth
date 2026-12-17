@@ -380,7 +380,6 @@ function demoBefore(folder: string, change: (snapshot: Snapshot) => void = () =>
   change(demo);
   mkdirSync(join(folder, "reports"), { recursive: true });
   writeFileSync(join(folder, EXPORTED_SNAPSHOT), JSON.stringify(demo));
-  // Best first by the score the run gave them.
   return [ids[0], ids[2], ids[3], ids[5]] as string[];
 }
 

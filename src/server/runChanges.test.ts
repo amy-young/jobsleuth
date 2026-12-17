@@ -18,7 +18,7 @@ test("a snapshot with no change scores nothing, and says whether anything was wa
   expect(changesBetween("scored", baselineOf(none), demo)).toMatchObject({ jobs: [], nothingWaiting: true });
 });
 
-test("scored: new jobs, a rescored job and a job scored again on a new date count, best first; an unchanged job, or one gone since, doesn't", () => {
+test("scored: new jobs, a rescored job and a job scored again on a new date count; an unchanged job, or one gone since, doesn't", () => {
   const before = edit((s) => {
     s.jobs = s.jobs.filter(({ id }) => id !== ids[1] && id !== ids[4]); // two new since
     s.jobs.find(({ id }) => id === ids[2])!.score = 50; // rescored
@@ -33,11 +33,6 @@ test("scored: new jobs, a rescored job and a job scored again on a new date coun
   // A score that was null before is a new score.
   const unscored = edit((s) => (s.jobs[0]!.score = null));
   expect(changesBetween("scored", baselineOf(unscored), demo)).toMatchObject({ jobs: [ids[0]] });
-});
-
-test("scored jobs with the same score keep the snapshot's order", () => {
-  const after = edit((s) => s.jobs.forEach((job) => (job.score = 70)));
-  expect(changesBetween("scored", baselineOf(demo), after)).toMatchObject({ jobs: ids });
 });
 
 test("ruled out is how many more the snapshot rules out than before, never below 0", () => {

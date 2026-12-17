@@ -77,7 +77,7 @@ export type RunStatus = (typeof UNENDED)[number] | "finished" | "stopped" | "fai
 /**
  * What a run changed, by JobSleuth's own count, never Claude's report: the snapshot just before the run against the one
  * its export made. `scored`: the ids of the jobs it scored (a score that is new, or whose score or scoring date changed),
- * best first by their new score; how many more jobs the snapshot counts as ruled out by the owner's rules; and whether
+ * which the page ranks from the snapshot it shows; how many more jobs the snapshot counts as ruled out by the owner's rules; and whether
  * nothing was waiting to be scored when it started. `found`: how many more jobs wait to be scored than before.
  */
 export type RunChanges = { kind: "scored"; jobs: Id[]; ruledOut: number; nothingWaiting: boolean } | { kind: "found"; count: number };

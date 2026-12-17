@@ -486,11 +486,12 @@ const NO_NEW_JOBS = "No new jobs";
 
 /**
  * An Activity row's one next step, beside its button: Review draft for a draft that is one of the snapshot's
- * applications (draftToReview); Check them now while jobs a Score jobs run scored still need the hidden-text check;
+ * applications (draftToReview); Check them now while jobs a Score jobs run scored still need the hidden-text check,
+ * checking every visible job that needs it (uncheckedJobs over `jobs`), not only the run's, as on Job matches;
  * else See the N jobs it scored; Score jobs after a Find jobs run that found jobs to score; or none. The one place
  * that decides, from runOutcome's count.
  */
-export type NextStep = { kind: "review"; app: Application } | { kind: "checkNow" } | { kind: "seeJobs"; count: number } | { kind: "score" } | null;
+export type NextStep = { kind: "review"; app: Application } | { kind: "checkNow"; jobs: Job[] } | { kind: "seeJobs"; count: number } | { kind: "score" } | null;
 
 export function nextStep(run: PastRun, jobs: readonly Job[], applications: readonly Application[]): NextStep {
   const app = draftToReview(run, applications);
@@ -498,7 +499,7 @@ export function nextStep(run: PastRun, jobs: readonly Job[], applications: reado
   const count = counted(run, jobs);
   if (count?.kind === "found") return count.count > 0 ? { kind: "score" } : null;
   if (!count || count.jobs.length === 0) return null;
-  return count.missed > 0 ? { kind: "checkNow" } : { kind: "seeJobs", count: count.jobs.length };
+  return count.missed > 0 ? { kind: "checkNow", jobs: uncheckedJobs(jobs) } : { kind: "seeJobs", count: count.jobs.length };
 }
 
 /** What opens Job matches at the jobs a Score jobs run scored: "See the 10 jobs". */

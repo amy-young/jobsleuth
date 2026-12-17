@@ -37,7 +37,7 @@ export function readBaseline(saved: string | null): Baseline | null {
 
 /**
  * What the run changed, by its type's tally. Scored: every job with a score now whose score is new, or whose score or
- * scoring date changed, best first by score (ties in the snapshot's order); how many more are ruled out than before;
+ * scoring date changed, in the snapshot's order; how many more are ruled out than before;
  * and whether nothing waited to be scored. Found: how many more jobs wait to be scored than before. Never below 0.
  */
 export function changesBetween(tally: RunChanges["kind"], before: Baseline, after: Snapshot): RunChanges {
@@ -47,6 +47,5 @@ export function changesBetween(tally: RunChanges["kind"], before: Baseline, afte
     const was = Object.hasOwn(before.jobs, id) ? before.jobs[id] : undefined;
     return was === undefined || was.score !== score || was.rankDate !== rankDate;
   });
-  const jobs = scored.sort((a, b) => b.score! - a.score!).map(({ id }) => id);
-  return { kind: "scored", jobs, ruledOut: Math.max(0, after.ranking.vetoed - before.vetoed), nothingWaiting: before.waiting === 0 };
+  return { kind: "scored", jobs: scored.map(({ id }) => id), ruledOut: Math.max(0, after.ranking.vetoed - before.vetoed), nothingWaiting: before.waiting === 0 };
 }
