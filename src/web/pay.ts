@@ -33,6 +33,12 @@ export function money(n: number, targets: Targets): string {
   return format.format(n * UNIT[targets.unit]);
 }
 
+/** What goes before and after an amount typed in the snapshot's unit, for example "$" and "K" around 90. */
+export function moneyAround(targets: Targets): { before: string; after: string } {
+  const [before = "", after = ""] = money(1, targets).split("1");
+  return { before, after };
+}
+
 /** What a pay chip says: the posted range, the verdict in words, and its tone. */
 export function payChip(pay: Pay | null, targets: Targets): { text: string; label: string | null; tone: ChipTone } {
   if (!pay) return { text: "No pay listed", label: null, tone: "plain" };

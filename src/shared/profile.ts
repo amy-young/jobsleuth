@@ -34,13 +34,41 @@ export interface SectionRead<Line extends ProfileLine = ProfileLine> {
 
 export type LocationRead = SectionRead<ProfileLine & { chip: LocationChip | null }>;
 
-/** pay_targets.json: whole thousands a year. "notPay": not floor, target and optimum, whole and going up. */
+/** pay_targets.json: whole thousands a year. "notPay": not floor, target and optimum as payProblem has them. */
 export interface PayRead {
   file: string;
   problem: FileProblem | "notPay" | null;
   floor: number | null;
   target: number | null;
   optimum: number | null;
+  /** The file's version as read (readFolderRaw), which a save sends back; null when it wasn't read as pay. */
+  version: string | null;
+}
+
+/**
+ * What's wrong with pay as floor, target and optimum, in the words the page shows; null when it is good. AI Job
+ * Search's rule (PRD-release-3.md): whole thousands a year, 0 < floor <= target <= optimum. A number or the digits
+ * typed, at most four. The one rule of what pay is, for reading pay_targets.json and for saving it.
+ */
+export function payProblem(fields: unknown[]): string | null {
+  const whole = (n: unknown) => (typeof n === "number" && Number.isInteger(n) && n > 0 && n < 10_000) || (typeof n === "string" && /^\d{1,4}$/.test(n) && Number(n) > 0);
+  if (!fields.every(whole)) return "Use whole thousands, such as 90.";
+  const n = fields.map(Number);
+  return n.every((x, i) => i === 0 || n[i - 1]! <= x) ? null : "Minimum, target and ideal need to go from lowest to highest.";
+}
+
+/** PUT /api/profile/pay: the three figures as typed, and the version of pay_targets.json the page read. */
+export interface PaySave {
+  floor: string;
+  target: string;
+  optimum: string;
+  version: string;
+}
+
+/** PUT /api/profile/pay's answer: the profile as the folder holds it now, and whether it saved or why not. */
+export interface PaySaved extends ProfileAnswer {
+  saved: boolean;
+  problem: string | null;
 }
 
 /** The job types Find jobs searches, by name (parseJobTypes). */

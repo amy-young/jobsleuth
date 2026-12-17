@@ -5,11 +5,11 @@
 // nothing when the database does not exist.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { countDrafted, countFinished, openDb, summarizeEvents } from "../src/server/db";
+import { countDrafted, countFinished, dataDir, openDb, summarizeEvents } from "../src/server/db";
 import { localDate } from "../src/shared/localDate";
 
 const DAYS = 14;
-const path = join(process.env.DATA_DIR ?? "data", "app.db");
+const path = join(dataDir(), "app.db");
 
 let summary: ReturnType<typeof summarizeEvents> = { count: 0, daysUsed: 0, last: null };
 let finished = 0;

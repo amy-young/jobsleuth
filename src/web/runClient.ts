@@ -6,7 +6,7 @@ import type { HistoryAnswer, HistoryQuery, JobTypesAnswer, PastRun, RunAnswer, R
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
-const NOT_ANSWERING = "JobSleuth isn't answering. If it has closed, start it again.";
+export const NOT_ANSWERING = "JobSleuth isn't answering. If it has closed, start it again.";
 
 export async function ask<T = RunAnswer>(fetchFn: Fetch, url: string, init?: RequestInit): Promise<T> {
   const res = await fetchFn(url, init).catch(() => null);
