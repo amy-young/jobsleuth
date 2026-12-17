@@ -98,11 +98,11 @@ A run is one AI Job Search command started from JobSleuth. Score jobs, Find jobs
 
 ## Boundaries
 - No secrets and no API keys. JobSleuth never reads or stores Claude credentials.
-- JobSleuth makes no outbound network calls itself; the Claude Code it starts does, and so does AI Job Search's posting reader, which Check for closed jobs and Check them now start. Fonts and assets are bundled; nothing loads from a CDN.
+- JobSleuth makes no outbound network calls itself; the Claude Code it starts does, and so does AI Job Search's posting reader, which Check for closed jobs and Check them now start. Release 3's Update button will start Git and Bun, which download the new version. Fonts and assets are bundled; nothing loads from a CDN.
 - Single user on localhost, so no accounts. Because JobSleuth can start programs and open the owner's documents, every API request must have a local `Host`, none that another website started is answered, and every request that changes something must also prove it came from JobSleuth's own page. Listening on 127.0.0.1 alone doesn't stop another website in the same browser.
 - Snapshot, posting and Claude text is untrusted: rendered as React text only. Claude's closing summary is Markdown built into React elements by `src/web/summaryMarkdown.ts`, never parsed as HTML. No `dangerouslySetInnerHTML`, `innerHTML` or `eval` anywhere.
 - External links: only `http:` and `https:`, opened with `target="_blank"` and `rel="noopener noreferrer"`.
 
 ## Decisions deferred
-- Desktop shell (Tauri) and installers: not in release 2.
+- Desktop shell (Tauri): not planned. Install scripts for Windows and macOS, and an Update button: release 3 Phase 1, not built yet.
 - Whether the two fit scores are reconciled in the exporter: Phase 3 review.
