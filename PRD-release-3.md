@@ -183,7 +183,7 @@ Details that would otherwise be ambiguous:
 
 ## Open questions
 
-- [ ] **Which Claude plans may a colleague use?** The plan has to include Claude Code, which the free plan doesn't. The owner settles this before more than one tester (#137).
+- [x] **Which Claude sign-in?** For this test, each person's own paid Claude account, in their own unmodified Claude Code. The free plan doesn't include Claude Code. Check with Anthropic before promoting, selling or hosting JobSleuth. Settled 2026-12-16 (#137).
 - [x] **Mac support?** Yes, in Phase 1. Settled 2026-12-16.
 - [x] **Is the bet right?** Yes, 3 of the first 4 testers. Settled 2026-12-16.
 - [x] **Upload size cap:** 20 MB per file. Settled 2026-12-16.
