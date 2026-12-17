@@ -4,7 +4,7 @@ Fictional profile for tests. Nothing here belongs to a real person.
 
 ## Identity
 
-- Robin Vale, Fernhill
+- **Robin Vale**, Fernhill
 - English, native
 
 ## Headlines

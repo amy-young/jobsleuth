@@ -100,8 +100,10 @@ export function cardSummary(key: CardKey, profile: Profile, targets: Snapshot["t
     case "location": {
       const { location } = profile;
       if (location.problem) return summary({ problem: problemText(location.problem, location.file, location.heading) });
-      if (location.lines.length === 0) return summary({ lines: [NONE_LISTED] });
-      return summary({ template: location.template, lines: location.lines.slice(0, 2).map(({ text }) => text), muted: andMore(location.lines.length - 2) });
+      // List items first, then any other lines, such as an intro sentence.
+      const all = [...location.lines.map(({ text }) => text), ...location.notes];
+      if (all.length === 0) return summary({ lines: [NONE_LISTED] });
+      return summary({ template: location.template, lines: all.slice(0, 2), muted: andMore(all.length - 2) });
     }
     case "careerAreas": {
       const { careerAreas: areas } = profile;
@@ -130,9 +132,7 @@ export function cardSummary(key: CardKey, profile: Profile, targets: Snapshot["t
     case "skills": {
       const part = skillsPart(profile.profile);
       if (!part) return summary({ problem: profileProblems(profile.profile), lines: ["Your profile has no Skills section."] });
-      const groups = part.text
-        .split("\n")
-        .flatMap((line) => /^ {0,3}#{3,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(line)?.[1] ?? []);
+      const groups = partBlocks(part.text).flatMap(({ heading, text }) => (heading === null ? [] : [text]));
       const first = part.text.split("\n").find((line) => line.trim() !== "")?.trim() ?? NONE_LISTED;
       return summary({ template: part.template, lines: [groups.length ? groups.join(", ") : first] });
     }
@@ -151,4 +151,44 @@ function documentsSummary(documents: DocumentsRead): CardSummary {
   if (documents.problem) return summary({ problem: problemText(documents.problem, DOCUMENTS_NAME) });
   const newest = [...documents.files].sort((a, b) => (a.modified < b.modified ? 1 : a.modified > b.modified ? -1 : 0)).slice(0, 2);
   return summary({ big: count(documents.files.length, "file", "files"), lines: newest.map(({ name, modified }) => `${name} · ${changedText(modified)}`) });
+}
+
+/** A run of a line's text, bold or not. */
+export interface Run {
+  text: string;
+  strong: boolean;
+}
+
+/**
+ * A line's text in runs, with each `**…**` pair bold (the stars taken off) and nothing else changed: no other Markdown
+ * is read, and a `**` without its pair stays as typed. The page builds React elements from these, never HTML.
+ */
+export function boldRuns(text: string): Run[] {
+  const runs: Run[] = [];
+  let at = 0;
+  for (const match of text.matchAll(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g)) {
+    if (match.index > at) runs.push({ text: text.slice(at, match.index), strong: false });
+    runs.push({ text: match[1]!, strong: true });
+    at = match.index + match[0].length;
+  }
+  if (at < text.length || runs.length === 0) runs.push({ text: text.slice(at), strong: false });
+  return runs;
+}
+
+/** A block of a profile part: a `###` to `######` heading line, its level and text, or the text between them as written. */
+export type PartBlock = { heading: number; text: string } | { heading: null; text: string };
+
+/** A profile part's text in blocks: each `###` to `######` line a heading, and the lines between them kept as typed. */
+export function partBlocks(text: string): PartBlock[] {
+  const blocks: PartBlock[] = [];
+  for (const line of text.split("\n")) {
+    const heading = /^ {0,3}(#{3,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(line);
+    const last = blocks.at(-1);
+    if (heading) blocks.push({ heading: heading[1]!.length, text: heading[2]! });
+    else if (last?.heading === null) last.text += `\n${line}`;
+    else blocks.push({ heading: null, text: line });
+  }
+  return blocks
+    .map((block) => (block.heading === null ? { heading: null, text: block.text.replace(/^\n+|\n+$/g, "") } : block))
+    .filter((block) => block.text !== "");
 }

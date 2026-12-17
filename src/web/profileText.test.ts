@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { Profile } from "../shared/profile";
 import { readProfile } from "../server/profile";
 import { placeProfile, tempDir } from "../server/runTestHelpers";
-import { cardSummary, type CardKey, problemText } from "./profileText";
+import { boldRuns, cardSummary, type CardKey, partBlocks, problemText } from "./profileText";
 import { fixture } from "./testHelpers";
 
 const targets = fixture("demo-snapshot.json").targets;
@@ -41,7 +41,7 @@ test("a full folder's cards: pay in the snapshot's currency, and the files' own 
     template: false,
     big: null,
     lines: ["Fully remote, anywhere in the country (fits)", "Hybrid in Fernhill, up to 2 office days a week (depends on pay)"],
-    muted: "and 4 more",
+    muted: "and 6 more",
   });
   expect(said("careerAreas")).toEqual({ problem: null, template: false, big: "3 career areas", lines: ["Data journalism", "Museum education"], muted: "and 1 more" });
   expect(said("exclusions")).toEqual({ problem: null, template: false, big: "2 companies", lines: ["Quillmoor Staffing: staffing agency"], muted: "1 role or pay rule" });
@@ -85,4 +85,40 @@ test("a profile without a Skills part says so on the Skills card", () => {
   const missing: Profile = { ...none, profile: none.profile.map((file, i) => (i === 0 ? { ...file, problem: "missing", parts: [] } : file)) };
   expect(cardSummary("skills", missing, targets).problem).toBe(".claude/skills/job-application-assistant/01-candidate-profile.md isn't in your job-search folder.");
   expect(cardSummary("profile", missing, targets).problem).toBe(cardSummary("skills", missing, targets).problem);
+});
+
+test("the exclusions card counts list items only, never the instruction sentence above them", () => {
+  const note = "Leave these out of search results and never rank them, whatever the role.";
+  const entries = (texts: string[]) => texts.map((text) => ({ text, template: false }));
+  for (const [items, big] of [
+    [[], "0 companies"],
+    [["Quillmoor Staffing"], "1 company"],
+    [["Quillmoor Staffing", "Brightwater Recruiting"], "2 companies"],
+  ] as const) {
+    const profile: Profile = { ...full, skip: { ...full.skip, notes: [note], lines: entries([...items]) }, rolesAndPay: { ...full.rolesAndPay, notes: [note], lines: entries([...items]) } };
+    const said = cardSummary("exclusions", profile, targets);
+    expect(said.big).toBe(big);
+    expect(said.lines).toEqual(items.slice(0, 1));
+    expect(said.muted).toBe(["No role or pay rules", "1 role or pay rule", "2 role or pay rules"][items.length]!);
+  }
+});
+
+test("bold is each `**…**` pair, nothing else; an unmatched `**` stays as typed", () => {
+  expect(boldRuns("**Fits:** remote, **two** days")).toEqual([
+    { text: "Fits:", strong: true },
+    { text: " remote, ", strong: false },
+    { text: "two", strong: true },
+    { text: " days", strong: false },
+  ]);
+  for (const text of ["no marks", "a ** b", "**open", "*one* and `code` and [link](https://example.org)", "** spaced **", ""]) expect(boldRuns(text)).toEqual([{ text, strong: false }]);
+});
+
+test("a part's `###` to `######` lines are headings; the lines between them are kept as typed", () => {
+  expect(partBlocks("Intro **x**\n\n### Data ##\n- SQL\n  indented\n#### Deeper\n## not a part heading\n####### seven")).toEqual([
+    { heading: null, text: "Intro **x**" },
+    { heading: 3, text: "Data" },
+    { heading: null, text: "- SQL\n  indented" },
+    { heading: 4, text: "Deeper" },
+    { heading: null, text: "## not a part heading\n####### seven" },
+  ]);
 });

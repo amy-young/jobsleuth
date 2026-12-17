@@ -519,6 +519,10 @@ details.part summary b{font-size:16px}
 details.part summary span{display:block;color:var(--muted);font-size:14px;margin-left:17px}
 details.part .parttext,details.part .warnb{margin:0 0 16px 17px}
 .parttext{white-space:pre-wrap}
+.parttext p{margin:0 0 10px}
+.parttext :is(h4,h5,h6){font-size:15px;font-weight:650;margin:14px 0 4px;white-space:normal}
+.parttext>:first-child{margin-top:0}
+.profile .sectionnote{margin:0 0 8px}
 @media(max-width:1150px){aside{width:185px}
 main{margin-left:185px}
 .grid{grid-template-columns:repeat(2,minmax(0,1fr))}

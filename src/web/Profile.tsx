@@ -1,9 +1,10 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 import type { Profile as ProfileData, ProfileAnswer, SectionRead } from "../shared/profile";
 import type { Snapshot } from "../shared/snapshot";
 import { money } from "./pay";
 import {
   AREAS_NOTE,
+  boldRuns,
   card,
   CARD_GROUPS,
   type CardKey,
@@ -14,6 +15,7 @@ import {
   DOCUMENTS_NAME,
   NO_PARTS,
   NONE_LISTED,
+  partBlocks,
   problemText,
   type SectionKey,
   skillsPart,
@@ -139,7 +141,7 @@ function Cards({ profile, targets, onOpen }: { profile: ProfileData; targets: Ta
               {said.big !== null && <p className="big">{said.big}</p>}
               {said.lines.map((line, i) => (
                 <p key={i} className="l2">
-                  {line}
+                  <Marked text={line} />
                 </p>
               ))}
               {said.muted !== null && <p className="m l2">{said.muted}</p>}
@@ -160,19 +162,34 @@ function Cards({ profile, targets, onOpen }: { profile: ProfileData; targets: Ta
 
 const Note = ({ children }: { children: ReactNode }) => <p className="warnb">{children}</p>;
 
-/** A section's problem, or its template note, then its lines, or that it lists none. */
+/** A line from the files, with its `**bold**` bold (boldRuns): React elements from text, never HTML. */
+function Marked({ text }: { text: string }) {
+  return boldRuns(text).map((run, i) => (run.strong ? <strong key={i}>{run.text}</strong> : <Fragment key={i}>{run.text}</Fragment>));
+}
+
+/** A heading inside a profile part, one level under the part's file (`h3`): `###` is `h4`, deeper ones `h5` and `h6`. */
+const PART_HEADINGS = { 3: "h4", 4: "h5", 5: "h6", 6: "h6" } as const;
+
+/** A section's problem, or its template note, then its other lines as a muted note, then its entries, or that it lists none. */
 function SectionLines({ read, chips = [] }: { read: SectionRead; chips?: (ReactNode | null)[] }) {
   if (read.problem) return <Note>{problemText(read.problem, read.file, read.heading)}</Note>;
   return (
     <>
       {read.template && <Note>{TEMPLATE_NOTE}</Note>}
+      {read.notes.map((note, i) => (
+        <p key={i} className="m sectionnote">
+          <Marked text={note} />
+        </p>
+      ))}
       {read.lines.length === 0 ? (
         <p className="m">{NONE_LISTED}</p>
       ) : (
         <ul className="ls">
           {read.lines.map((line, i) => (
             <li key={i}>
-              <span>{line.text}</span>
+              <span>
+                <Marked text={line.text} />
+              </span>
               {chips[i]}
             </li>
           ))}
@@ -247,11 +264,23 @@ function Detail({ at, skills, profile, targets }: { at: SectionKey; skills: bool
           {file.parts.map((part, i) => (
             <details key={i} className="part" open={part === open}>
               <summary>
-                <b>{part.heading}</b>
+                <b>
+                  <Marked text={part.heading} />
+                </b>
                 <span>{USED_FOR_WORDS[part.usedFor]}</span>
               </summary>
               {part.template && <Note>{TEMPLATE_NOTE}</Note>}
-              <div className="parttext">{part.text}</div>
+              <div className="parttext">
+                {partBlocks(part.text).map((block, j) => {
+                  if (block.heading === null) return <p key={j}><Marked text={block.text} /></p>;
+                  const Heading = PART_HEADINGS[block.heading as keyof typeof PART_HEADINGS];
+                  return (
+                    <Heading key={j}>
+                      <Marked text={block.text} />
+                    </Heading>
+                  );
+                })}
+              </div>
             </details>
           ))}
         </div>

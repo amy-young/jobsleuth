@@ -3,9 +3,11 @@
 Fictional job-search folders for My profile, like everything in `fixtures/`. Nothing here belongs to a real person.
 
 - `full/`: a filled-in profile. Its Location Filter has a line labelled for each chip, one with no label, and one that
-  says "borderline" mid-sentence, which gets none. The candidate profile has a Headlines part.
+  says "borderline" mid-sentence, which gets none, one in bold labelled by a closing `- acceptable`, and an intro
+  sentence that is no entry. Each exclusion list starts with AI Job Search's instruction sentence. The candidate
+  profile has a Headlines part, bold, and `###` headings.
 - `blank/`: setup's template text as AI Job Search's kit leaves it (`[YOUR_CITY]`, `[YOUR_PRIMARY_ROLE_TYPE]`, empty
-  exclusion sections), and no `pay_targets.json`, as in the kit.
+  exclusion sections holding only their instruction sentence), and no `pay_targets.json`, as in the kit.
 - `hostile/`: markup and instructions aimed at Claude in every heading, line, part and pay key; its pay isn't a number.
 
 Each folder holds the files flat: `pay_targets.json` (not in `blank/`), `search-queries.md`, `01-candidate-profile.md`,

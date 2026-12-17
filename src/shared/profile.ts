@@ -10,13 +10,16 @@ export type LocationChip = "fits" | "depends" | "ruledOut";
 /** What a profile part is used for. Headlines and writing style are used for applications only. */
 export type UsedFor = "scoresAndApplications" | "applicationsOnly";
 
-/** One line of a section, as written (only a list marker taken off), and whether it still holds setup's template text. */
+/** One list item of a section, as written (only its list marker taken off), and whether it still holds setup's template text. */
 export interface ProfileLine {
   text: string;
   template: boolean;
 }
 
-/** One section of a file, by its heading: its non-blank lines, or why there are none. */
+/**
+ * One section of a file, by its heading: its list items (`- `, `* ` or `1. `), which are its entries, and its other
+ * non-blank lines, such as AI Job Search's instruction sentence, as written; or why there are none.
+ */
 export interface SectionRead<Line extends ProfileLine = ProfileLine> {
   file: string;
   /** The section's name, for the page's messages, such as "Location Filter". */
@@ -24,6 +27,8 @@ export interface SectionRead<Line extends ProfileLine = ProfileLine> {
   /** "noSection": the file has no such heading, or has it more than once. */
   problem: FileProblem | "noSection" | null;
   template: boolean;
+  /** The section's lines that aren't list items, trimmed, in order. */
+  notes: string[];
   lines: Line[];
 }
 

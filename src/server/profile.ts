@@ -10,7 +10,6 @@ import {
   type PayRead,
   type Profile,
   type ProfileFileRead,
-  type ProfileLine,
   type SectionRead,
   type UsedFor,
 } from "../shared/profile";
@@ -34,22 +33,23 @@ export const TEMPLATE_TEXT = /\[(?=[^\]]*[A-Z]{2})[A-Z0-9 _-]+\](?!\()/;
  * ruled out, never fits. A word elsewhere in the line never counts.
  */
 const CHIP_WORDS: [LocationChip, string[]][] = [
-  ["ruledOut", ["too far", "ruled out", "not acceptable", "excluded", "exclude"]],
+  ["ruledOut", ["too far", "ruled out", "not acceptable", "excluded", "exclude", "fail"]],
   ["depends", ["borderline", "depends", "case by case"]],
-  ["fits", ["fits", "acceptable"]],
+  ["fits", ["fits", "acceptable", "ideal"]],
 ];
 
 /** A condition anywhere in a line, which makes a fits or ruled-out line say "it depends" without saying so plainly. */
-const CONDITION = /\b(?:if|only|unless|when|but|except)\b/;
+const CONDITION = /\b(?:if|only|unless|when|but|except|otherwise|depending on|as long as)\b/;
 
 /**
- * The chip a location line gets: only when a label of its own, a closing `( … )` or an opening `Label:` or `Label -`,
- * starts with one of CHIP_WORDS, and its labels don't say different things. A fits or ruled-out line with a condition
- * anywhere in it ("Acceptable: Westfield, if hybrid") gets none. Null otherwise: never a guess.
+ * The chip a location line gets: only when a label of its own, a closing `( … )`, an opening `Label:` or `Label -`, or a
+ * closing `- label` (any dash, with spaces around it), starts with one of CHIP_WORDS, and its labels don't say
+ * different things. A fits or ruled-out line with a condition anywhere in it ("Acceptable: Westfield, if hybrid") gets
+ * none. Null otherwise: never a guess.
  */
 export function locationChip(line: string): LocationChip | null {
   const plain = line.replaceAll("**", "").replaceAll("__", "").trim().toLowerCase();
-  const labels = [/\(([^()]*)\)$/.exec(plain)?.[1], /^([^:()]{1,40}?)\s*(?::|\s[-–—])\s/.exec(plain)?.[1]];
+  const labels = [/\(([^()]*)\)$/.exec(plain)?.[1], /^([^:()]{1,40}?)\s*(?::|\s[-–—])\s/.exec(plain)?.[1], /\s[-–—]\s+((?:(?!\s[-–—]\s).)+)$/.exec(plain)?.[1]];
   const chips = new Set(labels.flatMap((label) => (label === undefined ? [] : [chipOf(label.trim())])).filter((chip) => chip !== null));
   const chip = chips.size === 1 ? [...chips][0]! : null;
   return chip !== null && chip !== "depends" && CONDITION.test(plain) ? null : chip;
@@ -105,22 +105,27 @@ function readPay(folder: string): PayRead {
   return { file: PAY_TARGETS, problem: null, floor, target, optimum };
 }
 
-/** A section's non-blank lines, trimmed, with a leading `- `, `* ` or `1. ` list marker taken off and nothing else changed. */
-const linesOf = (body: string): ProfileLine[] =>
-  body
-    .split("\n")
-    .map((line) => line.trim().replace(/^(?:[-*]|\d+\.)\s+/, ""))
-    .filter((line) => line !== "")
-    .map((text) => ({ text, template: TEMPLATE_TEXT.test(text) }));
+/** A list item's marker: `- `, `* ` or `1. `. */
+const LIST_ITEM = /^(?:[-*]|\d+\.)\s+/;
+
+/**
+ * A section's non-blank lines, trimmed: its list items, with their marker taken off and nothing else changed, and its
+ * other lines as notes.
+ */
+function linesOf(body: string): Pick<SectionRead, "notes" | "lines" | "template"> {
+  const all = body.split("\n").map((line) => line.trim()).filter((line) => line !== "");
+  const lines = all.filter((line) => LIST_ITEM.test(line)).map((line) => line.replace(LIST_ITEM, "")).map((text) => ({ text, template: TEMPLATE_TEXT.test(text) }));
+  const notes = all.filter((line) => !LIST_ITEM.test(line));
+  return { notes, lines, template: lines.some((line) => line.template) || notes.some((note) => TEMPLATE_TEXT.test(note)) };
+}
 
 function readSection(queries: Read, place: keyof typeof SECTION_NAMES & RulePlace): SectionRead {
   const { file, heading } = RULE_PLACES[place];
-  const none = { file, heading: SECTION_NAMES[place], template: false, lines: [] };
+  const none = { file, heading: SECTION_NAMES[place], template: false, notes: [], lines: [] };
   if ("problem" in queries) return { ...none, problem: queries.problem };
   const section = findSection(queries.text, heading);
   if (!section) return { ...none, problem: "noSection" };
-  const lines = linesOf(queries.text.slice(section.bodyStart, section.end));
-  return { ...none, problem: null, template: lines.some((line) => line.template), lines };
+  return { ...none, problem: null, ...linesOf(queries.text.slice(section.bodyStart, section.end)) };
 }
 
 function readCareerAreas(queries: Read): CareerAreas {
@@ -141,8 +146,9 @@ function readProfileFile(folder: string, file: string): ProfileFileRead {
 }
 
 /**
- * The documents in documents/, by name only, nothing opened: regular files straight inside it or one folder down
- * (`documents/<slot>/<file>`), sorted by name. Links, junctions, names starting with
+ * The documents in documents/, by name only, nothing opened: regular files straight inside it or up to two folders down
+ * (`documents/<slot>/<file>`, and `documents/applications/<job>/<file>`, where AI Job Search keeps each application's
+ * files), sorted by name. Links, junctions, names starting with
  * `.` (setup keeps a `.gitkeep` in each slot) and anything deeper are left out. documents/ itself must be a folder
  * really there, with no link or junction on the way.
  */
@@ -160,7 +166,7 @@ function readDocuments(folder: string): DocumentsRead {
       const entry = lstatSync(join(dir, name), { throwIfNoEntry: false });
       if (!entry || entry.isSymbolicLink()) continue;
       if (entry.isFile()) found.push({ name: prefix + name, modified: entry.mtime.toISOString() });
-      else if (entry.isDirectory() && depth === 0) walk(join(dir, name), `${prefix}${name}/`, 1);
+      else if (entry.isDirectory() && depth < 2) walk(join(dir, name), `${prefix}${name}/`, depth + 1);
     }
   };
   try {
