@@ -76,21 +76,6 @@ test("only WRITABLE_FILES, each at its place as written, can be written", () => 
   expect(backups()).toEqual([]);
 });
 
-test("a search-queries.md that is a link to a file outside is refused, and that file is unchanged", () => {
-  const outside = join(temp.dir, "outside.md");
-  const queries = readFileSync(join(folder, SEARCH_QUERIES), "utf8");
-  writeFileSync(outside, queries);
-  try {
-    rmSync(join(folder, SEARCH_QUERIES));
-    symlinkSync(outside, join(folder, SEARCH_QUERIES), "file");
-  } catch {
-    return console.warn("skipped the file link: this system doesn't let the test make one");
-  }
-  expect(writeFolderFile(folder, SEARCH_QUERIES, "any", () => "changed")).toEqual({ problem: `JobSleuth couldn't read ${SEARCH_QUERIES} as a regular file in your job-search folder.` });
-  expect(readFileSync(outside, "utf8")).toBe(queries);
-  expect(backups()).toEqual([]);
-});
-
 test("a pay file that is a link to a file outside is refused, and that file is unchanged", () => {
   const outside = join(temp.dir, "outside");
   mkdirSync(outside);

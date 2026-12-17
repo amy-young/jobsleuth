@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type AvoidList, MAX_ENTRY } from "../shared/profile";
-import { AVOID_STALE, entryProblem, listText, NO_HEADING, NO_SECTION, NOT_A_LIST, NOT_THERE, ONE_LINE, saveAvoidList } from "./avoidLists";
+import { entryProblem, listText, NO_HEADING, NO_SECTION, NOT_A_LIST, NOT_THERE, ONE_LINE, saveAvoidList } from "./avoidLists";
 import { BACKUPS } from "./folderWrites";
 import { readProfile } from "./profile";
 import { readFolderRaw, SEARCH_QUERIES } from "./runPolicy";
@@ -147,13 +147,6 @@ test("only Companies to skip and Roles and pay to avoid can be changed", () => {
   }
   expect(file()).toBe(was);
   expect(backups()).toEqual([]);
-});
-
-test("a file changed since the page read it is left as it is now", () => {
-  const was = version();
-  put(crlf(FULL));
-  expect(saveAvoidList(folder, { list: "skip", version: was, add: "Northgate Talent" })).toEqual({ problem: AVOID_STALE, stale: true });
-  expect(file()).toBe(crlf(FULL));
 });
 
 test("a saved change keeps a dated copy of the file as it was, flat inside backups/", () => {

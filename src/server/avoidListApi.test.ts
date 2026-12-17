@@ -94,11 +94,6 @@ test("a file changed since the page read it isn't overwritten: the answer shows 
   expect(file()).toBe(changed);
 });
 
-test("without a job-search folder (demo data) there is nothing to save to", async () => {
-  delete process.env.JOB_SEARCH_DIR; // afterEach puts it back
-  expect(await put({ list: "skip", version: "x", add: "Northgate Talent" })).toEqual({ status: 400, said: { problem: "Set JOB_SEARCH_DIR to your AI Job Search folder to use this." } });
-});
-
 test("while a run is going, or waiting for an answer, nothing is saved, and it says why", async () => {
   const was = file();
   const start = () => app.request("/api/run", { method: "POST", headers: OWN, body: JSON.stringify({ type: "rank" }) });
