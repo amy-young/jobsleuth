@@ -134,46 +134,61 @@ const focusBox = (change: Partial<Parameters<typeof FocusBox>[0]> = {}) => {
   const props = { id: "box", hintId: "hint", choices: [] as FocusChoice[], choice: undefined, onChoiceChange: () => {}, typed: "", onTypedChange: () => {}, problem: null, onStart: () => {}, onClose: () => {}, onLeave: () => {}, ...change };
   return { html: renderToStaticMarkup(createElement(FocusBox, props)), box: FocusBox(props) };
 };
-const withTypes = (types: JobType[], choice = "top", change: Partial<Parameters<typeof FocusBox>[0]> = {}) => {
+const withTypes = (types: JobType[], choice = "", change: Partial<Parameters<typeof FocusBox>[0]> = {}) => {
   const choices = focusChoices(types);
   return focusBox({ choices, choice: chosenKey(choices, choice), ...change });
 };
 
-test("the focus box's choices are the default, All when there are more than 3 types, each type and Something else, and each sends its focus", () => {
+test("the focus box's choices start on All when there are more than 3 types, then My top 3, each type and Something else, and each sends its focus", () => {
   const four = focusChoices(sendable(FOUR));
-  expect(four.map(({ label, names }) => [label, names])).toEqual([
-    ["My top 3 job types", FOUR.slice(0, 3)],
-    ["All my job types (4)", null],
-    ...FOUR.map((name) => [name, null]),
-    ["Something else", null],
+  expect(four.map(({ key, label, names }) => [key, label, names])).toEqual([
+    ["all", "All my job types", FOUR],
+    ["top", "My top 3 job types", FOUR.slice(0, 3)],
+    ...FOUR.map((name) => [`type:${name}`, name, null]),
+    ["own", "Something else", null],
   ]);
   expect(four.map(({ key }) => chosenFocus(four, key, "market research"))).toEqual([
-    { focus: "" },
     { focus: "broad" },
+    { focus: "" },
     ...FOUR.map((focus) => ({ focus })),
     { focus: "market research" },
   ]);
   expect(chosenFocus(four, "own", " \n ")).toEqual({ problem: "Type a job title or field, or choose one of your job types." });
-  // A choice no longer offered, such as a type gone from the file since, falls back to the default.
-  expect(chosenKey(four, "type:Gone")).toBe("top");
-  expect(chosenFocus(four, "type:Gone", "")).toEqual({ focus: "" });
+  // Nothing chosen yet, or a choice no longer offered (a type gone from the file since), is the default: All.
+  expect(chosenKey(four, "")).toBe("all");
+  expect(chosenFocus(four, "", "")).toEqual({ focus: "broad" });
+  expect(chosenKey(four, "type:Gone")).toBe("all");
+  expect(chosenFocus(four, "type:Gone", "")).toEqual({ focus: "broad" });
 
+  // 3 types or fewer: no focus already searches them all, so it is the one All, and the default.
   const three = focusChoices(sendable(FOUR.slice(0, 3)));
   expect(three.map(({ key, label }) => [key, label])).toEqual([["top", "All my job types"], ...FOUR.slice(0, 3).map((name) => [`type:${name}`, name]), ["own", "Something else"]]);
   expect(three[0]!.names).toEqual(FOUR.slice(0, 3));
+  expect(chosenKey(three, "")).toBe("top");
+  expect(three.map(({ key }) => chosenFocus(three, key, "market research"))).toEqual([{ focus: "" }, ...FOUR.slice(0, 3).map((focus) => ({ focus })), { focus: "market research" }]);
+
+  const ONE = FOUR[0]!;
+  const one = focusChoices(sendable([ONE]));
+  expect(one.map(({ key, label, names }) => [key, label, names])).toEqual([
+    ["top", "All my job types", [ONE]],
+    [`type:${ONE}`, ONE, null],
+    ["own", "Something else", null],
+  ]);
+  expect(chosenKey(one, "")).toBe("top");
+  expect(one.map(({ key }) => chosenFocus(one, key, "market research"))).toEqual([{ focus: "" }, { focus: ONE }, { focus: "market research" }]);
 
   expect(focusChoices([])).toEqual([]);
-  expect(chosenKey([], "top")).toBeUndefined();
-  expect(chosenFocus([], "top", " anything ")).toEqual({ focus: " anything " });
+  expect(chosenKey([], "")).toBeUndefined();
+  expect(chosenFocus([], "", " anything ")).toEqual({ focus: " anything " });
 });
 
-test("a job type that can't be sent on its own still counts and is named under the default, but has no choice of its own", () => {
+test("a job type that can't be sent on its own is still named under All and My top 3, but has no choice of its own", () => {
   const long = { name: `Public programmes ${"x".repeat(70)}`, focus: false };
   const types = [...sendable(["Data journalism", "Museum education"]), long, ...sendable(["Urban beekeeping"])];
   const choices = focusChoices(types);
   expect(choices.map(({ label, names }) => [label, names])).toEqual([
+    ["All my job types", types.map((type) => type.name)],
     ["My top 3 job types", ["Data journalism", "Museum education", long.name]],
-    ["All my job types (4)", null],
     ["Data journalism", null],
     ["Museum education", null],
     ["Urban beekeeping", null],
@@ -191,10 +206,10 @@ test("Find jobs' focus box offers the owner's job types as one choice under the 
     `<label class="choice"><input type="radio" name="box"${checked ? ' autofocus="" checked=""' : ""} value="${value}"/><span>${label}</span>`;
   expect(html).toBe(
     '<div class="focusbox" id="box"><form><fieldset class="choices" aria-describedby="hint"><legend>What kind of job should we look for?</legend>' +
-      radio("top", "My top 3 job types", true) +
+      radio("all", "All my job types", true) +
+      `<span class="names">${FOUR.map((name) => `<span>${name}</span>`).join("")}</span></label>` +
+      radio("top", "My top 3 job types") +
       '<span class="names"><span>Data journalism</span><span>Museum education</span><span>Grant writing</span></span></label>' +
-      radio("all", "All my job types (4)") +
-      "</label>" +
       FOUR.map((name) => `${radio(`type:${name}`, name)}</label>`).join("") +
       radio("own", "Something else") +
       "</label></fieldset>" +
@@ -215,9 +230,9 @@ test("a hostile job type name shows in the focus box as text", () => {
   expect(html).toContain("<span>&lt;img src=x onerror=alert(1)&gt;</span>");
   expect(html).toContain('value="type:&lt;img src=x onerror=alert(1)&gt;"');
   expect(html).not.toContain("<img");
-  // Four types, the third too long to send: named whole under My top 3, with All (4), and no choice of its own.
-  expect(html).toContain(`<span>Very long job type ${"x".repeat(62)}</span></span></label>`);
-  expect(html).toContain("<span>All my job types (4)</span>");
+  // Four types, the third too long to send: named whole under All and My top 3, All checked, and no choice of its own.
+  expect(html.split(`<span>Very long job type ${"x".repeat(62)}</span>`)).toHaveLength(3);
+  expect(html).toContain('autofocus="" checked="" value="all"/><span>All my job types</span>');
   expect(html).not.toContain('value="type:Very long');
 });
 

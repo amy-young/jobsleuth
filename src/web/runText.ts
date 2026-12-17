@@ -350,15 +350,14 @@ export const FOCUS_TOP = `My top ${TOP_JOB_TYPES} job types`;
 export const FOCUS_ALL = "All my job types";
 /** A Find jobs run's title when it searched all of the owner's job types (runAbout's). */
 export const ALL_TYPES_TITLE = "all job types";
-export const focusAllText = (count: number) => `${FOCUS_ALL} (${count})`;
 export const FOCUS_OWN = "Something else";
 /** The accessible name of Something else's text box. */
 export const FOCUS_OWN_INPUT = "Job title or field";
 export const FOCUS_OWN_EMPTY = "Type a job title or field, or choose one of your job types.";
 
 /**
- * One choice in the focus box. `names` are the job types listed under it (the default's); `focus` is what Find jobs
- * gets, or null for what the owner typed.
+ * One choice in the focus box. `names` are the job types it searches, listed under it (All's and the top choice's);
+ * `focus` is what Find jobs gets, or null for what the owner typed.
  */
 export interface FocusChoice {
   key: string;
@@ -368,17 +367,20 @@ export interface FocusChoice {
 }
 
 /**
- * The focus box's choices for the owner's job types, first the default: what /job-scraper searches with no focus, the
- * first TOP_JOB_TYPES named under it (all of them when there are that many or fewer, so no separate All), then All,
- * each type that can be sent as a focus, then Something else. Every type is counted and named, sendable or not. None
- * when there are no types, and the box is a text box alone. The one place that decides what each choice sends.
+ * The focus box's choices for the owner's job types, first the default (checked when the box opens). With more than
+ * TOP_JOB_TYPES types: All, every type named under it, then what /job-scraper searches with no focus, the first
+ * TOP_JOB_TYPES named under it. With that many or fewer, no focus already searches them all, so it is the one All,
+ * named "All my job types". Then each type that can be sent as a focus, then Something else. Every type is named,
+ * sendable or not. None when there are no types, and the box is a text box alone. The one place that decides what
+ * each choice sends.
  */
 export function focusChoices(types: readonly JobType[]): FocusChoice[] {
   if (types.length === 0) return [];
   const more = types.length > TOP_JOB_TYPES;
+  const names = types.map((type) => type.name);
+  const top = { key: "top", label: more ? FOCUS_TOP : FOCUS_ALL, names: names.slice(0, TOP_JOB_TYPES), focus: "" };
   return [
-    { key: "top", label: more ? FOCUS_TOP : FOCUS_ALL, names: types.slice(0, TOP_JOB_TYPES).map((type) => type.name), focus: "" },
-    ...(more ? [{ key: "all", label: focusAllText(types.length), names: null, focus: ALL_JOB_TYPES }] : []),
+    ...(more ? [{ key: "all", label: FOCUS_ALL, names, focus: ALL_JOB_TYPES }, top] : [top]),
     ...types.filter((type) => type.focus).map(({ name }) => ({ key: `type:${name}`, label: name, names: null, focus: name })),
     { key: "own", label: FOCUS_OWN, names: null, focus: null },
   ];
