@@ -167,7 +167,7 @@ test("stats reads opens recorded by another process", () => {
 /** A run that ended now, as runs.ts saves it. */
 const endedRun = (id: string, change: Partial<Run> = {}): Run => {
   const time = new Date().toISOString();
-  return { id, type: "rank", focus: null, drafting: null, status: "finished", startedAt: time, endedAt: time, step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null, suggestions: [], ...change };
+  return { id, type: "rank", focus: null, drafting: null, status: "finished", startedAt: time, endedAt: time, step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null, suggestions: [], changes: null, waited: { ms: 0, since: null }, ...change };
 };
 const BOTH = { cv: "cv/main_northwind_ai_enablement_lead.pdf", coverLetter: "cover_letters/cover_northwind_ai_enablement_lead.pdf" };
 

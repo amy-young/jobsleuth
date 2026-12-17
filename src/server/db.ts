@@ -17,13 +17,16 @@ import {
   REFUSAL_REASONS,
   type Refusal,
   type Run,
+  type RunChanges,
   type RunDocuments,
   type Suggestion,
   SUGGESTION_OUTCOMES,
   UNENDED,
+  type Waited,
 } from "../shared/run";
 import { sessionId } from "./claudeStream";
 import type { StoredCheck } from "./postingChecks";
+import { type Baseline, readBaseline } from "./runChanges";
 import { PROFILE_FILES, RULE_PLACES } from "./runPolicy";
 
 // Every event the app records, named once. The server writes them and `bun run stats` reads them,
@@ -56,10 +59,13 @@ export function openDb(path: string): Database {
   // Added later, for a run waiting at Claude's question: the conversation to resume, and the question as JSON; once
   // the owner chose Draft it in an Apply run, the draft's files already there then, as JSON, which a waiting run
   // carries on with; the CV and cover letter a finished Apply run drafted (Run.documents), as JSON; what Claude
-  // asked to do and was refused (Run.refused), as JSON; and what became of each change a Remember run suggested
-  // (Run.suggestions), as JSON.
+  // asked to do and was refused (Run.refused), as JSON; what became of each change a Remember run suggested
+  // (Run.suggestions), as JSON; and, for issue-211, for a run whose type counts what it changed (RUN_TYPES' tally), the
+  // snapshot before it as runChanges.ts's Baseline, written once as it starts, and what it changed (Run.changes), both
+  // JSON; and the time every run waited for the owner (Run.waited), as JSON. All three are NULL for runs saved before.
   const columns = new Set((db.query("PRAGMA table_info(runs)").all() as { name: string }[]).map((column) => column.name));
-  for (const [column, type] of [["session", "TEXT"], ["question", "TEXT"], ["drafting", "TEXT"], ["documents", "TEXT"], ["refused", "TEXT"], ["suggestions", "TEXT"]]) {
+  const added = ["session", "question", "drafting", "documents", "refused", "suggestions", "baseline", "changes", "waiting"];
+  for (const [column, type] of added.map((name) => [name, "TEXT"])) {
     if (!columns.has(column!)) db.exec(`ALTER TABLE runs ADD COLUMN ${column} ${type};`);
   }
   // The jobs hidden from Job matches, by job id, with why (a key of HIDE_REASONS in src/shared/hidden.ts, kept as text
@@ -230,17 +236,19 @@ export function summarizeEvents(
 }
 
 /**
- * Saves the run as it is now, over what was saved of it before, with the conversation a waiting run resumes. A run
+ * Saves the run as it is now, over what was saved of it before, with the conversation a waiting run resumes. The
+ * baseline, the snapshot before the run, is saved by the first save only, and never replaced. A run
  * that can't be saved is logged and goes on: the history is a record of runs, never something a run or the page
  * depends on. A waiting run that can't be saved is lost when JobSleuth closes, as a running one is.
  */
-export function saveRun(db: Database, run: Run, session: string | null = null): void {
+export function saveRun(db: Database, run: Run, session: string | null = null, baseline: Baseline | null = null): void {
   try {
     db.query(
-      `INSERT INTO runs (id, type, focus, status, started_at, ended_at, summary, problem, session, question, drafting, documents, refused, suggestions) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO runs (id, type, focus, status, started_at, ended_at, summary, problem, session, question, drafting, documents, refused, suggestions, baseline, changes, waiting)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET status = excluded.status, ended_at = excluded.ended_at, summary = excluded.summary, problem = excluded.problem,
          session = excluded.session, question = excluded.question, drafting = excluded.drafting, documents = excluded.documents, refused = excluded.refused,
-         suggestions = excluded.suggestions`,
+         suggestions = excluded.suggestions, changes = excluded.changes, waiting = excluded.waiting`,
     ).run(
       run.id,
       run.type,
@@ -256,6 +264,9 @@ export function saveRun(db: Database, run: Run, session: string | null = null): 
       run.documents && JSON.stringify(run.documents),
       JSON.stringify(run.refused),
       JSON.stringify(run.suggestions),
+      baseline && JSON.stringify(baseline),
+      run.changes && JSON.stringify(run.changes),
+      JSON.stringify(run.waited),
     );
   } catch (err) {
     console.error("JobSleuth couldn't save the run:", err);
@@ -274,6 +285,9 @@ type RunRow = {
   documents: string | null;
   refused: string | null;
   suggestions: string | null;
+  drafting: string | null;
+  changes: string | null;
+  waiting: string | null;
 };
 
 /**
@@ -283,7 +297,7 @@ type RunRow = {
  * run saved before suggestions were has none recorded: one waiting at a rule change starts its list with that change,
  * as runs.ts would have. A failed read is logged, and JobSleuth starts with no run.
  */
-export function waitingRun(db: Database): { run: Run; session: string } | null {
+export function waitingRun(db: Database): { run: Run; session: string; baseline: Baseline | null } | null {
   try {
     return readWaitingRun(db);
   } catch (err) {
@@ -292,9 +306,9 @@ export function waitingRun(db: Database): { run: Run; session: string } | null {
   }
 }
 
-function readWaitingRun(db: Database): { run: Run; session: string } | null {
+function readWaitingRun(db: Database): { run: Run; session: string; baseline: Baseline | null } | null {
   const row = db.query("SELECT * FROM runs WHERE status = 'waiting' ORDER BY started_at DESC, rowid DESC LIMIT 1").get() as
-    | (RunRow & { session: string | null; question: string | null; drafting: string | null })
+    | (RunRow & { session: string | null; question: string | null; baseline: string | null })
     | null;
   if (!row) return null;
   const session = sessionId(row.session);
@@ -322,8 +336,59 @@ function readWaitingRun(db: Database): { run: Run; session: string } | null {
     refresh: null,
     documents: null,
     suggestions,
+    changes: null,
+    waited: readWaited(row.waiting) ?? { ms: null, since: null },
   };
-  return { run, session };
+  return { run, session, baseline: readBaseline(row.baseline) };
+}
+
+const isTime = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
+
+/**
+ * A run's saved waiting time, when it has the shape saveRun gave it; otherwise null: a run saved before it was kept, or
+ * one saved unreadably, whose waiting time isn't known.
+ */
+function readWaited(saved: string | null): Waited | null {
+  try {
+    const waited = JSON.parse(saved ?? "null") as Record<string, unknown> | null;
+    const { ms, since } = waited ?? {};
+    const fits = (ms === null || isTime(ms)) && (since === null || (typeof since === "string" && !Number.isNaN(Date.parse(since))));
+    return fits ? { ms: ms as number | null, since: since as string | null } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A run's saved changes, when they have the shape saveRun gave them; otherwise null, not known, which is never a count of 0. */
+function readChanges(saved: string | null): RunChanges | null {
+  try {
+    const changes = JSON.parse(saved ?? "null") as Record<string, unknown> | null;
+    if (changes?.kind === "found") return isTime(changes.count) ? { kind: "found", count: changes.count } : null;
+    const { jobs, ruledOut, nothingWaiting } = changes ?? {};
+    const fits = changes?.kind === "scored" && Array.isArray(jobs) && jobs.every((id) => typeof id === "string") && isTime(ruledOut) && typeof nothingWaiting === "boolean";
+    return fits ? { kind: "scored", jobs, ruledOut, nothingWaiting } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether a run saved before its waiting time was kept is known, from what it did save, to have waited for the owner:
+ * an Apply run approved to draft (Draft it), a Remember run with a suggestion, or a card denied or left when Stop was pressed.
+ */
+function askedBefore(row: RunRow): boolean {
+  return row.drafting !== null || (readSuggestions(row.suggestions)?.length ?? 0) > 0 || readRefused(row.refused).some(({ reason }) => reason === "denied" || reason === "stopped");
+}
+
+/**
+ * How long a run waited for the owner, and whether it is known to have: its saved time; a time not known for a run
+ * left waiting by the version before, which asked; else, for a run saved before the time was kept (or unreadably),
+ * what else it saved says (askedBefore).
+ */
+function waitedOf(row: RunRow): Pick<PastRun, "waited" | "asked"> {
+  const saved = readWaited(row.waiting);
+  if (saved === null) return { waited: null, asked: askedBefore(row) };
+  return saved.ms === null ? { waited: null, asked: true } : { waited: saved.ms, asked: saved.ms > 0 };
 }
 
 /** A saved drafting approval, when it has the shape saveRun gave it; otherwise none, so nothing more may be written. */
@@ -442,6 +507,8 @@ export function recentRuns(db: Database, limit = HISTORY_LENGTH): PastRun[] {
     documents: readDocuments(row.documents),
     refused: readRefused(row.refused),
     suggestions: readSuggestions(row.suggestions),
+    changes: readChanges(row.changes),
+    ...waitedOf(row),
   }));
 }
 

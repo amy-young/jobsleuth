@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { BUTTONS, claudeArgs } from "./claudeCommand";
 import { closeOnSignals } from "./closing";
 import type { PastRun, Run, RunType } from "../shared/run";
+import type { Snapshot } from "../shared/snapshot";
 import type { Database } from "bun:sqlite";
 import { countFinished, hideJob, openDb, recentRuns, saveRun } from "./db";
 import { createRuns, type Runs } from "./runs";
@@ -299,7 +300,8 @@ test("Stop while the snapshot refreshes ends the exporter, and the run is stoppe
 }, 40_000);
 
 /** What is saved of a run as it is now. */
-const saved = ({ id, type, focus, status, startedAt, endedAt, summary, problem, documents, refused, suggestions }: Run) => ({ id, type, focus, status, startedAt, endedAt, summary, problem, documents, refused, suggestions }) as PastRun;
+const saved = ({ id, type, focus, status, startedAt, endedAt, summary, problem, documents, refused, suggestions, changes, waited }: Run) =>
+  ({ id, type, focus, status, startedAt, endedAt, summary, problem, documents, refused, suggestions, changes, waited: waited.ms, asked: waited.ms! > 0 }) as PastRun;
 
 test("every run is saved as it ended, finished, failed or stopped, with its type, focus, times, summary and problem", async () => {
   const finished = await play("scrape", "scrape", "product manager");
@@ -349,7 +351,7 @@ test("closing JobSleuth stops its run, and it is saved as stopped with an end ti
 
 test("a run cut off by a crash shows as interrupted when JobSleuth starts again, and a new run can start", async () => {
   const startedAt = new Date().toISOString();
-  saveRun(db, { id: "cut-off", type: "rank", focus: null, drafting: null, status: "running", startedAt, endedAt: null, step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null, suggestions: [] });
+  saveRun(db, { id: "cut-off", type: "rank", focus: null, drafting: null, status: "running", startedAt, endedAt: null, step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null, suggestions: [], changes: null, waited: { ms: 0, since: null } });
   await runs.close();
   runs = createRuns(db); // JobSleuth starting again; afterEach closes this one
   expect(recentRuns(db).find(({ id }) => id === "cut-off")).toMatchObject({ status: "interrupted", endedAt: null });
@@ -368,3 +370,46 @@ test("a run that can't be saved is logged, and still runs and ends", async () =>
     logged.mockRestore();
   }
 });
+
+/** The demo snapshot as the folder's exported file before a run: without three of its jobs, and one other scored differently. */
+function demoBefore(folder: string, change: (snapshot: Snapshot) => void = () => {}): string[] {
+  const demo = JSON.parse(readFileSync(join(REPO, "fixtures/demo-snapshot.json"), "utf8")) as Snapshot;
+  const ids = demo.jobs.map(({ id }) => id);
+  demo.jobs = demo.jobs.filter(({ id }) => ![ids[0], ids[3], ids[5]].includes(id));
+  demo.jobs.find(({ id }) => id === ids[2])!.score = 40;
+  change(demo);
+  mkdirSync(join(folder, "reports"), { recursive: true });
+  writeFileSync(join(folder, EXPORTED_SNAPSHOT), JSON.stringify(demo));
+  // Best first by the score the run gave them.
+  return [ids[0], ids[2], ids[3], ids[5]] as string[];
+}
+
+test("a Score jobs run saves the jobs it scored, by comparing the snapshot before it with the one its export made", async () => {
+  const scored = demoBefore(ownFolder(), (s) => (s.ranking.vetoed = 0));
+  const run = await play("normal");
+  expect(run.changes).toEqual({ kind: "scored", jobs: scored, ruledOut: 1, nothingWaiting: false });
+  expect(recentRuns(db)[0]!.changes).toEqual(run.changes);
+});
+
+test("a Find jobs run saves how many more jobs wait to be scored", async () => {
+  demoBefore(ownFolder(), (s) => Object.assign(s.ranking, { new: 0, unreachable: 0 }));
+  expect((await play("scrape", "scrape")).changes).toEqual({ kind: "found", count: 2 });
+});
+
+test("with no snapshot before the run, or none usable after it, a run saves no count; nor does a run that fails or is stopped partway, or a type that counts nothing", async () => {
+  const folder = ownFolder();
+  rmSync(join(folder, EXPORTED_SNAPSHOT), { force: true });
+  expect(await play("normal")).toMatchObject({ status: "finished", refresh: { status: "done" }, changes: null });
+  expect(recentRuns(db)[0]!.changes).toBeNull();
+  demoBefore(folder);
+  set({ STAND_IN_EXPORT: "bad" });
+  expect(await play("normal")).toMatchObject({ refresh: { status: "failed" }, changes: null });
+  set({ STAND_IN_EXPORT: undefined });
+  demoBefore(folder);
+  expect(await play("failed")).toMatchObject({ status: "failed", changes: null });
+  set({ STAND_IN_RUN: "hang" });
+  expect(runs.start("rank")).toBeNull();
+  await allEnd(await pidsIn(pidFile()).then((pids) => (runs.stop(), pids)));
+  expect(await ended(runs)).toMatchObject({ status: "stopped", changes: null });
+  expect(recentRuns(db).map(({ changes }) => changes)).toEqual([null, null, null, null]);
+}, 40_000);

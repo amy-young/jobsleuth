@@ -148,3 +148,68 @@ test("started again, a waiting run can be ended, and is saved as stopped", async
   await ended(runs);
   expect(recentRuns(db)).toEqual([expect.objectContaining({ id: run.id, status: "stopped", problem: "Ended while Claude waited for an answer to “Rank remote roles first?”." })]);
 }, 60_000);
+
+/** The run's saved waiting time, as JSON, which only runs.ts writes. */
+const savedWait = (id: string) => JSON.parse((db.query("SELECT waiting FROM runs WHERE id = ?").get(id) as { waiting: string }).waiting) as Run["waited"];
+const PAUSE_MS = 300;
+
+test("waiting time adds up each wait for an answer, and only those: two questions are both counted", async () => {
+  set({ STAND_IN_RUN: "questions" });
+  const startedAt = Date.now();
+  runs.start("rank");
+  const first = await waiting();
+  // Saved as it waits, so the wait outlasts JobSleuth closing.
+  expect(savedWait(first.id)).toMatchObject({ ms: 0, since: expect.any(String) });
+  await Bun.sleep(PAUSE_MS);
+  runs.answerQuestion(first.question!.id, ["No"]);
+  const second = await until("the second question", () => {
+    const { run } = runs.answer();
+    return run?.status === "waiting" && run.question!.id !== first.question!.id ? structuredClone(run) : null;
+  }, 20_000);
+  expect(second.waited.ms).toBeGreaterThanOrEqual(PAUSE_MS);
+  await Bun.sleep(PAUSE_MS);
+  runs.answerQuestion(second.question!.id, ["Your target", "Health, Robotics"]);
+  const done = await ended(runs);
+  expect(done.waited.since).toBeNull();
+  expect(done.waited.ms).toBeGreaterThanOrEqual(2 * PAUSE_MS);
+  expect(done.waited.ms).toBeLessThan(Date.now() - startedAt);
+  expect(recentRuns(db)[0]).toMatchObject({ waited: done.waited.ms, asked: true });
+}, 90_000);
+
+test("a wait across JobSleuth closing counts as waiting; a clock that has gone back counts as none", async () => {
+  for (const [shift, least, most] of [[-3_600_000, 3_600_000, 3_700_000], [3_600_000, 0, 0]] as const) {
+    runs.start("rank");
+    const run = await waiting();
+    await runs.close();
+    // The question was asked an hour before JobSleuth started again, or, by a clock since put back, an hour after.
+    db.query("UPDATE runs SET waiting = ? WHERE id = ?").run(JSON.stringify({ ms: 0, since: new Date(Date.now() + shift).toISOString() }), run.id);
+    runs = createRuns(db);
+    expect(runs.answerQuestion(run.question!.id, ["No"])).toBeNull();
+    const done = await ended(runs);
+    expect({ shift, ms: done.waited.ms! >= least && done.waited.ms! <= most }).toEqual({ shift, ms: true });
+    expect(recentRuns(db)[0]).toMatchObject({ id: run.id, waited: done.waited.ms, asked: least > 0 });
+  }
+}, 90_000);
+
+test("End run counts the wait up to then", async () => {
+  runs.start("rank");
+  const run = await waiting();
+  await Bun.sleep(PAUSE_MS);
+  runs.stop();
+  const done = await ended(runs);
+  expect(done).toMatchObject({ status: "stopped", changes: null, waited: { since: null } });
+  expect(done.waited.ms).toBeGreaterThanOrEqual(PAUSE_MS);
+  expect(recentRuns(db)[0]).toMatchObject({ id: run.id, waited: done.waited.ms, asked: true });
+}, 60_000);
+
+test("a run left waiting by the version before still opens and can be answered; its waiting time isn't known, but that it asked is", async () => {
+  runs.start("rank");
+  const run = await waiting();
+  await runs.close();
+  db.query("UPDATE runs SET waiting = NULL, baseline = NULL WHERE id = ?").run(run.id);
+  runs = createRuns(db);
+  expect(runs.answer().run).toMatchObject({ id: run.id, status: "waiting", waited: { ms: null, since: null } });
+  expect(runs.answerQuestion(run.question!.id, ["No"])).toBeNull();
+  expect(await ended(runs)).toMatchObject({ status: "finished", changes: null, waited: { ms: null, since: null } });
+  expect(recentRuns(db)[0]).toMatchObject({ id: run.id, waited: null, asked: true });
+}, 60_000);

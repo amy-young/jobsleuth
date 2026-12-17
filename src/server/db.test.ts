@@ -64,7 +64,7 @@ test("opens across several days count each day once", () => {
 
 /** A run as runs.ts keeps it; only what is saved matters here. */
 const run = (id: string, change: Partial<Run> = {}): Run => ({
-  id, type: "rank", focus: null, drafting: null, status: "finished", startedAt: at(15, 9).toISOString(), endedAt: at(15, 10).toISOString(), step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null, suggestions: [], ...change,
+  id, type: "rank", focus: null, drafting: null, status: "finished", startedAt: at(15, 9).toISOString(), endedAt: at(15, 10).toISOString(), step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null, suggestions: [], changes: null, waited: { ms: 0, since: null }, ...change,
 });
 
 test("a database from before run history keeps its opens and gains an empty runs table", () => {
@@ -109,7 +109,7 @@ test("a run waiting at a question is read back with its question and conversatio
   saveRun(db, run("r1", WAITING), "s-1");
   interruptLeftovers(db);
   expect(recentRuns(db)).toEqual([]);
-  expect(waitingRun(db)).toEqual({ run: run("r1", { ...WAITING, step: null }), session: "s-1" });
+  expect(waitingRun(db)).toEqual({ run: run("r1", { ...WAITING, step: null }), session: "s-1", baseline: null });
   // Once it ends, the question and conversation go with it.
   saveRun(db, run("r1", { status: "stopped", problem: "Ended." }));
   expect(waitingRun(db)).toBeNull();
@@ -119,7 +119,7 @@ test("a run waiting at a question is read back with its question and conversatio
 test("an Apply run waiting at one of JobSleuth's decisions is read back with the decision and its Draft it approval", () => {
   const decided = { ...WAITING, type: "apply" as const, focus: "https://jobs.example.com/a", drafting: ["job_search_tracker.csv"], question: { ...QUESTION, decision: "posting" as const } };
   saveRun(db, run("r1", decided), "s-1");
-  expect(waitingRun(db)).toEqual({ run: run("r1", { ...decided, step: null }), session: "s-1" });
+  expect(waitingRun(db)).toEqual({ run: run("r1", { ...decided, step: null }), session: "s-1", baseline: null });
   saveRun(db, run("r1", { ...decided, drafting: null }), "s-1");
   expect(waitingRun(db)?.run.drafting).toBeNull();
   // An approval that can't be read is none, so nothing more may be written.
@@ -134,7 +134,7 @@ test("an Apply run waiting at a profile change is read back with the exact chang
   const proposal = { file: PROFILE_FILES[0]!, old: "- Leads", new: "- Leads\n- Ran a pilot" };
   const decided = { ...WAITING, type: "apply" as const, focus: "https://jobs.example.com/a", question: { ...QUESTION, decision: "profile" as const, proposal } };
   saveRun(db, run("r1", decided), "s-1");
-  expect(waitingRun(db)).toEqual({ run: run("r1", { ...decided, step: null }), session: "s-1" });
+  expect(waitingRun(db)).toEqual({ run: run("r1", { ...decided, step: null }), session: "s-1", baseline: null });
   for (const wrong of [undefined, null, { ...proposal, file: ".claude/settings.json" }, { ...proposal, old: 1 }, { file: proposal.file, old: proposal.old }]) {
     saveRun(db, run("r1", { ...decided, question: { ...decided.question, proposal: wrong as never } }), "s-1");
     expect({ wrong, read: waitingRun(db) }).toEqual({ wrong, read: null });
@@ -148,7 +148,7 @@ test("a Remember run waiting at a rule change is read back with its place; one n
   const proposal = { file: SEARCH_QUERIES, place: "skip" as const, old: "- Quillmoor Staffing", new: "- Quillmoor Staffing\n- Northwind Analytics" };
   const decided = { ...WAITING, type: "remember" as const, focus: "job-1", question: { ...QUESTION, decision: "rule" as const, proposal } };
   saveRun(db, run("r1", decided), "s-1");
-  expect(waitingRun(db)).toEqual({ run: run("r1", { ...decided, step: null }), session: "s-1" });
+  expect(waitingRun(db)).toEqual({ run: run("r1", { ...decided, step: null }), session: "s-1", baseline: null });
   for (const wrong of [{ ...proposal, file: JOB_EVALUATION }, { ...proposal, file: PROFILE_FILES[0] }, { ...proposal, place: "anywhere" }, { ...proposal, place: undefined }]) {
     saveRun(db, run("r1", { ...decided, question: { ...decided.question, proposal: wrong as never } }), "s-1");
     expect({ wrong, read: waitingRun(db) }).toEqual({ wrong, read: null });
@@ -173,7 +173,7 @@ test("a run saved again replaces what was saved of it, and keeps its type, focus
   saveRun(db, run("r1", { type: "scrape", focus: "product", status: "running", endedAt: null }));
   saveRun(db, run("r1", { type: "scrape", focus: "product", status: "failed", summary: "Some of it.", problem: "It broke." }));
   expect(recentRuns(db)).toEqual([
-    { id: "r1", type: "scrape", focus: "product", status: "failed", startedAt: at(15, 9).toISOString(), endedAt: at(15, 10).toISOString(), summary: "Some of it.", problem: "It broke.", documents: null, refused: [], suggestions: [] },
+    { id: "r1", type: "scrape", focus: "product", status: "failed", startedAt: at(15, 9).toISOString(), endedAt: at(15, 10).toISOString(), summary: "Some of it.", problem: "It broke.", documents: null, refused: [], suggestions: [], changes: null, waited: 0, asked: false },
   ]);
 });
 
@@ -437,4 +437,71 @@ test("a posting check is kept clean or flagged with what was found, a later one 
     { jobId: "j1", url: "https://jobs.example.com/1b", checkedAt, outcome: { result: "clean" } },
     { jobId: "j2", url: "https://jobs.example.com/2", checkedAt, outcome: { result: "flagged", found: ["<b>x</b>"] } },
   ]);
+});
+
+test("a database written by the version before counts: its waiting run opens and can be answered; its ended runs have no counts and no waiting time", () => {
+  const dir = mkdtempSync(join(tmpdir(), "db-test-"));
+  const path = join(dir, "app.db");
+  const old = new Database(path);
+  // The runs table exactly as the previous version left it.
+  old.exec("CREATE TABLE runs (id TEXT PRIMARY KEY, type TEXT NOT NULL, focus TEXT, status TEXT NOT NULL, started_at TEXT NOT NULL, ended_at TEXT, summary TEXT, problem TEXT);");
+  for (const column of ["session", "question", "drafting", "documents", "refused", "suggestions"]) old.exec(`ALTER TABLE runs ADD COLUMN ${column} TEXT;`);
+  const add = old.query("INSERT INTO runs (id, type, status, started_at, ended_at, session, question, drafting, refused, suggestions) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  add.run("waiting", "rank", "waiting", at(15, 11).toISOString(), null, "s-1", JSON.stringify(QUESTION), null, "[]", "[]");
+  add.run("plain", "rank", "finished", at(15, 9).toISOString(), at(15, 10).toISOString(), null, null, null, "[]", "[]");
+  add.run("drafted", "apply", "finished", at(15, 8).toISOString(), at(15, 9).toISOString(), null, null, "[]", "[]", "[]");
+  add.run("suggested", "remember", "finished", at(15, 7).toISOString(), at(15, 8).toISOString(), null, null, null, "[]", JSON.stringify([{ change: { file: SEARCH_QUERIES, place: "skip", old: "", new: "- A" }, outcome: "declined" }]));
+  add.run("denied", "rank", "finished", at(15, 6).toISOString(), at(15, 7).toISOString(), null, null, null, JSON.stringify([{ what: "rm x", reason: "denied" }]), "[]");
+  add.run("refused", "rank", "finished", at(15, 5).toISOString(), at(15, 6).toISOString(), null, null, null, JSON.stringify([{ what: "curl x", reason: "never" }]), "[]");
+  old.close();
+  const reopened = openDb(path);
+  try {
+    const waiting = waitingRun(reopened)!;
+    expect(waiting).toMatchObject({ session: "s-1", baseline: null, run: { id: "waiting", question: QUESTION, changes: null, waited: { ms: null, since: null } } });
+    expect(recentRuns(reopened).map(({ id, changes, waited, asked }) => [id, changes, waited, asked])).toEqual([
+      ["plain", null, null, false],
+      ["drafted", null, null, true],
+      ["suggested", null, null, true],
+      ["denied", null, null, true],
+      ["refused", null, null, false],
+    ]);
+    // Answered and ended, its waiting time is still not known, and it says it asked.
+    saveRun(reopened, { ...waiting.run, status: "finished", question: null, endedAt: at(15, 12).toISOString() });
+    expect(recentRuns(reopened)[0]).toMatchObject({ id: "waiting", waited: null, asked: true });
+  } finally {
+    reopened.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("what a run changed and how long it waited are saved with it; the baseline is saved by its first save only", () => {
+  const baseline = { jobs: { j1: { score: 80, rankDate: "2026-06-14" } }, waiting: 3, vetoed: 1 };
+  const since = at(15, 9, 30).toISOString();
+  saveRun(db, run("r1", { ...WAITING, waited: { ms: 1000, since } }), "s-1", baseline);
+  expect(waitingRun(db)).toMatchObject({ baseline, run: { waited: { ms: 1000, since } } });
+  // A later save, with no baseline, keeps the first.
+  saveRun(db, run("r1", { ...WAITING, waited: { ms: 1000, since } }), "s-1");
+  expect(waitingRun(db)?.baseline).toEqual(baseline);
+  const changes = { kind: "scored" as const, jobs: ["j1", "j2"], ruledOut: 2, nothingWaiting: false };
+  saveRun(db, run("r1", { changes, waited: { ms: 61_000, since: null } }));
+  saveRun(db, run("r2", { type: "scrape", changes: { kind: "found", count: 28 }, startedAt: at(15, 8).toISOString() }));
+  expect(recentRuns(db).map(({ changes, waited, asked }) => ({ changes, waited, asked }))).toEqual([
+    { changes, waited: 61_000, asked: true },
+    { changes: { kind: "found", count: 28 }, waited: 0, asked: false },
+  ]);
+});
+
+test("changes or a waiting time saved in another shape aren't known, never 0; a waiting run's is none known, and it still opens", () => {
+  saveRun(db, run("r1"));
+  for (const wrong of ["not json", '{"kind":"scored","jobs":[1],"ruledOut":0,"nothingWaiting":false}', '{"kind":"found","count":-1}', '{"kind":"found"}', '{"kind":"other"}']) {
+    db.query("UPDATE runs SET changes = ?").run(wrong);
+    expect({ wrong, changes: recentRuns(db)[0]!.changes }).toEqual({ wrong, changes: null });
+  }
+  for (const wrong of ["not json", '{"ms":-5,"since":null}', '{"ms":"5","since":null}', '{"ms":5,"since":"later"}']) {
+    db.query("UPDATE runs SET waiting = ?").run(wrong);
+    expect({ wrong, read: recentRuns(db)[0]! }).toMatchObject({ wrong, read: { waited: null, asked: false } });
+  }
+  saveRun(db, run("w", WAITING), "s-1");
+  db.query("UPDATE runs SET waiting = 'not json', baseline = 'not json' WHERE id = 'w'").run();
+  expect(waitingRun(db)).toMatchObject({ baseline: null, run: { id: "w", waited: { ms: null, since: null } } });
 });

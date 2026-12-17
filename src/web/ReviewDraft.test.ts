@@ -12,7 +12,7 @@ test("Review draft sets the route that opens Applications at its application", (
     ReviewDraft({ app: draft }).props.onClick();
     const { hash } = g.location as { hash: string };
     expect(hash).toBe(applicationHref(draft.id));
-    expect(routeFromHash(hash)).toEqual({ screen: "applications", application: draft.id });
+    expect(routeFromHash(hash)).toEqual({ screen: "applications", application: draft.id, run: null });
   } finally {
     if (saved) Object.defineProperty(g, "location", saved);
     else delete g.location;
