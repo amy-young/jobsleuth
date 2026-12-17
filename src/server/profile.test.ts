@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync
 import { dirname, join } from "node:path";
 import { PAY_TARGETS } from "../shared/profile";
 import { locationChip, PROFILE_PART_FILES, readProfile, TEMPLATE_TEXT, usedFor } from "./profile";
-import { CANDIDATE_PROFILE, SEARCH_QUERIES, WRITING_STYLE } from "./runPolicy";
+import { CANDIDATE_PROFILE, readFolderFile, SEARCH_QUERIES, WRITING_STYLE } from "./runPolicy";
 import { placeProfile, REPO, tempDir } from "./runTestHelpers";
 
 let temp: ReturnType<typeof tempDir>;
@@ -19,6 +19,12 @@ const write = (path: string, text: string) => {
   mkdirSync(dirname(join(folder, path)), { recursive: true });
   writeFileSync(join(folder, path), text);
 };
+/** search-queries.md's version as read, which each of its sections carries for a save. */
+const readFolderVersion = () => {
+  const read = readFolderFile(folder, SEARCH_QUERIES);
+  if ("problem" in read) throw new Error(read.problem);
+  return read.version;
+};
 const lines = (texts: string[]) => texts.map((text) => ({ text, template: false }));
 /** AI Job Search's instruction sentence at the top of each exclusion list, as the fixtures have it. */
 const INSTRUCTION = {
@@ -30,9 +36,11 @@ test("a full folder: pay, location lines with their chips, career areas, exclusi
   placeProfile("full", folder);
   const profile = readProfile(folder);
   expect(profile.pay).toEqual({ file: PAY_TARGETS, problem: null, floor: 85, target: 105, optimum: 125, version: expect.stringMatching(/^[0-9a-f]{64}$/) });
+  const version = readFolderVersion();
   expect(profile.location).toEqual({
     file: SEARCH_QUERIES,
     heading: "Location Filter",
+    version,
     problem: null,
     template: false,
     // The intro sentence is a note, never a line with a chip, whatever its own wording.
@@ -49,8 +57,8 @@ test("a full folder: pay, location lines with their chips, career areas, exclusi
     ],
   });
   expect(profile.careerAreas).toEqual({ file: SEARCH_QUERIES, problem: null, template: false, names: ["Data journalism", "Museum education", "Grant writing"] });
-  expect(profile.skip).toEqual({ file: SEARCH_QUERIES, heading: "Companies to skip", problem: null, template: false, notes: [INSTRUCTION.skip], lines: lines(["Quillmoor Staffing: staffing agency", "Brightwater Recruiting"]) });
-  expect(profile.rolesAndPay).toEqual({ file: SEARCH_QUERIES, heading: "Roles and pay to avoid", problem: null, template: false, notes: [INSTRUCTION.rolesAndPay], lines: lines(["Commission-only roles"]) });
+  expect(profile.skip).toEqual({ file: SEARCH_QUERIES, heading: "Companies to skip", problem: null, template: false, notes: [INSTRUCTION.skip], lines: lines(["Quillmoor Staffing: staffing agency", "Brightwater Recruiting"]), version });
+  expect(profile.rolesAndPay).toEqual({ file: SEARCH_QUERIES, heading: "Roles and pay to avoid", problem: null, template: false, notes: [INSTRUCTION.rolesAndPay], lines: lines(["Commission-only roles"]), version });
   expect(profile.profile.map(({ file, problem, parts }) => ({ file, problem, parts: parts.map(({ heading, usedFor }) => [heading, usedFor]) }))).toEqual([
     {
       file: CANDIDATE_PROFILE,
@@ -133,7 +141,7 @@ test("a missing section, or one heading there twice, is no section; the other se
 
   write(SEARCH_QUERIES, `${text}\n## Companies to skip\n\n- Another\n`);
   profile = readProfile(folder);
-  expect(profile.skip).toMatchObject({ problem: "noSection", lines: [] });
+  expect(profile.skip).toMatchObject({ problem: "noSection", lines: [], version: null });
   expect(profile.location.lines).toHaveLength(7);
 });
 
@@ -143,7 +151,12 @@ test("Windows line endings read the same, but are another version of the file", 
   for (const file of [PAY_TARGETS, SEARCH_QUERIES, ...PROFILE_PART_FILES]) write(file, readFileSync(join(folder, file), "utf8").replaceAll("\r\n", "\n").replaceAll("\n", "\r\n"));
   const crlf = readProfile(folder);
   expect(crlf.pay.version).not.toBe(lf.pay.version);
-  expect({ ...crlf, pay: { ...crlf.pay, version: null } }).toEqual({ ...lf, pay: { ...lf.pay, version: null } });
+  expect(crlf.skip.version).not.toBe(lf.skip.version);
+  const unversioned = ({ pay, location, skip, rolesAndPay, ...rest }: typeof lf) => ({
+    ...rest,
+    ...Object.fromEntries(Object.entries({ pay, location, skip, rolesAndPay }).map(([key, read]) => [key, { ...read, version: null }])),
+  });
+  expect(unversioned(crlf)).toEqual(unversioned(lf));
 });
 
 test("a file too large, or a folder where a file should be, isn't read", () => {

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PAY_TARGETS } from "../shared/profile";
-import { BACKUPS, STALE, writeFolderFile } from "./folderWrites";
+import { BACKUPS, STALE, WRITABLE_FILES, writeFolderFile } from "./folderWrites";
 import { readFolderRaw, SEARCH_QUERIES } from "./runPolicy";
 import { placeProfile, setEnv, tempDir } from "./runTestHelpers";
 
@@ -50,10 +50,25 @@ test("it writes the file, keeping a dated copy of what it was in JobSleuth's dat
   expect(leftovers()).toEqual([]);
 });
 
-test("only pay_targets.json at the top of the folder, as written, can be written", () => {
+test("only WRITABLE_FILES, each at its place as written, can be written", () => {
+  expect(WRITABLE_FILES).toEqual([PAY_TARGETS, SEARCH_QUERIES]);
   const queries = readFileSync(join(folder, SEARCH_QUERIES), "utf8");
   mkdirSync(join(folder, "x"));
-  for (const file of [SEARCH_QUERIES, "search-queries.md", `../${PAY_TARGETS}`, `./${PAY_TARGETS}`, `x/../${PAY_TARGETS}`, join(folder, PAY_TARGETS), `.\\${PAY_TARGETS}`, PAY_TARGETS.toUpperCase(), `${PAY_TARGETS}.`]) {
+  for (const file of [
+    "search-queries.md",
+    `./${SEARCH_QUERIES}`,
+    SEARCH_QUERIES.replaceAll("/", "\\"),
+    join(folder, SEARCH_QUERIES),
+    `x/../${SEARCH_QUERIES}`,
+    `../${PAY_TARGETS}`,
+    `./${PAY_TARGETS}`,
+    `x/../${PAY_TARGETS}`,
+    join(folder, PAY_TARGETS),
+    `.\\${PAY_TARGETS}`,
+    PAY_TARGETS.toUpperCase(),
+    `${PAY_TARGETS}.`,
+    ".claude/skills/job-scraper/other.md",
+  ]) {
     expect({ file, said: writeFolderFile(folder, file, version(), () => NEW) }).toEqual({ file, said: { problem: `JobSleuth doesn't change ${file}.` } });
   }
   expect(pay()).toBe(OLD);

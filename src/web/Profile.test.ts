@@ -7,8 +7,8 @@ import type { Profile, ProfileAnswer } from "../shared/profile";
 import { readProfile } from "../server/profile";
 import { placeProfile, tempDir } from "../server/runTestHelpers";
 import { SnapshotScreen } from "./App";
-import { type PayMessage, payDraft, ProfileView, savePay, type View } from "./Profile";
-import { type CardKey, DETAIL_SECTIONS, PAY_SAVED, type SectionKey } from "./profileText";
+import { type ListControls, payDraft, ProfileView, type SaveMessage, saveProfile, type View } from "./Profile";
+import { type CardKey, DETAIL_SECTIONS, ENTRY_ADDED, PAY_SAVED, type SectionKey } from "./profileText";
 import { fixture, staleAfter } from "./testHelpers";
 
 const demo = fixture("demo-snapshot.json");
@@ -27,17 +27,20 @@ const read = (name: string) => {
 };
 let full: Profile;
 let hostile: Profile;
+let blank: Profile;
 beforeAll(() => {
   temp = tempDir();
   full = read("full");
   hostile = read("hostile");
+  blank = read("blank");
 });
 afterAll(() => temp.remove());
 
 const answer = (profile: Profile | null, unavailable: string | null = null): ProfileAnswer => ({ unavailable, profile });
-const render = (loaded: Parameters<typeof ProfileView>[0]["loaded"], view: View = { at: null }, message: PayMessage = null) =>
-  renderToStaticMarkup(createElement(ProfileView, { loaded, targets: demo.targets, view, onOpen: () => {}, onBack: () => {}, pay: { message, onSave: async () => {}, onEdit: () => {} } }));
-const detail = (profile: Profile, at: SectionKey, from: CardKey = at, message: PayMessage = null) =>
+const controls = (message: SaveMessage = null) => ({ message, onSave: async () => true, onEdit: () => {} });
+const render = (loaded: Parameters<typeof ProfileView>[0]["loaded"], view: View = { at: null }, message: SaveMessage = null, lists: ListControls = { skip: controls(), rolesAndPay: controls() }) =>
+  renderToStaticMarkup(createElement(ProfileView, { loaded, targets: demo.targets, view, onOpen: () => {}, onBack: () => {}, pay: controls(message), lists }));
+const detail = (profile: Profile, at: SectionKey, from: CardKey = at, message: SaveMessage = null) =>
   render({ answer: answer(profile) }, { at, from }, message);
 const text = (html: string) => html.replace(/<[^>]+>/g, "\n").replace(/&#x27;/g, "'").split("\n").map((s) => s.trim()).filter(Boolean);
 
@@ -98,10 +101,15 @@ test("each section shows the files' own words", () => {
     "Companies to skip",
     "Leave these out of search results and never rank them, whatever the role. One company per line, starting with `- `. Empty to start with.",
     "Quillmoor Staffing: staffing agency",
+    "Remove",
     "Brightwater Recruiting",
+    "Remove",
+    "Add",
     "Roles and pay to avoid",
     "Leave out jobs like these, whatever the company. One rule per line, starting with `- `. Empty to start with.",
     "Commission-only roles",
+    "Remove",
+    "Add",
   ]);
   const profile = detail(full, "profile");
   expect(profile).toContain('<h3 class="m">.claude/skills/job-application-assistant/03-writing-style.md</h3>');
@@ -145,10 +153,11 @@ test("a file changed under the page: the fields show its figures now, Save pay i
   expect(html).toContain(`<button type="submit" class="primary" disabled="">Save pay</button><span role="status" class="err">${stale}</span>`);
 });
 
-test("saving sends the figures and version, and gives back the profile the server read, saved or not", async () => {
+test("saving sends the form's body to its path, and gives back the profile the server read, saved or not", async () => {
   const sent: RequestInit[] = [];
   const answering = (status: number, body: unknown) => (async (_url: string, init: RequestInit) => (sent.push(init), Response.json(body, { status }))) as unknown as typeof fetch;
   const body = { floor: "90", target: "110", optimum: "130", version: full.pay.version! };
+  const savePay = (sent: typeof body, fetchFn: typeof fetch) => saveProfile("pay", sent, fetchFn);
   expect(await savePay(body, answering(200, { unavailable: null, profile: full, saved: true, problem: null }))).toEqual({ saved: true, problem: null, answer: { unavailable: null, profile: full } });
   expect(sent[0]).toMatchObject({ method: "PUT", body: JSON.stringify(body) });
   expect(await savePay(body, answering(409, { unavailable: null, profile: full, saved: false, problem: "It changed." }))).toEqual({ saved: false, problem: "It changed.", answer: { unavailable: null, profile: full } });
@@ -157,6 +166,43 @@ test("saving sends the figures and version, and gives back the profile the serve
     throw new Error("down");
   }) as unknown as typeof fetch;
   expect((await savePay(body, down)).problem).toContain("JobSleuth isn't answering");
+  const urls: string[] = [];
+  const avoid = { list: "skip" as const, version: "v", remove: 0 };
+  const at = (async (url: string) => (urls.push(url), Response.json({ unavailable: null, profile: full, saved: true, problem: null }))) as unknown as typeof fetch;
+  expect((await saveProfile("avoid", avoid, at)).saved).toBe(true);
+  expect(urls).toEqual(["/api/profile/avoid"]);
+});
+
+test("Search exclusions: each entry has a Remove named by its text, the instruction sentence none, and each list an Add field and status line", () => {
+  const html = detail(full, "exclusions");
+  expect(html.match(/>Remove<\/button>/g)).toHaveLength(3);
+  expect(html).toContain('<li><span>Quillmoor Staffing: staffing agency</span><button type="button" class="remove" aria-label="Remove Quillmoor Staffing: staffing agency">Remove</button></li>');
+  expect(html).toContain('<li><span>Commission-only roles</span><button type="button" class="remove" aria-label="Remove Commission-only roles">Remove</button></li>');
+  expect(html).toContain('<p class="m sectionnote">Leave these out of search results and never rank them, whatever the role. One company per line, starting with `- `. Empty to start with.</p><ul class="ls">');
+  for (const [list, heading, placeholder] of [
+    ["skip", "Companies to skip", "Company name, and why if you like"],
+    ["rolesAndPay", "Roles and pay to avoid", "For example: commission-only roles"],
+  ]) {
+    expect(html).toContain(
+      `<form class="add"><input id="add-${list}" aria-label="Add to ${heading}" maxLength="200" autoComplete="off" placeholder="${placeholder}" value=""/><button type="submit" class="secondary">Add</button></form><div class="row"><span role="status"></span></div>`,
+    );
+  }
+  const said = render({ answer: answer(full) }, { at: "exclusions", from: "exclusions" }, null, { skip: controls({ tone: "saved", text: ENTRY_ADDED }), rolesAndPay: controls({ tone: "err", text: "An entry can't start with #." }) });
+  expect(said).toContain(`<span role="status" class="saved">${ENTRY_ADDED}</span>`);
+  expect(said).toContain('<span role="status" class="err">An entry can&#x27;t start with #.</span>');
+  // A list with only the instruction sentence: an Add field, nothing to remove.
+  const blankLists = detail(blank, "exclusions");
+  expect(blankLists).not.toContain(">Remove<");
+  expect(blankLists.match(/<form class="add">/g)).toHaveLength(2);
+});
+
+test("a list that isn't there, or is there twice, says why and has no Add or Remove", () => {
+  const broken: Profile = { ...full, skip: { ...full.skip, problem: "noSection", lines: [], notes: [], version: null } };
+  const html = detail(broken, "exclusions");
+  expect(html).toContain("has no Companies to skip section (or has it more than once).");
+  expect(html).not.toContain('id="add-skip"');
+  expect(html).toContain('id="add-rolesAndPay"');
+  expect(html.match(/>Remove<\/button>/g)).toHaveLength(1);
 });
 
 test("Skills opens the profile with its Skills part open", () => {
@@ -166,7 +212,6 @@ test("Skills opens the profile with its Skills part open", () => {
 });
 
 test("a blank folder says what's missing and what still holds template text, and still shows its lines", () => {
-  const blank = read("blank");
   const cards = render({ answer: answer(blank) });
   expect(cards).toContain('<p class="warnb">pay_targets.json isn&#x27;t in your job-search folder.</p>');
   // No file, no form: JobSleuth never creates one.
@@ -201,8 +246,10 @@ test("the hostile folder's markup shows as text in every card and section", () =
   expect(pages).toContain("<strong>&lt;script&gt;alert(1)&lt;/script&gt;</strong> and ** unmatched");
   expect(pages).toContain("x&#x27; onerror=alert(1) &amp; y.pdf");
   expect(pages).toContain("pay_targets.json doesn&#x27;t hold whole-thousand floor");
-  // Pay that isn't pay gets no form.
-  expect(pages).not.toContain("<form");
+  // Pay that isn't pay gets no form; the avoid lists' Remove names its entry as text.
+  expect(pages).not.toContain('<form class="payform"');
+  expect(pages).toContain('aria-label="Remove &lt;script&gt;alert(1)&lt;/script&gt;"');
+  expect(pages).toContain('aria-label="Remove &lt;a href=&quot;javascript:alert(1)&quot;&gt;click&lt;/a&gt;"');
   // A card's preview shows a line's bold as bold, around the markup as text.
   expect(render({ answer: answer(hostile) })).toContain("<p class=\"l2\"><strong>&lt;img src=x onerror=alert(1)&gt;</strong> (fits)</p>");
 });
