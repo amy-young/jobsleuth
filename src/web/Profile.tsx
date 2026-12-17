@@ -1,7 +1,7 @@
-import { Fragment, type ReactNode, useEffect, useState } from "react";
-import type { Profile as ProfileData, ProfileAnswer, SectionRead } from "../shared/profile";
+import { type FormEvent, Fragment, type ReactNode, useEffect, useState } from "react";
+import type { PayRead, PaySave, PaySaved, Profile as ProfileData, ProfileAnswer, SectionRead } from "../shared/profile";
 import type { Snapshot } from "../shared/snapshot";
-import { money } from "./pay";
+import { moneyAround } from "./pay";
 import {
   AREAS_NOTE,
   boldRuns,
@@ -15,32 +15,61 @@ import {
   DOCUMENTS_NAME,
   NO_PARTS,
   NONE_LISTED,
+  PAY_FIELDS,
+  PAY_HEADING,
+  PAY_SAVED,
   partBlocks,
   problemText,
+  SAVE_PAY,
   type SectionKey,
   skillsPart,
   TEMPLATE_NOTE,
   USED_FOR_WORDS,
 } from "./profileText";
-import { ask } from "./runClient";
+import { ask, NOT_ANSWERING } from "./runClient";
 
-// My profile: what the job search runs on now, read from the job-search folder (GET /api/profile) and changed nowhere
-// here. Cards first; each opens one detail section, beside the list of sections, with a way back to the cards. Every
-// string from the files is React text, never markup: parts keep their line breaks as plain text.
+// My profile: what the job search runs on now, read from the job-search folder (GET /api/profile). Pay is saved here
+// (PUT /api/profile/pay); nothing else is changed. Cards first; each opens one detail section, beside the list of
+// sections, with a way back to the cards. Every string from the files is React text, never markup: parts keep their
+// line breaks as plain text.
 
 type Targets = Snapshot["targets"];
 type Loaded = { answer: ProfileAnswer } | { problem: string } | null;
 /** The cards, or one section open, opened from `from`'s card (Skills opens the profile with its part open). */
 export type View = { at: null } | { at: SectionKey; from: CardKey };
-/** Where focus goes after the view changes: the open section's heading, or the button of the card it came from. */
-type Focus = { to: "section" } | { to: "card"; card: CardKey } | null;
+/**
+ * Where focus goes after the view changes: the open section's heading, or the button of the card it came from; or,
+ * once a pay save is answered, the Minimum field.
+ */
+type Focus = { to: "section" } | { to: "card"; card: CardKey } | { to: "pay" } | null;
+/** What the Pay section says about the last save, in its status line. */
+export type PayMessage = { tone: "saved" | "err"; text: string } | null;
+/** The Pay section's form: what it last said, saving, and that the owner typed again (which clears what it said). */
+export interface PayControls {
+  message: PayMessage;
+  onSave: (body: PaySave) => Promise<void>;
+  onEdit: () => void;
+}
 
 export const fetchProfile = (fetchFn: typeof fetch = fetch) => ask<ProfileAnswer>(fetchFn, "/api/profile");
+
+/**
+ * Saves pay: whether it saved, or why not, and the profile as the folder now holds it, which the server sends with a
+ * refusal too (a stale file, a value it won't take, a run going), so the page shows what is there.
+ */
+export async function savePay(body: PaySave, fetchFn: typeof fetch = fetch): Promise<{ saved: boolean; problem: string | null; answer: ProfileAnswer | null }> {
+  const res = await fetchFn("/api/profile/pay", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+  const said = (await res?.json().catch(() => null)) as Partial<PaySaved> | null;
+  const answer = said?.profile ? { unavailable: said.unavailable ?? null, profile: said.profile } : null;
+  if (res?.ok && said?.saved === true) return { saved: true, problem: null, answer };
+  return { saved: false, problem: typeof said?.problem === "string" ? said.problem : NOT_ANSWERING, answer };
+}
 
 export function Profile({ targets }: { targets: Targets }) {
   const [loaded, setLoaded] = useState<Loaded>(null);
   const [view, setView] = useState<View>({ at: null });
   const [focus, setFocus] = useState<Focus>(null);
+  const [payMessage, setPayMessage] = useState<PayMessage>(null);
   useEffect(() => {
     let current = true;
     fetchProfile().then(
@@ -53,7 +82,7 @@ export function Profile({ targets }: { targets: Targets }) {
   }, []);
   useEffect(() => {
     if (focus === null) return;
-    const target = focus.to === "section" ? "#profile-section" : `.profile [data-card="${focus.card}"]`;
+    const target = focus.to === "section" ? "#profile-section" : focus.to === "pay" ? "#pay-floor" : `.profile [data-card="${focus.card}"]`;
     document.querySelector<HTMLElement>(target)?.focus();
     setFocus(null);
   }, [focus]);
@@ -65,7 +94,17 @@ export function Profile({ targets }: { targets: Targets }) {
     if (view.at !== null) setFocus({ to: "card", card: view.from });
     setView({ at: null });
   };
-  return <ProfileView loaded={loaded} targets={targets} view={view} onOpen={open} onBack={back} />;
+  const pay: PayControls = {
+    message: payMessage,
+    onSave: async (body) => {
+      const { saved, problem, answer } = await savePay(body);
+      if (answer) setLoaded({ answer });
+      setPayMessage(saved ? { tone: "saved", text: PAY_SAVED } : { tone: "err", text: problem ?? NOT_ANSWERING });
+      setFocus({ to: "pay" });
+    },
+    onEdit: () => setPayMessage(null),
+  };
+  return <ProfileView loaded={loaded} targets={targets} view={view} onOpen={open} onBack={back} pay={pay} />;
 }
 
 export function ProfileView({
@@ -74,12 +113,14 @@ export function ProfileView({
   view,
   onOpen,
   onBack,
+  pay,
 }: {
   loaded: Loaded;
   targets: Targets;
   view: View;
   onOpen: (at: SectionKey, from: CardKey) => void;
   onBack: () => void;
+  pay: PayControls;
 }) {
   if (loaded === null) return <p role="status">Loading…</p>;
   if ("problem" in loaded) return <p role="alert">Could not load your profile: {loaded.problem}</p>;
@@ -114,7 +155,7 @@ export function ProfileView({
                   </p>
                 </div>
               </div>
-              <Detail at={view.at} skills={view.from === "skills"} profile={profile} targets={targets} />
+              <Detail at={view.at} skills={view.from === "skills"} profile={profile} targets={targets} pay={pay} />
             </section>
           </div>
         </>
@@ -199,29 +240,12 @@ function SectionLines({ read, chips = [] }: { read: SectionRead; chips?: (ReactN
   );
 }
 
-function Detail({ at, skills, profile, targets }: { at: SectionKey; skills: boolean; profile: ProfileData; targets: Targets }) {
+function Detail({ at, skills, profile, targets, pay: controls }: { at: SectionKey; skills: boolean; profile: ProfileData; targets: Targets; pay: PayControls }) {
   switch (at) {
     case "pay": {
       const { pay } = profile;
-      if (pay.problem || pay.floor === null || pay.target === null || pay.optimum === null) return <Note>{problemText(pay.problem ?? "notPay", pay.file)}</Note>;
-      const figures: [string, number][] = [
-        ["Minimum", pay.floor],
-        ["Target", pay.target],
-        ["Ideal", pay.optimum],
-      ];
-      return (
-        <>
-          <p className="m">Base salary, a year</p>
-          <dl className="pay">
-            {figures.map(([label, n]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>{money(n, targets)}</dd>
-              </div>
-            ))}
-          </dl>
-        </>
-      );
+      if (pay.problem || pay.version === null) return <Note>{problemText(pay.problem ?? "notPay", pay.file)}</Note>;
+      return <PayForm pay={pay} targets={targets} controls={controls} />;
     }
     case "location": {
       const { location } = profile;
@@ -302,6 +326,68 @@ function Detail({ at, skills, profile, targets }: { at: SectionKey; skills: bool
       );
     }
   }
+}
+
+type PayDraft = Record<(typeof PAY_FIELDS)[number]["key"], string> & { version: string | null };
+const draftOf = (pay: PayRead): PayDraft => ({ floor: String(pay.floor), target: String(pay.target), optimum: String(pay.optimum), version: pay.version });
+
+/**
+ * Minimum, target and ideal, as typed, and Save pay, which is off until one differs from the file. The server's
+ * payProblem is the only rule: nothing is checked here. A new read of the file (after a save, or when it changed under
+ * the page) starts the fields again from it; a refused value stays as typed, to be put right.
+ */
+function PayForm({ pay, targets, controls }: { pay: PayRead; targets: Targets; controls: PayControls }) {
+  const [draft, setDraft] = useState(() => draftOf(pay));
+  const [saving, setSaving] = useState(false);
+  if (draft.version !== pay.version) setDraft(draftOf(pay));
+  const { before, after } = moneyAround(targets);
+  const changed = PAY_FIELDS.some(({ key }) => draft[key] !== String(pay[key]));
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!changed || saving) return;
+    setSaving(true);
+    try {
+      await controls.onSave({ floor: draft.floor, target: draft.target, optimum: draft.optimum, version: pay.version! });
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <form className="payform" onSubmit={submit}>
+      <p className="m">{PAY_HEADING}</p>
+      <div className="pay">
+        {PAY_FIELDS.map(({ key, label, hint }) => (
+          <label key={key}>
+            {label}
+            <span className="money">
+              <span aria-hidden="true">{before}</span>
+              <input
+                id={`pay-${key}`}
+                inputMode="numeric"
+                autoComplete="off"
+                aria-describedby={`pay-${key}-hint`}
+                value={draft[key]}
+                onChange={(e) => {
+                  setDraft({ ...draft, [key]: e.target.value.trim() });
+                  controls.onEdit();
+                }}
+              />
+              <span aria-hidden="true">{after}</span>
+            </span>
+            <small id={`pay-${key}-hint`}>{hint}</small>
+          </label>
+        ))}
+      </div>
+      <div className="row">
+        <button type="submit" className="primary" disabled={!changed || saving}>
+          {SAVE_PAY}
+        </button>
+        <span role="status" className={controls.message?.tone}>
+          {controls.message?.text}
+        </span>
+      </div>
+    </form>
+  );
 }
 
 /** Each card's icon, from the design reference; decoration only. */

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, parse, relative, resolve } from "node:path";
 import { DOCUMENT_KINDS } from "../shared/documents";
@@ -569,11 +570,13 @@ export function sectionsOf(text: string): { heading: string; body: string }[] {
 }
 
 /**
- * A file inside `folder` as it is now: its text, line endings folded; or why not: nothing there ("missing"), not a
- * regular file really there, with no link or junction on the way, or not read ("notReadable"), or larger than
- * MAX_FILE_BYTES ("tooLarge"). Read-only. Every reader of the owner's job-search files reads through this.
+ * A file inside `folder` as it is now, exactly as stored: where it really is, its raw text, and its version (the
+ * SHA-256 of that text, which any change to it, line endings included, changes); or why not: nothing there
+ * ("missing"), not a regular file really there, with no link or junction on the way, or not read ("notReadable"), or
+ * larger than MAX_FILE_BYTES ("tooLarge"). Read-only. Every reader of the owner's job-search files, and the one writer
+ * (writeFolderFile in folderWrites.ts), goes through this.
  */
-export function readFolderFile(folder: string, file: string): { text: string } | { problem: FileProblem } {
+export function readFolderRaw(folder: string, file: string): { real: string; raw: string; version: string } | { problem: FileProblem } {
   // The guard is one comparison, as in checkDocument: the part inside the folder `locate` finds equals the path as
   // written only when no link or junction is on the way. Add no string checks beside it.
   const at = locate(file, folder, folder);
@@ -583,11 +586,18 @@ export function readFolderFile(folder: string, file: string): { text: string } |
     if (!stat) return { problem: "missing" };
     if (!stat.isFile()) return { problem: "notReadable" };
     if (stat.size > MAX_FILE_BYTES) return { problem: "tooLarge" };
-    return { text: fold(readFileSync(at.real, "utf8")) };
+    const raw = readFileSync(at.real, "utf8");
+    return { real: at.real, raw, version: createHash("sha256").update(raw).digest("hex") };
   } catch (err) {
     console.error(`JobSleuth couldn't read ${at.real}:`, err);
     return { problem: "notReadable" };
   }
+}
+
+/** A file inside `folder` as it is now (readFolderRaw): its text, line endings folded, and its version; or why not. */
+export function readFolderFile(folder: string, file: string): { text: string; version: string } | { problem: FileProblem } {
+  const read = readFolderRaw(folder, file);
+  return "problem" in read ? read : { text: fold(read.raw), version: read.version };
 }
 
 /**

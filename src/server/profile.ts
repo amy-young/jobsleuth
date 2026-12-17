@@ -8,6 +8,7 @@ import {
   type LocationRead,
   PAY_TARGETS,
   type PayRead,
+  payProblem,
   type Profile,
   type ProfileFileRead,
   type SectionRead,
@@ -17,10 +18,10 @@ import type { RulePlace } from "../shared/run";
 import { parseJobTypes, QUERY_CATEGORIES } from "./jobTypes";
 import { BEHAVIORAL_PROFILE, CANDIDATE_PROFILE, caseless, findSection, locate, readFolderFile, RULE_PLACES, SEARCH_QUERIES, sectionsOf, WRITING_STYLE } from "./runPolicy";
 
-// What My profile shows: the job-search folder as it is now, read each time. Read-only: nothing in this file writes,
-// and every file is read through readFolderFile's guard. The files' own words are passed on as they are; the only rules
-// of its own are which location line gets a chip (locationChip), what is setup's template text (TEMPLATE_TEXT) and what
-// each profile part is used for (usedFor).
+// What My profile shows: the job-search folder as it is now, read each time. Read-only: nothing in this file writes
+// (saving pay is paySave.ts's), and every file is read through readFolderFile's guard. The files' own words are passed
+// on as they are; the only rules of its own are which location line gets a chip (locationChip), what is setup's
+// template text (TEMPLATE_TEXT) and what each profile part is used for (usedFor).
 
 /**
  * Setup's template text, such as `[YOUR_CITY]`, `[AWARD]` or `[1-2 SENTENCE_SUMMARY]`: square brackets around capitals,
@@ -89,7 +90,7 @@ export function readProfile(folder: string): Profile {
 type Read = ReturnType<typeof readFolderFile>;
 
 function readPay(folder: string): PayRead {
-  const none = { file: PAY_TARGETS, floor: null, target: null, optimum: null };
+  const none = { file: PAY_TARGETS, floor: null, target: null, optimum: null, version: null };
   const read = readFolderFile(folder, PAY_TARGETS);
   if ("problem" in read) return { ...none, problem: read.problem };
   let pay: unknown;
@@ -99,10 +100,10 @@ function readPay(folder: string): PayRead {
     return { ...none, problem: "notPay" };
   }
   const { floor, target, optimum } = (pay ?? {}) as Record<string, unknown>;
-  // AI Job Search's rule (PRD-release-3.md): whole thousands a year, 0 < floor <= target <= optimum.
-  const whole = (n: unknown): n is number => Number.isInteger(n);
-  if (!whole(floor) || !whole(target) || !whole(optimum) || !(0 < floor && floor <= target && target <= optimum)) return { ...none, problem: "notPay" };
-  return { file: PAY_TARGETS, problem: null, floor, target, optimum };
+  // Numbers only: the digits as text are what the page sends, never what the file holds.
+  const numbers = [floor, target, optimum].every((n) => typeof n === "number");
+  if (!numbers || payProblem([floor, target, optimum]) !== null) return { ...none, problem: "notPay" };
+  return { file: PAY_TARGETS, problem: null, floor: floor as number, target: target as number, optimum: optimum as number, version: read.version };
 }
 
 /** A list item's marker: `- `, `* ` or `1. `. */

@@ -7,8 +7,8 @@ import type { Profile, ProfileAnswer } from "../shared/profile";
 import { readProfile } from "../server/profile";
 import { placeProfile, tempDir } from "../server/runTestHelpers";
 import { SnapshotScreen } from "./App";
-import { ProfileView, type View } from "./Profile";
-import { type CardKey, DETAIL_SECTIONS, type SectionKey } from "./profileText";
+import { type PayMessage, ProfileView, savePay, type View } from "./Profile";
+import { type CardKey, DETAIL_SECTIONS, PAY_SAVED, type SectionKey } from "./profileText";
 import { fixture, staleAfter } from "./testHelpers";
 
 const demo = fixture("demo-snapshot.json");
@@ -35,10 +35,10 @@ beforeAll(() => {
 afterAll(() => temp.remove());
 
 const answer = (profile: Profile | null, unavailable: string | null = null): ProfileAnswer => ({ unavailable, profile });
-const render = (loaded: Parameters<typeof ProfileView>[0]["loaded"], view: View = { at: null }) =>
-  renderToStaticMarkup(createElement(ProfileView, { loaded, targets: demo.targets, view, onOpen: () => {}, onBack: () => {} }));
-const detail = (profile: Profile, at: SectionKey, from: CardKey = at) =>
-  render({ answer: answer(profile) }, { at, from });
+const render = (loaded: Parameters<typeof ProfileView>[0]["loaded"], view: View = { at: null }, message: PayMessage = null) =>
+  renderToStaticMarkup(createElement(ProfileView, { loaded, targets: demo.targets, view, onOpen: () => {}, onBack: () => {}, pay: { message, onSave: async () => {}, onEdit: () => {} } }));
+const detail = (profile: Profile, at: SectionKey, from: CardKey = at, message: PayMessage = null) =>
+  render({ answer: answer(profile) }, { at, from }, message);
 const text = (html: string) => html.replace(/<[^>]+>/g, "\n").replace(/&#x27;/g, "'").split("\n").map((s) => s.trim()).filter(Boolean);
 
 test("the My profile screen loads the profile", () => {
@@ -84,7 +84,6 @@ test("a section opens beside the six sections, the open one marked, with a way b
 });
 
 test("each section shows the files' own words", () => {
-  expect(text(detail(full, "pay"))).toEqual(expect.arrayContaining(["Minimum", "$85K", "Target", "$105K", "Ideal", "$125K"]));
   const location = detail(full, "location");
   expect(location).toContain('<li><span>Fully remote, anywhere in the country (fits)</span><span class="pill good">Fits</span></li>');
   expect(location).toContain('<li><span>Hybrid in Fernhill, up to 2 office days a week (depends on pay)</span><span class="pill plain">Depends</span></li>');
@@ -114,6 +113,41 @@ test("each section shows the files' own words", () => {
   expect(detail(full, "sources")).toMatch(/<ul class="ls"><li><span>resume\.pdf<\/span><span class="m">changed [A-Z][a-z]{2} \d{1,2}, \d{4}<\/span><\/li><\/ul>/);
 });
 
+test("Pay is a form: three labelled fields holding the file's figures, and Save pay, off until one changes", () => {
+  const html = detail(full, "pay");
+  expect(html).toContain('<form class="payform"><p class="m">Base salary, a year</p>');
+  for (const [key, label, value, hint] of [
+    ["floor", "Minimum", "85", "The least you&#x27;d accept"],
+    ["target", "Target", "105", "What you&#x27;re aiming for"],
+    ["optimum", "Ideal", "125", "The top of your range"],
+  ]) {
+    expect(html).toContain(
+      `<label>${label}<span class="money"><span aria-hidden="true">$</span><input id="pay-${key}" inputMode="numeric" autoComplete="off" aria-describedby="pay-${key}-hint" value="${value}"/><span aria-hidden="true">K</span></span><small id="pay-${key}-hint">${hint}</small></label>`,
+    );
+  }
+  expect(html).toContain('<div class="row"><button type="submit" class="primary" disabled="">Save pay</button><span role="status"></span></div></form>');
+});
+
+test("what a save says is in the status line, in its tone", () => {
+  expect(detail(full, "pay", "pay", { tone: "saved", text: PAY_SAVED })).toContain(`<span role="status" class="saved">${PAY_SAVED}</span>`);
+  expect(PAY_SAVED).toBe("Saved just now. Pay labels on jobs change when the snapshot is next refreshed: Find jobs or Score jobs refreshes it.");
+  expect(detail(full, "pay", "pay", { tone: "err", text: "Use whole thousands, such as 90." })).toContain('<span role="status" class="err">Use whole thousands, such as 90.</span>');
+});
+
+test("saving sends the figures and version, and gives back the profile the server read, saved or not", async () => {
+  const sent: RequestInit[] = [];
+  const answering = (status: number, body: unknown) => (async (_url: string, init: RequestInit) => (sent.push(init), Response.json(body, { status }))) as unknown as typeof fetch;
+  const body = { floor: "90", target: "110", optimum: "130", version: full.pay.version! };
+  expect(await savePay(body, answering(200, { unavailable: null, profile: full, saved: true, problem: null }))).toEqual({ saved: true, problem: null, answer: { unavailable: null, profile: full } });
+  expect(sent[0]).toMatchObject({ method: "PUT", body: JSON.stringify(body) });
+  expect(await savePay(body, answering(409, { unavailable: null, profile: full, saved: false, problem: "It changed." }))).toEqual({ saved: false, problem: "It changed.", answer: { unavailable: null, profile: full } });
+  expect(await savePay(body, answering(400, { problem: "No folder." }))).toEqual({ saved: false, problem: "No folder.", answer: null });
+  const down = (async () => {
+    throw new Error("down");
+  }) as unknown as typeof fetch;
+  expect((await savePay(body, down)).problem).toContain("JobSleuth isn't answering");
+});
+
 test("Skills opens the profile with its Skills part open", () => {
   const html = detail(full, "profile", "skills");
   expect(html.match(/<details class="part" open="">/g)).toHaveLength(1);
@@ -124,6 +158,8 @@ test("a blank folder says what's missing and what still holds template text, and
   const blank = read("blank");
   const cards = render({ answer: answer(blank) });
   expect(cards).toContain('<p class="warnb">pay_targets.json isn&#x27;t in your job-search folder.</p>');
+  // No file, no form: JobSleuth never creates one.
+  expect(detail(blank, "pay")).not.toContain("<form");
   expect(cards.match(/Still holds setup&#x27;s template text/g)!.length).toBeGreaterThanOrEqual(4);
   expect(detail(blank, "location")).toContain('<li><span>[YOUR_CITY] and surrounding areas</span></li>');
   // AI Job Search's instruction sentences are notes, not entries.
@@ -154,4 +190,8 @@ test("the hostile folder's markup shows as text in every card and section", () =
   expect(pages).toContain("<strong>&lt;script&gt;alert(1)&lt;/script&gt;</strong> and ** unmatched");
   expect(pages).toContain("x&#x27; onerror=alert(1) &amp; y.pdf");
   expect(pages).toContain("pay_targets.json doesn&#x27;t hold whole-thousand floor");
+  // Pay that isn't pay gets no form.
+  expect(pages).not.toContain("<form");
+  // A card's preview shows a line's bold as bold, around the markup as text.
+  expect(render({ answer: answer(hostile) })).toContain("<p class=\"l2\"><strong>&lt;img src=x onerror=alert(1)&gt;</strong> (fits)</p>");
 });

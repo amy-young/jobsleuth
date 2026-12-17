@@ -9,6 +9,7 @@ Fictional job-search folders for My profile, like everything in `fixtures/`. Not
 - `blank/`: setup's template text as AI Job Search's kit leaves it (`[YOUR_CITY]`, `[YOUR_PRIMARY_ROLE_TYPE]`, empty
   exclusion sections holding only their instruction sentence), and no `pay_targets.json`, as in the kit.
 - `hostile/`: markup and instructions aimed at Claude in every heading, line, part and pay key; its pay isn't a number.
+  Its first Location Filter line is bold, so a card's preview shows bold around markup.
 
 Each folder holds the files flat: `pay_targets.json` (not in `blank/`), `search-queries.md`, `01-candidate-profile.md`,
 `02-behavioral-profile.md` and `03-writing-style.md`. They live here, not under a `.claude/` folder, which coding agents

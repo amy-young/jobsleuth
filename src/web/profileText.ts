@@ -1,5 +1,6 @@
 import { localDate } from "../shared/localDate";
 import { type DocumentsRead, type FileProblem, type LocationChip, MAX_FILE_BYTES, type Profile, type ProfileFileRead, type ProfilePart, type UsedFor } from "../shared/profile";
+import { RUN_TYPES } from "../shared/run";
 import type { Snapshot } from "../shared/snapshot";
 import { formatSnapshotDate } from "./formatSnapshotDate";
 import { money } from "./pay";
@@ -48,6 +49,20 @@ export function problemText(problem: FileProblem | "noSection" | "notPay", file:
       return `${file} doesn't hold whole-thousand floor, target and optimum going from lowest to highest.`;
   }
 }
+
+/** The Pay section's form: its heading, then each figure's label and hint, in the order the file's keys are saved. */
+export const PAY_HEADING = "Base salary, a year";
+export const PAY_FIELDS = [
+  { key: "floor", label: "Minimum", hint: "The least you'd accept" },
+  { key: "target", label: "Target", hint: "What you're aiming for" },
+  { key: "optimum", label: "Ideal", hint: "The top of your range" },
+] as const;
+export const SAVE_PAY = "Save pay";
+/**
+ * Said once pay is saved. A save doesn't refresh the snapshot, whose targets the pay labels on jobs come from, so it
+ * says which runs do.
+ */
+export const PAY_SAVED = `Saved just now. Pay labels on jobs change when the snapshot is next refreshed: ${RUN_TYPES.scrape.name} or ${RUN_TYPES.rank.name} refreshes it.`;
 
 export const TEMPLATE_NOTE = "Still holds setup's template text, such as [YOUR_CITY]. Run setup to fill it in.";
 export const NONE_LISTED = "None listed";

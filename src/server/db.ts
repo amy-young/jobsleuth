@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, resolve } from "node:path";
 import { localDate } from "../shared/localDate";
 import { DOCUMENT_KINDS, type DocumentKind } from "../shared/documents";
 import { type CheckResult, isCheckResult } from "../shared/closedCheck";
@@ -33,6 +33,12 @@ import { PROFILE_FILES, RULE_PLACES } from "./runPolicy";
 // so both import this list instead of typing the strings. Add your product's events here.
 export const EVENT_TYPES = ["opened"] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
+
+/**
+ * JobSleuth's own data folder (`DATA_DIR`, default `data/`): its database and the dated copies of job-search files it
+ * changed (`backups/`). Read on every call. The one reader of `DATA_DIR`.
+ */
+export const dataDir = () => resolve(process.env.DATA_DIR ?? "data");
 
 // One SQLite file holds the app's data. Tables are created here, and schema changes
 // are additive: add a table or a column, never drop or rename one.

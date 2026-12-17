@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { serveStatic } from "hono/bun";
 import { createApp } from "./app";
 import { closeOnSignals } from "./closing";
-import { openDb } from "./db";
+import { dataDir, openDb } from "./db";
 import { createClosedCheck } from "./closedCheck";
 import { createPostingChecks } from "./postingChecks";
 import { createRuns } from "./runs";
@@ -10,8 +10,7 @@ import { createWork } from "./work";
 
 // Production mode: one process serves the API and the built UI from dist/.
 const port = Number(process.env.PORT ?? 3000);
-const dataDir = process.env.DATA_DIR ?? "data";
-const db = openDb(join(dataDir, "app.db"));
+const db = openDb(join(dataDir(), "app.db"));
 const work = createWork();
 const runs = createRuns(db, work);
 const checks = createClosedCheck(db, work);

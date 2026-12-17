@@ -4,13 +4,14 @@ import { DOCUMENT_KINDS, isDocumentKind } from "../shared/documents";
 import { HIDE_REASONS, isHideReason, isOfferedWhy, WHY_WORDS_MAX } from "../shared/hidden";
 import { cleanLine, type HistoryAnswer, isRunType, type JobTypesAnswer, MAX_ANSWER, MAX_FOCUS, RUN_TYPES } from "../shared/run";
 import { postingLink } from "../shared/safeLink";
-import type { ProfileAnswer } from "../shared/profile";
+import type { PaySave, PaySaved, ProfileAnswer } from "../shared/profile";
 import { type Job, uncheckedJobs } from "../shared/snapshot";
 import { hideJob, noteWhy, pastRuns, putBackJob, recordEvent, runDocument, runIndex } from "./db";
 import { historyPage, historyQuery, NOT_IN_HISTORY } from "./history";
 import { checkDocument, findDocument, type Found } from "./documents";
 import { snapshotAnswer } from "./hiddenJobs";
 import { readJobTypes } from "./jobTypes";
+import { savePay } from "./paySave";
 import { readProfile } from "./profile";
 import { rememberInput } from "./remember";
 import { ownPageOnly } from "./ownPage";
@@ -111,10 +112,26 @@ export function createApp(
   });
   // The owner's job types, for Find jobs' focus box: read now, from the one file jobTypes.ts reads, and never written.
   app.get("/api/job-types", (c) => c.json({ types: readJobTypes(jobSearchDir()) } satisfies JobTypesAnswer));
-  // My profile: what the job search uses now, read from the folder each time (profile.ts), and never written.
+  // My profile: what the job search uses now, read from the folder each time (profile.ts). Only pay is changed here.
   app.get("/api/profile", (c) => {
     const folder = jobSearchDir();
     return c.json({ unavailable: needsFolder(), profile: folder ? readProfile(folder) : null } satisfies ProfileAnswer);
+  });
+  // Saves pay into pay_targets.json (paySave.ts). Every answer that got as far as the folder carries the profile as it
+  // is now, so the page shows what the file holds. From the body on, all of it is synchronous: no run starts between
+  // the check that nothing is going (a run may be changing the same file) and the file being replaced.
+  app.put("/api/profile/pay", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as Partial<Record<keyof PaySave, unknown>> | null;
+    const folder = jobSearchDir();
+    if (folder === null) return c.json({ problem: needsFolder() }, 400);
+    const fields = [body?.floor, body?.target, body?.optimum, body?.version];
+    if (!fields.every((field) => typeof field === "string")) return c.json({ problem: "Send minimum, target and ideal pay as text." }, 400);
+    const answer = (saved: boolean, problem: string | null) => ({ unavailable: null, profile: readProfile(folder), saved, problem }) satisfies PaySaved;
+    const busy = work.busy();
+    if (busy !== null) return c.json(answer(false, `${busy} Save pay again once it has finished.`), 409);
+    const saved = savePay(folder, body as PaySave);
+    if ("written" in saved) return c.json(answer(true, null));
+    return c.json(answer(false, saved.problem), saved.stale ? 409 : 400);
   });
   // The one run. Its state is the server's, so the page only ever asks for it. Every refusal is `{ problem }`.
   app.get("/api/run", (c) => c.json(runs.answer()));
