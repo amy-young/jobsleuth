@@ -4,7 +4,7 @@ import { PostingLink } from "./chips";
 import { DocumentLinks, kindsWhere } from "./DocumentLinks";
 import { missingDocumentText, NOT_SUBMITTED } from "./runText";
 
-// An Apply run's posting, under its heading in the run panel and in Runs, whatever became of the run: PostingLink's,
+// An Apply run's posting, under its heading in the run panel and in Activity, whatever became of the run: PostingLink's,
 // so only http and https are a link. Nothing for any other run.
 export function RunPosting({ run }: { run: Pick<Run, "type" | "focus"> }) {
   if (run.type !== "apply" || run.focus === null) return null;

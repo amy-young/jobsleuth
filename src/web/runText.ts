@@ -46,11 +46,12 @@ const STATUS_TEXT: Record<Run["status"], string> = {
 
 export const runName = (run: Pick<Run, "type">) => RUN_TYPES[run.type].name;
 /**
- * What follows a run's name in its heading. For Apply, "· <title> at <company>" from the snapshot job whose posting is
- * the run's, else from the application whose source is, else "· <site>" (the posting's host without "www."), so a pasted
- * link shows its site until the export brings the job in. For Remember, "· <company> — <title>" of the job it is about,
- * hidden or put back, by its id (none once the snapshot no longer has it). For any other focus, the focus in quotes;
- * null for none. Links are compared as postingLink writes them, as the server did when it made the focus. Every part is
+ * What follows a run's name in its heading. For Review fit and draft, "· <title> at <company>" from the snapshot job
+ * whose posting is the run's, else from the application whose source is, else "· <site>" (the posting's host without
+ * "www."), so a pasted link shows its site until the export brings the job in. For Remember, "· <company> — <title>" of
+ * the job it is about, hidden or put back, by its id (none once the snapshot no longer has it). For Find jobs' focus
+ * ALL_JOB_TYPES, ALL_TYPES_TITLE unquoted, however the run was started; for any other focus, the focus in quotes; null
+ * for none. Links are compared as postingLink writes them, as the server did when it made the focus. Every part is
  * shown as text.
  */
 export function runAbout(run: Pick<Run, "type" | "focus">, snapshot: Snapshot | null, hidden: readonly HiddenJob[] = []): string | null {
@@ -60,7 +61,7 @@ export function runAbout(run: Pick<Run, "type" | "focus">, snapshot: Snapshot | 
     const job = snapshot?.jobs.find(({ id }) => id === focus) ?? hidden.find(({ job }) => job.id === focus)?.job;
     return job ? `· ${hiddenName(job)}` : null;
   }
-  if (run.type !== "apply") return `“${focus}”`;
+  if (run.type !== "apply") return focus === ALL_JOB_TYPES ? ALL_TYPES_TITLE : `“${focus}”`;
   const isRun = (url: string | null) => {
     const link = postingLink(url);
     return "url" in link && link.url === focus;
@@ -100,19 +101,22 @@ export function refreshText(refresh: Refresh | null): string | null {
 }
 
 /**
- * The Score new jobs button's words: its text, with how many jobs wait to be scored (waitingToScore) when any do; the
- * accessible name that says so in words, or undefined when its text is its name; and, when more wait than one run
- * scores, the hint that says so. With none waiting or no usable snapshot (null), the name alone: the run still retires
- * jobs whose deadline has passed.
+ * The Score jobs button's words, by how many jobs wait to be scored (waitingToScore; null without a usable snapshot):
+ * its text, which says what one click does; its accessible name, or undefined when its text is its name; and the plain
+ * text beside it, or null for none. More waiting than one run scores: "Score next 10", with "18 waiting" beside it and
+ * both in its name. 1 to 10: "Score 4 jobs" ("Score 1 job"), nothing beside it. None: the run's name alone, since the run
+ * still retires jobs whose deadline has passed.
  */
-export function scoreButton(waiting: number | null): { text: string; label: string | undefined; hint: string | null } {
-  const { name } = RUN_TYPES.rank;
-  if (!waiting) return { text: name, label: undefined, hint: null };
-  return { text: `${name} (${waiting})`, label: `${name}, ${waiting} waiting`, hint: waiting > SCORES_PER_RUN ? `Each run scores up to ${SCORES_PER_RUN}.` : null };
+export function scoreButton(waiting: number | null): { text: string; label: string | undefined; beside: string | null } {
+  if (!waiting) return { text: RUN_TYPES.rank.name, label: undefined, beside: null };
+  if (waiting <= SCORES_PER_RUN) return { text: waiting === 1 ? "Score 1 job" : `Score ${waiting} jobs`, label: undefined, beside: null };
+  const text = `Score next ${SCORES_PER_RUN}`;
+  const beside = `${waiting} waiting`;
+  return { text, label: `${text}, ${beside}`, beside };
 }
 
 /**
- * How many job postings a run says still need the hidden-text check: a finished Score new jobs run's, from the
+ * How many job postings a run says still need the hidden-text check: a finished Score jobs run's, from the
  * snapshot it exported (the scores are /rank's); 0 for every other run. The one place that decides, for the panel and the
  * announcement.
  */
@@ -166,7 +170,7 @@ export const questionHeading = "Claude asks";
 /** The label of the box under each of Claude's questions, for an answer of the owner's own. */
 export const ownAnswerLabel = "Or type your own answer";
 
-/** What heads the card of one of JobSleuth's decisions in an Apply run; a rule change's heading is its place's (RULE_WORDS). */
+/** What heads the card of one of JobSleuth's decisions in a Review fit and draft run; a rule change's heading is its place's (RULE_WORDS). */
 export const DECISION_HEADINGS: Record<Exclude<DecisionKind, "rule">, string> = {
   posting: "The posting check found a problem. Go on with this posting?",
   draft: "The fit check. Draft this application?",
@@ -178,11 +182,11 @@ export const DECISION_HEADINGS: Record<Exclude<DecisionKind, "rule">, string> = 
  * lines it adds will do, and the place's name in a sentence.
  */
 export const RULE_WORDS: Record<RulePlace, { ask: string; will: string; name: string }> = {
-  skip: { ask: "Skip this company from now on?", will: "Find jobs and Score new jobs will leave out:", name: "Companies to skip" },
-  rolesAndPay: { ask: "Leave out jobs like this from now on?", will: "Find jobs and Score new jobs will leave out:", name: "Roles and pay to avoid" },
-  locationFilter: { ask: "Change where Find jobs looks?", will: "Find jobs will follow:", name: "the Location Filter" },
-  locationRules: { ask: "Change your location rules?", will: "Score new jobs will follow:", name: "your location rules" },
-  dealBreakers: { ask: "Add a deal-breaker?", will: "Score new jobs will rule out:", name: "your deal-breakers" },
+  skip: { ask: "Skip this company from now on?", will: `${RUN_TYPES.scrape.name} and ${RUN_TYPES.rank.name} will leave out:`, name: "Companies to skip" },
+  rolesAndPay: { ask: "Leave out jobs like this from now on?", will: `${RUN_TYPES.scrape.name} and ${RUN_TYPES.rank.name} will leave out:`, name: "Roles and pay to avoid" },
+  locationFilter: { ask: "Change where Find jobs looks?", will: `${RUN_TYPES.scrape.name} will follow:`, name: "the Location Filter" },
+  locationRules: { ask: "Change your location rules?", will: `${RUN_TYPES.rank.name} will follow:`, name: "your location rules" },
+  dealBreakers: { ask: "Add a deal-breaker?", will: `${RUN_TYPES.rank.name} will rule out:`, name: "your deal-breakers" },
 };
 
 /** The rest of a suggestion card's words: what it takes out, the disclosure of the exact text, and a change of no lines. */
@@ -271,8 +275,8 @@ export const answerText = (picked: string[], typed: string) => typed.trim() || p
 
 /**
  * What a screen reader is told as a run goes on: a request waiting for an answer, ahead of the step; Claude's question
- * while the run waits for it; then how it ended, how many of a Remember run's suggestions were saved, what a finished Apply run drafted, what became of the snapshot and, after
- * Score new jobs, how many postings still need the hidden-text check. Never the time, which would be read out every second.
+ * while the run waits for it; then how it ended, how many of a Remember run's suggestions were saved, what a finished Review fit and draft run drafted, what became of the snapshot and, after
+ * Score jobs, how many postings still need the hidden-text check. Never the time, which would be read out every second.
  */
 export function announcement(run: Run | null): string {
   if (!run) return "";
@@ -298,7 +302,7 @@ export function announcement(run: Run | null): string {
 }
 
 /**
- * What heads a finished Apply run's drafts (DraftResult): JobSleuth never sends one, so the owner never takes a draft
+ * What heads a finished Review fit and draft run's drafts (DraftResult): JobSleuth never sends one, so the owner never takes a draft
  * for a sent application.
  */
 export const NOT_SUBMITTED = {
@@ -306,10 +310,10 @@ export const NOT_SUBMITTED = {
   text: "JobSleuth never sends an application: review the CV and cover letter, then submit it yourself from the posting.",
 };
 
-/** What a finished Apply run says for a kind of document it found no new PDF of. */
+/** What a finished Review fit and draft run says for a kind of document it found no new PDF of. */
 export const missingDocumentText = (kind: DocumentKind) => `No ${DOCUMENT_KINDS[kind].label} PDF from this run was found in ${DOCUMENT_KINDS[kind].folder}/.`;
 
-/** What a screen reader is told of a finished Apply run's drafts: that nothing was submitted, and what opens. */
+/** What a screen reader is told of a finished Review fit and draft run's drafts: that nothing was submitted, and what opens. */
 function draftedNews(documents: RunDocuments): string {
   const ready = (Object.keys(DOCUMENT_KINDS) as DocumentKind[]).filter((kind) => documents[kind] !== null).map((kind) => DOCUMENT_KINDS[kind].label);
   const opens = ready.length === 0 ? "No PDF from this run was found." : `${ready.join(" and ")} ready to open.`;
@@ -335,6 +339,8 @@ export const focusHintWithTypes: readonly [string] = ["Find jobs searches online
 /** The focus box's choices' words. */
 export const FOCUS_TOP = `My top ${TOP_JOB_TYPES} job types`;
 export const FOCUS_ALL = "All my job types";
+/** A Find jobs run's title when it searched all of the owner's job types (runAbout's). */
+export const ALL_TYPES_TITLE = "all job types";
 export const focusAllText = (count: number) => `${FOCUS_ALL} (${count})`;
 export const FOCUS_OWN = "Something else";
 /** The accessible name of Something else's text box. */
@@ -395,7 +401,7 @@ export function runButtonReason(answer: RunAnswer | null): string | null {
   return null;
 }
 
-/** Why a match's Apply button is off, or null when it is on: a run can't start, or the match has no posting link. */
+/** Why a match's Review fit and draft button is off, or null when it is on: a run can't start, or the match has no posting link. */
 export function applyReason(answer: RunAnswer | null, url: string | null): string | null {
   return runButtonReason(answer) ?? (safeLink(url) ? null : "This match has no posting link.");
 }

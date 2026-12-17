@@ -116,9 +116,10 @@ export function FocusBox({
   );
 }
 
-// What starts a run, in the header: Find jobs, which opens its focus box (FocusBox), then Score new jobs, which starts
-// at once and says how many jobs wait to be scored (`waiting`, waitingToScore's, or null without a usable snapshot) and,
-// when more wait than one run scores, the hint it points to (scoreButton's words). While they are off, the one reason
+// What starts a run, in the header: Find jobs, which opens its focus box (FocusBox), then Score jobs, which starts at
+// once and says what one click scores, by how many jobs wait to be scored (`waiting`, waitingToScore's, or null without
+// a usable snapshot), with how many wait beside it when more wait than one run scores (scoreButton's words; its name
+// says the same, so the text beside it is hidden from screen readers). While they are off, the one reason
 // is beside them and describes both, and the box closes; a refusal by the server shows the same way. Find jobs reads the owner's job types each time it opens the box, and opens it once they are
 // read (with none if they can't be). Escape or Find jobs again closes the box and puts focus back on Find jobs. Start
 // closes it too, but the run it starts turns Find jobs off at once, so focus falls to the page; Something else left
@@ -138,7 +139,6 @@ export function RunControls({ waiting }: { waiting: number | null }) {
   const reasonId = useId();
   const boxId = useId();
   const focusHintId = useId();
-  const scoreHintId = useId();
   const reason = runButtonReason(answer);
   const choices = focusChoices(types);
 
@@ -169,7 +169,6 @@ export function RunControls({ waiting }: { waiting: number | null }) {
   };
   const off = { disabled: reason !== null, "aria-describedby": reason === null ? undefined : reasonId };
   const score = scoreButton(waiting);
-  const scoreDescribedBy = [score.hint !== null && scoreHintId, reason !== null && reasonId].filter(Boolean).join(" ") || undefined;
 
   return (
     <div className="runbuttons">
@@ -202,10 +201,10 @@ export function RunControls({ waiting }: { waiting: number | null }) {
           onLeave={(to) => to !== findRef.current && setOpen(false)}
         />
       )}
-      <button type="button" className="secondary" {...off} aria-label={score.label} aria-describedby={scoreDescribedBy} onClick={() => run("rank")}>
+      <button type="button" className="secondary" {...off} aria-label={score.label} onClick={() => run("rank")}>
         {score.text}
       </button>
-      {score.hint !== null && <span id={scoreHintId}>{score.hint}</span>}
+      {score.beside !== null && <span aria-hidden="true">{score.beside}</span>}
       {reason !== null && <span id={reasonId}>{reason}</span>}
       {reason === null && refusal !== null && <span role="alert">{refusal}</span>}
     </div>

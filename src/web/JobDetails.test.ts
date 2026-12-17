@@ -152,8 +152,8 @@ const withRuns = (answer: RunAnswer | null, shown: Job = top) =>
   );
 const applyLine = (html: string) => html.match(/<p class="apply">(.*?)<\/p>/)![1]!;
 
-test("Apply comes after the posting link, and is off with its reason while a run can't start or the match has no posting link", () => {
-  expect(withRuns({ unavailable: null, run: null })).toContain('<p class="apply"><button type="button" class="primary">Apply</button></p><p class="hidejob">');
+test("Review fit and draft comes after the posting link, and is off with its reason while a run can't start or the match has no posting link", () => {
+  expect(withRuns({ unavailable: null, run: null })).toContain('<p class="apply"><button type="button" class="primary">Review fit and draft</button></p><p class="hidejob">');
   const unset = "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.";
   for (const [answer, shown, reason] of [
     [{ unavailable: unset, run: null }, top, unset],
@@ -162,18 +162,18 @@ test("Apply comes after the posting link, and is off with its reason while a run
     [{ unavailable: null, run: null }, job({ url: "javascript:alert(1)" }), "This match has no posting link."],
   ] as const) {
     const line = applyLine(withRuns(answer, shown));
-    const id = line.match(/<button type="button" class="primary" disabled="" aria-describedby="([^"]+)">Apply<\/button>/)?.[1];
-    expect({ reason, line }).toEqual({ reason, line: `<button type="button" class="primary" disabled="" aria-describedby="${id}">Apply</button><span id="${id}">${reason}</span>` });
+    const id = line.match(/<button type="button" class="primary" disabled="" aria-describedby="([^"]+)">Review fit and draft<\/button>/)?.[1];
+    expect({ reason, line }).toEqual({ reason, line: `<button type="button" class="primary" disabled="" aria-describedby="${id}">Review fit and draft</button><span id="${id}">${reason}</span>` });
   }
 });
 
-test("Apply names the match by its id alone, and leaves its posting link for the server to look up", async () => {
+test("Review fit and draft names the match by its id alone, and leaves its posting link for the server to look up", async () => {
   const started: unknown[][] = [];
   expect(await applyToMatch(top, async (...args) => (started.push(args), null))).toBeNull();
   expect(started).toEqual([["apply", { job: top.id }]]);
 });
 
-test("last, after Apply, are the buttons that hide the job: Not for me and This job is closed", () => {
+test("last, after Review fit and draft, are the buttons that hide the job: Not for me and This job is closed", () => {
   expect(render(top)).toEndWith('</p><p class="hidejob"><button type="button" class="secondary">Not for me</button><button type="button" class="secondary">This job is closed</button></p></div>');
 });
 

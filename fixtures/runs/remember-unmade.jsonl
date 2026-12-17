@@ -3,4 +3,4 @@
 {"attempt": {"id": "rd1", "tool": "Read", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "offset": 29, "limit": 4}}}
 {"attempt": {"id": "pr1", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- Quillmoor Staffing", "new_string": "- Quillmoor Staffing\n- Northwind Analytics"}}}
 {"resume": true}
-{"type": "result", "subtype": "success", "is_error": false, "result": "Saved: Find jobs and Score new jobs will leave out Northwind Analytics.", "permission_denials": []}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Saved: Find jobs and Score jobs will leave out Northwind Analytics.", "permission_denials": []}

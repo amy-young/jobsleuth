@@ -141,9 +141,9 @@ Type `/exit` to close Claude, then close PowerShell.
 
 2. Open **http://127.0.0.1:3000** in your browser. The first time, it says the snapshot file wasn't found. That's expected until your first run finishes.
 3. Choose **Find jobs**, then **Start**. It usually takes a few minutes. You can type a job title or field in the box above **Start** first.
-4. When it finishes, choose **Score new jobs**. This scores each new job against your profile, up to 10 each time; the number on the button says how many are waiting.
+4. When it finishes, choose **Score jobs**. It scores new jobs against your profile. The button says how many it scores this time, such as **Score next 10**, with how many are waiting beside it when more wait than one run scores; choose it again for the rest.
 
-You're done when Score new jobs finishes and your matches are on the screen.
+You're done when Score jobs finishes and your matches are on the screen.
 
 ### When Claude asks for permission
 

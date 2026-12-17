@@ -73,7 +73,7 @@ h2{font-size:23px;letter-spacing:-.8px}
    with the browser's own focus ring. */
 .notice .clear{margin-top:6px;padding:4px 0;color:var(--accent);font-weight:600;text-decoration:underline;text-underline-offset:3px}
 /* The unchecked postings notice (UncheckedPostings): its heading in ink, its words muted, plain wrapping text; beneath
-   them, .uncheckedactions holds an action when one is given. First on Job matches, and after a finished Score new jobs run's refresh line. */
+   them, .uncheckedactions holds an action when one is given. First on Job matches, and after a finished Score jobs run's refresh line. */
 .unchecked p{margin:0 0 4px}
 .unchecked strong{color:var(--ink)}
 .uncheckedactions{margin-top:6px}
@@ -286,17 +286,17 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .runhead,.runbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 .runhead .primary{margin-left:auto}
 /* The run's name and what it is about (the job, the site or the focus) can be long: it shrinks and wraps, never
-   pushing Stop or Close off a 390 px screen. An Apply run's posting (.posting) is a line of its own under it. */
+   pushing Stop or Close off a 390 px screen. A Review fit and draft run's posting (.posting) is a line of its own under it. */
 .runhead h2,.pastrun .runhead h3{min-width:0}
 .posting{font-size:14px}
 .runbar{margin:0 0 18px;color:var(--muted);font-size:14px}
-/* A .runbar row (the applications screen's Apply form): the lists' .controls field, in its visible label, growing to
+/* A .runbar row (the applications screen's Review fit and draft form): the lists' .controls field, in its visible label, growing to
    fill the row (full width at 620 px). Each focus shown in the run panel's heading is muted and lighter than the run's name. */
 .runbar .focus{flex:1 1 260px;display:flex;align-items:center;gap:8px;color:var(--ink);font-weight:600}
 .runbar .focus input{flex:1;min-width:0;padding:10px 12px;border-radius:8px;background:var(--panel);border:1px solid var(--muted);font-weight:400}
 .runhead h2 .focus{color:var(--muted);font-weight:400}
-/* The run buttons (RunControls): Find jobs (.primary) and Score new jobs (.secondary), then in muted text the hint
-   that each run scores up to 10, when more wait, and the reason they are off. Find jobs' focus box (.focusbox) opens under them on the panel: with the owner's job types, the question
+/* The run buttons (RunControls): Find jobs (.primary) and Score jobs (.secondary), then in muted text how many
+   wait, when more wait than one run scores, and the reason they are off. Find jobs' focus box (.focusbox) opens under them on the panel: with the owner's job types, the question
    as a borderless fieldset's legend over one radio per choice (.choice, the radio beside its words, the default's
    job types under them in muted text, .names), Something else's text box and its alert; without, the question above
    a text box (.focus). Then the hint in muted text, then Start; it is never wider than the screen and long names wrap. In the header it lines up with the right
@@ -329,7 +329,7 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .quietsteps strong{font-weight:600}
 .quietsteps summary{margin-top:6px;color:var(--ink)}
 .quietsteps .pill{background:var(--plain);color:var(--muted)}
-/* A finished Apply run's drafts (.draftresult), under the run's head and its posting: the not-submitted .notice, its
+/* A finished Review fit and draft run's drafts (.draftresult), under the run's head and its posting: the not-submitted .notice, its
    first words in bold ink; then the document links (.docs) in one row that wraps, like the applications screen's; then
    a muted line for each PDF not found. */
 .draftresult .notice{padding:10px 0 4px}
@@ -369,7 +369,7 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .choices span{color:var(--muted);font-size:14px}
 .ownanswer{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:8px;font-weight:600;font-size:14px}
 .ownanswer input{flex:1 1 240px;min-width:0;padding:9px 12px;border-radius:8px;background:var(--panel);color:var(--ink);border:1px solid var(--muted);font-weight:400}
-/* One of JobSleuth's decisions in an Apply run (.decisioncard, an .askcard): what Claude found in the summary's
+/* One of JobSleuth's decisions in a Review fit and draft run (.decisioncard, an .askcard): what Claude found in the summary's
    formatted, scrolling region (the posting warning as plain text keeping its line breaks), then the two choices as the
    card's .primary and .deny. A profile change names its file (.proposalfile) and puts the text it replaces and that
    text with the addition each in its own region under an h4; long words and paths wrap, so it holds at 390 px. */
@@ -414,7 +414,7 @@ dialog::backdrop{background:#11132a88}
 #detail h2{margin:12px 0}
 #detail h4{margin:18px 0 6px}
 #detail .posting{margin-top:18px}
-/* Apply, under strengths and gaps: a row like .runbar, with the reason it is off in muted text beside it. "Not for me"
+/* Review fit and draft, under strengths and gaps: a row like .runbar, with the reason it is off in muted text beside it. "Not for me"
    and "This job is closed" (.hidejob, .secondary buttons) are the same row under it, each with a refusal beside it. */
 #detail .apply,#detail .hidejob{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:18px 0 0;color:var(--muted);font-size:14px}
 #detail .hidejob{margin-top:12px}

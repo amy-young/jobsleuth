@@ -177,7 +177,7 @@ test("Stop ends Claude and everything it started, orphans too, and the run is st
   runs.start("rank");
   const pids = await pidsIn(pidFile());
   expect(pids.map(isAlive)).toEqual([true, true, true]);
-  expect(runs.start("rank")).toBe("Score new jobs is running.");
+  expect(runs.start("rank")).toBe("Score jobs is running.");
 
   expect(runs.stop()).toBe(true);
   expect(runs.answer().run!.status).toBe("stopping");
@@ -202,7 +202,7 @@ test("Find jobs sends /job-scraper, with the focus after it when there is one, a
   expect(records().map(({ stdin }) => stdin)).toEqual(["/job-scraper\n", "/job-scraper product manager\n"]);
 });
 
-test("Score new jobs and Find jobs both start Claude Code told to name JobSleuth's buttons rather than slash commands", async () => {
+test("Score jobs and Find jobs both start Claude Code told to name JobSleuth's buttons rather than slash commands", async () => {
   ownFolder();
   await play("normal");
   await play("scrape", "scrape");
