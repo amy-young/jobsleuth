@@ -13,3 +13,8 @@ Fictional evaluation rules for tests. Nothing here belongs to a real person.
 ## Deal-breakers
 
 - Unpaid trial work
+
+## Life situation alignment
+
+- **Flexibility**: Remote or hybrid, at most 2 office days
+- **Schedule**: Done by 3pm on school days

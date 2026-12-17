@@ -39,13 +39,18 @@ export function rememberInput(db: Database, jobId: string): { input: string } | 
   return { input: `JobSleuth asks what to remember from a job the owner marked Not for me. Data: ${JSON.stringify(data)}` };
 }
 
-/** Each of these places as it is in the folder now (readPlace): found or not and, when found, the lines to read and its text. */
+/**
+ * Each of these places as it is in the folder now (readPlace): found or not and, when found, the lines to read and its
+ * text; for a place made of lines, each of its lines by number, with its text.
+ */
 export function placesNow(folder: string, places: readonly RulePlace[]) {
   return places.map((place) => {
     const { file } = RULE_PLACES[place];
     const found = readPlace(folder, place);
     if (!found) return { place, file, found: false };
     const { text, section } = found;
+    const all = text.split("\n");
+    if (section.lines) return { place, file, found: true, lines: section.lines.map((line) => ({ line, text: all[line - 1]! })) };
     return { place, file, found: true, offset: section.firstLine, limit: section.lastLine - section.firstLine + 1, text: text.slice(section.headingStart, section.end) };
   });
 }

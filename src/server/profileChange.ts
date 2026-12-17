@@ -1,10 +1,10 @@
 import type { ChangeSet } from "../shared/run";
 import { type FolderWrite, STALE, type WriteIo, writeFolderFiles } from "./folderWrites";
-import { fold, placeEdit } from "./runPolicy";
+import { fold, placeEdits } from "./runPolicy";
 
 // Saving a My profile change the owner approved: every edit Claude made in the run, held there and shown, made by
 // JobSleuth in every file at once through the one writer (writeFolderFiles), or in none. Each edit is checked again
-// against the file as it is now, by the same rule the policy held it by (placeEdit).
+// against the file as it is now, by the same rule the policy held it by (placeEdits).
 
 /** A file changed after Claude suggested the change: nothing is saved. */
 export const CHANGED_SINCE = (file: string) => `${file} changed since Claude suggested this. Nothing was saved. Ask Claude again.`;
@@ -31,10 +31,9 @@ export function saveChange(folder: string, change: Pick<ChangeSet, "edits">, io?
       edit: (raw) => {
         const crlf = raw.includes("\r\n");
         if (crlf && /(?:^|[^\r])\n/.test(raw)) return { problem: MIXED_ENDINGS(file) };
-        let text: string | null = fold(raw);
-        for (const edit of edits) text = text === null ? null : placeEdit(text, edit.place, fold(edit.old), fold(edit.new));
-        if (text === null) return { problem: NO_LONGER_FITS(file) };
-        return crlf ? text.replaceAll("\n", "\r\n") : text;
+        const made = placeEdits(fold(raw), edits.map((edit) => ({ place: edit.place, was: fold(edit.old), will: fold(edit.new) })));
+        if (made === null) return { problem: NO_LONGER_FITS(file) };
+        return crlf ? made.text.replaceAll("\n", "\r\n") : made.text;
       },
     };
   });

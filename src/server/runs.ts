@@ -13,6 +13,7 @@ import {
   type QuestionItem,
   type RefusalReason,
   type Refresh,
+  type RulePlace,
   type Run,
   type RunAnswer,
   type RunType,
@@ -26,7 +27,7 @@ import { answerPrompt, changePrompt, claudeArgs, claudeProgram, decisionPrompt, 
 import { type ClaudeTrouble, claudeReader, questionFrom, refusalFor, sessionId, wanted } from "./claudeStream";
 import { type Judge, openPermissions, type Reply } from "./permissionPrompt";
 import { draftedDocuments } from "./documents";
-import { type Approval, decide, draftFilesIn, readFolderRaw, type ToolRequest } from "./runPolicy";
+import { type Approval, decide, draftFilesIn, fold, placeEdits, placesFor, readFolderRaw, readPlace, RULE_PLACES, type ToolRequest } from "./runPolicy";
 import { saveChange } from "./profileChange";
 import { claudeProblem, EXPORT_STOPPED, exportedElsewhere, exportFailed, exportUnusable, pythonProblem, troubleMessage } from "./runTrouble";
 import { uncheckedPostings, waitingToScore } from "../shared/snapshot";
@@ -170,7 +171,7 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
       refresh: null,
       documents: null,
       suggestions: [],
-      change: type === "change" && isProfileSection(focus) && request ? { section: focus, request, edits: [], outcome: "suggesting", problem: null } : null,
+      change: type === "change" && isProfileSection(focus) && request ? { section: focus, request, missing: missingPlaces(type, focus), edits: [], outcome: "suggesting", problem: null } : null,
       changes: null,
       waited: { ms: 0, since: null },
     };
@@ -315,9 +316,11 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
   function hold(change: NonNullable<Run["change"]>, id: string, edit: ProfileChange): Reply {
     if (!held.has(id)) {
       const read = readFolderRaw(folder, edit.file);
-      if ("problem" in read) return { allow: false, message: `JobSleuth couldn't read ${edit.file}, so it can't hold this change.` };
+      // The policy has just judged it against this text, so it fits; its lines are what the owner is shown.
+      const made = "problem" in read ? null : placeEdits(fold(read.raw), [{ place: edit.place!, was: fold(edit.old), will: fold(edit.new) }]);
+      if ("problem" in read || made === null) return { allow: false, message: `JobSleuth couldn't read ${edit.file}, so it can't hold this change.` };
       held.add(id);
-      change.edits.push({ place: edit.place!, file: edit.file, old: edit.old, new: edit.new, version: read.version });
+      change.edits.push({ place: edit.place!, file: edit.file, old: edit.old, new: edit.new, version: read.version, lines: made.lines[0]! });
     }
     return { allow: false, message: HELD };
   }
@@ -518,6 +521,14 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
   }
 
   return { answer: () => ({ unavailable: unavailable(), run }), start, answerChange, answerAsk, answerQuestion, stop, close };
+}
+
+/** The places a run of this type and focus may change that aren't in the job-search folder now (readPlace), with their files. */
+function missingPlaces(type: RunType, focus: string | null): { place: RulePlace; file: string }[] {
+  const folder = jobSearchDir()!;
+  return placesFor({ type, focus })
+    .filter((place) => readPlace(folder, place) === null)
+    .map((place) => ({ place, file: RULE_PLACES[place].file }));
 }
 
 /** The exported snapshot as it is now, as a run's baseline; null when it can't be read. */

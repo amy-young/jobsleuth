@@ -260,14 +260,16 @@ test("the hostile folder's markup shows as text in every card and section", () =
 const changeRun = (change: Partial<ChangeSet>, status: Run["status"] = "finished"): ChangeControls["run"] => ({
   id: "c1", type: "change", focus: "location", drafting: null, status, startedAt: "2026-12-17T10:00:00.000Z", endedAt: null, step: null, asks: [], refused: [], question: null,
   summary: null, problem: null, refresh: null, documents: null, suggestions: [], changes: null, waited: { ms: 0, since: null },
-  change: { section: "location", request: "Up to 3 office days.", edits: [], outcome: "waiting", problem: null, ...change },
+  change: { section: "location", request: "Up to 3 office days.", missing: [], edits: [], outcome: "waiting", problem: null, ...change },
 });
 const location = (run: ChangeControls["run"], profile = full) =>
   render({ answer: answer(profile) }, { at: "location", from: "location" }, null, undefined, { ...NO_CHANGE, run });
+/** A held edit whose old and new strings are its whole lines. */
+const held = (place: ChangeSet["edits"][number]["place"], file: string, old: string, next: string) => ({ place, file, old, new: next, version: "v", lines: { old, new: next } });
 const EDITS: ChangeSet["edits"] = [
-  { place: "locationFilter", file: ".claude/skills/job-scraper/search-queries.md", old: "- Remote or hybrid, at most 2 office days", new: "- Remote or hybrid, at most 3 office days", version: "a" },
-  { place: "locationRules", file: ".claude/skills/job-application-assistant/04-job-evaluation.md", old: "- Remote, within a day's travel", new: "- Remote, at most 3 office days", version: "b" },
-  { place: "candidateLocation", file: "CLAUDE.md", old: "- **Work arrangement:** at most 2 office days", new: "- **Work arrangement:** at most 3 office days", version: "c" },
+  held("locationFilter", ".claude/skills/job-scraper/search-queries.md", "- Remote or hybrid, at most 2 office days", "- Remote or hybrid, at most 3 office days"),
+  held("locationRules", ".claude/skills/job-application-assistant/04-job-evaluation.md", "- Remote, within a day's travel", "- Remote, at most 3 office days"),
+  held("candidateLocation", "CLAUDE.md", "- **Work arrangement:** at most 2 office days", "- **Work arrangement:** at most 3 office days"),
 ];
 
 test("Location and work style has a request box under its rules, with a status line", () => {
@@ -276,43 +278,43 @@ test("Location and work style has a request box under its rules, with a status l
   expect(html).toContain("Say it in your own words. You see the exact change before anything is saved.");
   expect(html).toContain('<textarea id="change-location" rows="2" maxLength="1000" aria-describedby="change-location-hint"');
   expect(html).toContain(">Ask Claude</button>");
-  expect(html).toContain('<p role="status" class="changestatus ">');
+  expect(html).toContain('<p role="status" id="change-status" tabindex="-1" class="changestatus ">');
   expect(html.indexOf("change-location")).toBeGreaterThan(html.indexOf('class="ls"'));
   // While a run can't start, the button is off and says why.
   expect(render({ answer: answer(full) }, { at: "location", from: "location" }, null, undefined, { ...NO_CHANGE, off: "Score jobs is running." })).toContain('<span id="change-location-off" class="m">Score jobs is running.</span>');
 });
 
-test("once Claude has finished, the review card shows the request, every place now and as it would become, and the three choices", () => {
-  const html = location(changeRun({ edits: EDITS }));
+test("once Claude has finished, the review card shows the request, the whole lines of every place now and as they would become, and the three choices", () => {
+  const fragment = held("candidateLocation", "CLAUDE.md", "5 office days a week", "4 or more office days a week");
+  const html = location(changeRun({ edits: [...EDITS, { ...fragment, lines: { old: "- 5 office days a week, at any pay", new: "- 4 or more office days a week, at any pay" } }] }));
   expect(html).not.toContain("<textarea");
-  expect(text(html)).toEqual(expect.arrayContaining([
-    "Review the change",
-    "You asked",
-    "Up to 3 office days.",
-    "Search rules (Location Filter)",
-    "Scoring rules (location rules)",
-    "Your main profile file (CLAUDE.md, Candidate Profile)",
-    "Now",
-    "Would become",
-    "- Remote or hybrid, at most 2 office days",
-    "- Remote or hybrid, at most 3 office days",
-    "Changes 3 places: search rules, scoring rules and your main profile file. Everything else stays the same.",
-    "Approve",
-    "Change my request",
-    "Decline",
-    "Claude's suggested change is ready to review.",
-  ]));
+  // The heading takes focus when the review appears; it is the review's label.
+  expect(html).toContain('<div class="rev" role="group" aria-labelledby="change-review"><h3 id="change-review" tabindex="-1">Review the change</h3><h4>You asked</h4><p class="said">Up to 3 office days.</p>');
+  expect(text(html)).toEqual(expect.arrayContaining(["Search rules (Location Filter)", "Scoring rules (location rules)", "Your main profile file (CLAUDE.md, Candidate Profile)", "Now", "Would become"]));
+  // Whole lines, the changed words marked.
+  expect(html).toContain('<p class="was">- Remote or hybrid, at most <del>2</del> office days</p>');
+  expect(html).toContain('<p class="now">- Remote or hybrid, at most <ins>3</ins> office days</p>');
+  expect(html).toContain('<p class="was">- <del>5</del> office days a week, at any pay</p>');
+  expect(html).toContain('<p class="now">- <ins>4 or more</ins> office days a week, at any pay</p>');
+  expect(html).toContain('<p class="m">Changes 4 places: search rules, scoring rules and your main profile file. Everything else stays the same.</p>');
+  expect(text(html)).toEqual(expect.arrayContaining(["Approve", "Change my request", "Decline", "Claude&#x27;s suggested change is ready to review.".replace("&#x27;", "'")]));
+});
+
+test("the review card says which of the section's places weren't found, by file, in place of everything else staying the same", () => {
+  const html = location(changeRun({ edits: EDITS.slice(0, 1), missing: [{ place: "candidateLocation", file: "CLAUDE.md" }] }));
+  expect(html).toContain('<p class="m">Changes 1 place: search rules.</p><p class="m">CLAUDE.md: no location lines found in Candidate Profile, so it won&#x27;t change.</p>');
+  expect(html).not.toContain("Everything else stays the same");
 });
 
 test("what became of the latest change run shows in the status line", () => {
   expect(location(changeRun({ outcome: "suggesting" }, "running"))).toContain("Claude is working out the exact change. Nothing is saved yet.");
-  expect(location(changeRun({ outcome: "saved" }))).toContain('<p role="status" class="changestatus saved">Approved and saved. Find jobs and Score jobs follow the new rule from now on.</p>');
+  expect(location(changeRun({ outcome: "saved" }))).toContain('<p role="status" id="change-status" tabindex="-1" class="changestatus saved">Approved and saved. Find jobs and Score jobs follow the new rule from now on.</p>');
   expect(location(changeRun({ outcome: "stale", problem: "CLAUDE.md changed since Claude suggested this. Nothing was saved. Ask Claude again." }))).toContain("CLAUDE.md changed since Claude suggested this.");
   expect(location(changeRun({ outcome: "declined" }))).toContain("Declined. Nothing was changed.");
 });
 
 test("markup in the request and in Claude's change shows as text", () => {
-  const html = location(changeRun({ request: "<img src=x onerror=alert(1)>", edits: [{ ...EDITS[0]!, old: "<script>alert(1)</script>", new: "<b>bold</b>‮" }] }), hostile);
+  const html = location(changeRun({ request: "<img src=x onerror=alert(1)>", edits: [{ ...EDITS[0]!, lines: { old: "<script>alert(1)</script>", new: "<b>bold</b>‮" } }] }), hostile);
   expect(html).not.toContain("<img src=x");
   expect(html).not.toContain("<script>");
   expect(html).not.toContain("<b>bold");

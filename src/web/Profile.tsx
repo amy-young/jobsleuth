@@ -13,6 +13,7 @@ import {
   boxAfter,
   CHANGE_ASK,
   CHANGE_REVIEW,
+  changedParts,
   changePlaceName,
   changeStatus,
   changeSummary,
@@ -562,6 +563,11 @@ function ChangeRequest({ controls }: { controls: ChangeControls }) {
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [focusBox, setFocusBox] = useState(false);
+  /**
+   * Where the run this box started is, for focus to follow it: just asked, or seen working (focus on the status line);
+   * null once it has ended and focus has moved on, or when this box asked nothing.
+   */
+  const [following, setFollowing] = useState<"asked" | "working" | null>(null);
   useEffect(() => {
     if (!focusBox) return;
     document.getElementById(BOX)?.focus();
@@ -570,6 +576,19 @@ function ChangeRequest({ controls }: { controls: ChangeControls }) {
   const { run, off } = controls;
   const going = run !== null && isGoing(run);
   const waiting = run !== null && !going && run.change.outcome === "waiting" ? run.change : null;
+  // Focus follows the run this box started: the status line while Claude works, then the review's heading, or the
+  // status line again when the run ended with nothing to review.
+  useEffect(() => {
+    if (following === null || !run) return;
+    if (going) {
+      // Once, after the status line shows Claude working, so moving on from it meanwhile is left alone.
+      if (following === "asked") document.getElementById(STATUS)?.focus();
+      setFollowing("working");
+      return;
+    }
+    document.getElementById(waiting ? REVIEW : STATUS)?.focus();
+    setFollowing(null);
+  }, [following, going, run, waiting]);
   const status = problem !== null ? { tone: "err" as const, text: problem } : run ? changeStatus(run) : null;
   const act = async (send: () => Promise<string | null>) => {
     if (sending) return null;
@@ -591,20 +610,37 @@ function ChangeRequest({ controls }: { controls: ChangeControls }) {
   return (
     <>
       {waiting ? (
-        <div className="rev" role="group" aria-labelledby="change-review">
-          <h3 id="change-review">{CHANGE_REVIEW.heading}</h3>
+        <div className="rev" role="group" aria-labelledby={REVIEW}>
+          <h3 id={REVIEW} tabIndex={-1}>
+            {CHANGE_REVIEW.heading}
+          </h3>
           <h4>{CHANGE_REVIEW.asked}</h4>
           <p className="said">{waiting.request}</p>
-          {waiting.edits.map((edit, i) => (
-            <div key={i} className="edit">
-              <h4>{changePlaceName(edit.place)}</h4>
-              <p className="lbl">{CHANGE_REVIEW.now}</p>
-              <p className="was">{visible(edit.old)}</p>
-              <p className="lbl">{CHANGE_REVIEW.becomes}</p>
-              <p className="now">{visible(edit.new)}</p>
-            </div>
+          {waiting.edits.map((edit, i) => {
+            const parts = changedParts(visible(edit.lines.old), visible(edit.lines.new));
+            return (
+              <div key={i} className="edit">
+                <h4>{changePlaceName(edit.place)}</h4>
+                <p className="lbl">{CHANGE_REVIEW.now}</p>
+                <p className="was">
+                  {parts.start}
+                  {parts.old && <del>{parts.old}</del>}
+                  {parts.end}
+                </p>
+                <p className="lbl">{CHANGE_REVIEW.becomes}</p>
+                <p className="now">
+                  {parts.start}
+                  {parts.new && <ins>{parts.new}</ins>}
+                  {parts.end}
+                </p>
+              </div>
+            );
+          })}
+          {changeSummary(waiting).map((line, i) => (
+            <p key={i} className="m">
+              {line}
+            </p>
           ))}
-          <p className="m">{changeSummary(waiting.edits)}</p>
           <div className="row">
             <button type="button" className="primary" disabled={sending} onClick={() => void answer("approve", waiting.request)}>
               {CHANGE_REVIEW.approve}
@@ -622,7 +658,7 @@ function ChangeRequest({ controls }: { controls: ChangeControls }) {
           className="ask"
           onSubmit={(e) => {
             e.preventDefault();
-            void act(() => controls.onAsk(typed));
+            void act(() => controls.onAsk(typed)).then((refused) => setFollowing(refused === null ? "asked" : null));
           }}
         >
           <label htmlFor={BOX}>{CHANGE_ASK.label}</label>
@@ -649,14 +685,16 @@ function ChangeRequest({ controls }: { controls: ChangeControls }) {
           </div>
         </form>
       )}
-      <p role="status" className={`changestatus ${status?.tone ?? ""}`}>
+      <p role="status" id={STATUS} tabIndex={-1} className={`changestatus ${status?.tone ?? ""}`}>
         {status?.text}
       </p>
     </>
   );
 }
-/** The request box's id. */
+/** The ids of the request box, the review's heading and the status line, which focus moves between. */
 const BOX = "change-location";
+const REVIEW = "change-review";
+const STATUS = "change-status";
 
 /** Each card's icon, from the design reference; decoration only. */
 const ICONS: Record<CardKey, ReactNode> = {

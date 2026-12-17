@@ -2,9 +2,10 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Profile } from "../shared/profile";
+import type { ChangeSet } from "../shared/run";
 import { readProfile } from "../server/profile";
 import { placeProfile, tempDir } from "../server/runTestHelpers";
-import { boldRuns, boxAfter, cardSummary, type CardKey, changePlaceName, changeStatus, changeSummary, partBlocks, problemText } from "./profileText";
+import { boldRuns, boxAfter, cardSummary, type CardKey, changedParts, changePlaceName, changeStatus, changeSummary, partBlocks, problemText } from "./profileText";
 import { fixture } from "./testHelpers";
 
 const targets = fixture("demo-snapshot.json").targets;
@@ -123,18 +124,34 @@ test("a part's `###` to `######` lines are headings; the lines between them are 
   ]);
 });
 
-test("a change's places are named in plain words, and the review card counts every place it reaches", () => {
+test("a change's places are named in plain words, and the review card counts every place it reaches and names those not found", () => {
   expect(changePlaceName("locationFilter")).toBe("Search rules (Location Filter)");
+  expect(changePlaceName("flexibility")).toBe("Scoring rules (Flexibility)");
   expect(changePlaceName("candidateLocation")).toBe("Your main profile file (CLAUDE.md, Candidate Profile)");
-  expect(changeSummary([{ place: "locationFilter" }])).toBe("Changes 1 place: search rules. Everything else stays the same.");
-  expect(changeSummary([{ place: "locationFilter" }, { place: "locationRules" }, { place: "candidateLocation" }])).toBe(
-    "Changes 3 places: search rules, scoring rules and your main profile file. Everything else stays the same.",
-  );
+  const edits = (...places: ("locationFilter" | "locationRules" | "flexibility" | "candidateLocation")[]) => places.map((place) => ({ place }) as ChangeSet["edits"][number]);
+  expect(changeSummary({ edits: edits("locationFilter"), missing: [] })).toEqual(["Changes 1 place: search rules. Everything else stays the same."]);
+  expect(changeSummary({ edits: edits("locationFilter", "locationRules", "flexibility", "candidateLocation", "candidateLocation"), missing: [] })).toEqual([
+    "Changes 5 places: search rules, scoring rules and your main profile file. Everything else stays the same.",
+  ]);
+  // A place that wasn't there says so by its file, in place of "Everything else stays the same".
+  expect(changeSummary({ edits: edits("locationFilter"), missing: [{ place: "candidateLocation", file: "CLAUDE.md" }, { place: "flexibility", file: "04.md" }] })).toEqual([
+    "Changes 1 place: search rules.",
+    "CLAUDE.md: no location lines found in Candidate Profile, so it won't change.",
+    "04.md: no Flexibility line found under Life situation alignment, so it won't change.",
+  ]);
+});
+
+test("the words a change takes out and puts in are marked inside the whole lines, by whole words", () => {
+  expect(changedParts("- Hybrid, at most 2 office days", "- Hybrid, at most 3 office days")).toEqual({ start: "- Hybrid, at most ", old: "2", new: "3", end: " office days" });
+  expect(changedParts("- Lakeport (including Westbay, Northfield)", "- Lakeport (including Westbay)")).toEqual({ start: "- Lakeport (including ", old: "Westbay, Northfield)", new: "Westbay)", end: "" });
+  expect(changedParts("- 5 office days a week", "- 4 or more office days a week")).toEqual({ start: "- ", old: "5", new: "4 or more", end: " office days a week" });
+  expect(changedParts("same", "same")).toEqual({ start: "same", old: "", new: "", end: "" });
+  expect(changedParts("- two words", "- one")).toEqual({ start: "- ", old: "two words", new: "one", end: "" });
 });
 
 test("the status line says what became of the latest change run, and Change my request gives the words back to the box", () => {
   const said = (outcome: Parameters<typeof changeStatus>[0]["change"]["outcome"], status: "running" | "finished" | "stopped" = "finished", problem: string | null = null) =>
-    changeStatus({ status, change: { section: "location", request: "x", edits: [], outcome, problem } });
+    changeStatus({ status, change: { section: "location", request: "x", missing: [], edits: [], outcome, problem } });
   expect(said("suggesting", "running")).toEqual({ tone: null, text: "Claude is working out the exact change. Nothing is saved yet." });
   expect(said("waiting")?.text).toBe("Claude's suggested change is ready to review.");
   expect(said("saved")).toEqual({ tone: "saved", text: "Approved and saved. Find jobs and Score jobs follow the new rule from now on." });

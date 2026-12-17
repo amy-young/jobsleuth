@@ -82,7 +82,10 @@ async function run(play: string, request = REQUEST): Promise<Run> {
 
 const FILTER = { old: "- Remote or hybrid, at most 2 office days", new: "- Remote or hybrid, at most 3 office days" };
 const RULES = { old: "- Remote or hybrid, within a day's travel of home", new: "- Remote or hybrid, at most 3 office days, within a day's travel of home" };
+const FLEXIBILITY = { old: "- **Flexibility**: Remote or hybrid, at most 2 office days", new: "- **Flexibility**: Remote or hybrid, at most 3 office days" };
 const PROFILE = { old: "- **Work arrangement:** Remote or hybrid, at most 2 office days", new: "- **Work arrangement:** Remote or hybrid, at most 3 office days" };
+/** A fragment of a Deal-breakers line: the owner is shown the whole line. */
+const DEAL_BREAKER = { old: "5 office days a week", new: "4 or more office days a week" };
 
 test("a change run starts with JobSleuth's words and the request and places as data, never a command, and holds Claude's Edit without making it", async () => {
   const before = listing();
@@ -90,17 +93,28 @@ test("a change run starts with JobSleuth's words and the request and places as d
   const [stdin] = records().map((record) => record.stdin);
   expect(stdin).toStartWith("JobSleuth asks for the exact change the owner wants to their location and work style rules.");
   expect(stdin!.trim().split("\n")).toHaveLength(1);
-  const data = JSON.parse(stdin!.slice(stdin!.indexOf("Data: ") + "Data: ".length)) as { request: string; places: { place: string; found: boolean; offset?: number; limit?: number }[] };
+  type Place = { place: string; found: boolean; offset?: number; limit?: number; lines?: { line: number; text: string }[] };
+  const data = JSON.parse(stdin!.slice(stdin!.indexOf("Data: ") + "Data: ".length)) as { request: string; places: Place[] };
   expect(data.request).toBe(REQUEST);
-  expect(data.places.map(({ place, found, offset, limit }) => ({ place, found, offset, limit }))).toEqual([
-    { place: "locationFilter", found: true, offset: 33, limit: 4 },
-    { place: "locationRules", found: true, offset: 9, limit: 4 },
-    { place: "candidateLocation", found: true, offset: 9, limit: 3 },
+  // Each place with where to read it: a section by offset and limit, a place made of lines by each line's number.
+  expect(data.places.map(({ place, found, offset, limit, lines }) => ({ place, found, offset, limit, lines: lines?.map(({ line }) => line) }))).toEqual([
+    { place: "locationFilter", found: true, offset: 33, limit: 4, lines: undefined },
+    { place: "locationRules", found: true, offset: 9, limit: 4, lines: undefined },
+    { place: "flexibility", found: true, offset: undefined, limit: undefined, lines: [19] },
+    { place: "candidateLocation", found: true, offset: undefined, limit: undefined, lines: [10, 15, 21, 22, 23] },
   ]);
+  expect(data.places.at(-1)!.lines![3]).toEqual({ line: 22, text: "- 5 office days a week, at any pay" });
   expect(done).toMatchObject({ type: "change", focus: "location", status: "finished", refused: [] });
   expect(done.change).toMatchObject({ section: "location", request: REQUEST, outcome: "waiting", problem: null });
   expect(done.change!.edits).toEqual([
-    { place: "locationFilter", file: SEARCH_QUERIES, old: FILTER.old, new: `${FILTER.old}\n- On-site within 5 miles of home`, version: expect.any(String) },
+    {
+      place: "locationFilter",
+      file: SEARCH_QUERIES,
+      old: FILTER.old,
+      new: `${FILTER.old}\n- On-site within 5 miles of home`,
+      version: expect.any(String),
+      lines: { old: FILTER.old, new: `${FILTER.old}\n- On-site within 5 miles of home` },
+    },
   ]);
   // Claude Code saw the Edit refused, so even a stand-in that writes what it is allowed wrote nothing.
   expect(changedSince(before)).toEqual([]);
@@ -121,35 +135,40 @@ test("one place, then Approve: JobSleuth writes that one change, after a dated c
   for (const choice of ["approve", "decline", "reword"] as const) expect(runs.answerChange(done.id, choice)).toBe("That change isn't waiting for an answer any more.");
 });
 
-test("three places, then Approve: one approval writes every copy of the rule", async () => {
+test("every place, then Approve: one approval writes every copy of the rule, in three files and in two spots of CLAUDE.md", async () => {
   const before = listing();
   const was = { queries: read(SEARCH_QUERIES), rules: read(JOB_EVALUATION), profile: read(CLAUDE_MD) };
-  const done = await run("location-three");
+  const done = await run("location-all");
   expect(done.change!.edits.map(({ place, file, old, new: next }) => ({ place, file, old, new: next }))).toEqual([
     { place: "locationFilter", file: SEARCH_QUERIES, ...FILTER },
     { place: "locationRules", file: JOB_EVALUATION, ...RULES },
+    { place: "flexibility", file: JOB_EVALUATION, ...FLEXIBILITY },
     { place: "candidateLocation", file: CLAUDE_MD, ...PROFILE },
+    { place: "candidateLocation", file: CLAUDE_MD, ...DEAL_BREAKER },
   ]);
+  // The owner is shown whole lines, from the file's text.
+  expect(done.change!.edits.at(-1)!.lines).toEqual({ old: "- 5 office days a week, at any pay", new: "- 4 or more office days a week, at any pay" });
+  expect(done.change!.missing).toEqual([]);
   expect(done.refused).toEqual([]);
   expect(changedSince(before)).toEqual([]);
   expect(runs.answerChange(done.id, "approve")).toBeNull();
   expect(read(SEARCH_QUERIES)).toBe(was.queries.replace(FILTER.old, FILTER.new));
-  expect(read(JOB_EVALUATION)).toBe(was.rules.replace(RULES.old, RULES.new));
-  expect(read(CLAUDE_MD)).toBe(was.profile.replace(PROFILE.old, PROFILE.new));
+  expect(read(JOB_EVALUATION)).toBe(was.rules.replace(RULES.old, RULES.new).replace(FLEXIBILITY.old, FLEXIBILITY.new));
+  expect(read(CLAUDE_MD)).toBe(was.profile.replace(PROFILE.old, PROFILE.new).replace(DEAL_BREAKER.old, DEAL_BREAKER.new));
   expect(changedSince(before)).toEqual([CLAUDE_MD, JOB_EVALUATION, SEARCH_QUERIES].sort());
   expect(backups()).toHaveLength(3);
   // The history keeps what became of it, JobSleuth's own record; one saved unreadably is not known.
-  expect(pastRuns(db, [done.id])[0]!.change).toMatchObject({ outcome: "saved", request: REQUEST, edits: [{ place: "locationFilter" }, { place: "locationRules" }, { place: "candidateLocation" }] });
+  expect(pastRuns(db, [done.id])[0]!.change).toMatchObject({ outcome: "saved", request: REQUEST, edits: [{ place: "locationFilter" }, { place: "locationRules" }, { place: "flexibility" }, { place: "candidateLocation" }, { place: "candidateLocation" }] });
   db.query("UPDATE runs SET change = ? WHERE id = ?").run(JSON.stringify({ ...runs.answer().run!.change, edits: [{ place: "skip", file: SEARCH_QUERIES, old: "a", new: "b", version: "v" }] }), done.id);
   expect(pastRuns(db, [done.id])[0]!.change).toBeNull();
 });
 
 test("Decline and Change my request save nothing; Change my request gives the owner's words back", async () => {
   const before = listing();
-  const declined = await run("location-three");
+  const declined = await run("location-all");
   expect(runs.answerChange(declined.id, "decline")).toBeNull();
   expect(runs.answer().run!.change).toMatchObject({ outcome: "declined" });
-  const reworded = await run("location-three", "Up to 3 office days, but only in Lakeport.");
+  const reworded = await run("location-all", "Up to 3 office days, but only in Lakeport.");
   expect(runs.answerChange(reworded.id, "reword")).toBeNull();
   expect(runs.answer().run!.change).toMatchObject({ outcome: "reworded", request: "Up to 3 office days, but only in Lakeport." });
   // The earlier run is no longer the one JobSleuth holds.
@@ -168,7 +187,7 @@ test("a suggestion for a place that isn't Location's is refused and never shown 
 });
 
 test("a file changed between the change being shown and Approve: nothing is saved, and the change says why", async () => {
-  const done = await run("location-three");
+  const done = await run("location-all");
   writeFileSync(join(folder, CLAUDE_MD), `${read(CLAUDE_MD)}\n- Added by hand\n`);
   const before = listing();
   expect(runs.answerChange(done.id, "approve")).toBeNull();
@@ -180,7 +199,7 @@ test("a file changed between the change being shown and Approve: nothing is save
 test("Stop leaves the change unanswered and the files as they were", async () => {
   process.env.STAND_IN_DELAY_MS = "150";
   const before = listing();
-  process.env.STAND_IN_RUN = "location-three";
+  process.env.STAND_IN_RUN = "location-all";
   expect(runs.start("change", "location", changeInput(folder, "location", REQUEST), REQUEST)).toBeNull();
   await until("an edit is held", () => (runs.answer().run!.change!.edits.length > 0 ? true : null), 20_000);
   expect(runs.stop()).toBe(true);
@@ -192,7 +211,7 @@ test("Stop leaves the change unanswered and the files as they were", async () =>
 });
 
 test("a change set left waiting when JobSleuth closes is unanswered the next time it starts", async () => {
-  const done = await run("location-three");
+  const done = await run("location-all");
   const saved = () => JSON.parse((db.query("SELECT change FROM runs WHERE id = ?").get(done.id) as { change: string }).change) as Run["change"];
   expect(saved()!.outcome).toBe("waiting");
   await runs.close();
@@ -202,7 +221,7 @@ test("a change set left waiting when JobSleuth closes is unanswered the next tim
 });
 
 test("when one copy can't be saved, the copies already written are put back and the answer says so", async () => {
-  const done = await run("location-three");
+  const done = await run("location-all");
   const before = listing();
   const quiet = spyOn(console, "error").mockImplementation(() => {});
   let renames = 0;
@@ -221,7 +240,7 @@ test("when one copy can't be saved, the copies already written are put back and 
 });
 
 test("a held edit that no longer stays inside its place is refused at Approve, and nothing is written", async () => {
-  const done = await run("location-three");
+  const done = await run("location-all");
   const before = listing();
   const tampered = { edits: done.change!.edits.map((edit) => (edit.place === "candidateLocation" ? { ...edit, old: "- **Name:** Robin Example", new: "- **Name:** Someone Else" } : edit)) };
   expect(saveChange(folder, tampered)).toEqual({ problem: NO_LONGER_FITS(CLAUDE_MD) });
@@ -231,7 +250,7 @@ test("a held edit that no longer stays inside its place is refused at Approve, a
 
 test("Windows line endings are kept in a file JobSleuth changes", async () => {
   writeFileSync(join(folder, CLAUDE_MD), read(CLAUDE_MD).replaceAll("\n", "\r\n"));
-  const done = await run("location-three");
+  const done = await run("location-all");
   expect(runs.answerChange(done.id, "approve")).toBeNull();
   expect(read(CLAUDE_MD)).toContain(`${PROFILE.new}\r\n`);
   expect(read(CLAUDE_MD).replaceAll("\r\n", "")).not.toContain("\n");
@@ -263,4 +282,15 @@ test("the API starts a change run only for a section, with a request, and takes 
   expect(((await answered.json()) as { run: Run }).run.change!.outcome).toBe("declined");
   expect((await post("/api/run/change", { run: done.id, choice: "approve" })).status).toBe(409);
   expect(isGoing(runs.answer().run!)).toBe(false);
+});
+
+test("a place JobSleuth didn't find when the run started is recorded as missing, so the review can say that file won't change", async () => {
+  writeFileSync(join(folder, JOB_EVALUATION), read(JOB_EVALUATION).replace(`${FLEXIBILITY.old}\n`, ""));
+  writeFileSync(join(folder, CLAUDE_MD), read(CLAUDE_MD).replace("## Candidate Profile", "## Someone else's profile"));
+  const done = await run("location-all");
+  expect(done.change!.missing).toEqual([
+    { place: "flexibility", file: JOB_EVALUATION },
+    { place: "candidateLocation", file: CLAUDE_MD },
+  ]);
+  expect(done.change!.edits.map(({ place }) => place)).toEqual(["locationFilter", "locationRules"]);
 });

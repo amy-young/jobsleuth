@@ -239,14 +239,18 @@ export const CHANGE_REVIEW = {
   decline: "Decline",
 };
 
-/** Each place a change can reach, in plain words: the kind of file it is in, and which part of it. */
-const PLACE_WORDS: Record<RulePlace, { where: string; part: string }> = {
-  skip: { where: "search rules", part: "Companies to skip" },
-  rolesAndPay: { where: "search rules", part: "Roles and pay to avoid" },
-  locationFilter: { where: "search rules", part: "Location Filter" },
-  locationRules: { where: "scoring rules", part: "location rules" },
-  dealBreakers: { where: "scoring rules", part: "deal-breakers" },
-  candidateLocation: { where: "your main profile file", part: "CLAUDE.md, Candidate Profile" },
+/**
+ * Each place a change can reach, in plain words: the kind of file it is in, which part of it, and what the review card
+ * says when it isn't there (missing, there twice, or with none of its lines).
+ */
+const PLACE_WORDS: Record<RulePlace, { where: string; part: string; none: string }> = {
+  skip: { where: "search rules", part: "Companies to skip", none: "no Companies to skip section found" },
+  rolesAndPay: { where: "search rules", part: "Roles and pay to avoid", none: "no Roles and pay to avoid section found" },
+  locationFilter: { where: "search rules", part: "Location Filter", none: "no Location Filter section found" },
+  locationRules: { where: "scoring rules", part: "location rules", none: "no location rules section found" },
+  dealBreakers: { where: "scoring rules", part: "deal-breakers", none: "no deal-breakers section found" },
+  flexibility: { where: "scoring rules", part: "Flexibility", none: "no Flexibility line found under Life situation alignment" },
+  candidateLocation: { where: "your main profile file", part: "CLAUDE.md, Candidate Profile", none: "no location lines found in Candidate Profile" },
 };
 
 /** A held edit's place, as its passages are headed: "Search rules (Location Filter)". */
@@ -255,11 +259,36 @@ export function changePlaceName(place: RulePlace): string {
   return `${where[0]!.toUpperCase()}${where.slice(1)} (${part})`;
 }
 
-/** What the review card says of every place a change set reaches: "Changes 3 places: search rules, scoring rules and your main profile file. …" */
-export function changeSummary(edits: Pick<HeldEdit, "place">[]): string {
-  const where = edits.map(({ place }) => PLACE_WORDS[place].where);
-  const list = where.length < 2 ? where.join("") : `${where.slice(0, -1).join(", ")} and ${where.at(-1)}`;
-  return `Changes ${edits.length === 1 ? "1 place" : `${edits.length} places`}: ${list}. Everything else stays the same.`;
+const listed = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+/**
+ * What the review card says under the edits: how many places they change and in which files, then that everything
+ * else stays the same; or, when some of the section's places weren't found when the run started, one line for each
+ * naming its file, as "CLAUDE.md: no location lines found in Candidate Profile, so it won't change." From the places
+ * JobSleuth read, never Claude's summary.
+ */
+export function changeSummary({ edits, missing }: Pick<ChangeSet, "edits" | "missing">): string[] {
+  const where = [...new Set(edits.map(({ place }) => PLACE_WORDS[place].where))];
+  const changes = `Changes ${edits.length === 1 ? "1 place" : `${edits.length} places`}: ${listed(where)}.`;
+  if (missing.length === 0) return [`${changes} Everything else stays the same.`];
+  return [changes, ...missing.map(({ place, file }) => `${file}: ${PLACE_WORDS[place].none}, so it won't change.`)];
+}
+
+/**
+ * Two versions of the same lines split where they differ: what both start and end with, cut at a space so whole words
+ * are marked, and the part of each between. Text only; the page marks the parts.
+ */
+export function changedParts(before: string, after: string): { start: string; old: string; new: string; end: string } {
+  let head = 0;
+  while (head < before.length && head < after.length && before[head] === after[head]) head++;
+  if (head < before.length || head < after.length) head = Math.max(0, before.lastIndexOf(" ", head - 1) + 1);
+  let tail = 0;
+  while (tail < before.length - head && tail < after.length - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++;
+  if (tail < before.length - head || tail < after.length - head) {
+    const cut = before.slice(before.length - tail).indexOf(" ");
+    tail = cut === -1 ? 0 : tail - cut;
+  }
+  return { start: before.slice(0, head), old: before.slice(head, before.length - tail), new: after.slice(head, after.length - tail), end: before.slice(before.length - tail) };
 }
 
 /**

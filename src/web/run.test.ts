@@ -1205,10 +1205,10 @@ test("once a Remember run has ended, it says how many suggestions were saved, wh
 
 test("an ended My profile change run says what became of its change, from JobSleuth's record, in the panel, the history and its row", () => {
   const edits = [
-    { place: "locationFilter" as const, file: SEARCH_QUERIES, old: "a", new: "b", version: "v" },
-    { place: "candidateLocation" as const, file: "CLAUDE.md", old: "c", new: "d", version: "w" },
+    { place: "locationFilter" as const, file: SEARCH_QUERIES, old: "a", new: "b", version: "v", lines: { old: "- a", new: "- b" } },
+    { place: "candidateLocation" as const, file: "CLAUDE.md", old: "c", new: "d", version: "w", lines: { old: "- c", new: "- d" } },
   ];
-  const change = (outcome: ChangeSet["outcome"], problem: string | null = null): ChangeSet => ({ section: "location", request: "Up to <b>3</b> office days.", edits, outcome, problem });
+  const change = (outcome: ChangeSet["outcome"], problem: string | null = null): ChangeSet => ({ section: "location", request: "Up to <b>3</b> office days.", missing: [], edits, outcome, problem });
   const done = (set: ChangeSet) => ({ type: "change" as const, focus: "location", status: "finished" as const, endedAt: at(70).toISOString(), step: null, summary: "Every copy would allow 3 office days.", change: set });
   const html = panel(done(change("saved")));
   const id = html.match(/<div class="remembered" role="group" aria-labelledby="([^"]+)">/)![1];

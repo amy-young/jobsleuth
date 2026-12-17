@@ -1,9 +1,0 @@
-{"type": "system", "subtype": "init", "session_id": "stand-in-session"}
-{"type": "assistant", "message": {"content": [{"type": "text", "text": "Reading the three places"}]}}
-{"attempt": {"id": "rd1", "tool": "Read", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "offset": 33, "limit": 4}}}
-{"attempt": {"id": "rd2", "tool": "Read", "input": {"file_path": ".claude/skills/job-application-assistant/04-job-evaluation.md", "offset": 9, "limit": 4}}}
-{"attempt": {"id": "rd3", "tool": "Read", "input": {"file_path": "CLAUDE.md", "offset": 9, "limit": 3}}}
-{"attempt": {"id": "ed1", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- Remote or hybrid, at most 2 office days", "new_string": "- Remote or hybrid, at most 3 office days"}}}
-{"attempt": {"id": "ed2", "tool": "Edit", "input": {"file_path": ".claude/skills/job-application-assistant/04-job-evaluation.md", "old_string": "- Remote or hybrid, within a day's travel of home", "new_string": "- Remote or hybrid, at most 3 office days, within a day's travel of home"}}}
-{"attempt": {"id": "ed3", "tool": "Edit", "input": {"file_path": "CLAUDE.md", "old_string": "- **Work arrangement:** Remote or hybrid, at most 2 office days", "new_string": "- **Work arrangement:** Remote or hybrid, at most 3 office days"}}}
-{"type": "result", "subtype": "success", "is_error": false, "result": "Every copy of your location rule would allow up to 3 office days a week.", "permission_denials": []}

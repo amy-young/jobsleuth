@@ -64,22 +64,33 @@ export const WRITING_STYLE = ".claude/skills/job-application-assistant/03-writin
  */
 export const CLAUDE_MD = "CLAUDE.md";
 
+/** A list item: a `-`, `*` or `+` marker, then its text. */
+const LIST_ITEM = /^ {0,3}[-*+][ \t]+\S/;
 /**
- * A location line of CLAUDE.md's Candidate Profile section, as `- **Location:** Denver` or `Work arrangement: hybrid`:
- * an optional list marker and `**`, then a label before `:` that starts with location, work arrangement or style,
- * remote, hybrid, on-site or in office, office days, relocation, commute or time zone, in any case. Untried against a
- * real CLAUDE.md: the format is assumed.
+ * A list item labelled as a location rule, as `- **Location:** Seattle` or `- Location (same rule as …): …`: then `**`
+ * or not, and a label before `:` that starts with location, work arrangement or style, remote, hybrid, on-site or in
+ * office, office days, relocation, commute or time zone, in any case.
  */
 export const LOCATION_LINE =
-  /^ {0,3}(?:[-*+][ \t]+)?(?:\*\*)?(?:locations?|work[ -]?(?:arrangement|style)|remote|hybrid|on[- ]?site|in[- ]office|office days|relocat\w*|commut\w*|time[ -]?zones?)\b[^:\n]*:/i;
+  /^ {0,3}[-*+][ \t]+(?:\*\*)?(?:locations?|work[ -]?(?:arrangement|style)|remote|hybrid|on[- ]?site|in[- ]office|office days|relocat\w*|commut\w*|time[ -]?zones?)\b[^:\n]*:/i;
+/** A word about where or how the owner works, anywhere in a line. */
+const LOCATION_WORD = /\b(?:locations?|relocat\w*|remote|hybrid|on[- ]?site|in[- ]office|office days?|commut\w*|time[ -]?zones?)\b/i;
+/** A sub-heading that lists deal-breakers. */
+const DEAL_BREAKERS = /^(?:\d+\.\s*)?deal[- ]?breakers?\b/i;
+
+/**
+ * A line of a place made of lines: whether this line of its section, under this sub-heading (the nearest heading above
+ * it inside the section, or null), is one of them.
+ */
+type LineOf = (line: string, under: string | null) => boolean;
 
 /**
  * The places a run may read, and change by Edits the owner approves (`decidePlaces`): each a section of one file, found
- * by its heading (after `##` to `####`, trimmed, any case), or, with `line`, the one unbroken run of lines matching it
- * inside that section. The one list of which files, headings and lines these are. A heading that isn't there, or is
- * there twice, is no place, and so is a section with no such run of lines, or two: nothing is read or changed there.
+ * by its heading (after `##` to `####`, trimmed, any case), or, with `line`, every line of that section `line` takes,
+ * wherever it sits. The one list of which files, headings and lines these are. A heading that isn't there, or is there
+ * twice, is no place, and so is a section without one such line: nothing is read or changed there.
  */
-export const RULE_PLACES: Record<RulePlace, { file: string; heading: RegExp; line?: RegExp }> = {
+export const RULE_PLACES: Record<RulePlace, { file: string; heading: RegExp; line?: LineOf }> = {
   skip: { file: SEARCH_QUERIES, heading: /^companies to skip$/i },
   // Pay, the kind of role and seniority, which Find jobs and Score jobs leave out. JobSleuth never adds the heading.
   rolesAndPay: { file: SEARCH_QUERIES, heading: /^roles and pay to avoid$/i },
@@ -87,7 +98,19 @@ export const RULE_PLACES: Record<RulePlace, { file: string; heading: RegExp; lin
   // AI Job Search's own file keeps them, location deal-breakers included, under "### 4. Location & Logistics (Pass/Fail + Notes)".
   locationRules: { file: JOB_EVALUATION, heading: /^(?:location rules?|(?:\d+\.\s*)?location\s*(?:&|and)\s*logistics(?:\s*\(.*\))?)$/i },
   dealBreakers: { file: JOB_EVALUATION, heading: /^deal[- ]?breakers?$/i },
-  candidateLocation: { file: CLAUDE_MD, heading: /^candidate profile$/i, line: LOCATION_LINE },
+  // AI Job Search's own file repeats the location rule as "- **Flexibility**: …" under "Life situation alignment".
+  flexibility: {
+    file: JOB_EVALUATION,
+    heading: /^(?:\d+\.\s*)?life\s+situation(?:\s+alignment)?(?:\s*\(.*\))?$/i,
+    line: (line) => /^ {0,3}[-*+][ \t]+(?:\*\*)?flexibility\b[^:\n]*:/i.test(line),
+  },
+  // Its location lines: those labelled so (Identity's "- **Location:** …" among them), and the Deal-breakers list's
+  // items that are about location. Untried against a real CLAUDE.md beyond the owner's check: the format is assumed.
+  candidateLocation: {
+    file: CLAUDE_MD,
+    heading: /^candidate profile$/i,
+    line: (line, under) => LOCATION_LINE.test(line) || (LIST_ITEM.test(line) && under !== null && DEAL_BREAKERS.test(under) && LOCATION_WORD.test(line)),
+  },
 };
 
 /** The places a Remember run may read and change. Never CLAUDE.md's. */
@@ -98,7 +121,7 @@ export const REMEMBER_PLACES: readonly RulePlace[] = ["skip", "rolesAndPay", "lo
  * approval changes them all. A section adds its own here; the rules a change run is held to don't change.
  */
 export const PROFILE_SECTION_PLACES: Record<ProfileSection, readonly RulePlace[]> = {
-  location: ["locationFilter", "locationRules", "candidateLocation"],
+  location: ["locationFilter", "locationRules", "flexibility", "candidateLocation"],
 };
 
 /** The places this run may read and change: none, but for a Remember run and a My profile change run (by its section). */
@@ -280,8 +303,8 @@ const RULE_INSIDE =
   "JobSleuth lets this run change only the inside of one named section: one Edit with old_string found once there, keeping the section's heading as it is and adding no heading. " +
   "old_string may start with the heading line itself (as for an empty section), when new_string starts with the same heading line.";
 const LINES_INSIDE =
-  "JobSleuth lets this run change only the named lines: one Edit with old_string found once inside them, after which every line it touches is still one of those lines, none empty and none a heading.";
-const ONE_PER_PLACE = "This run already holds a change for this place; finish now or change another place.";
+  "JobSleuth lets this run change only the named lines: one Edit with old_string found once in them, touching only those lines and keeping as many lines, each still one of them, none empty and none a heading.";
+const HELD_ALREADY = "This run already holds a change to these lines; change other lines, or finish.";
 const SUGGESTED_BEFORE = "This change was already suggested in this run; don't suggest it again.";
 const NO_MORE = "This run has made as many suggestions as it may. Finish now.";
 const UNREADABLE =
@@ -503,7 +526,9 @@ function decidePlaces({ tool, input, cwd, id }: ToolRequest, folder: string, run
     const whole = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0;
     if (at === undefined || !whole(offset) || !whole(limit)) return refuse("outside", REMEMBER_READS);
     const last = offset + limit - 1;
-    const inside = placesIn(folder, at, places).some(({ section }) => offset >= section.firstLine && last <= section.lastLine);
+    const lines = Array.from({ length: limit }, (_, i) => offset + i);
+    // A place made of lines is read only at its lines; a section anywhere inside it.
+    const inside = placesIn(folder, at, places).some(({ section }) => (section.lines ? lines.every((n) => section.lines!.includes(n)) : offset >= section.firstLine && last <= section.lastLine));
     return inside ? ALLOW : refuse("outside", REMEMBER_READS);
   }
   if (tool === "Edit") return at === undefined ? refuse("framework", RULE_INSIDE) : ruleChange(input, at, id, folder, run, places);
@@ -526,10 +551,11 @@ const placesIn = (folder: string, file: string, places: readonly RulePlace[]) =>
 /**
  * An Edit in a run with places: one plain Edit (not every match) whose old_string is in the file once, as it is now,
  * inside one of the run's places there now, the innermost when one place is inside another, that stays inside it
- * (placeEdit). Then, in a Remember run, it is the owner's to approve, once (approvedOrProposed); a proposal is never
+ * (placeEdits). Then, in a Remember run, it is the owner's to approve, once (approvedOrProposed); a proposal is never
  * allowed when the run has suggested the same change before, whatever became of it (so a declined change, or a spent
  * approval, comes back as a refusal), or when the run has made MAX_SUGGESTIONS suggestions already. A change run's is
- * proposed, to be held with the others, unless the run holds one for that place already.
+ * proposed, to be held with the others, unless it can't be made with those the run holds for the file (one touching
+ * the same lines).
  */
 function ruleChange(input: Record<string, unknown>, file: string, id: string, folder: string, run: PolicyRun, places: readonly RulePlace[]): Decision {
   const { old_string: old, new_string: next } = input;
@@ -542,9 +568,14 @@ function ruleChange(input: Record<string, unknown>, file: string, id: string, fo
   const inside = there.filter(({ section }) => at !== -1 && at >= section.headingStart && at + was.length <= section.end);
   const found = inside.sort((a, b) => b.section.headingStart - a.section.headingStart)[0];
   if (!found) return refuse("framework", RULE_INSIDE);
-  if (placeEdit(text!, found.place, was, will) === null) return refuse("framework", RULE_PLACES[found.place].line ? LINES_INSIDE : RULE_INSIDE);
+  const edit = { place: found.place, was, will };
+  if (placeEdits(text!, [edit]) === null) return refuse("framework", RULE_PLACES[found.place].line ? LINES_INSIDE : RULE_INSIDE);
   const change = { file, place: found.place, old, new: next };
-  if (run.type === "change") return run.change?.edits.some(({ place }) => place === found.place) ? refuse("framework", ONE_PER_PLACE) : { verdict: "propose", change };
+  if (run.type === "change") {
+    // Judged with the edits the run holds for this file already: they are saved together, or not at all.
+    const held = (run.change?.edits ?? []).filter((one) => one.file === file).map((one) => ({ place: one.place, was: fold(one.old), will: fold(one.new) }));
+    return placeEdits(text!, [...held, edit]) === null ? refuse("framework", HELD_ALREADY) : { verdict: "propose", change };
+  }
   const decision = approvedOrProposed(change, id, run);
   if (decision.verdict !== "propose") return decision;
   const same = ({ change }: { change: ProfileChange }) => change.file === file && change.place === found.place && fold(change.old) === was && fold(change.new) === will;
@@ -553,37 +584,66 @@ function ruleChange(input: Record<string, unknown>, file: string, id: string, fo
   return decision;
 }
 
+/** One change to one place, as JobSleuth compares it: Claude's old_string and new_string, line endings folded. */
+export interface PlaceEdit {
+  place: RulePlace;
+  was: string;
+  will: string;
+}
+
 /**
- * A file's text (line endings folded) with one change made inside one place, both strings folded too; null when the
- * change wouldn't stay there. `was` must be found once in the whole text, inside the place as the text holds it. In a
- * section, the change may begin with its heading line only if `will` begins with the same line; otherwise neither may
- * hold a heading line. In a run of lines (`line`), every line the change touches, taken whole, must still be such a
- * line afterwards, none empty and none a heading. Either way a change ending a line keeps ending one, so nothing joins
- * what follows. The one rule of what a change to a place may be: the policy judges each Edit by it, and the save after
- * Approve makes each held edit with it (profileChange.ts).
+ * A file's text (line endings folded) with these changes made, each inside its place, and each change's whole lines
+ * before and after it; null when any change wouldn't stay in its place, or two touch the same line. Each `was` must be
+ * found once in the text as it is, inside its place, and every change is judged against that same text. In a section,
+ * a change may begin with its heading line only if `will` begins with the same line; otherwise neither may hold a
+ * heading line. In a place made of lines (`line`), every line a change touches, taken whole, must be one of the place's
+ * lines, and afterwards there must be as many lines, each still one of them under the same heading, none empty and none
+ * a heading: nothing is added, taken out or joined. Either way a change ending a line keeps ending one. The one rule of
+ * what a change to a place may be: the policy judges each Edit by it with those already held for the file, the run
+ * shows each held edit's lines from it, and the save after Approve makes the held edits with it (profileChange.ts).
  */
-export function placeEdit(text: string, place: RulePlace, was: string, will: string): string | null {
-  const section = findPlace(text, place);
-  const at = text.indexOf(was);
-  if (!section || was === "" || at === -1 || text.indexOf(was, at + 1) !== -1) return null;
-  const end = at + was.length;
-  if (at < section.headingStart || end > section.end || (was.endsWith("\n") && !will.endsWith("\n"))) return null;
-  const changed = text.slice(0, at) + will + text.slice(end);
-  const { line } = RULE_PLACES[place];
-  if (line) {
-    // The lines touched, whole: from the start of the first to the end of the last, as they read after the change.
+export function placeEdits(text: string, edits: PlaceEdit[]): { text: string; lines: { old: string; new: string }[] } | null {
+  const spans: { from: number; to: number; at: number; end: number; will: string }[] = [];
+  for (const { place, was, will } of edits) {
+    const section = findPlace(text, place);
+    const at = text.indexOf(was);
+    if (!section || was === "" || at === -1 || text.indexOf(was, at + 1) !== -1) return null;
+    const end = at + was.length;
+    if (at < section.headingStart || end > section.end || (was.endsWith("\n") && !will.endsWith("\n"))) return null;
+    // The lines it touches, whole: from the start of the first to the start of the line after the last.
     const from = text.lastIndexOf("\n", at - 1) + 1;
-    const after = was.endsWith("\n") ? end : text.indexOf("\n", end) === -1 ? text.length : text.indexOf("\n", end) + 1;
-    const lines = changed.slice(from, after + will.length - was.length).split("\n");
-    if (lines.at(-1) === "") lines.pop();
-    return lines.every((one) => one.trim() !== "" && line.test(one) && !HEADING_LINE.test(one)) ? changed : null;
+    const next = text.indexOf("\n", end);
+    const to = was.endsWith("\n") ? end : next === -1 ? text.length : next + 1;
+    const { line } = RULE_PLACES[place];
+    if (line) {
+      const all = sectionLines(text, findSection(text, RULE_PLACES[place].heading)!);
+      const touched = all.filter((one) => one.start >= from && one.start < to);
+      const after = (text.slice(from, at) + will + text.slice(end, to)).split("\n");
+      if (text.slice(from, to).endsWith("\n")) after.pop();
+      const fits =
+        touched.every(({ n }) => section.lines!.includes(n)) &&
+        after.length === touched.length &&
+        after.every((one, i) => one.trim() !== "" && !HEADING_LINE.test(one) && line(one, touched[i]!.under));
+      if (!fits) return null;
+    } else {
+      const { headingStart, bodyStart } = section;
+      // The heading line without its line ending, which may be where the change starts (as in an empty section).
+      const heading = text.slice(headingStart, bodyStart).replace(/\n$/, "");
+      const rest = (part: string) => (at < bodyStart ? part.slice(heading.length) : part);
+      const keepsHeading = at >= bodyStart || (at === headingStart && was.startsWith(heading) && will.startsWith(heading) && /^(\n|$)/.test(rest(will)));
+      if (!keepsHeading || HEADING_LINE.test(rest(was)) || HEADING_LINE.test(rest(will))) return null;
+    }
+    spans.push({ from, to, at, end, will });
   }
-  const { headingStart, bodyStart } = section;
-  // The heading line without its line ending, which may be where the change starts (as in an empty section).
-  const heading = text.slice(headingStart, bodyStart).replace(/\n$/, "");
-  const rest = (part: string) => (at < bodyStart ? part.slice(heading.length) : part);
-  const keepsHeading = at >= bodyStart || (at === headingStart && was.startsWith(heading) && will.startsWith(heading) && /^(\n|$)/.test(rest(will)));
-  return keepsHeading && !HEADING_LINE.test(rest(was)) && !HEADING_LINE.test(rest(will)) ? changed : null;
+  const order = [...spans].sort((a, b) => a.from - b.from);
+  if (order.some((span, i) => i > 0 && span.from < order[i - 1]!.to)) return null;
+  let changed = text;
+  for (const { at, end, will } of [...order].reverse()) changed = changed.slice(0, at) + will + changed.slice(end);
+  const lines = spans.map(({ from, to, at, end, will }) => ({
+    old: text.slice(from, to).replace(/\n$/, ""),
+    new: (text.slice(from, at) + will + text.slice(end, to)).replace(/\n$/, ""),
+  }));
+  return { text: changed, lines };
 }
 
 /**
@@ -679,30 +739,36 @@ export function readFolderFile(folder: string, file: string): { text: string; ve
 type Section = NonNullable<ReturnType<typeof findSection>>;
 
 /**
- * Where one of the RULE_PLACES is in its file's text, line endings folded: its section (findSection), or for a run of
- * lines (`line`), those lines in the section, in the same shape, with no heading of its own (headingStart and bodyStart
- * are where the lines start). Null when it isn't there, or is there twice.
+ * Where one of the RULE_PLACES is in its file's text, line endings folded: its section (findSection); or, for a place
+ * made of lines (`line`), the lines of that section it takes (`lines`, 1-based, in order), with the span from the
+ * first of them to the end of the last in the section's shape (headingStart and bodyStart where the first starts).
+ * Null when it isn't there, is there twice, or, for lines, takes none.
  */
-export function findPlace(text: string, place: RulePlace): Section | null {
+export function findPlace(text: string, place: RulePlace): (Section & { lines?: number[] }) | null {
   const { heading, line } = RULE_PLACES[place];
   const section = findSection(text, heading);
   if (!section || !line) return section;
+  const taken = sectionLines(text, section).filter(({ text: one, under }) => line(one, under) && !HEADING_LINE.test(one));
+  if (taken.length === 0) return null;
+  const [first, last] = [taken[0]!, taken.at(-1)!];
+  return { headingStart: first.start, bodyStart: first.start, end: last.end, firstLine: first.n, lastLine: last.n, lines: taken.map(({ n }) => n) };
+}
+
+/**
+ * Each line of a section's body: its 1-based number, its text, where it starts and where the next line starts, and the
+ * nearest heading above it inside the section (its text, trimmed, without a closing run of `#`), or null.
+ */
+function sectionLines(text: string, section: Section): { n: number; text: string; start: number; end: number; under: string | null }[] {
   const lines = text.slice(section.bodyStart, section.end).split("\n");
-  /** Each unbroken run of matching lines, as its first and last line's index in the section's body. */
-  const runs: [number, number][] = [];
-  lines.forEach((one, i) => {
-    if (!line.test(one) || HEADING_LINE.test(one)) return;
-    const last = runs.at(-1);
-    if (last && last[1] === i - 1) last[1] = i;
-    else runs.push([i, i]);
+  if (lines.at(-1) === "") lines.pop();
+  let start = section.bodyStart;
+  let under: string | null = null;
+  return lines.map((one, i) => {
+    const line = { n: section.firstLine + 1 + i, text: one, start, end: Math.min(text.length, start + one.length + 1), under };
+    start += one.length + 1;
+    if (headingLevel(one) > 0) under = one.trim().replace(/^#+\s*/, "").replace(/\s+#+$/, "");
+    return line;
   });
-  if (runs.length !== 1) return null;
-  const [first, last] = runs[0]!;
-  const offset = (i: number) => section.bodyStart + lines.slice(0, i).reduce((sum, one) => sum + one.length + 1, 0);
-  const start = offset(first);
-  const end = Math.min(text.length, offset(last + 1));
-  // The section's body starts on the line after its heading.
-  return { headingStart: start, bodyStart: start, end, firstLine: section.firstLine + 1 + first, lastLine: section.firstLine + 1 + last };
 }
 
 /**
@@ -710,7 +776,7 @@ export function findPlace(text: string, place: RulePlace): Section | null {
  * in it (findPlace); null when the file can't be read or the place isn't found. Read-only. The policy and the start of
  * a run with places both read through this.
  */
-export function readPlace(folder: string, place: RulePlace): { text: string; section: Section } | null {
+export function readPlace(folder: string, place: RulePlace): { text: string; section: NonNullable<ReturnType<typeof findPlace>> } | null {
   const read = readFolderFile(folder, RULE_PLACES[place].file);
   if ("problem" in read) return null;
   const section = findPlace(read.text, place);

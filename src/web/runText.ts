@@ -195,7 +195,8 @@ export const RULE_WORDS: Record<RulePlace, { ask: string; will: string; name: st
   locationFilter: { ask: "Change where Find jobs looks?", will: `${RUN_TYPES.scrape.name} will follow:`, name: "the Location Filter" },
   locationRules: { ask: "Change your location rules?", will: `${RUN_TYPES.rank.name} will follow:`, name: "your location rules" },
   dealBreakers: { ask: "Add a deal-breaker?", will: `${RUN_TYPES.rank.name} will rule out:`, name: "your deal-breakers" },
-  // Never a Remember run's place: only a My profile change run reaches it.
+  // Never a Remember run's places: only a My profile change run reaches these two.
+  flexibility: { ask: "Change your Flexibility line?", will: `${RUN_TYPES.rank.name} will follow:`, name: "the Flexibility line of your scoring rules" },
   candidateLocation: { ask: "Change the location lines of your main profile?", will: `${RUN_TYPES.rank.name} will follow:`, name: "the location lines of CLAUDE.md" },
 };
 

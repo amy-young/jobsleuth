@@ -375,7 +375,8 @@ function readWaited(saved: string | null): Waited | null {
 
 /**
  * A My profile change run's saved change set, when it has the shape saveRun gave it: its section, the request, each
- * held edit in one of that section's places and that place's file, an outcome and a problem. Otherwise null: not known.
+ * held edit in one of that section's places and that place's file, with its whole lines, the places not found, each a
+ * place of the section with its file, an outcome and a problem. Otherwise null: not known.
  */
 function readChangeSet(saved: string | null): ChangeSet | null {
   try {
@@ -383,10 +384,12 @@ function readChangeSet(saved: string | null): ChangeSet | null {
     if (!set || !isProfileSection(set.section) || typeof set.request !== "string" || !Array.isArray(set.edits)) return null;
     if (!(CHANGE_OUTCOMES as readonly unknown[]).includes(set.outcome) || (set.problem !== null && typeof set.problem !== "string")) return null;
     const places = PROFILE_SECTION_PLACES[set.section];
-    const fits = set.edits.every(
-      (edit: Record<string, unknown>) =>
-        places.includes(edit?.place as RulePlace) && edit.file === RULE_PLACES[edit.place as RulePlace].file && [edit.old, edit.new, edit.version].every((text) => typeof text === "string"),
-    );
+    const inPlace = (one: Record<string, unknown> | null) => places.includes(one?.place as RulePlace) && one!.file === RULE_PLACES[one!.place as RulePlace].file;
+    const lines = (one: unknown) => typeof (one as Record<string, unknown>)?.old === "string" && typeof (one as Record<string, unknown>)?.new === "string";
+    const fits =
+      Array.isArray(set.missing) &&
+      set.missing.every(inPlace) &&
+      set.edits.every((edit: Record<string, unknown>) => inPlace(edit) && [edit.old, edit.new, edit.version].every((text) => typeof text === "string") && lines(edit.lines));
     return fits ? (set as unknown as ChangeSet) : null;
   } catch {
     return null;

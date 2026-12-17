@@ -549,6 +549,9 @@ details.part .parttext,details.part .warnb{margin:0 0 16px 17px}
 .profile :is(.was,.now,.said){padding:10px 12px;border-radius:7px;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}
 .profile :is(.was,.said){background:var(--plain)}
 .profile .now{background:var(--good);color:var(--green)}
+/* The words a change takes out (.was del) and puts in (.now ins), marked inside the whole lines it touches. */
+.profile .was del{text-decoration:line-through;text-decoration-thickness:2px}
+.profile .now ins{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;font-weight:650}
 .profile .rev>.m{margin-top:12px}
 .profile .rev .secondary{min-height:44px}
 .profile .changestatus{margin-top:10px}

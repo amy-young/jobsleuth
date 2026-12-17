@@ -219,7 +219,7 @@ export interface Question {
  * the location lines of CLAUDE.md's Candidate Profile section. Where each is, is runPolicy.ts's RULE_PLACES; which run
  * may reach which, its REMEMBER_PLACES and PROFILE_SECTION_PLACES.
  */
-export const RULE_PLACE_KEYS = ["skip", "rolesAndPay", "locationFilter", "locationRules", "dealBreakers", "candidateLocation"] as const;
+export const RULE_PLACE_KEYS = ["skip", "rolesAndPay", "locationFilter", "locationRules", "dealBreakers", "flexibility", "candidateLocation"] as const;
 export type RulePlace = (typeof RULE_PLACE_KEYS)[number];
 export const isRulePlace = (value: unknown): value is RulePlace => typeof value === "string" && (RULE_PLACE_KEYS as readonly string[]).includes(value);
 
@@ -260,7 +260,8 @@ export type ChangeChoice = (typeof CHANGE_CHOICES)[number];
 
 /**
  * One Edit Claude made in a change run, held and never made: its place, JobSleuth's name for its file, Claude's
- * old_string and new_string exactly as given, and the version (readFolderRaw's) of the file it was judged against.
+ * old_string and new_string exactly as given, the version (readFolderRaw's) of the file it was judged against, and
+ * the whole lines it touches, from that file's text, as they are and as they would become (what the owner is shown).
  */
 export interface HeldEdit {
   place: RulePlace;
@@ -268,15 +269,18 @@ export interface HeldEdit {
   old: string;
   new: string;
   version: string;
+  lines: { old: string; new: string };
 }
 
 /**
- * A change run's change set: the section, the owner's request as sent (cleaned), the edits held in the order Claude
- * made them, what became of them, and, for `stale` and `notSaved`, why, in words fit to show.
+ * A change run's change set: the section, the owner's request as sent (cleaned), the section's places JobSleuth didn't
+ * find when the run started (missing, there twice, or with no lines of the place), so none of them changes, the edits
+ * held in the order Claude made them, what became of them, and, for `stale` and `notSaved`, why, in words fit to show.
  */
 export interface ChangeSet {
   section: ProfileSection;
   request: string;
+  missing: { place: RulePlace; file: string }[];
   edits: HeldEdit[];
   outcome: ChangeOutcome;
   problem: string | null;
