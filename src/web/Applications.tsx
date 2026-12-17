@@ -34,7 +34,7 @@ import { NoMatchNotice } from "./NoMatchNotice";
 import { type RunState, useRun } from "./RunContext";
 import { runButtonReason } from "./runText";
 
-// The applications screen: Another job, then the roles closing soon, all applications, the drafts, then the follow-ups. All applications
+// The applications screen: Start with a posting link, then the roles closing soon, all applications, the drafts, then the follow-ups. All applications
 // has a search box and a sort above one card per application, with its company, role, stage, reviewed fit, dates and links
 // that open its CV and cover letter (DocumentLinks). The search and sort are one AppFilters value owned by the screen
 // above (SnapshotScreen), so they outlive a visit to another screen; they do not filter the drafts or the follow-ups. A
@@ -158,7 +158,7 @@ export async function applyLink(link: string, start: RunState["start"]): Promise
 }
 
 /**
- * Another job: a pasted posting link and Review fit and draft, which starts that run with it (Enter in the box does the
+ * Start with a posting link: a pasted posting link and Review fit and draft, which starts that run with it (Enter in the box does the
  * same). The link is checked here first, as the server checks it again, and only an http or https link is sent; why one
  * isn't, or why the server refused it, shows beside the button. The button is off, with the one reason, while a run can't
  * start.
@@ -178,7 +178,7 @@ function ApplyToAnother() {
   };
   return (
     <section aria-labelledby="apply-heading">
-      <h2 id="apply-heading">Another job</h2>
+      <h2 id="apply-heading">Start with a posting link</h2>
       <form
         className="runbar"
         onSubmit={(e) => {

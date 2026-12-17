@@ -360,17 +360,17 @@ const withRuns = (answer: RunAnswer | null) =>
     ),
   );
 
-test("Another job comes first: a labelled posting link box and Review fit and draft, off with the one reason while a run can't start", () => {
+test("Start with a posting link comes first: a labelled posting link box and Review fit and draft, off with the one reason while a run can't start", () => {
   const on = withRuns({ unavailable: null, run: null });
   expect(on).toStartWith(
-    '<section aria-labelledby="apply-heading"><h2 id="apply-heading">Another job</h2><form class="runbar"><label class="focus"><span>Posting link</span><input type="text" inputMode="url" autoComplete="off" spellcheck="false" value=""/></label><button type="submit" class="primary">Review fit and draft</button></form></section>',
+    '<section aria-labelledby="apply-heading"><h2 id="apply-heading">Start with a posting link</h2><form class="runbar"><label class="focus"><span>Posting link</span><input type="text" inputMode="url" autoComplete="off" spellcheck="false" value=""/></label><button type="submit" class="primary">Review fit and draft</button></form></section>',
   );
   const off = withRuns({ unavailable: "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.", run: null });
   const id = off.match(/<button type="submit" class="primary" disabled="" aria-describedby="([^"]+)">Review fit and draft<\/button>/)![1];
   expect(off).toContain(`<span id="${id}">Set JOB_SEARCH_DIR to your AI Job Search folder to use this.</span>`);
 });
 
-test("Another job sends only a link postingLink takes, as the URL parser writes it, and shows why not, or the server's refusal", async () => {
+test("Start with a posting link sends only a link postingLink takes, as the URL parser writes it, and shows why not, or the server's refusal", async () => {
   const started: unknown[][] = [];
   const start: RunState["start"] = async (...args) => (started.push(args), null);
   expect(await applyLink("javascript:alert(1)", start)).toBe("Only http and https links can be used.");
