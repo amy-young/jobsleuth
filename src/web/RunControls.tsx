@@ -145,7 +145,8 @@ export function ScoreButton({ waiting, off, onScore }: { waiting: number | null;
 export function RunControls({ waiting }: { waiting: number | null }) {
   const { answer, start } = useRun();
   const [types, setTypes] = useState<JobType[]>([]);
-  const [choice, setChoice] = useState("top");
+  // No choice yet: chosenKey falls back to focusChoices' default, its first choice.
+  const [choice, setChoice] = useState("");
   const [typed, setTyped] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
