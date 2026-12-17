@@ -1,0 +1,155 @@
+import { localDate } from "../shared/localDate";
+import { type DocumentsRead, type FileProblem, type LocationChip, MAX_FILE_BYTES, type Profile, type ProfileFileRead, type ProfilePart, type UsedFor } from "../shared/profile";
+import type { Snapshot } from "../shared/snapshot";
+import { formatSnapshotDate } from "./formatSnapshotDate";
+import { money } from "./pay";
+
+// The words of My profile, the one place they are written: its cards, its detail sections and every sentence it says
+// about the files. Everything else on the screen is the files' own text, shown as written.
+
+export type CardKey = "pay" | "location" | "careerAreas" | "exclusions" | "profile" | "skills" | "sources";
+/** The detail sections, one at a time. Skills is a part of the profile, so it opens the profile's section. */
+export type SectionKey = Exclude<CardKey, "skills">;
+
+/** The cards, in order: their title, what they affect, the words of the button that opens them and the section it opens. */
+export const PROFILE_CARDS: { key: CardKey; title: string; affects: string; open: string; section: SectionKey }[] = [
+  { key: "pay", title: "Pay", affects: "pay labels, Top matches and scores", open: "View pay", section: "pay" },
+  { key: "location", title: "Location and work style", affects: "searches and scores", open: "Review location rules", section: "location" },
+  { key: "careerAreas", title: "Career areas", affects: "searches", open: "Review career areas", section: "careerAreas" },
+  { key: "exclusions", title: "Search exclusions", affects: "searches and scores", open: "View exclusions", section: "exclusions" },
+  { key: "profile", title: "Professional profile", affects: "scores and applications", open: "View profile", section: "profile" },
+  { key: "skills", title: "Skills", affects: "scores and applications", open: "View skills", section: "profile" },
+  { key: "sources", title: "Resume and sources", affects: "what Claude knows about you", open: "View sources", section: "sources" },
+];
+
+/** The cards on the landing, under its two headings. */
+export const CARD_GROUPS: { title: string; cards: CardKey[] }[] = [
+  { title: "Job search preferences", cards: ["pay", "location", "careerAreas", "exclusions"] },
+  { title: "Professional information", cards: ["profile", "skills", "sources"] },
+];
+
+export const card = (key: CardKey) => PROFILE_CARDS.find((c) => c.key === key)!;
+
+/** The detail sections, in the order of their tabs; each shows its card's title and what it affects. */
+export const DETAIL_SECTIONS: SectionKey[] = ["pay", "location", "careerAreas", "exclusions", "profile", "sources"];
+
+/** Why a file, a section or documents/ isn't shown. */
+export function problemText(problem: FileProblem | "noSection" | "notPay", file: string, heading = ""): string {
+  switch (problem) {
+    case "missing":
+      return `${file} isn't in your job-search folder.`;
+    case "notReadable":
+      return `JobSleuth couldn't read ${file} as a regular file in your job-search folder.`;
+    case "tooLarge":
+      return `${file} is larger than JobSleuth reads (${MAX_FILE_BYTES / 1024} KB).`;
+    case "noSection":
+      return `${file} has no ${heading} section (or has it more than once).`;
+    case "notPay":
+      return `${file} doesn't hold whole-thousand floor, target and optimum going from lowest to highest.`;
+  }
+}
+
+export const TEMPLATE_NOTE = "Still holds setup's template text, such as [YOUR_CITY]. Run setup to fill it in.";
+export const NONE_LISTED = "None listed";
+export const NO_PARTS = "This file has no sections.";
+export const AREAS_NOTE = "Find jobs searches all of them unless you pick one.";
+/** documents/ as the page names it. */
+export const DOCUMENTS_NAME = "documents/";
+
+/** A location line's chip: its words and the `.pill` tone it shows in. */
+export const CHIP_WORDS: Record<LocationChip, { text: string; tone: "good" | "plain" | "warn" }> = {
+  fits: { text: "Fits", tone: "good" },
+  depends: { text: "Depends", tone: "plain" },
+  ruledOut: { text: "Ruled out", tone: "warn" },
+};
+
+export const USED_FOR_WORDS: Record<UsedFor, string> = {
+  scoresAndApplications: "Used for scores and applications",
+  applicationsOnly: "Used for applications only",
+};
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const andMore = (n: number) => (n > 0 ? `and ${n} more` : null);
+
+/** The part of the profile the Skills card shows and opens: the first whose heading says skills. */
+export function skillsPart(files: ProfileFileRead[]): ProfilePart | null {
+  return files.flatMap(({ parts }) => parts).find(({ heading }) => /skills/i.test(heading)) ?? null;
+}
+
+/** When a document last changed, as a local day: "Nov 9, 2026". */
+export const changedText = (modified: string) => `changed ${formatSnapshotDate(localDate(new Date(modified)))}`;
+
+/** What a card says: a big first line when it has one, then its lines as written, then a muted line; or its problem. */
+export interface CardSummary {
+  problem: string | null;
+  template: boolean;
+  big: string | null;
+  lines: string[];
+  muted: string | null;
+}
+
+const summary = (more: Partial<CardSummary>): CardSummary => ({ problem: null, template: false, big: null, lines: [], muted: null, ...more });
+
+export function cardSummary(key: CardKey, profile: Profile, targets: Snapshot["targets"]): CardSummary {
+  switch (key) {
+    case "pay": {
+      const { pay } = profile;
+      if (pay.problem || pay.floor === null || pay.target === null || pay.optimum === null) return summary({ problem: problemText(pay.problem ?? "notPay", pay.file) });
+      return summary({ big: money(pay.target, targets), lines: ["Target base salary, a year"], muted: `Minimum ${money(pay.floor, targets)} · Ideal ${money(pay.optimum, targets)}` });
+    }
+    case "location": {
+      const { location } = profile;
+      if (location.problem) return summary({ problem: problemText(location.problem, location.file, location.heading) });
+      if (location.lines.length === 0) return summary({ lines: [NONE_LISTED] });
+      return summary({ template: location.template, lines: location.lines.slice(0, 2).map(({ text }) => text), muted: andMore(location.lines.length - 2) });
+    }
+    case "careerAreas": {
+      const { careerAreas: areas } = profile;
+      if (areas.problem) return summary({ problem: problemText(areas.problem, areas.file, "Query Categories") });
+      return summary({ template: areas.template, big: count(areas.names.length, "career area", "career areas"), lines: areas.names.slice(0, 2), muted: andMore(areas.names.length - 2) });
+    }
+    case "exclusions": {
+      const { skip, rolesAndPay } = profile;
+      const problem = [skip, rolesAndPay].find((read) => read.problem);
+      if (problem?.problem) return summary({ problem: problemText(problem.problem, problem.file, problem.heading) });
+      return summary({
+        template: skip.template || rolesAndPay.template,
+        big: count(skip.lines.length, "company", "companies"),
+        lines: skip.lines.slice(0, 1).map(({ text }) => text),
+        muted: rolesAndPay.lines.length ? count(rolesAndPay.lines.length, "role or pay rule", "role or pay rules") : "No role or pay rules",
+      });
+    }
+    case "profile": {
+      const headings = profile.profile.flatMap(({ parts }) => parts.map(({ heading }) => heading));
+      return summary({
+        template: profile.profile.some(({ parts }) => parts.some(({ template }) => template)),
+        lines: headings.length ? [headings.join(", ")] : [],
+        problem: profileProblems(profile.profile),
+      });
+    }
+    case "skills": {
+      const part = skillsPart(profile.profile);
+      if (!part) return summary({ problem: profileProblems(profile.profile), lines: ["Your profile has no Skills section."] });
+      const groups = part.text
+        .split("\n")
+        .flatMap((line) => /^ {0,3}#{3,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(line)?.[1] ?? []);
+      const first = part.text.split("\n").find((line) => line.trim() !== "")?.trim() ?? NONE_LISTED;
+      return summary({ template: part.template, lines: [groups.length ? groups.join(", ") : first] });
+    }
+    case "sources":
+      return documentsSummary(profile.documents);
+  }
+}
+
+/** Why any of the profile files can't be shown, or null. */
+function profileProblems(files: ProfileFileRead[]): string | null {
+  const problems = files.flatMap(({ problem, file }) => (problem ? [problemText(problem, file)] : []));
+  return problems.length ? problems.join(" ") : null;
+}
+
+function documentsSummary(documents: DocumentsRead): CardSummary {
+  if (documents.problem) return summary({ problem: problemText(documents.problem, DOCUMENTS_NAME) });
+  const total = documents.files.length + documents.more;
+  const newest = [...documents.files].sort((a, b) => (a.modified < b.modified ? 1 : a.modified > b.modified ? -1 : 0)).slice(0, 2);
+  return summary({ big: count(total, "file", "files"), lines: newest.map(({ name, modified }) => `${name} · ${changedText(modified)}`) });
+}

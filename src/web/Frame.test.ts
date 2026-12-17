@@ -116,6 +116,7 @@ test("the sidebar's nav lists every screen and marks the current one, which the 
     { name: "Research", current: false },
     { name: "Reports", current: false },
     { name: "Activity", current: false },
+    { name: "My profile", current: false },
   ]);
   expect(jobs).toContain("<h1>Job matches</h1>");
   expect(jobs).not.toContain('aria-current="false"');
@@ -131,6 +132,7 @@ test("the sidebar's nav lists every screen and marks the current one, which the 
     { name: "Research", current: false },
     { name: "Reports", current: false },
     { name: "Activity", current: false },
+    { name: "My profile", current: false },
   ]);
   expect(apps).toContain("<h1>Applications</h1>");
   expect(header(apps)).toContain(demoPill);

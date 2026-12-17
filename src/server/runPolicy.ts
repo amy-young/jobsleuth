@@ -27,12 +27,12 @@ export type Covers =
 export const TRACKER = "job_search_tracker.csv";
 /** The owner's job types, in order of priority, which /job-scraper searches (jobTypes.ts reads them). */
 export const SEARCH_QUERIES = ".claude/skills/job-scraper/search-queries.md";
+export const CANDIDATE_PROFILE = ".claude/skills/job-application-assistant/01-candidate-profile.md";
+export const BEHAVIORAL_PROFILE = ".claude/skills/job-application-assistant/02-behavioral-profile.md";
 /**
  * Not code, so not never: changed only by an Edit the owner approved, in an Apply run (`profileChange`). They sit
  * inside the framework's folder, and are checked before it.
  */
-export const CANDIDATE_PROFILE = ".claude/skills/job-application-assistant/01-candidate-profile.md";
-export const BEHAVIORAL_PROFILE = ".claude/skills/job-application-assistant/02-behavioral-profile.md";
 export const PROFILE_FILES = [
   CANDIDATE_PROFILE,
   BEHAVIORAL_PROFILE,
