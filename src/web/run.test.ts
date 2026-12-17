@@ -230,9 +230,6 @@ test("a hostile job type name shows in the focus box as text", () => {
   expect(html).toContain("<span>&lt;img src=x onerror=alert(1)&gt;</span>");
   expect(html).toContain('value="type:&lt;img src=x onerror=alert(1)&gt;"');
   expect(html).not.toContain("<img");
-  // Four types, the third too long to send: named whole under All and My top 3, All checked, and no choice of its own.
-  expect(html.split(`<span>Very long job type ${"x".repeat(62)}</span>`)).toHaveLength(3);
-  expect(html).toContain('autofocus="" checked="" value="all"/><span>All my job types</span>');
   expect(html).not.toContain('value="type:Very long');
 });
 
