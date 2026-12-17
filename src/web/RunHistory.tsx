@@ -2,7 +2,7 @@ import { type RefObject, useCallback, useEffect, useId, useRef, useState } from 
 import { isGoing, type PastRun, type Run } from "../shared/run";
 import type { HiddenJob } from "../shared/hidden";
 import type { PostingCheck } from "../shared/postingCheck";
-import { type Job, type PostingFinding, type Snapshot, waitingToScore } from "../shared/snapshot";
+import type { Job, PostingFinding, Snapshot } from "../shared/snapshot";
 import { CheckNow, usePostingCheck } from "./PostingCheck";
 import { MatchCards, type Opener } from "./MatchCards";
 import { rankJobs } from "./rankJobs";
@@ -62,7 +62,6 @@ const NO_CHECK: CheckState = { check: null, reason: null, problem: null, start: 
 // Everything saved from a run is React text; nothing is parsed as HTML.
 export function RunHistoryView({ runs, problem, snapshot, hidden, live = null, checks = NO_CHECK, onOpen = () => {} }: History & Shown & Acts & { live?: Run | null }) {
   const rows: (PastRun | Run)[] = live ? [live, ...(runs ?? [])] : (runs ?? []);
-  const applications = snapshot?.applications ?? [];
   const jobs = snapshot?.jobs ?? [];
   return (
     <section className="history">
@@ -87,8 +86,7 @@ export function RunHistoryView({ runs, problem, snapshot, hidden, live = null, c
                   run={run as PastRun}
                   about={about}
                   jobs={jobs}
-                  step={nextStep(run as PastRun, jobs, applications)}
-                  waiting={snapshot && waitingToScore(snapshot)}
+                  step={nextStep(run as PastRun, snapshot)}
                   checks={checks}
                   onOpen={onOpen}
                 />
@@ -125,7 +123,6 @@ function PastRunRow({
   about,
   jobs,
   step,
-  waiting,
   checks,
   onOpen,
 }: {
@@ -134,8 +131,6 @@ function PastRunRow({
   /** The snapshot's visible jobs. */
   jobs: readonly Job[];
   step: NextStep;
-  /** How many jobs wait to be scored (waitingToScore), or null without a snapshot. */
-  waiting: number | null;
   checks: CheckState;
   onOpen: (job: Job, from: HTMLElement) => void;
 }) {
@@ -160,7 +155,7 @@ function PastRunRow({
           </a>
         )}
         {step?.kind === "checkNow" && <RowCheck jobs={step.jobs} checks={checks} toggleRef={toggleRef} />}
-        {step?.kind === "score" && <RowScore waiting={waiting} />}
+        {step?.kind === "score" && <RowScore waiting={step.waiting} />}
       </div>
       <div className="rowdetails" id={detailsId} hidden={!open}>
         <RunPosting run={run} />
@@ -246,7 +241,7 @@ function RowCheck({ jobs, checks, toggleRef }: { jobs: readonly Job[]; checks: C
 }
 
 /** Score jobs on a row, as in the header (ScoreButton): off, with the reason beside it, while a run can't start; a refusal shows beside it. */
-function RowScore({ waiting }: { waiting: number | null }) {
+function RowScore({ waiting }: { waiting: number }) {
   const { answer, start } = useRun();
   const [refusal, setRefusal] = useState<string | null>(null);
   const reasonId = useId();

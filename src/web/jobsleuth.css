@@ -398,7 +398,7 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .remembered .rulelines{list-style:circle}
 .remembered>ul>li{margin:4px 0}
 /* Activity (#runs): a muted line, then each local day's h2 over an ordered list of one .box per run. A row (.rowhead,
-   wrapping) is one button (.rowtoggle) holding a chevron and three lines: the run's name in bold and what it was about
+   wrapping) is one button (.rowtoggle) holding a chevron, in a square box so it stays inside the focus ring when turned, and three lines: the run's name in bold and what it was about
    muted, its chip (.pill, in the green, amber or grey pair, or the tint pair for a run going on) and a few words, then
    when in muted text; beside it, at most one .secondary button, which goes under the text at 480 px. Its details
    (.rowdetails) open under a line at the row's full width. Nothing here scrolls up or down inside itself; the column is
@@ -411,7 +411,7 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .rowtoggle,.rowtext{flex:1 1 280px;min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;row-gap:4px;padding:2px 0;text-align:left}
 .rowtext{grid-template-columns:minmax(0,1fr)}
 .rowtoggle>span:not(.chev){grid-column:2}
-.rowtoggle .chev{grid-row:1/4;align-self:start;width:1ch;text-align:center;color:var(--muted);font-size:20px;line-height:1.2}
+.rowtoggle .chev{grid-row:1/4;align-self:start;width:1.2em;height:1.2em;overflow:hidden;text-align:center;color:var(--muted);font-size:20px;line-height:1.2}
 .rowtoggle[aria-expanded=true] .chev{transform:rotate(90deg)}
 @media(prefers-reduced-motion:no-preference){.rowtoggle .chev{transition:transform .15s}}
 .rowname .focus{color:var(--muted)}
@@ -429,6 +429,7 @@ ul.metrics,ol.bars{list-style:none;padding:0}
    (.scoredjobs), each an underlined accent text button that opens its details. */
 a.secondary{display:inline-block;text-decoration:none}
 .rowcheck{flex:0 1 auto;min-width:0}
+.rowcheck>.checknow{margin:0}
 .rowcheck [role=status] p,.rowcheck>[role=alert]{margin:6px 0 0}
 .scoredjobs{margin:12px 0 0}
 .scoredjobs h3{margin:0 0 6px;font-size:15px}

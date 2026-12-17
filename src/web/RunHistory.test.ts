@@ -79,7 +79,7 @@ test("each row is one closed button, named by the run, what it was about, how it
   expect(button).toContain('<span class="chev" aria-hidden="true">›</span>');
   expect(button).toContain('<span class="rowname"><strong>Find jobs</strong><span class="focus"> “product manager”</span></span>');
   expect(button).toContain('<span class="rowresult"><span class="pill warn">Failed</span></span>');
-  expect(button).toContain('<span class="rowtime">11:00 PM · 3 min</span>');
+  expect(button).toContain('<span class="rowtime">11:00 PM · 3 min 5 s</span>');
   expect(toggle(stopped!)).toContain('<span class="pill plain">Stopped</span>');
   expect(failed).toContain('<p class="problem">It broke.</p>');
   // No report and no steps JobSleuth doesn't allow: neither section shows.
@@ -95,11 +95,11 @@ test("a run's details show JobSleuth's own record first, then Claude's report as
     past({ id: "d", type: "apply", focus: "https://jobs.example.com/a", documents: { cv: "cv/a.pdf", coverLetter: null }, summary: "## Job Ranking\n\n**Top pick:** Acme Robotics\n\n| Role | Score |\n| --- | --- |\n| PM | 90 |", refused: [{ what: "curl https://x.example", reason: "never" }, { what: "rm x", reason: "denied" }] }),
   ]);
   const [row] = rows(html);
-  const order = ['<p class="posting">', '<div class="draftresult">', `aria-label="${REPORT_HEADING.replace("'", "&#x27;")}: Review fit and draft, 11:00 PM · 3 min"`, '<details class="technical"><summary>Technical details</summary>'];
+  const order = ['<p class="posting">', '<div class="draftresult">', `aria-label="${REPORT_HEADING.replace("'", "&#x27;")}: Review fit and draft, 11:00 PM · 3 min 5 s"`, '<details class="technical"><summary>Technical details</summary>'];
   const at = order.map((part) => row!.indexOf(part));
   expect(at.every((i) => i > row!.indexOf('class="rowdetails"'))).toBe(true);
   expect([...at].sort((x, y) => x - y)).toEqual(at);
-  expect(row).toContain(`<div class="summary" role="region" aria-label="Claude&#x27;s report: Review fit and draft, 11:00 PM · 3 min"><h3 class="reporthead">Claude&#x27;s report</h3><h3>Job Ranking</h3>`);
+  expect(row).toContain(`<div class="summary" role="region" aria-label="Claude&#x27;s report: Review fit and draft, 11:00 PM · 3 min 5 s"><h3 class="reporthead">Claude&#x27;s report</h3><h3>Job Ranking</h3>`);
   for (const part of ["<strong>Top pick:</strong>", "<table>", '<th scope="col">Role</th>', "<td>90</td>"]) expect(row).toContain(part);
   for (const raw of ["##", "**", "|"]) expect(html).not.toContain(raw);
   // The report no longer scrolls, so it isn't a tab stop; its table's own wrapper is.
@@ -119,7 +119,7 @@ test("an Apply run that drafted is Draft ready, not submitted, with its document
   const [matched] = rows(view([drafted], null, demo));
   expect(toggle(matched!)).toContain(`<span class="rowresult"><span class="pill good">Draft ready</span> ${NOT_SUBMITTED_SHORT}</span>`);
   // Beside the row's button, never inside it, and named by its application and its run.
-  const review = `<button type="button" class="secondary" aria-label="${escape(reviewDraftLabel(draft, "Review fit and draft, 11:00 PM · 3 min"))}">Review draft</button>`;
+  const review = `<button type="button" class="secondary" aria-label="${escape(reviewDraftLabel(draft, "Review fit and draft, 11:00 PM · 3 min 5 s"))}">Review draft</button>`;
   expect(matched).toContain(`</button>${review}</div><div class="rowdetails"`);
   expect(toggle(matched!)).not.toContain("Review draft");
   expect(matched).toContain(renderToStaticMarkup(createElement(DraftResult, { run: { id: "d", documents } })));
@@ -235,7 +235,7 @@ describe("what a Score jobs or Find jobs run did", () => {
     const html = view([past({ changes: scored([ids[3]!, ids[0]!, "jgone"], { ruledOut: 2 }) })], null, demo);
     const row = at(html);
     expect(toggle(row)).toContain('<span class="rowresult"><span class="pill good">3 scored</span> 2 ruled out by your rules</span>');
-    expect(row).toContain(`</button><a class="secondary" href="${runJobsHref("r1")}" aria-label="See the 3 jobs: Score jobs, 11:00 PM · 3 min">See the 3 jobs</a></div>`);
+    expect(row).toContain(`</button><a class="secondary" href="${runJobsHref("r1")}" aria-label="See the 3 jobs: Score jobs, 11:00 PM · 3 min 5 s">See the 3 jobs</a></div>`);
     const [first, second] = [demo.jobs[0]!, demo.jobs[3]!];
     const item = (job: Job) => `<li><button type="button" class="clear" aria-haspopup="dialog">${escape(scoredJobText(job))}</button></li>`;
     expect(html).toContain(`<section class="scoredjobs"><h3>${SCORED_HEADING}</h3><ol>${item(first)}${item(second)}</ol><p>1 of them isn&#x27;t in your job matches now.</p></section>`);
@@ -266,7 +266,7 @@ describe("what a Score jobs or Find jobs run did", () => {
     expect(row).toMatch(/<\/button><div class="rowcheck"><p class="checknow"><button type="button" class="secondary">Check them now<\/button><\/p><div id="[^"]+" role="status"><\/div><\/div><\/div>/);
     expect(row).not.toContain("See the");
     // The row's Check them now is given every visible job that needs it, not only this run's (nextStep's jobs).
-    const step = nextStep(run, checks.jobs, checks.applications);
+    const step = nextStep(run, checks);
     expect(step?.kind === "checkNow" && step.jobs.map(({ id }) => id)).toEqual(unchecked);
     // Off while a run goes, with the reason; while a check goes, the status line says how far it is.
     const off = at(createElementView([run], checks, { check: null, reason: "Score jobs is running.", problem: null, start: () => {} }));
@@ -281,10 +281,14 @@ describe("what a Score jobs or Find jobs run did", () => {
     expect(at(view([run], null, done))).toContain("See the 2 jobs");
   });
 
-  test("a Find jobs run that found jobs offers Score jobs, as in the header; one that found none, or a Score jobs run that scored none, offers nothing", () => {
+  test("a Find jobs run that found jobs offers Score jobs, as in the header, while jobs wait to be scored; one that found none, or a Score jobs run that scored none, offers nothing", () => {
     const findRun = past({ type: "scrape", changes: { kind: "found", count: 28 } });
     const found = at(view([findRun], null, demo));
-    expect(toggle(found)).toContain('<span class="rowresult"><span class="pill good">28 to score</span> New jobs waiting to be scored</span>');
+    expect(toggle(found)).toContain('<span class="rowresult"><span class="pill good">28 new jobs</span></span>');
+    // Once nothing waits to be scored, the row keeps its chip and offers nothing.
+    const scoredSince = at(view([findRun], null, { ...demo, ranking: { ...demo.ranking, new: 0, unreachable: 0 } }));
+    expect(toggle(scoredSince)).toContain('<span class="pill good">28 new jobs</span>');
+    expect(scoredSince.match(/<button|<a /g)).toHaveLength(1);
     // With no run going, it is on; while one goes, it is off with the reason, as in the header.
     const inPage = (answer: RunAnswer) =>
       at(renderToStaticMarkup(createElement(RunContext.Provider, { value: { ...useRunDefault, answer } }, createElement(RunHistoryView, { runs: [findRun], problem: null, snapshot: demo }))));
@@ -336,7 +340,7 @@ describe("what a Score jobs or Find jobs run did", () => {
       const [run] = await fetchHistory(async (url: string) => app.request(url, { headers: { Origin: "http://localhost" } }));
       expect(run!.changes).toEqual({ kind: "scored", jobs: [ids[0]!, ids[1]!, ids[3]!], ruledOut: 0, nothingWaiting: false });
       expect(runOutcome(run!, demo.jobs)).toEqual({ chip: "3 scored", tone: "good", words: null });
-      expect(nextStep(run!, demo.jobs, demo.applications)).toEqual({ kind: "seeJobs", count: 3 });
+      expect(nextStep(run!, demo)).toEqual({ kind: "seeJobs", count: 3 });
       const html = view([run!], null, demo);
       expect(at(html)).toContain(`href="${runJobsHref(run!.id)}"`);
       expect([...html.matchAll(/class="clear" aria-haspopup="dialog">(\d+) · /g)].map((m) => Number(m[1]))).toEqual([84, 78, 69]);

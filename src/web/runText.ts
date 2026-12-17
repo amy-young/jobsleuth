@@ -29,7 +29,7 @@ import {
 } from "../shared/run";
 import type { HiddenJob } from "../shared/hidden";
 import { postingLink, safeLink } from "../shared/safeLink";
-import { type Application, type Job, type Snapshot, uncheckedJobs } from "../shared/snapshot";
+import { type Application, type Job, type Snapshot, uncheckedJobs, waitingToScore } from "../shared/snapshot";
 import { draftToReview } from "./applicationText";
 import { hiddenName } from "./hiddenText";
 import { uncheckedHeading } from "./uncheckedText";
@@ -52,7 +52,7 @@ export const runName = (run: Pick<Run, "type">) => RUN_TYPES[run.type].name;
  * whose posting is the run's, else from the application whose source is, else "· <site>" (the posting's host without
  * "www."), so a pasted link shows its site until the export brings the job in. For Remember, "· <company> — <title>" of
  * the job it is about, hidden or put back, by its id (none once the snapshot no longer has it). For Find jobs' focus
- * ALL_JOB_TYPES, ALL_TYPES_TITLE unquoted, however the run was started; for any other focus, the focus in quotes; null
+ * ALL_JOB_TYPES, "· " and ALL_TYPES_TITLE unquoted, as the other runs' titles read, however the run was started; for any other focus, the focus in quotes; null
  * for none. Links are compared as postingLink writes them, as the server did when it made the focus. Every part is
  * shown as text.
  */
@@ -63,7 +63,7 @@ export function runAbout(run: Pick<Run, "type" | "focus">, snapshot: Snapshot | 
     const job = snapshot?.jobs.find(({ id }) => id === focus) ?? hidden.find(({ job }) => job.id === focus)?.job;
     return job ? `· ${hiddenName(job)}` : null;
   }
-  if (run.type !== "apply") return focus === ALL_JOB_TYPES ? ALL_TYPES_TITLE : `“${focus}”`;
+  if (run.type !== "apply") return focus === ALL_JOB_TYPES ? `· ${ALL_TYPES_TITLE}` : `“${focus}”`;
   const isRun = (url: string | null) => {
     const link = postingLink(url);
     return "url" in link && link.url === focus;
@@ -471,13 +471,14 @@ export function runOutcome(run: PastRun | Run, jobs: readonly Job[] = []): { chi
   }
   const count = counted(run, jobs);
   if (count?.kind === "found") {
-    return count.count > 0 ? { chip: `${count.count} to score`, tone: "good", words: "New jobs waiting to be scored" } : { chip: NO_NEW_JOBS, tone: "plain", words: null };
+    return count.count > 0 ? { chip: `${count.count} new ${count.count === 1 ? "job" : "jobs"}`, tone: "good", words: null } : { chip: NO_NEW_JOBS, tone: "plain", words: null };
   }
   if (count?.kind === "scored") {
     const n = count.jobs.length;
     if (n === 0) return { chip: NO_NEW_JOBS, tone: "plain", words: count.nothingWaiting ? "Nothing was waiting to be scored" : null };
-    if (count.missed > 0) return { chip: `${count.missed} ${count.missed === 1 ? "check" : "checks"} missed`, tone: "warn", words: `${n} scored` };
-    return { chip: `${n} scored`, tone: "good", words: count.ruledOut > 0 ? `${count.ruledOut} ruled out by your rules` : null };
+    const ruledOut = count.ruledOut > 0 ? `${count.ruledOut} ruled out by your rules` : null;
+    if (count.missed > 0) return { chip: `${count.missed} ${count.missed === 1 ? "check" : "checks"} missed`, tone: "warn", words: [`${n} scored`, ruledOut].filter(Boolean).join(", ") };
+    return { chip: `${n} scored`, tone: "good", words: ruledOut };
   }
   return { chip: statusText(run), tone: "good", words: null };
 }
@@ -488,16 +489,19 @@ const NO_NEW_JOBS = "No new jobs";
  * An Activity row's one next step, beside its button: Review draft for a draft that is one of the snapshot's
  * applications (draftToReview); Check them now while jobs a Score jobs run scored still need the hidden-text check,
  * checking every visible job that needs it (uncheckedJobs over `jobs`), not only the run's, as on Job matches;
- * else See the N jobs it scored; Score jobs after a Find jobs run that found jobs to score; or none. The one place
- * that decides, from runOutcome's count.
+ * else See the N jobs it scored; Score jobs after a Find jobs run that found jobs, while jobs wait to be scored now
+ * (waitingToScore, which the button's words count); or none. The one place that decides, from runOutcome's count and
+ * the snapshot on screen.
  */
-export type NextStep = { kind: "review"; app: Application } | { kind: "checkNow"; jobs: Job[] } | { kind: "seeJobs"; count: number } | { kind: "score" } | null;
+export type NextStep = { kind: "review"; app: Application } | { kind: "checkNow"; jobs: Job[] } | { kind: "seeJobs"; count: number } | { kind: "score"; waiting: number } | null;
 
-export function nextStep(run: PastRun, jobs: readonly Job[], applications: readonly Application[]): NextStep {
-  const app = draftToReview(run, applications);
+export function nextStep(run: PastRun, snapshot: Pick<Snapshot, "jobs" | "applications" | "ranking"> | null): NextStep {
+  const jobs = snapshot?.jobs ?? [];
+  const app = draftToReview(run, snapshot?.applications ?? []);
   if (app) return { kind: "review", app };
   const count = counted(run, jobs);
-  if (count?.kind === "found") return count.count > 0 ? { kind: "score" } : null;
+  const waiting = snapshot ? waitingToScore(snapshot) : 0;
+  if (count?.kind === "found") return count.count > 0 && waiting > 0 ? { kind: "score", waiting } : null;
   if (!count || count.jobs.length === 0) return null;
   return count.missed > 0 ? { kind: "checkNow", jobs: uncheckedJobs(jobs) } : { kind: "seeJobs", count: count.jobs.length };
 }
@@ -530,12 +534,12 @@ export const ALL_JOBS = "Show all jobs";
 /** A run's day, in local time, with the full date and year: "Wednesday, October 14, 2026". Built per call, so a test that sets the zone sees it. */
 export const runDay = (iso: string) => new Intl.DateTimeFormat("en-US", { dateStyle: "full" }).format(new Date(iso));
 
-/** A length of time, for an Activity row: "42 s", "14 min", "7 h 41 min", "7 h". */
+/** A length of time, for an Activity row: "26 s", "3 min 27 s", "3 min", "7 h 41 min", "7 h". Seconds only under an hour. */
 export function durationText(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000));
   const minutes = Math.floor(seconds / 60);
   if (seconds < 60) return `${seconds} s`;
-  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 60) return seconds % 60 === 0 ? `${minutes} min` : `${minutes} min ${seconds % 60} s`;
   return minutes % 60 === 0 ? `${Math.floor(minutes / 60)} h` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
 

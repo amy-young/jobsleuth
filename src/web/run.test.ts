@@ -441,7 +441,7 @@ test("an Activity row's time is its local start and how long it took; an interru
   process.env.TZ = "Pacific/Auckland";
   try {
     const ended = (seconds: number, waited: number | null, asked = false) => ({ status: "finished" as const, startedAt: START, endedAt: at(seconds).toISOString(), waited, asked });
-    expect(runTimeText(ended(207, 0))).toBe("11:00 PM · 3 min");
+    expect(runTimeText(ended(207, 0))).toBe("11:00 PM · 3 min 27 s");
     expect(runTimeText({ status: "interrupted", startedAt: START, endedAt: null })).toBe("11:00 PM");
     expect(runTimeText(run())).toBe("Started 11:00 PM");
     // Working time, then the waiting time apart, however many waits it was made of.
@@ -461,7 +461,7 @@ test("an Activity row's time is its local start and how long it took; an interru
 
 test("the time reads in seconds, minutes and hours, and never below zero", () => {
   expect([-5, 0, 59, 60, 3599, 3720].map((s) => elapsedText(run(), at(s)))).toEqual(["0s", "0s", "59s", "1m 00s", "59m 59s", "1h 02m"]);
-  expect([-5, 0, 42, 60, 3599, 3600, 3720].map((s) => durationText(s * 1000))).toEqual(["0 s", "0 s", "42 s", "1 min", "59 min", "1 h", "1 h 2 min"]);
+  expect([-5, 0, 42, 60, 3599, 3600, 3720].map((s) => durationText(s * 1000))).toEqual(["0 s", "0 s", "42 s", "1 min", "59 min 59 s", "1 h", "1 h 2 min"]);
 });
 
 describe("what a Score jobs or Find jobs run did, by JobSleuth's own count", () => {
@@ -471,7 +471,7 @@ describe("what a Score jobs or Find jobs run did, by JobSleuth's own count", () 
   });
   const scored = (jobs: string[], more: { ruledOut?: number; nothingWaiting?: boolean } = {}) => ({ kind: "scored" as const, jobs, ruledOut: 0, nothingWaiting: false, ...more });
   const checked = (check: "clean" | "not_run", ...ids: string[]) => demo.jobs.map((job) => (ids.includes(job.id) ? { ...job, postingCheck: check } : job));
-  const both = (run: PastRun, jobs = demo.jobs) => ({ outcome: runOutcome(run, jobs), next: nextStep(run, jobs, demo.applications) });
+  const both = (run: PastRun, jobs = demo.jobs) => ({ outcome: runOutcome(run, jobs), next: nextStep(run, { ...demo, jobs }) });
 
   test("each row of the table: chip, tone, the words beside it, and the next step", () => {
     const cases: [PastRun, ReturnType<typeof both>][] = [
@@ -479,7 +479,9 @@ describe("what a Score jobs or Find jobs run did, by JobSleuth's own count", () 
       [ended(scored([a!])), { outcome: { chip: "1 scored", tone: "good", words: null }, next: { kind: "seeJobs", count: 1 } }],
       [ended(scored([])), { outcome: { chip: "No new jobs", tone: "plain", words: null }, next: null }],
       [ended(scored([], { nothingWaiting: true })), { outcome: { chip: "No new jobs", tone: "plain", words: "Nothing was waiting to be scored" }, next: null }],
-      [ended({ kind: "found", count: 28 }), { outcome: { chip: "28 to score", tone: "good", words: "New jobs waiting to be scored" }, next: { kind: "score" } }],
+      // The demo has 2 jobs waiting to be scored: the button says what it scores now.
+      [ended({ kind: "found", count: 28 }), { outcome: { chip: "28 new jobs", tone: "good", words: null }, next: { kind: "score", waiting: 2 } }],
+      [ended({ kind: "found", count: 1 }), { outcome: { chip: "1 new job", tone: "good", words: null }, next: { kind: "score", waiting: 2 } }],
       [ended({ kind: "found", count: 0 }), { outcome: { chip: "No new jobs", tone: "plain", words: null }, next: null }],
       // Not known (saved before counts were, or a snapshot that couldn't be read): Finished, never 0.
       [ended(null), { outcome: { chip: "Finished", tone: "good", words: null }, next: null }],
@@ -490,12 +492,21 @@ describe("what a Score jobs or Find jobs run did, by JobSleuth's own count", () 
     for (const [run, expected] of cases) expect({ changes: run.changes, got: both(run) }).toEqual({ changes: run.changes, got: expected });
   });
 
+  test("a Find jobs row stays true once its jobs are scored: the same chip, and no scoring button while nothing waits", () => {
+    const run = ended({ kind: "found", count: 3 });
+    const scoredSince = { ...demo, ranking: { ...demo.ranking, new: 0, unreachable: 0 } };
+    expect({ outcome: runOutcome(run, scoredSince.jobs), next: nextStep(run, scoredSince) }).toEqual({ outcome: { chip: "3 new jobs", tone: "good", words: null }, next: null });
+    expect(nextStep(run, null)).toBeNull();
+  });
+
   test("checks missed is about now: the run's jobs that still need the hidden-text check, back to scored once they are checked", () => {
     const run = ended(scored([a!, b!, c!], { ruledOut: 1 }));
     // Check them now checks every job that needs it, the fifth too, which this run didn't score: the one check, as on Job matches.
     const now = checked("not_run", a!, b!, demo.jobs[4]!.id);
     const got = both(run, now);
-    expect(got.outcome).toEqual({ chip: "2 checks missed", tone: "warn", words: "3 scored" });
+    // What the rules ruled out is said too.
+    expect(got.outcome).toEqual({ chip: "2 checks missed", tone: "warn", words: "3 scored, 1 ruled out by your rules" });
+    expect(runOutcome(ended(scored([a!, b!, c!])), now)).toEqual({ chip: "2 checks missed", tone: "warn", words: "3 scored" });
     expect(got.next?.kind === "checkNow" && got.next.jobs.map(({ id }) => id)).toEqual([a!, b!, demo.jobs[4]!.id]);
     expect(both(run, checked("not_run", a!))).toMatchObject({ outcome: { chip: "1 check missed" } });
     expect(both(run, checked("clean", a!, b!))).toEqual({ outcome: { chip: "3 scored", tone: "good", words: "1 ruled out by your rules" }, next: { kind: "seeJobs", count: 3 } });
@@ -988,7 +999,7 @@ test("a Review fit and draft run is about the snapshot job or application at its
   expect(runAbout(apply("https://www.boards.example.org/acme/jobs/42"), demo)).toBe("· boards.example.org");
   expect(runAbout(apply("https://jobs.example.com/northwind/ai-enablement-lead"), null)).toBe("· jobs.example.com");
   expect(runAbout({ type: "scrape", focus: "product manager" }, demo)).toBe("“product manager”");
-  expect(runAbout({ type: "scrape", focus: ALL_JOB_TYPES }, demo)).toBe("all job types");
+  expect(runAbout({ type: "scrape", focus: ALL_JOB_TYPES }, demo)).toBe("· all job types");
   expect(runAbout({ type: "rank", focus: null }, demo)).toBeNull();
 });
 
