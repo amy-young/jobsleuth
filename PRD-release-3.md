@@ -87,15 +87,19 @@ Details that would otherwise be ambiguous:
 
 - **Proves:** people can see and change what their job search runs on.
 - **Outcome:** one page shows the information the search uses now, and lets me change it.
+- **Design (owner, 2026-12-16):** `design-reference/profile-page.html` in the jobsleuth repository. Summary cards are the landing page, and each opens a detail view that shows one section at a time. Its dashed boxes marked *Later* are not in this phase.
 - **Acceptance:**
-  - [ ] Form fields, saved when I press Save: pay (minimum, target, ideal), **Companies to skip**, and **Roles and pay to avoid**.
-  - [ ] Job titles, location and office days, and profile text are shown as they are now, each with **Update**: I say what to change in my own words, see Claude's exact change, and approve or decline it.
-  - [ ] Each item says whether it affects searches, scores or applications.
+  - [ ] **My profile** is a screen in the navigation. Its cards are Pay, Location and work style, Career areas, Search exclusions, Professional profile, Skills, and Resume and sources. Each shows what is in the files now and what it affects: searches, scores or applications.
+  - [ ] Pay, **Companies to skip** and **Roles and pay to avoid** are form fields, saved by JobSleuth when I press Save, Add or Remove.
+  - [ ] Location rules, career areas and the profile are shown part by part, as they are in the files. I say what to change in my own words, see my request, the rule now, what Claude would change and every place it changes, and then approve it, reword my request or decline.
+  - [ ] The profile says which parts are used for scores and which only for applications.
+  - [ ] Resume and sources lists the documents on file, with dates. Nothing can be added or replaced here until Phase 2.
   - [ ] When a pay change leaves an old figure in the profile, evaluation or location rules (`CLAUDE.md`, `01-candidate-profile.md`, `04-job-evaluation.md`, `search-queries.md`), the page offers to update them, with approval. Scoring reads those, not the pay file.
   - [ ] An approved location change reaches every copy of the rule: `search-queries.md`, `04-job-evaluation.md` and `CLAUDE.md`.
   - [ ] Before any of these files changes, a dated copy is kept in JobSleuth's own data folder.
+  - [ ] Find jobs searches every career area unless I choose one.
 - **Already in place:** AI Job Search reads pay from `pay_targets.json` at the top of the job-search folder: `floor`, `target` (the form's target) and `optimum` (the form's ideal), whole thousands a year, with 0 < floor <= target <= optimum.
-- **Not in this phase:** resume upload (Phase 2), score weights, several search profiles, a detailed skills list.
+- **Not in this phase:** adding or replacing documents (Phase 2), benefits, choices for pay below the minimum or not listed, pausing a career area, scoring existing jobs again, score weights, several search profiles, a detailed skills list.
 - **Before Phase 1 is filed:** this phase is merged, and the owner has changed one form field and approved one Claude change on their own data.
 
 ### Phase 1: Install and update

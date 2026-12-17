@@ -2,6 +2,8 @@
 
 `jobsleuth.css` holds the styles from the original JobSleuth mockup. It is the source of truth for colours, type, spacing and the light and dark themes. It contains no data.
 
+`profile-page.html` is the design for My profile (release 3, not built yet), with a fictional person. Open it in a browser. The dashed boxes marked Later are not part of the first version, the dark bar at the top belongs to the reference, not the app, and the app's header keeps its status and run buttons.
+
 ## Layout
 
 - **Sidebar** (`aside`, 214 px, fixed; stacks on top under the small-screen breakpoint): brand mark and "JobSleuth" name, the screen nav (`nav`, active item marked), and a footer with the theme toggle. In the app the nav is `nav aria-label="Screens"` with a button per screen ("Overview", "Job matches", "Applications", "Research", "Reports", "Activity"); a button sets the hash route (`#overview`, `#jobs`, `#applications`, `#research`, `#reports`, `#runs`); an empty or unknown hash opens the match list, and the current one carries `aria-current="page"`, styled as the reference's `.active`. Under 800 px the nav wraps onto as many rows as it needs (two at 390 px), each item on one line, so every screen shows without scrolling.
