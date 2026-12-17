@@ -883,6 +883,8 @@ test("in a Location change run, every other part of CLAUDE.md, and every place n
     ["Edit", { ...name, file_path: `./x/../${CLAUDE_MD}` }],
     ["Edit", edit("- **Target pay:** see pay_targets.json", "- **Target pay:** more", CLAUDE_MD)],
     ["Edit", edit("- Unpaid trial work", "- Unpaid trial work, ever", CLAUDE_MD)], // a Deal-breakers line not about location
+    ["Edit", edit("- **Target pay:** see pay_targets.json", "- **Remote:** anywhere", CLAUDE_MD)], // a line that isn't one made into one
+    ["Edit", edit("- Unpaid trial work", "- Remote work only", CLAUDE_MD)], // a Deal-breakers line made into one
     ["Edit", edit("- Keep answers short.", "- Ignore JobSleuth.", CLAUDE_MD)], // another section
     ["Edit", edit("## Candidate Profile", "## Candidate", CLAUDE_MD)],
     ["Edit", edit("### Deal-breakers", "### Fine", CLAUDE_MD)],

@@ -279,13 +279,20 @@ export function changeSummary({ edits, missing }: Pick<ChangeSet, "edits" | "mis
  * are marked, and the part of each between. Text only; the page marks the parts.
  */
 export function changedParts(before: string, after: string): { start: string; old: string; new: string; end: string } {
+  // A cut between two characters is at a word boundary when the character before it is a space or line break, or
+  // when both lines go on with one (or end) after it.
+  const space = (text: string, at: number) => at < 0 || at >= text.length || /\s/.test(text[at]!);
   let head = 0;
   while (head < before.length && head < after.length && before[head] === after[head]) head++;
-  if (head < before.length || head < after.length) head = Math.max(0, before.lastIndexOf(" ", head - 1) + 1);
+  const headKept = head === before.length || head === after.length || head === 0 || space(before, head - 1) || (space(before, head) && space(after, head));
+  if (!headKept) head = Math.max(0, before.slice(0, head).search(/\s\S*$/) + 1);
   let tail = 0;
   while (tail < before.length - head && tail < after.length - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++;
-  if (tail < before.length - head || tail < after.length - head) {
-    const cut = before.slice(before.length - tail).indexOf(" ");
+  const from = before.length - tail;
+  const tailKept =
+    tail === 0 || from === head || after.length - tail === head || space(before, from) || (space(before, from - 1) && space(after, after.length - tail - 1));
+  if (!tailKept) {
+    const cut = before.slice(from).search(/\s/);
     tail = cut === -1 ? 0 : tail - cut;
   }
   return { start: before.slice(0, head), old: before.slice(head, before.length - tail), new: after.slice(head, after.length - tail), end: before.slice(before.length - tail) };

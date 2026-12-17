@@ -147,6 +147,15 @@ test("the words a change takes out and puts in are marked inside the whole lines
   expect(changedParts("- 5 office days a week", "- 4 or more office days a week")).toEqual({ start: "- ", old: "5", new: "4 or more", end: " office days a week" });
   expect(changedParts("same", "same")).toEqual({ start: "same", old: "", new: "", end: "" });
   expect(changedParts("- two words", "- one")).toEqual({ start: "- ", old: "two words", new: "one", end: "" });
+  expect(changedParts("- at most 2 days", "- at most 2 office days")).toEqual({ start: "- at most 2 ", old: "", new: "office ", end: "days" });
+});
+
+test("a change that only adds a line, or words at the end or start of a line, strikes nothing and marks only what it adds", () => {
+  const line = "- Remote or hybrid, at most 2 office days";
+  expect(changedParts(line, `${line}\n- On-site within 5 miles of home`)).toEqual({ start: line, old: "", new: "\n- On-site within 5 miles of home", end: "" });
+  expect(changedParts(line, `${line} a week`)).toEqual({ start: line, old: "", new: " a week", end: "" });
+  expect(changedParts("remote or hybrid", "Fully remote or hybrid")).toEqual({ start: "", old: "", new: "Fully ", end: "remote or hybrid" });
+  expect(changedParts("- 2 office days", "- At most 2 office days")).toEqual({ start: "- ", old: "", new: "At most ", end: "2 office days" });
 });
 
 test("the status line says what became of the latest change run, and Change my request gives the words back to the box", () => {
