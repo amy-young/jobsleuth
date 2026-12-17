@@ -37,7 +37,7 @@ export const WORK_STYLES: { key: WorkStyle; label: string; phrase: string; note?
 ];
 
 /** What the Work style choice says when no job in the snapshot states its work arrangement. */
-export const WORK_STYLE_NOTE = "Work style comes from the next time you score new jobs. Jobs scored before then show under Any.";
+export const WORK_STYLE_NOTE = "Work style comes from the next time jobs are scored. Jobs scored before then show under Any.";
 
 /** Whether a job shows under a work style: Fits my location rules is a passed location, the others its arrangement. */
 function fitsWorkStyle(job: Job, style: WorkStyle): boolean {

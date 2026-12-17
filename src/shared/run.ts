@@ -9,9 +9,9 @@ import type { DocumentKind } from "./documents";
  * nothing else; the command each stands for is the server's.
  */
 export const RUN_TYPES = {
-  rank: { name: "Score new jobs", takes: null, exports: true },
+  rank: { name: "Score jobs", takes: null, exports: true },
   scrape: { name: "Find jobs", takes: "focus", exports: true },
-  apply: { name: "Apply", takes: "posting", exports: true },
+  apply: { name: "Review fit and draft", takes: "posting", exports: true },
   remember: { name: "Remember", takes: "hidden", exports: false },
 } as const;
 export type RunType = keyof typeof RUN_TYPES;
@@ -29,7 +29,7 @@ export const ALL_JOB_TYPES = "broad";
 /** How many of the owner's job types /job-scraper searches, the first in priority order, when given no focus. */
 export const TOP_JOB_TYPES = 3;
 
-/** How many jobs one Score new jobs run scores: /rank's default limit. */
+/** How many jobs one Score jobs run scores: /rank's default limit. */
 export const SCORES_PER_RUN = 10;
 
 /**

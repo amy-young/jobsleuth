@@ -260,7 +260,7 @@ export const uncheckedPostings = (jobs: readonly Pick<Job, "postingCheck">[]) =>
 
 /**
  * How many jobs wait to be scored, by the snapshot's own count: jobs found but not yet scored, plus postings that
- * couldn't be read last time and will be tried again. The one place that rule lives, for the Score new jobs button and
+ * couldn't be read last time and will be tried again. The one place that rule lives, for the Score jobs button and
  * the line after a run's refresh.
  */
 export const waitingToScore = (snapshot: Pick<Snapshot, "ranking">) => snapshot.ranking.new + snapshot.ranking.unreachable;

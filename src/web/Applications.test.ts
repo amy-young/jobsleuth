@@ -360,24 +360,24 @@ const withRuns = (answer: RunAnswer | null) =>
     ),
   );
 
-test("Apply to another job comes first: a labelled posting link box and Apply, off with the one reason while a run can't start", () => {
+test("Start with a posting link comes first: a labelled posting link box and Review fit and draft, off with the one reason while a run can't start", () => {
   const on = withRuns({ unavailable: null, run: null });
   expect(on).toStartWith(
-    '<section aria-labelledby="apply-heading"><h2 id="apply-heading">Apply to another job</h2><form class="runbar"><label class="focus"><span>Posting link</span><input type="text" inputMode="url" autoComplete="off" spellcheck="false" value=""/></label><button type="submit" class="primary">Apply</button></form></section>',
+    '<section aria-labelledby="apply-heading"><h2 id="apply-heading">Start with a posting link</h2><form class="runbar"><label class="focus"><span>Posting link</span><input type="text" inputMode="url" autoComplete="off" spellcheck="false" value=""/></label><button type="submit" class="primary">Review fit and draft</button></form></section>',
   );
   const off = withRuns({ unavailable: "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.", run: null });
-  const id = off.match(/<button type="submit" class="primary" disabled="" aria-describedby="([^"]+)">Apply<\/button>/)![1];
+  const id = off.match(/<button type="submit" class="primary" disabled="" aria-describedby="([^"]+)">Review fit and draft<\/button>/)![1];
   expect(off).toContain(`<span id="${id}">Set JOB_SEARCH_DIR to your AI Job Search folder to use this.</span>`);
 });
 
-test("Apply to another job sends only a link postingLink takes, as the URL parser writes it, and shows why not, or the server's refusal", async () => {
+test("Start with a posting link sends only a link postingLink takes, as the URL parser writes it, and shows why not, or the server's refusal", async () => {
   const started: unknown[][] = [];
   const start: RunState["start"] = async (...args) => (started.push(args), null);
   expect(await applyLink("javascript:alert(1)", start)).toBe("Only http and https links can be used.");
   expect(started).toEqual([]);
   expect(await applyLink(" HTTPS://jobs.example.com/a ", start)).toBeNull();
   expect(started).toEqual([["apply", { posting: "https://jobs.example.com/a" }]]);
-  expect(await applyLink("https://jobs.example.com/a", async () => "Score new jobs is running.")).toBe("Score new jobs is running.");
+  expect(await applyLink("https://jobs.example.com/a", async () => "Score jobs is running.")).toBe("Score jobs is running.");
 });
 
 test("opened at an application, its card stays whatever the search, focusable and named by its company and role", () => {

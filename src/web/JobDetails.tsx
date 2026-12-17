@@ -26,7 +26,7 @@ import { FLAGGED_POSTING, FOUND_HEADING } from "./uncheckedText";
 // The posting link follows Location, so it shows without scrolling when the dialog opens. The fit score's four parts
 // follow the link, so however long they get they never push it down; a scored job without them says they will show.
 // Every snapshot string is React text; the only attribute that takes one is the posting link's href, through PostingLink.
-// Then Apply, which starts an Apply run for this match, and last "Not for me" and "This job is closed", each of which
+// Then Review fit and draft, which starts that run for this match, and last "Not for me" and "This job is closed", each of which
 // hides it for that reason (`onHide`, from MatchCards, answers why not, or null once it is hidden).
 // When JobSleuth's own posting check flagged this job (`finding`), a Posting check section after Location and Language
 // says so in plain words, then what was found, each line through `visible` so hidden and direction characters show as
@@ -130,11 +130,11 @@ export function JobDetails({
   );
 }
 
-/** Starts an Apply run for this match, named only by its id: the server looks up its posting link itself. */
+/** Starts a Review fit and draft run for this match, named only by its id: the server looks up its posting link itself. */
 export const applyToMatch = (job: Job, start: RunState["start"]) => start("apply", { job: job.id });
 
 /**
- * Apply: starts an Apply run for this match, named by its id; the server looks up its posting link. Off, with the
+ * Review fit and draft: starts that run for this match, named by its id; the server looks up its posting link. Off, with the
  * reason beside it, while a run can't start or when the match has no posting link. Once the run has started, the
  * dialog closes, so the run panel shows; a refusal by the server shows beside the button.
  */

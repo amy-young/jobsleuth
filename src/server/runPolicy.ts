@@ -38,7 +38,7 @@ export const PROFILE_FILES = [
 ];
 export const RECORD_FOLDERS = ["documents", "cv", "cover_letters"];
 /**
- * How jobs are judged, which Score new jobs follows: its location rules and deal-breakers are two of the RULE_PLACES. Not a profile
+ * How jobs are judged, which Score jobs follows: its location rules and deal-breakers are two of the RULE_PLACES. Not a profile
  * file: outside a Remember run it is AI Job Search's own, never changed.
  */
 export const JOB_EVALUATION = ".claude/skills/job-application-assistant/04-job-evaluation.md";
@@ -51,7 +51,7 @@ export const JOB_EVALUATION = ".claude/skills/job-application-assistant/04-job-e
  */
 export const RULE_PLACES: Record<RulePlace, { file: string; heading: RegExp }> = {
   skip: { file: SEARCH_QUERIES, heading: /^companies to skip$/i },
-  // Pay, the kind of role and seniority, which Find jobs and Score new jobs leave out. JobSleuth never adds the heading.
+  // Pay, the kind of role and seniority, which Find jobs and Score jobs leave out. JobSleuth never adds the heading.
   rolesAndPay: { file: SEARCH_QUERIES, heading: /^roles and pay to avoid$/i },
   locationFilter: { file: SEARCH_QUERIES, heading: /^location filter$/i },
   // AI Job Search's own file keeps them, location deal-breakers included, under "### 4. Location & Logistics (Pass/Fail + Notes)".

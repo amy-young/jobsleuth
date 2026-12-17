@@ -136,7 +136,7 @@ test("one suggestion only: Save this makes exactly that change once; a differing
   const run = await waiting();
   expect(await answer(run, DECISIONS.rule.go)).toBeNull();
   const done = await ended(runs);
-  expect(done).toMatchObject({ status: "finished", question: null, refresh: null, problem: null, summary: "Saved: Find jobs and Score new jobs will leave out Northwind Analytics." });
+  expect(done).toMatchObject({ status: "finished", question: null, refresh: null, problem: null, summary: "Saved: Find jobs and Score jobs will leave out Northwind Analytics." });
   expect(outcomesOf(done)).toEqual(["saved"]);
   expect(outcomes()).toMatchObject({ x1: false, pr2: true, x2: false });
   expect(done.refused).toEqual([
@@ -226,7 +226,7 @@ test("a suggestion the owner chose to save but the run never made is named as no
   start("remember-unmade");
   expect(await answer(await waiting(), DECISIONS.rule.go)).toBeNull();
   const done = await ended(runs);
-  expect(done).toMatchObject({ status: "finished", problem: null, summary: "Saved: Find jobs and Score new jobs will leave out Northwind Analytics." });
+  expect(done).toMatchObject({ status: "finished", problem: null, summary: "Saved: Find jobs and Score jobs will leave out Northwind Analytics." });
   expect(outcomesOf(done)).toEqual(["unmade"]);
   expect(changedSince(before)).toEqual([]);
 }, 60_000);

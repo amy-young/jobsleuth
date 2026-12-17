@@ -47,7 +47,7 @@ function Pill({ pill }: { pill: StatusPill }) {
 
 // The header a loaded snapshot's screens open with: the screen's name as the page's h1 and its summary line, then the
 // snapshot status pill and the run buttons. Its words and counts are headerText.ts's. In this order it is read and
-// tabbed through: name, pill, Find jobs, Score new jobs, then the run panel and the screen.
+// tabbed through: name, pill, Find jobs, Score jobs, then the run panel and the screen.
 function Header({ screen, loaded, now }: FrameHeading) {
   const summary = screenSummary(screen, loaded.snapshot);
   return (

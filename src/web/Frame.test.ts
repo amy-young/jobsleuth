@@ -25,10 +25,10 @@ test("the job matches show in the JobSleuth frame: mark, name, toggle, and a hea
   expect(head).toStartWith(
     '<div class="headtitle"><h1>Job matches</h1><p class="headsummary"><span>6 scored</span><span> · <strong>0 new today</strong></span><span> · 3 close within 30 days</span><span> · 4 list no deadline</span></p></div>',
   );
-  // Name, pill, Find jobs, Score new jobs: the order they are read and tabbed through. The demo has one job found but not
-  // yet scored and one posting to try again, and fewer than one run scores, so no hint.
+  // Name, pill, Find jobs, Score jobs: the order they are read and tabbed through. The demo has one job found but not
+  // yet scored and one posting to try again, and fewer than one run scores, so nothing beside it.
   expect(head).toMatch(
-    new RegExp(`<div class="headactions">${demoPill}<div class="runbuttons"><button [^>]*>Find jobs</button><button [^>]*aria-label="Score new jobs, 2 waiting">Score new jobs \\(2\\)</button><span [^>]*>Checking…</span></div>`),
+    new RegExp(`<div class="headactions">${demoPill}<div class="runbuttons"><button [^>]*>Find jobs</button><button [^>]*>Score 2 jobs</button><span [^>]*>Checking…</span></div>`),
   );
   // The run panel and the screen come after the header.
   expect(html.indexOf("</header>")).toBeLessThan(html.indexOf('<div id="view">'));
@@ -69,7 +69,7 @@ test("a problem shows in the frame with no screen header, and the run buttons ab
   expect(html).toContain("JobSleuth");
   expect(html).not.toContain("<header>");
   // No usable snapshot, so no count: the button is named by its text alone.
-  expect(html).toMatch(/<div id="view"><div class="runbuttons"><button [^>]*>Find jobs<\/button><button type="button" class="secondary" disabled="" aria-describedby="[^"]*">Score new jobs<\/button><span/);
+  expect(html).toMatch(/<div id="view"><div class="runbuttons"><button [^>]*>Find jobs<\/button><button type="button" class="secondary" disabled="" aria-describedby="[^"]*">Score jobs<\/button><span/);
 });
 
 test("the snapshot's today shows as the same calendar day whatever the local zone, and as given when it is not a date", () => {
@@ -115,7 +115,7 @@ test("the sidebar's nav lists every screen and marks the current one, which the 
     { name: "Applications", current: false },
     { name: "Research", current: false },
     { name: "Reports", current: false },
-    { name: "Runs", current: false },
+    { name: "Activity", current: false },
   ]);
   expect(jobs).toContain("<h1>Job matches</h1>");
   expect(jobs).not.toContain('aria-current="false"');
@@ -130,7 +130,7 @@ test("the sidebar's nav lists every screen and marks the current one, which the 
     { name: "Applications", current: true },
     { name: "Research", current: false },
     { name: "Reports", current: false },
-    { name: "Runs", current: false },
+    { name: "Activity", current: false },
   ]);
   expect(apps).toContain("<h1>Applications</h1>");
   expect(header(apps)).toContain(demoPill);
@@ -151,7 +151,7 @@ test("the sidebar's nav lists every screen and marks the current one, which the 
   expect(overview).toContain('<ul class="metrics">');
 
   const history = render({ source: "demo", staleAfter, snapshot: demo }, "runs");
-  expect(navItems(history).filter((item) => item.current)).toEqual([{ name: "Runs", current: true }]);
-  expect(history).toContain("<h1>Runs</h1>");
+  expect(navItems(history).filter((item) => item.current)).toEqual([{ name: "Activity", current: true }]);
+  expect(history).toContain("<h1>Activity</h1>");
   expect(history).toContain("<h2>Last 20 runs, newest first</h2>");
 });

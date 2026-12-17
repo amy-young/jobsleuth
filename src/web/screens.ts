@@ -14,7 +14,7 @@ export const SCREENS: { key: ScreenKey; hash: `#${string}`; name: string }[] = [
   { key: "applications", hash: "#applications", name: "Applications" },
   { key: "research", hash: "#research", name: "Research" },
   { key: "reports", hash: "#reports", name: "Reports" },
-  { key: "runs", hash: "#runs", name: "Runs" },
+  { key: "runs", hash: "#runs", name: "Activity" },
 ];
 
 /** The screen a hash opens: its entry in SCREENS, else the match list, "jobs" (empty or unknown hash), not the first entry. */

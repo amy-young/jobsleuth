@@ -179,8 +179,8 @@ test("a check doesn't start without the folder, while one is going, or while som
     restore();
   }
   let running = true;
-  work.add(() => (running ? "Score new jobs is running." : null));
-  expect(checks.start()).toBe("Score new jobs is running.");
+  work.add(() => (running ? "Score jobs is running." : null));
+  expect(checks.start()).toBe("Score jobs is running.");
   running = false;
   await checks.close();
   checks = createClosedCheck(db, work, { pauseMs: 60_000, now: () => NOW });

@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { runDocumentHref } from "../shared/documents";
-import { DECISIONS, type JobType, MAX_FOCUS, type PastRun, type ProfileChange, type Run, type RunAnswer } from "../shared/run";
+import { ALL_JOB_TYPES, DECISIONS, type JobType, MAX_FOCUS, type PastRun, SCORES_PER_RUN, type ProfileChange, type Run, type RunAnswer } from "../shared/run";
 import type { Snapshot } from "../shared/snapshot";
 import { parseJobTypes } from "../server/jobTypes";
 import { createApp } from "../server/app";
@@ -73,16 +73,16 @@ const research = screen("research");
 const runControls = (html: string) => html.match(/<div class="runbuttons">(.*?)<\/div>/)![1]!;
 // The demo has one job found but not yet scored and one posting to try again.
 const buttons =
-  '<button type="button" class="primary" aria-expanded="false">Find jobs</button><button type="button" class="secondary" aria-label="Score new jobs, 2 waiting">Score new jobs (2)</button>';
+  '<button type="button" class="primary" aria-expanded="false">Find jobs</button><button type="button" class="secondary">Score 2 jobs</button>';
 
-test("every screen's header has Find jobs, its focus box closed, and Score new jobs, on when a run can start, and off with one reason for both when it can't", () => {
+test("every screen's header has Find jobs, its focus box closed, and Score jobs, on when a run can start, and off with one reason for both when it can't", () => {
   for (const { key } of SCREENS) expect({ key, controls: runControls(inPage({ unavailable: null, run: null }, screen(key))) }).toEqual({ key, controls: buttons });
 
   const unset = "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.";
   for (const [answer, reason] of [
     [{ unavailable: unset, run: null }, unset],
-    [{ unavailable: null, run: run() }, "Score new jobs is running."],
-    [{ unavailable: null, run: run({ status: "stopping" }) }, "Score new jobs is running."],
+    [{ unavailable: null, run: run() }, "Score jobs is running."],
+    [{ unavailable: null, run: run({ status: "stopping" }) }, "Score jobs is running."],
     [null, "Checking…"],
   ] as const) {
     const html = runControls(inPage(answer, research));
@@ -97,24 +97,25 @@ test("every screen's header has Find jobs, its focus box closed, and Score new j
   expect(runControls(inPage({ unavailable: null, run: run({ status: "finished" }) }, research))).not.toContain("disabled");
 });
 
-test("Score new jobs says how many jobs wait to be scored, with a hint once more wait than one run scores", () => {
-  expect([null, 0, 1, 10, 11, 100].map(scoreButton)).toEqual([
-    { text: "Score new jobs", label: undefined, hint: null },
-    { text: "Score new jobs", label: undefined, hint: null },
-    { text: "Score new jobs (1)", label: "Score new jobs, 1 waiting", hint: null },
-    { text: "Score new jobs (10)", label: "Score new jobs, 10 waiting", hint: null },
-    { text: "Score new jobs (11)", label: "Score new jobs, 11 waiting", hint: "Each run scores up to 10." },
-    { text: "Score new jobs (100)", label: "Score new jobs, 100 waiting", hint: "Each run scores up to 10." },
+test("Score jobs says what one click scores, with how many wait beside it once more wait than one run scores", () => {
+  const next = `Score next ${SCORES_PER_RUN}`;
+  expect([null, 0, 1, 10, 11, 18].map(scoreButton)).toEqual([
+    { text: "Score jobs", label: undefined, beside: null },
+    { text: "Score jobs", label: undefined, beside: null },
+    { text: "Score 1 job", label: undefined, beside: null },
+    { text: "Score 10 jobs", label: undefined, beside: null },
+    { text: next, label: `${next}, 11 waiting`, beside: "11 waiting" },
+    { text: next, label: `${next}, 18 waiting`, beside: "18 waiting" },
   ]);
-  const controls = (answer: RunAnswer | null) => runControls(inPage(answer, createElement(RunControls, { waiting: 11 })));
-  // On, the hint alone describes it; off, the hint and the reason, while Find jobs has the reason alone.
-  const on = controls({ unavailable: null, run: null }).match(/aria-describedby="([^"]+)" aria-label="Score new jobs, 11 waiting">Score new jobs \(11\)<\/button><span id="([^"]+)">Each run scores up to 10.<\/span>$/);
-  expect(on?.[1]).toBe(on?.[2]!);
+  const controls = (answer: RunAnswer | null) => runControls(inPage(answer, createElement(RunControls, { waiting: 18 })));
+  // Its name says how many wait, so the text beside it is hidden from screen readers; off, the reason alone describes it.
+  const on = controls({ unavailable: null, run: null });
+  expect(on).toEndWith(`<button type="button" class="secondary" aria-label="${next}, 18 waiting">${next}</button><span aria-hidden="true">18 waiting</span>`);
   const off = controls(null);
   const [, reason] = off.match(/class="primary" disabled="" aria-describedby="([^"]+)"/)!;
-  const [, hint] = off.match(/<span id="([^"]+)">Each run scores up to 10.<\/span>/)!;
-  expect(off).toContain(`class="secondary" disabled="" aria-describedby="${hint} ${reason}" aria-label="Score new jobs, 11 waiting">`);
+  expect(off).toContain(`class="secondary" disabled="" aria-describedby="${reason}" aria-label="${next}, 18 waiting">${next}</button><span aria-hidden="true">18 waiting</span>`);
   expect(off).toEndWith(`<span id="${reason}">Checking…</span>`);
+  expect(on + off).not.toContain("Each run scores");
 });
 
 const FOUR = ["Data journalism", "Museum education", "Grant writing", "Urban beekeeping"];
@@ -268,7 +269,7 @@ test("a running run's panel is on every screen, and while the snapshot loads or 
   for (const [page, element] of pages) {
     const html = inPage(answer, element);
     const shown = html.match(/<section class="box runpanel".*?<\/section>/)?.[0] ?? "";
-    for (const part of ["<h2>Score new jobs</h2>", "Running", "Reading seen_jobs.json", '<span class="elapsed">0s</span>', ">Stop</button>"]) {
+    for (const part of ["<h2>Score jobs</h2>", "Running", "Reading seen_jobs.json", '<span class="elapsed">0s</span>', ">Stop</button>"]) {
       expect({ page, part, shown: shown.includes(part) }).toEqual({ page, part, shown: true });
     }
     expect(inPage({ unavailable: null, run: null }, element)).not.toContain("runpanel");
@@ -407,16 +408,16 @@ test("the time reads in seconds, minutes and hours, and never below zero", () =>
 
 test("a screen reader is told each step and how the run ended, and nothing when there is no run", () => {
   expect(announcement(null)).toBe("");
-  expect(announcement(run())).toBe("Score new jobs: Reading seen_jobs.json");
-  expect(announcement(run({ status: "finished" }))).toBe("Score new jobs: Finished.");
-  expect(announcement(run({ asks: ASKS }))).toBe("Score new jobs: Claude wants to run a command and is waiting for your answer. Reading seen_jobs.json");
-  expect(announcement(run({ status: "failed", problem: "It broke." }))).toBe("Score new jobs: Failed. It broke.");
+  expect(announcement(run())).toBe("Score jobs: Reading seen_jobs.json");
+  expect(announcement(run({ status: "finished" }))).toBe("Score jobs: Finished.");
+  expect(announcement(run({ asks: ASKS }))).toBe("Score jobs: Claude wants to run a command and is waiting for your answer. Reading seen_jobs.json");
+  expect(announcement(run({ status: "failed", problem: "It broke." }))).toBe("Score jobs: Failed. It broke.");
   // The arriving data, and how many found jobs wait, once the run has ended; never while it goes on.
   expect(announcement(run({ type: "scrape", refresh: { status: "refreshing" } }))).toBe("Find jobs: Refreshing the snapshot…");
   expect(announcement(run({ type: "scrape", status: "finished", refresh: { status: "done", waiting: 12, unchecked: 0 } }))).toBe(
     "Find jobs: Finished. The screens show the new results. 12 jobs are waiting to be scored.",
   );
-  expect(announcement(run({ status: "stopped", refresh: { status: "failed", message: "Stopped before." } }))).toBe("Score new jobs: Stopped. Stopped before.");
+  expect(announcement(run({ status: "stopped", refresh: { status: "failed", message: "Stopped before." } }))).toBe("Score jobs: Stopped. Stopped before.");
 });
 
 test("what became of the snapshot is worded from the run's refresh alone, with the number from the snapshot", () => {
@@ -439,7 +440,7 @@ test("what became of the snapshot is worded from the run's refresh alone, with t
   expect(done).toContain("<p>Found 3. Would you like me to rank them now?</p></div><p class=\"refreshed\">The screens show the new results. 3 jobs are waiting to be scored.</p>");
 });
 
-test("a finished Score new jobs run says how many postings in its snapshot still need the hidden-text check; other runs, and none, say nothing", () => {
+test("a finished Score jobs run says how many postings in its snapshot still need the hidden-text check; other runs, and none, say nothing", () => {
   const ranked = (unchecked: number, change: Partial<Run> = {}) =>
     run({ status: "finished", endedAt: at(20).toISOString(), refresh: { status: "done", waiting: 0, unchecked }, ...change });
   const several = panel(ranked(10));
@@ -450,8 +451,8 @@ test("a finished Score new jobs run says how many postings in its snapshot still
   for (const quiet of [ranked(0), ranked(3, { type: "scrape" }), ranked(3, { type: "apply" }), ranked(3, { status: "running", endedAt: null })]) {
     expect(panel(quiet)).not.toContain("unchecked");
   }
-  expect(announcement(ranked(10))).toBe("Score new jobs: Finished. The screens show the new results. No jobs are waiting to be scored. 10 job postings still need a check.");
-  expect(announcement(ranked(0))).toBe("Score new jobs: Finished. The screens show the new results. No jobs are waiting to be scored.");
+  expect(announcement(ranked(10))).toBe("Score jobs: Finished. The screens show the new results. No jobs are waiting to be scored. 10 job postings still need a check.");
+  expect(announcement(ranked(0))).toBe("Score jobs: Finished. The screens show the new results. No jobs are waiting to be scored.");
   expect(announcement(ranked(3, { type: "scrape" }))).not.toContain("check");
 });
 
@@ -481,7 +482,7 @@ test("once JobSleuth has closed, the run shows as stopped until it answers again
   const html = panel(shown.run!);
   for (const part of ["Stopped", said, '<span class="elapsed">20s</span>', ">Close</button>"]) expect(html).toContain(part);
   for (const part of ["Running", ">Stop</button>"]) expect(html).not.toContain(part);
-  expect(announcement(shown.run)).toBe(`Score new jobs: Stopped. ${said}`);
+  expect(announcement(shown.run)).toBe(`Score jobs: Stopped. ${said}`);
   expect(runButtonReason(shown)).toBe("JobSleuth has closed. Start it again to use this.");
   expect(runButtonReason(onPage(missed(missed(missed(NOTHING_HEARD)))))).toBe("JobSleuth has closed. Start it again to use this.");
 
@@ -518,7 +519,7 @@ test("the page starts a run, hears about it and stops it through the server's ow
   try {
     const { run: started } = await startRun("rank", {}, page);
     expect((await fetchRun(page)).run).toMatchObject({ id: started!.id, status: "running" });
-    expect(startRun("rank", {}, page)).rejects.toThrow("Score new jobs is running.");
+    expect(startRun("rank", {}, page)).rejects.toThrow("Score jobs is running.");
     expect((await stopRun(page)).run).toMatchObject({ id: started!.id, status: "stopping" });
     await ended(runs);
     expect((await startRun("scrape", { focus: "product manager" }, page)).run).toMatchObject({ type: "scrape", focus: "product manager" });
@@ -610,7 +611,7 @@ test("a failed run says why in the panel and to a screen reader, as text and cap
     const html = panel(failed) + renderToStaticMarkup(createElement("div", null, announcement(failed)));
     expect(html).toContain("&lt;img src=x onerror=alert(1)&gt; &lt;script&gt;alert(1)&lt;/script&gt;");
     expect(html).not.toMatch(/<(img|script|a)\b/);
-    expect(announcement(failed)).toBe(`Score new jobs: Failed. ${failed.problem}`);
+    expect(announcement(failed)).toBe(`Score jobs: Failed. ${failed.problem}`);
     expect(runButtonReason(runs.answer())).toBeNull();
     expect(refreshedRun(null, failed)).toBe(false);
   } finally {
@@ -656,9 +657,9 @@ test("when the snapshot can't be used, the run controls are still there, so a ru
   const problem = createElement(SnapshotScreen, { problem: "Snapshot file not found.", path: "/nowhere/reports/jobsleuth-snapshot.json" });
   const html = inPage({ unavailable: null, run: null }, problem);
   // With no usable snapshot, nothing says how many jobs wait.
-  expect(runControls(html)).toBe('<button type="button" class="primary" aria-expanded="false">Find jobs</button><button type="button" class="secondary">Score new jobs</button>');
+  expect(runControls(html)).toBe('<button type="button" class="primary" aria-expanded="false">Find jobs</button><button type="button" class="secondary">Score jobs</button>');
   expect(html).toContain("Snapshot file not found.");
-  expect(runControls(inPage({ unavailable: null, run: run() }, problem))).toContain(">Score new jobs is running.</span>");
+  expect(runControls(inPage({ unavailable: null, run: run() }, problem))).toContain(">Score jobs is running.</span>");
 });
 
 const QUESTION: NonNullable<Run["question"]> = {
@@ -704,13 +705,13 @@ test("choosing picks one choice, or toggles one of several; typing is the answer
 });
 
 test("while a question waits, no run can start and the buttons say why; a screen reader hears the question, then the run carrying on", () => {
-  expect(runButtonReason({ unavailable: null, run: asking() })).toBe("Score new jobs is waiting for your answer.");
-  expect(runControls(inPage({ unavailable: null, run: asking() }, research))).toContain(">Score new jobs is waiting for your answer.</span>");
-  expect(announcement(asking())).toBe("Score new jobs: Claude asks “Which pay floor should I use?” and 1 more question. It is waiting for your answer.");
+  expect(runButtonReason({ unavailable: null, run: asking() })).toBe("Score jobs is waiting for your answer.");
+  expect(runControls(inPage({ unavailable: null, run: asking() }, research))).toContain(">Score jobs is waiting for your answer.</span>");
+  expect(announcement(asking())).toBe("Score jobs: Claude asks “Which pay floor should I use?” and 1 more question. It is waiting for your answer.");
   const three = { id: "q3", items: [QUESTION.items[0]!, QUESTION.items[1]!, QUESTION.items[1]!] };
-  expect(announcement(asking({ question: three }))).toBe("Score new jobs: Claude asks “Which pay floor should I use?” and 2 more questions. It is waiting for your answer.");
-  expect(announcement(asking({ question: { id: "q4", items: [QUESTION.items[0]!] } }))).toBe("Score new jobs: Claude asks “Which pay floor should I use?”. It is waiting for your answer.");
-  expect(announcement(run({ step: "Carrying on with your answer" }))).toBe("Score new jobs: Carrying on with your answer");
+  expect(announcement(asking({ question: three }))).toBe("Score jobs: Claude asks “Which pay floor should I use?” and 2 more questions. It is waiting for your answer.");
+  expect(announcement(asking({ question: { id: "q4", items: [QUESTION.items[0]!] } }))).toBe("Score jobs: Claude asks “Which pay floor should I use?”. It is waiting for your answer.");
+  expect(announcement(run({ step: "Carrying on with your answer" }))).toBe("Score jobs: Carrying on with your answer");
 });
 
 test("once JobSleuth has closed, a waiting question still shows as waiting, and what the owner sends meanwhile says to start it again", async () => {
@@ -788,7 +789,7 @@ test("the fit check waits as JobSleuth's decision: its Markdown as elements in a
   expect(html).not.toContain("<input");
   expect(html).not.toContain("Claude asks");
   expect(html).toContain(">End run</button>");
-  expect(announcement(waiting)).toBe("Apply: the fit check is ready. Choose Draft it or Not this one.");
+  expect(announcement(waiting)).toBe("Review fit and draft: the fit check is ready. Choose Draft it or Not this one.");
 });
 
 test("a posting warning waits first, as plain text keeping its line breaks, with Go on and Stop here", () => {
@@ -796,7 +797,7 @@ test("a posting warning waits first, as plain text keeping its line breaks, with
   const html = panel(waiting);
   expect(html).toContain('The posting check found a problem. Go on with this posting?</h3>');
   expect(html).toContain('<p class="plain">The posting asks for a fee.\n**Not Markdown**</p></div><div class="askbuttons"><button type="button" class="primary">Go on</button><button type="button" class="deny">Stop here</button></div>');
-  expect(announcement(waiting)).toBe("Apply: the posting check found a problem. Choose Go on or Stop here.");
+  expect(announcement(waiting)).toBe("Review fit and draft: the posting check found a problem. Choose Go on or Stop here.");
 });
 
 /** A stand-in Apply run's panel without its own posting line, the one link it may show. */
@@ -851,7 +852,7 @@ test("a finished Apply run shows its posting under its head, says next that noth
   expect(html.indexOf("draftresult")).toBeLessThan(html.indexOf('class="summary"'));
   expect(html).toContain("<h3>Checklist</h3><ul><li>Posting check: passed, the posting is live</li>");
   expect(html).toContain("<h3>Key decisions</h3><ul><li>Led with the analytics enablement programmes");
-  expect(announcement(finishedApply())).toBe(`Apply: Finished. ${NOT_SUBMITTED.title} CV and cover letter ready to open.`);
+  expect(announcement(finishedApply())).toBe(`Review fit and draft: Finished. ${NOT_SUBMITTED.title} CV and cover letter ready to open.`);
 });
 
 test("a finished Apply run says which PDF it didn't find, and a posting address that isn't http or https is not a link", () => {
@@ -861,10 +862,10 @@ test("a finished Apply run says which PDF it didn't find, and a posting address 
   expect(html).not.toContain("Open cover letter");
   expect(html).toContain("Posting link (not a web address): javascript:alert(1)");
   expect(html).not.toContain('href="javascript');
-  expect(announcement(finishedApply({ documents: { cv: null, coverLetter: null } }))).toBe(`Apply: Finished. ${NOT_SUBMITTED.title} No PDF from this run was found.`);
+  expect(announcement(finishedApply({ documents: { cv: null, coverLetter: null } }))).toBe(`Review fit and draft: Finished. ${NOT_SUBMITTED.title} No PDF from this run was found.`);
 });
 
-test("an Apply run is about the snapshot job or application at its posting, else the posting's site; other runs keep their quoted focus", () => {
+test("a Review fit and draft run is about the snapshot job or application at its posting, else the posting's site; Find jobs for all job types says so; other runs keep their quoted focus", () => {
   const apply = (focus: string) => ({ type: "apply" as const, focus });
   expect(runAbout(apply("https://jobs.example.com/northwind/ai-enablement-lead"), demo)).toBe("· AI Enablement Lead at Northwind Analytics");
   // Matched as the server wrote the focus: the snapshot's own spelling of the address may differ.
@@ -877,6 +878,7 @@ test("an Apply run is about the snapshot job or application at its posting, else
   expect(runAbout(apply("https://www.boards.example.org/acme/jobs/42"), demo)).toBe("· boards.example.org");
   expect(runAbout(apply("https://jobs.example.com/northwind/ai-enablement-lead"), null)).toBe("· jobs.example.com");
   expect(runAbout({ type: "scrape", focus: "product manager" }, demo)).toBe("“product manager”");
+  expect(runAbout({ type: "scrape", focus: ALL_JOB_TYPES }, demo)).toBe("all job types");
   expect(runAbout({ type: "rank", focus: null }, demo)).toBeNull();
 });
 
@@ -892,13 +894,13 @@ test("a Remember run is about its job, hidden or put back, by id; none once the 
 
 test("the run panel on a screen names its Apply run's job from the snapshot on that screen", () => {
   const applying = run({ type: "apply", focus: "https://jobs.example.com/northwind/ai-enablement-lead" });
-  expect(inPage({ unavailable: null, run: applying }, research)).toContain('<h2>Apply<span class="focus"> · AI Enablement Lead at Northwind Analytics</span></h2>');
+  expect(inPage({ unavailable: null, run: applying }, research)).toContain('<h2>Review fit and draft<span class="focus"> · AI Enablement Lead at Northwind Analytics</span></h2>');
 });
 
-test("markup in the job an Apply run is about shows as text in the run panel and in Runs, and only the posting is a link", () => {
+test("markup in the job a Review fit and draft run is about shows as text in the run panel and in Activity, and only the posting is a link", () => {
   const hostile = fixture("hostile-snapshot.json");
   const applying = finishedApply({ focus: "https://jobs.example.com/northwind/ai-enablement-lead", summary: null, documents: null });
-  const heading = "Apply<span class=\"focus\"> · &lt;img src=x onerror=alert(1)&gt; at Northwind Analytics javascript:alert(document.cookie)</span>";
+  const heading = "Review fit and draft<span class=\"focus\"> · &lt;img src=x onerror=alert(1)&gt; at Northwind Analytics javascript:alert(document.cookie)</span>";
   for (const html of [panel(applying, hostile), renderToStaticMarkup(createElement(RunHistoryView, { runs: [{ ...applying, status: "finished" }], problem: null, snapshot: hostile }))]) {
     expect(html).toContain(heading);
     expect(html).not.toMatch(/<(img|script)/);
@@ -912,7 +914,7 @@ test("Not this one, a rank run and a run still going show no drafts and no notic
     expect(html).not.toContain("draftresult");
     expect(html).not.toContain(NOT_SUBMITTED.title);
   }
-  expect(announcement(finishedApply({ documents: null }))).toBe("Apply: Finished.");
+  expect(announcement(finishedApply({ documents: null }))).toBe("Review fit and draft: Finished.");
 });
 
 test("markup in a finished Apply run's checklist and key decisions shows as text", () => {
@@ -946,7 +948,7 @@ test("a profile change waits as JobSleuth's decision: the file, the text it repl
   ]);
   expect(html).toContain('<div class="askbuttons"><button type="button" class="primary">Approve</button><button type="button" class="deny">Decline</button></div></div>');
   expect(html).not.toContain("<input");
-  expect(announcement(waiting)).toBe("Apply: Claude wants to add to your profile. Choose Approve or Decline.");
+  expect(announcement(waiting)).toBe("Review fit and draft: Claude wants to add to your profile. Choose Approve or Decline.");
 });
 
 test("markup, instructions, hidden characters and a long passage in a proposed profile change show whole, as text, and never become a link", async () => {
@@ -996,7 +998,7 @@ test("a suggested rule change waits as a card: which suggestion it is and its pl
   expect(html).toContain('<h2>Remember<span class="focus"> · Northwind Analytics — AI Enablement Lead</span></h2>');
   const [, number, id] = html.match(/<div class="askcard decisioncard" role="group" aria-labelledby="([^" ]+) ([^"]+)">/)!;
   expect(html).toContain(
-    `<p class="suggestionnumber" id="${number}">Suggestion 2</p><h3 id="${id}">Skip this company from now on?</h3><div class="rulesuggestion"><p>Find jobs and Score new jobs will leave out:</p><ul class="rulelines"><li>Northwind Analytics</li></ul><details><summary>Show the exact text</summary><p class="proposalfile">File: <code>${RULE.file}</code></p>`,
+    `<p class="suggestionnumber" id="${number}">Suggestion 2</p><h3 id="${id}">Skip this company from now on?</h3><div class="rulesuggestion"><p>Find jobs and Score jobs will leave out:</p><ul class="rulelines"><li>Northwind Analytics</li></ul><details><summary>Show the exact text</summary><p class="proposalfile">File: <code>${RULE.file}</code></p>`,
   );
   expect(html).not.toContain("It takes out:");
   // The exact text: the passage as it is now and after the change, each whole in a region a keyboard can scroll.
@@ -1026,9 +1028,9 @@ test("a suggestion that conflicts with a rule there says what it takes out, and 
 
 const ROLES = { file: RULE.file, place: "rolesAndPay" as const, old: "- Commission-only roles", new: "- Commission-only roles\n- Director-level roles" };
 
-test("a suggestion about pay, the kind of role or seniority asks to leave out jobs like this, and says what Find jobs and Score new jobs will leave out", () => {
+test("a suggestion about pay, the kind of role or seniority asks to leave out jobs like this, and says what Find jobs and Score jobs will leave out", () => {
   expect(panel(suggesting(ROLES))).toContain(
-    '>Leave out jobs like this from now on?</h3><div class="rulesuggestion"><p>Find jobs and Score new jobs will leave out:</p><ul class="rulelines"><li>Director-level roles</li></ul><details>',
+    '>Leave out jobs like this from now on?</h3><div class="rulesuggestion"><p>Find jobs and Score jobs will leave out:</p><ul class="rulelines"><li>Director-level roles</li></ul><details>',
   );
 });
 
@@ -1043,12 +1045,12 @@ test("once a Remember run has ended, it says how many suggestions were saved, wh
   ]);
   expect(ended.lead).toBe("Saved 2 of 5 suggestions.");
   expect(ended.lines).toEqual([
-    { label: "Suggestion 1", outcome: "Saved.", about: "Find jobs and Score new jobs will leave out:", adds: ["Northwind Analytics"] },
+    { label: "Suggestion 1", outcome: "Saved.", about: "Find jobs and Score jobs will leave out:", adds: ["Northwind Analytics"] },
     { label: "Suggestion 2", outcome: "Not saved: you chose Not now.", about: "In Roles and pay to avoid:", adds: ["Director-level roles"] },
     { label: "Suggestion 3", outcome: "Not saved: you chose Save this, but the change wasn't made. Your rules are as they were for it.", about: "In Companies to skip:", adds: ["Northwind Analytics"] },
     // A change that adds no whole line is named by its place.
     { label: "Suggestion 4", outcome: "Not saved: the run ended before you chose.", about: "In Companies to skip.", adds: [] },
-    { label: "Suggestion 5", outcome: "Saved.", about: "Find jobs and Score new jobs will leave out:", adds: ["Director-level roles"] },
+    { label: "Suggestion 5", outcome: "Saved.", about: "Find jobs and Score jobs will leave out:", adds: ["Director-level roles"] },
   ]);
   expect(rememberedText([{ change: RULE, outcome: "declined" }]).lead).toBe("Saved 0 of 1 suggestion.");
 
@@ -1056,7 +1058,7 @@ test("once a Remember run has ended, it says how many suggestions were saved, wh
   const html = panel(done);
   const id = html.match(/<div class="remembered" role="group" aria-labelledby="([^"]+)">/)![1];
   expect(html).toContain(
-    `<h3 id="${id}">What was remembered</h3><p>Saved 1 of 2 suggestions.</p><ul><li><strong>Suggestion 1</strong> Saved. Find jobs and Score new jobs will leave out:<ul class="rulelines"><li>Northwind Analytics</li></ul></li><li><strong>Suggestion 2</strong> Not saved: you chose Not now. In Roles and pay to avoid:<ul class="rulelines"><li>Director-level roles</li></ul></li></ul></div>`,
+    `<h3 id="${id}">What was remembered</h3><p>Saved 1 of 2 suggestions.</p><ul><li><strong>Suggestion 1</strong> Saved. Find jobs and Score jobs will leave out:<ul class="rulelines"><li>Northwind Analytics</li></ul></li><li><strong>Suggestion 2</strong> Not saved: you chose Not now. In Roles and pay to avoid:<ul class="rulelines"><li>Director-level roles</li></ul></li></ul></div>`,
   );
   expect(announcement(run(done))).toBe("Remember: Finished. Saved 1 of 2 suggestions.");
   expect(panel({ ...done, suggestions: [] })).toContain("<p>Nothing was saved. Claude suggested no change.</p>");
