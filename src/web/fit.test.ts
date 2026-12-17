@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { fitLabel, fitPartLines, GAP_LEAD } from "./fit";
+import { fitLabel, fitPairText, fitPartLines, GAP_LEAD } from "./fit";
 
 const job = (verdict: string | null, over: { score?: number | null; strengths?: string[]; gaps?: string[] } = {}) => ({
   verdict,
@@ -43,4 +43,16 @@ test("each fit score part becomes a line with its name, its number as given and 
     "Experience: 78 out of 100, counts for 25%",
     "Working style: 84 out of 100, counts for 15%",
   ]);
+});
+
+test("the details' two scores show each as given, or are left out when the application has no fit", () => {
+  // Both, and equal ones: each number as given, never a difference.
+  expect(fitPairText(73, 72)).toBe("Initial fit 73 · Reviewed fit 72");
+  expect(fitPairText(72, 72)).toBe("Initial fit 72 · Reviewed fit 72");
+  expect(fitPairText(72.5, 0)).toBe("Initial fit 72.5 · Reviewed fit 0");
+  // Only the reviewed one: the missing initial score is named, never 0.
+  expect(fitPairText(null, 72)).toBe("No initial fit · Reviewed fit 72");
+  // Only the initial one, or neither: no pair, so the details keep the score chip.
+  expect(fitPairText(73, null)).toBeNull();
+  expect(fitPairText(null, null)).toBeNull();
 });

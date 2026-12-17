@@ -166,8 +166,9 @@ ol.grid>li{display:flex;flex-direction:column;gap:8px}
 .place .ico{width:16px;height:16px;margin-right:5px;vertical-align:-3px}
 /* The posted line (under the place line on a card, under the score line in the details): the reason line's muted pair. */
 .posted{display:block;color:var(--muted);font-size:14px;line-height:1.4}
-/* Why a Top match is one, under the score line in the details: the posted line's muted look. */
-#detail .topreason{margin:0 0 6px;color:var(--muted);font-size:14px;line-height:1.4}
+/* Why a Top match is one, and the note under the two scores, under the score line in the details: the posted line's
+   muted look. */
+#detail .topreason,#detail .fitnote{margin:0 0 6px;color:var(--muted);font-size:14px;line-height:1.4}
 /* The stage of the application a job's posting address belongs to ("Your application · Drafted"): under the title on a
    card, after the posted line in the details, in the posted line's muted look, semibold so it reads as a status. In the
    details Review draft sits beside it, wrapping under it at 390 px; on a card it sits before Not for me in .notforme. */
@@ -183,7 +184,7 @@ ol.grid>li{display:flex;flex-direction:column;gap:8px}
 .paychip.plain{background:var(--plain);color:var(--muted)}
 .flag.none{color:var(--muted)}
 /* The applications screen: a closing-soon section, the application list, the drafts, then the follow-ups, each under its own heading,
-   with one panel card per item. The stage chip is the reference's .pill in the tint pair; the tracker fit is plain muted text,
+   with one panel card per item. The stage chip is the reference's .pill in the tint pair; the reviewed fit is plain muted text,
    so it never looks like the match card's green score chip. A stale draft's mark is a pill in the amber warn pair, and
    its words say it is stale; a due follow-up's mark is the words "Follow-up due" in the same pair, and an orphan
    follow-up's applicationId is muted text. An application's document links are the reference's .link, underlined, in a
@@ -418,6 +419,9 @@ dialog::backdrop{background:#11132a88}
 #detail .apply,#detail .hidejob{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:18px 0 0;color:var(--muted);font-size:14px}
 #detail .hidejob{margin-top:12px}
 .fit{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+/* In place of the score chip when the job's application has its own fit: both scores as plain semibold ink text, so it
+   doesn't read as one chip, and it wraps at 390 px. */
+.fitpair{color:var(--ink);font-size:15px;font-weight:650}
 #detail .sg h4{margin-bottom:3px}
 .sg ul{margin-top:5px}
 /* The fit score's parts, after the posting line: the line over them, the list, or the muted line when they're missing. */

@@ -30,7 +30,7 @@ test("deadline soonest puts the earliest deadline first and applications with no
   expect(companies({ sort: "deadline" }, apps)).toEqual(["soon", "late", "none"]);
 });
 
-test("tracker fit puts the highest fit first", () => {
+test("reviewed fit puts the highest fit first", () => {
   expect(filterAndSortApplications(demo.applications, { ...NO_APP_FILTERS, sort: "fit" }).map((a) => a.fit)).toEqual([82, 76, 71, 68, 64]);
 });
 

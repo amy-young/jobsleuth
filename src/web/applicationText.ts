@@ -38,11 +38,11 @@ export function dateLabel(app: Application): string {
 }
 
 /**
- * The tracker's own fit score, worded so it never reads like a match card's score chip ("84 fit").
- * The two scores come from different places and are not reconciled.
+ * The application's fit score, which the tracker sets when the application is drafted, after company research, worded
+ * so it never reads like a match card's score chip ("84 fit"). Shown as given, never compared with the initial score.
  */
-export function trackerFitText(fit: number | null): string {
-  return fit === null ? "No tracker fit" : `Tracker fit ${fit}`;
+export function reviewedFitText(fit: number | null): string {
+  return fit === null ? "No reviewed fit" : `Reviewed fit ${fit}`;
 }
 
 export const NO_APPLICATIONS = "No applications in this snapshot.";

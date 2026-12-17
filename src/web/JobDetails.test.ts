@@ -1,17 +1,17 @@
 import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { Job, Snapshot } from "../shared/snapshot";
+import type { Application, Job, Snapshot } from "../shared/snapshot";
 import type { RunAnswer } from "../shared/run";
 import { applyToMatch, JobDetails } from "./JobDetails";
 import { RunContext } from "./RunContext";
 import { fixture, showsRawCode } from "./testHelpers";
-import { FIT_PARTS_LINE, NO_FIT_PARTS } from "./fit";
+import { FIT_PAIR_NOTE, FIT_PARTS_LINE, INITIAL_FIT_PARTS_LINE, NO_FIT_PARTS } from "./fit";
 import { FLAGGED_POSTING } from "./uncheckedText";
 
 const demo = fixture("demo-snapshot.json");
-const render = (job: Job, targets: Snapshot["targets"] = demo.targets, jobs: readonly Job[] = demo.jobs) =>
-  renderToStaticMarkup(createElement(JobDetails, { job, jobs, applications: demo.applications, targets, today: demo.today, onHide: async () => null }));
+const render = (job: Job, targets: Snapshot["targets"] = demo.targets, jobs: readonly Job[] = demo.jobs, applications: readonly Application[] = demo.applications) =>
+  renderToStaticMarkup(createElement(JobDetails, { job, jobs, applications, targets, today: demo.today, onHide: async () => null }));
 const top = demo.jobs.find((job) => job.title === "AI Enablement Lead")!;
 // Test jobs for the edge cases the demo snapshot does not have. Built here, never added as data.
 const job = (over: Partial<Job>): Job => ({ ...top, ...over });
@@ -21,8 +21,10 @@ test("the demo's top job shows its details in the README order, with a safe post
   const parts = [
     '<form method="dialog"><button id="close" type="submit" aria-label="Close">×</button></form>',
     '<h2 id="detail-title">Northwind Analytics — AI Enablement Lead</h2>',
-    '<span class="score">84 fit</span>',
-    "<span>Strong Fit</span>",
+    '<p class="fit"><span class="fitpair">Initial fit 84 · Reviewed fit 82</span><span>Strong Fit</span></p>',
+    `<p class="fitnote">${FIT_PAIR_NOTE}</p>`,
+    '<p class="posted">',
+    '<p class="appstage">',
     "<h4>Pay</h4>",
     '<span class="paychip accent">$185K–$230K · Target</span>',
     "<h4>Location</h4>",
@@ -181,7 +183,7 @@ test("the details say how old the posting is against the snapshot's today, after
 
 test("a job that is one of the applications gives its stage after the posted line, with Review draft only for a draft", () => {
   // Northwind's posting is its Active application's: the stage, and no Review draft.
-  expect(render(top)).toContain('</p><p class="posted">Posted 3 weeks ago</p><p class="appstage"><span>Your application · Active · applied</span></p><section><h4>Pay</h4>');
+  expect(render(top)).toContain('<p class="fitnote">' + FIT_PAIR_NOTE + '</p><p class="posted">Posted 3 weeks ago</p><p class="appstage"><span>Your application · Active · applied</span></p><section><h4>Pay</h4>');
   expect(render(top)).not.toContain("Review draft");
   // Quillmark's is its draft's, spelled differently: the stage, then Review draft named for the application.
   const quillmark = demo.jobs.find(({ company }) => company === "Quillmark")!;
@@ -221,13 +223,13 @@ test("a job JobSleuth's own check flagged says so in plain words, then what it f
 const apos = (text: string) => text.replace(/'/g, "&#x27;");
 
 test("a job with its fit score parts lists each with its number and share, and the fit score stays as given", () => {
-  expect(render(top)).toContain(
+  expect(render(top, demo.targets, demo.jobs, [])).toContain(
     `<section class="fitparts"><h4>Fit score parts</h4><p>${apos(FIT_PARTS_LINE)}</p><ul>` +
       "<li>Skills: 88 out of 100, counts for 30%</li><li>Career goals: 85 out of 100, counts for 30%</li>" +
       "<li>Experience: 78 out of 100, counts for 25%</li><li>Working style: 84 out of 100, counts for 15%</li></ul></section>",
   );
   // Parts that would combine to something else leave the fit score as given.
-  const html = render(job({ scores: { technical: 100, experience: 100, behavioral: 100, career: 100 } }));
+  const html = render(job({ scores: { technical: 100, experience: 100, behavioral: 100, career: 100 } }), demo.targets, demo.jobs, []);
   expect(html).toContain('<span class="score">84 fit</span>');
   expect(html).toContain("<li>Skills: 100 out of 100, counts for 30%</li>");
 });
@@ -238,4 +240,44 @@ test("a scored job without its parts says they show from now on; a job with no s
   const unscored = render(job({ score: null, scores: undefined }));
   expect(unscored).not.toContain("fitparts");
   expect(unscored).not.toContain(NO_FIT_PARTS);
+});
+
+// Northwind's posting is its application's (fit 82). Each case gives that application the fit it needs, built here.
+const northwind = demo.applications.find(({ source }) => source === top.url)!;
+const withFit = (fit: number | null) => [{ ...northwind, fit }];
+const fitLine = (html: string) => html.slice(html.indexOf('<p class="fit">'), html.indexOf("</p>", html.indexOf('<p class="fit">')) + 4);
+
+test("a job whose application has its own fit shows both scores as given in place of the chip, with the note under them", () => {
+  const html = render(top);
+  expect(fitLine(html)).toBe('<p class="fit"><span class="fitpair">Initial fit 84 · Reviewed fit 82</span><span>Strong Fit</span></p>');
+  expect(html).toContain(`</p><p class="fitnote">${FIT_PAIR_NOTE}</p>`);
+  expect(html).not.toContain('class="score');
+  // The parts still describe the initial score.
+  expect(html).toContain(`<h4>Fit score parts</h4><p>${apos(INITIAL_FIT_PARTS_LINE)}</p>`);
+  // Quillmark's application is found only by the shared posting-address match: its address differs by a trailing slash.
+  const quillmark = demo.jobs.find(({ company }) => company === "Quillmark")!;
+  expect(fitLine(render(quillmark))).toContain(">Initial fit 69 · Reviewed fit 68<");
+  // Equal scores show both numbers.
+  expect(fitLine(render(top, demo.targets, demo.jobs, withFit(84)))).toContain(">Initial fit 84 · Reviewed fit 84<");
+  // Only the reviewed score: the missing initial one is named, never 0, and there is no Not scored chip.
+  const reviewedOnly = render(job({ score: null, scores: undefined }), demo.targets, demo.jobs, withFit(72));
+  expect(fitLine(reviewedOnly)).toContain(">No initial fit · Reviewed fit 72<");
+  expect(reviewedOnly).not.toContain("Not scored");
+  expect(reviewedOnly).toContain(FIT_PAIR_NOTE);
+});
+
+test("a job with no application fit keeps the score chip, with no note, and the fit score parts' own line", () => {
+  // The application has no fit, or the job has no application.
+  for (const applications of [withFit(null), []]) {
+    const html = render(top, demo.targets, demo.jobs, applications);
+    expect(fitLine(html)).toBe('<p class="fit"><span class="score">84 fit</span><span>Strong Fit</span></p>');
+    expect(html).not.toContain("fitpair");
+    expect(html).not.toContain("fitnote");
+    expect(html).toContain(`<h4>Fit score parts</h4><p>${apos(FIT_PARTS_LINE)}</p>`);
+  }
+  // Neither score: the Not scored chip as now.
+  const neither = render(job({ score: null, scores: undefined }), demo.targets, demo.jobs, withFit(null));
+  expect(fitLine(neither)).toContain("Not scored");
+  expect(neither).not.toContain("fitpair");
+  expect(neither).not.toContain("fitnote");
 });
