@@ -4,7 +4,8 @@
 //                      unknown, hostile-failed, question, questions, hostile-question, apply, apply-warn,
 //                      apply-hostile, apply-profile, apply-profile-hostile, apply-profile-unmade,
 //                      remember, remember-none, remember-conflict, remember-hostile, remember-unmade,
-//                      remember-three, remember-multi-hostile), or hang,
+//                      remember-three, remember-multi-hostile, location-one, location-all,
+//                      location-elsewhere), or hang,
 //                      crash, leftover or attempts.
 //                      The apply runs play /apply: apply asks the "Fit check" and then drafts, apply-warn asks the
 //                      "Posting check" first, and both try the draft's writes before Draft it and every never action
@@ -34,6 +35,11 @@
 //                      before making it, makes it, sends it again and suggests a deal-breaker; after Not now suggests
 //                      that again and then a company to skip; then one more company after each answer, to seven
 //                      suggestions, and an eighth.
+//                      The location runs play a My profile change run for Location and work style, in a copy with
+//                      the two rules fixtures at their places and fixtures/claude-md/candidate-profile.md as CLAUDE.md:
+//                      location-one makes one Edit, in the Location Filter; location-all reads every place and makes
+//                      matching Edits in all of them, three files, CLAUDE.md in two spots; location-elsewhere tries Companies to skip, a CLAUDE.md line that
+//                      isn't a location line, a Write of CLAUDE.md and a Read of all of it, then one good Edit.
 //                      signed-out and limit carry the fields Claude Code documents for those causes; their
 //                      words are a guess. unknown's words name sign-in, the usage limit and trust without those fields,
 //                      so only the fields can name a cause.

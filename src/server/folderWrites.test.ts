@@ -2,8 +2,8 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PAY_TARGETS } from "../shared/profile";
-import { BACKUPS, STALE, WRITABLE_FILES, writeFolderFile } from "./folderWrites";
-import { readFolderRaw, SEARCH_QUERIES } from "./runPolicy";
+import { BACKUPS, STALE, WRITABLE_FILES, writeFolderFile, writeFolderFiles } from "./folderWrites";
+import { CLAUDE_MD, JOB_EVALUATION, readFolderRaw, SEARCH_QUERIES } from "./runPolicy";
 import { placeProfile, setEnv, tempDir } from "./runTestHelpers";
 
 // The one writer into the job-search folder, on a temporary copy of the pretend profile.
@@ -51,7 +51,7 @@ test("it writes the file, keeping a dated copy of what it was in JobSleuth's dat
 });
 
 test("only WRITABLE_FILES, each at its place as written, can be written", () => {
-  expect(WRITABLE_FILES).toEqual([PAY_TARGETS, SEARCH_QUERIES]);
+  expect(WRITABLE_FILES).toEqual([PAY_TARGETS, SEARCH_QUERIES, JOB_EVALUATION, CLAUDE_MD]);
   const queries = readFileSync(join(folder, SEARCH_QUERIES), "utf8");
   mkdirSync(join(folder, "x"));
   for (const file of [
@@ -68,6 +68,11 @@ test("only WRITABLE_FILES, each at its place as written, can be written", () => 
     PAY_TARGETS.toUpperCase(),
     `${PAY_TARGETS}.`,
     ".claude/skills/job-scraper/other.md",
+    `./${CLAUDE_MD}`,
+    `x/../${CLAUDE_MD}`,
+    `${CLAUDE_MD}.`,
+    `${CLAUDE_MD}:hidden`,
+    "AGENTS.md",
   ]) {
     expect({ file, said: writeFolderFile(folder, file, version(), () => NEW) }).toEqual({ file, said: { problem: `JobSleuth doesn't change ${file}.` } });
   }
@@ -130,3 +135,67 @@ test("a failed write leaves the old file whole, and no temporary file", () => {
     expect(leftovers()).toEqual([]);
   }
 });
+
+// Several files at once (an approved My profile change): all of them or none.
+const MD = "# Notes\n\n- one\n";
+const placeFiles = () => {
+  for (const file of [JOB_EVALUATION, CLAUDE_MD]) {
+    mkdirSync(join(folder, file, ".."), { recursive: true });
+    writeFileSync(join(folder, file), MD);
+  }
+};
+const versionOf = (file: string) => {
+  const read = readFolderRaw(folder, file);
+  if ("problem" in read) throw new Error(read.problem);
+  return read.version;
+};
+const three = () =>
+  [PAY_TARGETS, JOB_EVALUATION, CLAUDE_MD].map((file) => ({ file, version: versionOf(file), edit: (raw: string) => (file === PAY_TARGETS ? NEW : `${raw}- two\n`) }));
+const temps = () => [folder, join(folder, JOB_EVALUATION, "..")].flatMap((dir) => readdirSync(dir).filter((name) => name.endsWith(".tmp")));
+
+test("several files are all written, each with its own dated copy", () => {
+  placeFiles();
+  expect(writeFolderFiles(folder, three())).toEqual({ written: true });
+  expect(pay()).toBe(NEW);
+  for (const file of [JOB_EVALUATION, CLAUDE_MD]) expect(readFileSync(join(folder, file), "utf8")).toBe(`${MD}- two\n`);
+  expect(backups().map((name) => name.replace(/^.*Z-/, "")).sort()).toEqual(["CLAUDE.md", "pay_targets.json", JOB_EVALUATION.replaceAll("/", "-")].sort());
+});
+
+test("one stale file among several writes none of them", () => {
+  placeFiles();
+  const writes = three();
+  writeFileSync(join(folder, CLAUDE_MD), `${MD}- changed\n`);
+  expect(writeFolderFiles(folder, writes)).toEqual({ problem: STALE(CLAUDE_MD), stale: true });
+  expect(pay()).toBe(OLD);
+  expect(readFileSync(join(folder, JOB_EVALUATION), "utf8")).toBe(MD);
+  expect(backups()).toEqual([]);
+});
+
+test("when the second of three files can't be replaced, the first is put back byte for byte, the third is untouched, and the answer names them", () => {
+  placeFiles();
+  writeFileSync(join(folder, PAY_TARGETS), OLD.replace("\n", "\r\n"));
+  let renames = 0;
+  const second = { copyFileSync, writeFileSync, renameSync: ((from: string, to: string) => {
+    if (++renames === 2) throw new Error("in use");
+    renameSync(from, to);
+  }) as typeof renameSync };
+  expect(writeFolderFiles(folder, three(), second)).toEqual({
+    problem: `JobSleuth couldn't save ${JOB_EVALUATION}, so it saved none of the files. pay_targets.json was put back as it was.`,
+  });
+  expect(pay()).toBe(OLD.replace("\n", "\r\n"));
+  for (const file of [JOB_EVALUATION, CLAUDE_MD]) expect(readFileSync(join(folder, file), "utf8")).toBe(MD);
+  expect(temps()).toEqual([]);
+});
+
+test("a file that can't be put back is named, with its dated copy", () => {
+  placeFiles();
+  let renames = 0;
+  const stuck = { copyFileSync, writeFileSync, renameSync: ((from: string, to: string) => {
+    if (++renames >= 2) throw new Error("in use");
+    renameSync(from, to);
+  }) as typeof renameSync };
+  const { problem } = writeFolderFiles(folder, three(), stuck) as { problem: string };
+  expect(problem).toStartWith(`JobSleuth couldn't save ${JOB_EVALUATION}, so it saved none of the files. JobSleuth couldn't put pay_targets.json back as it was: its copy from before is ${join(temp.dir, "data", BACKUPS)}`);
+  expect(problem).toEndWith("-pay_targets.json.");
+});
+

@@ -1,6 +1,6 @@
 import { localDate } from "../shared/localDate";
 import { type AvoidList, type DocumentsRead, type FileProblem, type LocationChip, MAX_FILE_BYTES, type Profile, type ProfileFileRead, type ProfilePart, type UsedFor } from "../shared/profile";
-import { RUN_TYPES } from "../shared/run";
+import { type ChangeSet, type HeldEdit, isGoing, type RulePlace, type Run as AnyRun, RUN_TYPES } from "../shared/run";
 import type { Snapshot } from "../shared/snapshot";
 import { formatSnapshotDate } from "./formatSnapshotDate";
 import { money } from "./pay";
@@ -219,3 +219,155 @@ export function partBlocks(text: string): PartBlock[] {
     .map((block) => (block.heading === null ? { heading: null, text: block.text.replace(/^\n+|\n+$/g, "") } : block))
     .filter((block) => block.text !== "");
 }
+
+/** Location and work style's request box, as the design has it. */
+export const CHANGE_ASK = {
+  label: "Change a rule or add an exception",
+  hint: "Say it in your own words. You see the exact change before anything is saved.",
+  placeholder: "For example: I'd consider hybrid roles with 3 office days if the pay is right.",
+  button: "Ask Claude",
+};
+
+/** The review card's words: its heading, the owner's request, each place's two passages, and the three choices. */
+export const CHANGE_REVIEW = {
+  heading: "Review the change",
+  asked: "You asked",
+  now: "Now",
+  becomes: "Would become",
+  approve: "Approve",
+  reword: "Change my request",
+  decline: "Decline",
+};
+
+/**
+ * Each place a change can reach, in plain words: the kind of file it is in, which part of it, and what the review card
+ * says when it isn't there (missing, there twice, or with none of its lines).
+ */
+const PLACE_WORDS: Record<RulePlace, { where: string; part: string; none: string }> = {
+  skip: { where: "search rules", part: "Companies to skip", none: "no Companies to skip section found" },
+  rolesAndPay: { where: "search rules", part: "Roles and pay to avoid", none: "no Roles and pay to avoid section found" },
+  locationFilter: { where: "search rules", part: "Location Filter", none: "no Location Filter section found" },
+  locationRules: { where: "scoring rules", part: "location rules", none: "no location rules section found" },
+  dealBreakers: { where: "scoring rules", part: "deal-breakers", none: "no deal-breakers section found" },
+  flexibility: { where: "scoring rules", part: "Flexibility", none: "no Flexibility line found under Life situation alignment" },
+  candidateLocation: { where: "your main profile file", part: "CLAUDE.md, Candidate Profile", none: "no location lines found in Candidate Profile" },
+};
+
+/** A held edit's place, as its passages are headed: "Search rules (Location Filter)". */
+export function changePlaceName(place: RulePlace): string {
+  const { where, part } = PLACE_WORDS[place];
+  return `${where[0]!.toUpperCase()}${where.slice(1)} (${part})`;
+}
+
+const listed = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+/**
+ * What the review card says under the edits: how many places they change and in which files, then that everything
+ * else stays the same; or, when some of the section's places weren't found when the run started, one line for each
+ * naming its file, as "CLAUDE.md: no location lines found in Candidate Profile, so it won't change." From the places
+ * JobSleuth read, never Claude's summary.
+ */
+export function changeSummary({ edits, missing }: Pick<ChangeSet, "edits" | "missing">): string[] {
+  const where = [...new Set(edits.map(({ place }) => PLACE_WORDS[place].where))];
+  const changes = `Changes ${edits.length === 1 ? "1 place" : `${edits.length} places`}: ${listed(where)}.`;
+  if (missing.length === 0) return [`${changes} Everything else stays the same.`];
+  return [changes, ...missing.map(({ place, file }) => `${file}: ${PLACE_WORDS[place].none}, so it won't change.`)];
+}
+
+/** A run of text in a change's lines, marked when it is taken out (of the lines now) or put in (the lines after). */
+export type MarkedPart = { text: string; marked: boolean };
+
+/**
+ * Two versions of the same lines with the words that differ marked: the lines both start and end with are left
+ * unmarked, the lines between are paired in order and the words of each pair compared (wordMarks), and a line with no
+ * pair is marked whole. A mark never reaches across a line break. Text only; the page marks the parts.
+ */
+export function changedParts(before: string, after: string): { was: MarkedPart[]; now: MarkedPart[] } {
+  const [was, now] = [before.split("\n"), after.split("\n")];
+  let head = 0;
+  while (head < was.length && head < now.length && was[head] === now[head]) head++;
+  let tail = 0;
+  while (tail < was.length - head && tail < now.length - head && was[was.length - 1 - tail] === now[now.length - 1 - tail]) tail++;
+  const [wasParts, nowParts] = [was, now].map((lines) => lines.map((text) => [{ text, marked: false }]));
+  for (let i = head; i < Math.max(was.length, now.length) - tail; i++) {
+    const [old, made] = wordMarks(i < was.length - tail ? was[i]! : null, i < now.length - tail ? now[i]! : null);
+    if (old) wasParts![i] = old;
+    if (made) nowParts![i] = made;
+  }
+  const join = (lines: MarkedPart[][]) => merge(lines.flatMap((line, i) => (i > 0 ? [{ text: "\n", marked: false }, ...line] : line)));
+  return { was: join(wasParts!), now: join(nowParts!) };
+}
+
+/**
+ * A line as it was and as it became (null for none) split into runs of text: each word and mark of punctuation marked
+ * when it isn't among the longest run of them the two lines share in order, and each space between two marked ones
+ * marked with them. So a line without a pair is marked whole.
+ */
+function wordMarks(before: string | null, after: string | null): [MarkedPart[] | null, MarkedPart[] | null] {
+  const [x, y] = [tokensOf(before ?? ""), tokensOf(after ?? "")];
+  const [a, b] = [x.filter(isWord), y.filter(isWord)];
+  // kept[i][j]: how many words a[i…] and b[j…] share, in order, at most.
+  const kept = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) kept[i]![j] = a[i] === b[j] ? kept[i + 1]![j + 1]! + 1 : Math.max(kept[i + 1]![j]!, kept[i]![j + 1]!);
+  const [gone, added] = [a.map(() => true), b.map(() => true)];
+  for (let i = 0, j = 0; i < a.length && j < b.length; ) {
+    if (a[i] === b[j]) gone[i++] = added[j++] = false;
+    else if (kept[i + 1]![j]! >= kept[i]![j + 1]!) i++;
+    else j++;
+  }
+  return [before === null ? null : marked(x, gone), after === null ? null : marked(y, added)];
+}
+
+const isWord = (token: string) => !/^\s/.test(token);
+
+/** A line's tokens with its words marked as given, in order, and each space marked when the words on both sides are. */
+function marked(tokens: string[], words: boolean[]): MarkedPart[] {
+  let w = 0;
+  const parts = tokens.map((text) => ({ text, marked: isWord(text) && words[w++]! }));
+  for (const [i, part] of parts.entries()) if (!isWord(part.text)) part.marked = parts[i - 1]?.marked === true && parts[i + 1]?.marked === true;
+  return parts;
+}
+
+/** A line's words (letters, digits, `_`, `'` and `-` together), its runs of space, and each other mark on its own. */
+const tokensOf = (line: string) => line.match(/[\p{L}\p{N}_'’-]+|\s+|[^\p{L}\p{N}_'’\s-]/gu) ?? [];
+
+/** Runs of text with each two next to each other and marked alike made one, and empty ones left out. */
+const merge = (parts: MarkedPart[]) =>
+  parts.reduce<MarkedPart[]>((all, part) => {
+    const last = all.at(-1);
+    if (part.text === "") return all;
+    if (last && last.marked === part.marked) last.text += part.text;
+    else all.push({ ...part });
+    return all;
+  }, []);
+
+/**
+ * What the Location section's status line says of the latest change run for it: working, ready to review, or what
+ * became of it; null for nothing to say. A save that failed says why, in the server's words.
+ */
+export function changeStatus(run: Pick<AnyRun, "status"> & { change: ChangeSet }): { tone: "saved" | "err" | null; text: string } | null {
+  const { outcome, problem } = run.change;
+  if (isGoing(run)) return { tone: null, text: "Claude is working out the exact change. Nothing is saved yet." };
+  switch (outcome) {
+    case "waiting":
+      return { tone: null, text: "Claude's suggested change is ready to review." };
+    case "none":
+      return { tone: "err", text: "Claude didn't suggest a change. The run panel says why; you can say it another way." };
+    case "saved":
+      return { tone: "saved", text: `Approved and saved. ${RUN_TYPES.scrape.name} and ${RUN_TYPES.rank.name} follow the new rule from now on.` };
+    case "declined":
+      return { tone: null, text: "Declined. Nothing was changed." };
+    case "reworded":
+      return { tone: null, text: "Change your request, then ask Claude again." };
+    case "stale":
+    case "notSaved":
+      return { tone: "err", text: problem ?? "Nothing was saved." };
+    case "unanswered":
+      return { tone: "err", text: "The run ended before you answered. Nothing was changed." };
+    case "suggesting":
+      return null;
+  }
+}
+
+/** What the request box holds once the owner has answered a change: their request again for Change my request, else nothing. */
+export const boxAfter = (choice: "approve" | "reword" | "decline", request: string) => (choice === "reword" ? request : "");

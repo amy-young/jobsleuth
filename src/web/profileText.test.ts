@@ -2,9 +2,10 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Profile } from "../shared/profile";
+import type { ChangeSet } from "../shared/run";
 import { readProfile } from "../server/profile";
 import { placeProfile, tempDir } from "../server/runTestHelpers";
-import { boldRuns, cardSummary, type CardKey, partBlocks, problemText } from "./profileText";
+import { boldRuns, boxAfter, cardSummary, type CardKey, changedParts, changePlaceName, changeStatus, changeSummary, partBlocks, problemText } from "./profileText";
 import { fixture } from "./testHelpers";
 
 const targets = fixture("demo-snapshot.json").targets;
@@ -121,4 +122,70 @@ test("a part's `###` to `######` lines are headings; the lines between them are 
     { heading: 4, text: "Deeper" },
     { heading: null, text: "## not a part heading\n####### seven" },
   ]);
+});
+
+test("a change's places are named in plain words, and the review card counts every place it reaches and names those not found", () => {
+  expect(changePlaceName("locationFilter")).toBe("Search rules (Location Filter)");
+  expect(changePlaceName("flexibility")).toBe("Scoring rules (Flexibility)");
+  expect(changePlaceName("candidateLocation")).toBe("Your main profile file (CLAUDE.md, Candidate Profile)");
+  const edits = (...places: ("locationFilter" | "locationRules" | "flexibility" | "candidateLocation")[]) => places.map((place) => ({ place }) as ChangeSet["edits"][number]);
+  expect(changeSummary({ edits: edits("locationFilter"), missing: [] })).toEqual(["Changes 1 place: search rules. Everything else stays the same."]);
+  expect(changeSummary({ edits: edits("locationFilter", "locationRules", "flexibility", "candidateLocation", "candidateLocation"), missing: [] })).toEqual([
+    "Changes 5 places: search rules, scoring rules and your main profile file. Everything else stays the same.",
+  ]);
+  // A place that wasn't there says so by its file, in place of "Everything else stays the same".
+  expect(changeSummary({ edits: edits("locationFilter"), missing: [{ place: "candidateLocation", file: "CLAUDE.md" }, { place: "flexibility", file: "04.md" }] })).toEqual([
+    "Changes 1 place: search rules.",
+    "CLAUDE.md: no location lines found in Candidate Profile, so it won't change.",
+    "04.md: no Flexibility line found under Life situation alignment, so it won't change.",
+  ]);
+});
+
+// A change's two versions with their marked words in brackets.
+const marks = (before: string, after: string) => {
+  const parts = changedParts(before, after);
+  const show = (side: typeof parts.was) => side.map(({ text, marked }) => (marked ? `[${text}]` : text)).join("");
+  return { was: show(parts.was), now: show(parts.now) };
+};
+
+test("only the words a change takes out and puts in are marked, line by line", () => {
+  expect(marks("- Hybrid, at most 2 office days", "- Hybrid, at most 3 office days")).toEqual({ was: "- Hybrid, at most [2] office days", now: "- Hybrid, at most [3] office days" });
+  expect(marks("- Lakeport (including Westbay, Northfield)", "- Lakeport (including Westbay)")).toEqual({ was: "- Lakeport (including Westbay[, Northfield])", now: "- Lakeport (including Westbay)" });
+  expect(marks("- 5 office days a week", "- 4 or more office days a week")).toEqual({ was: "- [5] office days a week", now: "- [4 or more] office days a week" });
+  expect(marks("- two words", "- one")).toEqual({ was: "- [two words]", now: "- [one]" });
+  expect(marks("same", "same")).toEqual({ was: "same", now: "same" });
+  // A list of places grown by one: the words in between stay unmarked, and the next line isn't reached.
+  const area = (places: string) => `- **Location:** ${places}\n- **Work arrangement:** hybrid`;
+  expect(marks(area("Lakeport, Westbay or Northfield"), area("Lakeport, Westbay, Northfield or Eastvale"))).toEqual({
+    was: area("Lakeport, Westbay [or] Northfield"),
+    now: area("Lakeport, Westbay[,] Northfield [or Eastvale]"),
+  });
+  for (const [before, after] of [[area("a b"), area("c d")], ["x\ny", "z"], ["one", "two\nthree"]]) {
+    const { was, now } = changedParts(before!, after!);
+    for (const part of [...was, ...now]) expect({ part, crosses: part.marked && part.text.includes("\n") }).toEqual({ part, crosses: false });
+  }
+});
+
+test("a change that only adds a line, or words at the end, start or middle of a line, strikes nothing and marks only what it adds", () => {
+  const line = "- Remote or hybrid, at most 2 office days";
+  expect(marks(line, `${line}\n- On-site within 5 miles of home`)).toEqual({ was: line, now: `${line}\n[- On-site within 5 miles of home]` });
+  expect(marks(line, `${line} a week`)).toEqual({ was: line, now: `${line} [a week]` });
+  expect(marks("remote or hybrid", "Fully remote or hybrid")).toEqual({ was: "remote or hybrid", now: "[Fully] remote or hybrid" });
+  expect(marks("- 2 office days", "- At most 2 office days")).toEqual({ was: "- 2 office days", now: "- [At most] 2 office days" });
+  expect(marks("- at most 2 days", "- at most 2 office days")).toEqual({ was: "- at most 2 days", now: "- at most 2 [office] days" });
+});
+
+
+test("the status line says what became of the latest change run, and Change my request gives the words back to the box", () => {
+  const said = (outcome: Parameters<typeof changeStatus>[0]["change"]["outcome"], status: "running" | "finished" | "stopped" = "finished", problem: string | null = null) =>
+    changeStatus({ status, change: { section: "location", request: "x", missing: [], edits: [], outcome, problem } });
+  expect(said("suggesting", "running")).toEqual({ tone: null, text: "Claude is working out the exact change. Nothing is saved yet." });
+  expect(said("waiting")?.text).toBe("Claude's suggested change is ready to review.");
+  expect(said("saved")).toEqual({ tone: "saved", text: "Approved and saved. Find jobs and Score jobs follow the new rule from now on." });
+  expect(said("notSaved", "finished", "JobSleuth couldn't save CLAUDE.md, so it saved none of the files.")).toEqual({ tone: "err", text: "JobSleuth couldn't save CLAUDE.md, so it saved none of the files." });
+  expect(said("unanswered", "stopped")?.tone).toBe("err");
+  expect(said("none")?.text).toContain("didn't suggest a change");
+  expect(boxAfter("reword", "Up to 3 office days.")).toBe("Up to 3 office days.");
+  expect(boxAfter("decline", "Up to 3 office days.")).toBe("");
+  expect(boxAfter("approve", "Up to 3 office days.")).toBe("");
 });

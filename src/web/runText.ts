@@ -3,11 +3,14 @@ import {
   ALL_JOB_TYPES,
   type Ask,
   type AskKind,
+  type ChangeOutcome,
+  type ChangeSet,
   cleanLine,
   DECISIONS,
   type DecisionKind,
   isDrafted,
   isGoing,
+  isProfileSection,
   type JobType,
   type PastRun,
   type ProfileChange,
@@ -34,6 +37,7 @@ import { type Application, type Job, type Snapshot, uncheckedJobs, waitingToScor
 import { draftToReview } from "./applicationText";
 import { hiddenName } from "./hiddenText";
 import { uncheckedHeading } from "./uncheckedText";
+import { card, changePlaceName } from "./profileText";
 
 // The words about a run.
 
@@ -60,6 +64,7 @@ export const runName = (run: Pick<Run, "type">) => RUN_TYPES[run.type].name;
 export function runAbout(run: Pick<Run, "type" | "focus">, snapshot: Snapshot | null, hidden: readonly HiddenJob[] = []): string | null {
   const { focus } = run;
   if (focus === null) return null;
+  if (run.type === "change") return isProfileSection(focus) ? `· ${card(focus).title}` : null;
   if (run.type === "remember") {
     const job = snapshot?.jobs.find(({ id }) => id === focus) ?? hidden.find(({ job }) => job.id === focus)?.job;
     return job ? `· ${hiddenName(job)}` : null;
@@ -190,6 +195,9 @@ export const RULE_WORDS: Record<RulePlace, { ask: string; will: string; name: st
   locationFilter: { ask: "Change where Find jobs looks?", will: `${RUN_TYPES.scrape.name} will follow:`, name: "the Location Filter" },
   locationRules: { ask: "Change your location rules?", will: `${RUN_TYPES.rank.name} will follow:`, name: "your location rules" },
   dealBreakers: { ask: "Add a deal-breaker?", will: `${RUN_TYPES.rank.name} will rule out:`, name: "your deal-breakers" },
+  // Never a Remember run's places: only a My profile change run reaches these two.
+  flexibility: { ask: "Change your Flexibility line?", will: `${RUN_TYPES.rank.name} will follow:`, name: "the Flexibility line of your scoring rules" },
+  candidateLocation: { ask: "Change the location lines of your main profile?", will: `${RUN_TYPES.rank.name} will follow:`, name: "the location lines of CLAUDE.md" },
 };
 
 /** The rest of a suggestion card's words: what it takes out, the disclosure of the exact text, and a change of no lines. */
@@ -266,6 +274,30 @@ export function rememberedText(suggestions: Suggestion[]): {
   return { lead, saved, total: suggestions.length, lines };
 }
 
+/** What a My profile change run's record of what became of its change is headed with, once it has ended. */
+export const CHANGED_HEADING = "What was changed";
+
+/** What became of a change run's change set, in words, from JobSleuth's own record of it, never Claude's report. */
+const CHANGE_OUTCOME_TEXT: Record<ChangeOutcome, (change: ChangeSet) => string> = {
+  saved: ({ edits }) => `Saved in ${edits.length === 1 ? "1 place" : `${edits.length} places`}.`,
+  declined: () => "Not saved: you chose Decline.",
+  reworded: () => "Not saved: you chose Change my request.",
+  stale: ({ problem }) => problem ?? "Not saved.",
+  notSaved: ({ problem }) => problem ?? "Not saved.",
+  none: () => "Nothing was saved. Claude suggested no change.",
+  waiting: () => "Not saved yet: waiting for your answer on My profile.",
+  unanswered: () => "Not saved: the run ended before you answered.",
+  suggesting: () => "Not saved: the run ended before you answered.",
+};
+
+/**
+ * What an ended My profile change run says of its change: a lead line from its outcome (CHANGE_OUTCOME_TEXT), the
+ * request it was for, and each place Claude's change would reach (changePlaceName), the places it was saved in once saved.
+ */
+export function changedText(change: ChangeSet): { lead: string; request: string; places: string[] } {
+  return { lead: CHANGE_OUTCOME_TEXT[change.outcome](change), request: change.request, places: change.edits.map(({ place }) => changePlaceName(place)) };
+}
+
 /** What sends the answers: one for each of Claude's questions. */
 export const sendAnswerText = (items: QuestionItem[]) => (items.length === 1 ? "Send answer" : "Send answers");
 
@@ -303,7 +335,7 @@ export function announcement(run: Run | null): string {
     return `${runName(run)}: ${waiting}${stepText(run)}`;
   }
   const unchecked = uncheckedNews(run);
-  const remembered = run.type === "remember" && rememberedText(run.suggestions).lead;
+  const remembered = run.type === "remember" ? rememberedText(run.suggestions).lead : run.change && changedText(run.change).lead;
   return [`${runName(run)}: ${statusText(run)}.`, run.problem, remembered, run.documents && draftedNews(run.documents), refreshText(run.refresh), unchecked > 0 && `${uncheckedHeading(unchecked)}.`]
     .filter(Boolean)
     .join(" ");
@@ -461,6 +493,19 @@ export const WAITING_FOR_YOU = "Waiting for you";
 /** An Activity chip's colour pair: green for a run that did its job, amber for one incomplete or failed, grey for stopped or nothing to do, the tint pair for a run still going. */
 export type RowTone = "good" | "warn" | "plain" | "tint";
 
+/** The chip an Activity row gives a My profile change run's outcome, and its tone. */
+const CHANGE_CHIPS: Record<ChangeOutcome, { chip: string; tone: RowTone }> = {
+  saved: { chip: "Saved", tone: "good" },
+  waiting: { chip: WAITING_FOR_YOU, tone: "tint" },
+  declined: { chip: "Declined", tone: "plain" },
+  reworded: { chip: "Request changed", tone: "plain" },
+  stale: { chip: "Not saved", tone: "warn" },
+  notSaved: { chip: "Not saved", tone: "warn" },
+  none: { chip: "Nothing saved", tone: "plain" },
+  unanswered: { chip: "Not saved", tone: "plain" },
+  suggesting: { chip: "Not saved", tone: "plain" },
+};
+
 /** "10 jobs", "1 job". */
 const jobsText = (n: number) => (n === 1 ? "1 job" : `${n} jobs`);
 
@@ -499,6 +544,7 @@ export function runOutcome(run: PastRun | Run, jobs: readonly Job[] = []): { chi
     const { saved, total } = rememberedText(run.suggestions);
     return { chip: total > 0 ? `Saved ${saved} of ${total}` : "Nothing saved", tone: saved > 0 ? "good" : "plain", words: null };
   }
+  if (run.type === "change" && run.change !== null) return { ...CHANGE_CHIPS[run.change.outcome], words: null };
   const count = counted(run, jobs);
   if (count?.kind === "found") {
     return count.count > 0 ? { chip: `${count.count} new ${count.count === 1 ? "job" : "jobs"}`, tone: "good", words: null } : { chip: NO_NEW_JOBS, tone: "plain", words: null };

@@ -13,7 +13,7 @@ afterEach(() => db.close());
 /** A run that started `minutes` after a fixed time, saved as given. */
 const run = (id: string, minutes: number, change: Partial<Run> = {}): Run => {
   const startedAt = new Date(Date.UTC(2026, 9, 3, 9) + minutes * 60_000).toISOString();
-  return { id, type: "rank", focus: null, drafting: null, status: "finished", startedAt, endedAt: startedAt, step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null, suggestions: [], changes: null, waited: { ms: 0, since: null }, ...change };
+  return { id, type: "rank", focus: null, drafting: null, status: "finished", startedAt, endedAt: startedAt, step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null, suggestions: [], change: null, changes: null, waited: { ms: 0, since: null }, ...change };
 };
 /** Saves `n` runs, r1 the oldest, one minute apart. */
 const saveMany = (n: number) => {

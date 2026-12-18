@@ -63,7 +63,7 @@ test("the run history is the runs that have ended, newest first, and none to beg
   expect(await history()).toEqual({ runs: [], ...none });
   await post("/api/run/stop");
   const { id, startedAt, endedAt } = await ended(runs);
-  const run = { id, type: "rank", focus: null, status: "stopped", startedAt, endedAt, summary: null, problem: null, documents: null, refused: [], suggestions: [], changes: null, waited: 0, asked: false };
+  const run = { id, type: "rank", focus: null, status: "stopped", startedAt, endedAt, summary: null, problem: null, documents: null, refused: [], suggestions: [], change: null, changes: null, waited: 0, asked: false };
   expect(await history()).toEqual({ runs: [run], ...none, counts: { all: 1, attention: 0 } });
   // One run by its id, wherever it is in the history; none for an id that names no ended run.
   expect(await (await app.request(`/api/run/history/${id}`, { headers: OWN })).json()).toEqual({ run });
@@ -84,7 +84,7 @@ test("the page's read of the history sends its Type, Show and place, and attenti
   try {
     const saved = (id: string, minutes: number, change: Partial<Run> = {}) => {
       const startedAt = new Date(Date.UTC(2026, 9, 3, 9) + minutes * 60_000).toISOString();
-      saveRun(db, { id, type: "scrape", focus: null, drafting: null, status: "failed", startedAt, endedAt: startedAt, step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null, suggestions: [], changes: null, waited: { ms: 0, since: null }, ...change });
+      saveRun(db, { id, type: "scrape", focus: null, drafting: null, status: "failed", startedAt, endedAt: startedAt, step: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null, suggestions: [], change: null, changes: null, waited: { ms: 0, since: null }, ...change });
     };
     const scored = (jobs: string[]) => ({ type: "rank" as const, status: "finished" as const, changes: { kind: "scored" as const, jobs, ruledOut: 0, nothingWaiting: false } });
     saved("found", 1, { status: "finished" });

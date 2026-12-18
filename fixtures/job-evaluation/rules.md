@@ -13,3 +13,12 @@ Fictional evaluation rules for tests. Nothing here belongs to a real person.
 ## Deal-breakers
 
 - Unpaid trial work
+
+## Weighing
+
+**Life situation alignment:** Consider personal constraints:
+- **Security**: A steady team, not a short contract
+- **Flexibility**: Remote or hybrid, at most 2 office days
+- **Professional development**: Room to learn new tools
+
+Weigh these after the location rules.

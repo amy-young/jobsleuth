@@ -55,8 +55,8 @@ Release 2's table stands, with these additions:
 |---|---|
 | **No need to ask** (the upload is the permission) | Saving an uploaded file into its `documents/` slot, making a readable copy of a Word file beside it, recording it in the upload log |
 | **No need to ask** (pressing Save is the permission) | Writing the pay targets file, **Companies to skip** and **Roles and pay to avoid** from My profile and preferences |
-| **Ask me first** | Each change Claude suggests from **Update** on My profile and preferences (shown exactly), each profile section a Setup run wants to write (shown in full), replacing an existing upload with a new version, removing an upload |
-| **Never, even if I click Allow** | Saving an upload anywhere but its `documents/` slot, opening or running an uploaded file, a form save writing anything but its own file or list, a Setup run or an **Update** on My profile and preferences writing any file outside setup's own list |
+| **Ask me first** | Each change Claude suggests from **Update** on My profile and preferences (shown exactly), each change Claude suggests from a My profile section's request box (Location and work style), shown with every place it changes and approved once for all of them, each profile section a Setup run wants to write (shown in full), replacing an existing upload with a new version, removing an upload |
+| **Never, even if I click Allow** | Saving an upload anywhere but its `documents/` slot, opening or running an uploaded file, a form save writing anything but its own file or list, a Setup run or an **Update** on My profile and preferences writing any file outside setup's own list, a My profile change run reading or changing anything but its section's places, any part of `CLAUDE.md` but the Candidate Profile section's location lines, and those only from Location and work style's change run |
 
 Details that would otherwise be ambiguous:
 
@@ -65,7 +65,7 @@ Details that would otherwise be ambiguous:
 
 ## Invariants
 
-- Release 2's invariants stand, with one change: **"JobSleuth never edits the job-search files itself"** becomes "JobSleuth writes only uploaded files and their readable copies, only into `documents/<slot>/`, and, when the person presses Save, the pay targets file and the two lists on My profile and preferences. Every other change is made by AI Job Search's commands, or by Claude once the person approves the exact change."
+- Release 2's invariants stand, with one change: **"JobSleuth never edits the job-search files itself"** becomes "JobSleuth writes only uploaded files and their readable copies, only into `documents/<slot>/`, and, when the person presses Save, the pay targets file and the two lists on My profile and preferences, and, when the person approves it, exactly the change Claude suggested on My profile, in every place shown. Every other change is made by AI Job Search's commands, or by Claude once the person approves the exact change."
 - **One named exception to "JobSleuth makes no outside network calls itself":** the **Update** button that installs a new version (Phase 1) starts Git and Bun, which download it. Nothing is sent about the person or their search.
 - **Uploads stay on this computer.** They go from the page to the local server and nowhere else. The upload endpoint answers only JobSleuth's own page, like every other action.
 - **An upload is checked by its content, not its name:** allowed types are PDF, Word (.docx), plain text and Markdown. Anything else is refused with the reason. A size cap applies: 20 MB per file.

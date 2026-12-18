@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { runDocumentHref } from "../shared/documents";
-import { ALL_JOB_TYPES, DECISIONS, type JobType, MAX_FOCUS, type PastRun, SCORES_PER_RUN, type ProfileChange, type Run, type RunAnswer } from "../shared/run";
+import { ALL_JOB_TYPES, type ChangeSet, DECISIONS, type JobType, MAX_FOCUS, type PastRun, SCORES_PER_RUN, type ProfileChange, type Run, type RunAnswer } from "../shared/run";
 import type { Snapshot } from "../shared/snapshot";
 import { parseJobTypes } from "../server/jobTypes";
 import { createApp } from "../server/app";
@@ -63,14 +63,14 @@ import { fixture, staleAfter } from "./testHelpers";
 const START = "2026-11-20T10:00:00.000Z";
 const at = (seconds: number) => new Date(Date.parse(START) + seconds * 1000);
 const run = (change: Partial<Run> = {}): Run => ({
-  id: "r1", type: "rank", status: "running", startedAt: START, endedAt: null, step: "Reading seen_jobs.json", focus: null, drafting: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null, suggestions: [], changes: null, waited: { ms: 0, since: null }, ...change,
+  id: "r1", type: "rank", status: "running", startedAt: START, endedAt: null, step: "Reading seen_jobs.json", focus: null, drafting: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null, suggestions: [], change: null, changes: null, waited: { ms: 0, since: null }, ...change,
 });
 const panel = (change: Partial<Run> = {}, snapshot: Snapshot | null = null) =>
   renderToStaticMarkup(createElement(RunPanelView, { run: run(change), snapshot, now: at(65), onStop: async () => null, onReply: async () => null, onAnswerQuestion: async () => null, onDismiss: () => {} }));
 
 /** What these children look like in a page that has heard this from the server. */
 function inPage(answer: RunAnswer | null, children: ReactNode): string {
-  const value: RunState = { answer, shown: answer?.run ?? null, start: async () => null, stop: async () => null, reply: async () => null, answerQuestion: async () => null, dismiss: () => {}, snapshotRefreshes: 0 };
+  const value: RunState = { answer, shown: answer?.run ?? null, start: async () => null, stop: async () => null, reply: async () => null, answerQuestion: async () => null, answerChange: async () => null, dismiss: () => {}, snapshotRefreshes: 0 };
   return renderToStaticMarkup(createElement(RunContext.Provider, { value }, children));
 }
 const demo = fixture("demo-snapshot.json");
@@ -424,7 +424,7 @@ test("outside the opened list, nothing about a run says blocked, refused, never 
 });
 
 test("an Activity row's chip says how the run went, in its tone, with a few words, from JobSleuth's own record", () => {
-  const ended = (change: Partial<PastRun>): PastRun => ({ id: "p", type: "rank", focus: null, status: "finished", startedAt: START, endedAt: at(60).toISOString(), summary: null, problem: null, documents: null, refused: [], suggestions: [], changes: null, waited: 0, asked: false, ...change });
+  const ended = (change: Partial<PastRun>): PastRun => ({ id: "p", type: "rank", focus: null, status: "finished", startedAt: START, endedAt: at(60).toISOString(), summary: null, problem: null, documents: null, refused: [], suggestions: [], change: null, changes: null, waited: 0, asked: false, ...change });
   const saved = { change: { file: "f.md", old: "", new: "- A", place: "skip" as const }, outcome: "saved" as const };
   const declined = { ...saved, outcome: "declined" as const };
   const cases: [PastRun | Run, ReturnType<typeof runOutcome>][] = [
@@ -479,7 +479,7 @@ test("the time reads in seconds, minutes and hours, and never below zero", () =>
 describe("what a Score jobs or Find jobs run did, by JobSleuth's own count", () => {
   const [a, b, c] = demo.jobs.map(({ id }) => id);
   const ended = (changes: PastRun["changes"], change: Partial<PastRun> = {}): PastRun => ({
-    id: "p", type: changes?.kind === "found" ? "scrape" : "rank", focus: null, status: "finished", startedAt: START, endedAt: at(60).toISOString(), summary: null, problem: null, documents: null, refused: [], suggestions: [], changes, waited: 0, asked: false, ...change,
+    id: "p", type: changes?.kind === "found" ? "scrape" : "rank", focus: null, status: "finished", startedAt: START, endedAt: at(60).toISOString(), summary: null, problem: null, documents: null, refused: [], suggestions: [], change: null, changes, waited: 0, asked: false, ...change,
   });
   const scored = (jobs: string[], more: { ruledOut?: number; nothingWaiting?: boolean } = {}) => ({ kind: "scored" as const, jobs, ruledOut: 0, nothingWaiting: false, ...more });
   const checked = (check: "clean" | "not_run", ...ids: string[]) => demo.jobs.map((job) => (ids.includes(job.id) ? { ...job, postingCheck: check } : job));
@@ -1197,10 +1197,37 @@ test("once a Remember run has ended, it says how many suggestions were saved, wh
   expect(panel({ ...done, suggestions: [] })).toContain("<p>Nothing was saved. Claude suggested no change.</p>");
   // Only a Remember run has the list, and only when its suggestions are known: one saved before they were recorded has none.
   expect(panel({ status: "finished", endedAt: at(70).toISOString() })).not.toContain("What was remembered");
-  const unrecorded: PastRun = { id: "old", type: "remember", focus: null, status: "finished", startedAt: START, endedAt: at(70).toISOString(), summary: "Saved Northwind Analytics.", problem: null, documents: null, refused: [], suggestions: null, changes: null, waited: 0, asked: false };
+  const unrecorded: PastRun = { id: "old", type: "remember", focus: null, status: "finished", startedAt: START, endedAt: at(70).toISOString(), summary: "Saved Northwind Analytics.", problem: null, documents: null, refused: [], suggestions: null, change: null, changes: null, waited: 0, asked: false };
   const history = renderToStaticMarkup(createElement(RunHistoryView, { runs: [unrecorded], problem: null, snapshot: null }));
   expect(history).toContain("Saved Northwind Analytics.");
   expect(history).not.toContain("What was remembered");
+});
+
+test("an ended My profile change run says what became of its change, from JobSleuth's record, in the panel, the history and its row", () => {
+  const edits = [
+    { place: "locationFilter" as const, file: SEARCH_QUERIES, old: "a", new: "b", version: "v", lines: { old: "- a", new: "- b" } },
+    { place: "candidateLocation" as const, file: "CLAUDE.md", old: "c", new: "d", version: "w", lines: { old: "- c", new: "- d" } },
+  ];
+  const change = (outcome: ChangeSet["outcome"], problem: string | null = null): ChangeSet => ({ section: "location", request: "Up to <b>3</b> office days.", missing: [], edits, outcome, problem });
+  const done = (set: ChangeSet) => ({ type: "change" as const, focus: "location", status: "finished" as const, endedAt: at(70).toISOString(), step: null, summary: "Every copy would allow 3 office days.", change: set });
+  const html = panel(done(change("saved")));
+  const id = html.match(/<div class="remembered" role="group" aria-labelledby="([^"]+)">/)![1];
+  expect(html).toContain(
+    `<h3 id="${id}">What was changed</h3><p>Saved in 2 places.</p><p><strong>You asked</strong> Up to &lt;b&gt;3&lt;/b&gt; office days.</p><ul><li>Search rules (Location Filter)</li><li>Your main profile file (CLAUDE.md, Candidate Profile)</li></ul></div>`,
+  );
+  expect(announcement(run(done(change("saved"))))).toBe("Change my profile: Finished. Saved in 2 places.");
+  expect(panel(done(change("declined")))).toContain("<p>Not saved: you chose Decline.</p>");
+  expect(panel(done(change("reworded")))).toContain("<p>Not saved: you chose Change my request.</p>");
+  expect(panel(done(change("notSaved", "JobSleuth couldn't save CLAUDE.md, so it saved none of the files.")))).toContain("<p>JobSleuth couldn&#x27;t save CLAUDE.md, so it saved none of the files.</p>");
+  expect(panel(done(change("unanswered")))).toContain("<p>Not saved: the run ended before you answered.</p>");
+  const past = (set: ChangeSet | null): PastRun => ({ id: "c", type: "change", focus: "location", status: "finished", startedAt: START, endedAt: at(70).toISOString(), summary: "Every copy would allow 3 office days.", problem: null, documents: null, refused: [], suggestions: [], change: set, changes: null, waited: 0, asked: false });
+  expect(renderToStaticMarkup(createElement(RunHistoryView, { runs: [past(change("stale", "CLAUDE.md changed since Claude suggested this."))], problem: null, snapshot: null }))).toContain("<p>CLAUDE.md changed since Claude suggested this.</p>");
+  expect(runOutcome(past(change("saved")))).toEqual({ chip: "Saved", tone: "good", words: null });
+  expect(runOutcome(past(change("declined")))).toEqual({ chip: "Declined", tone: "plain", words: null });
+  expect(runOutcome(past(change("notSaved")))).toEqual({ chip: "Not saved", tone: "warn", words: null });
+  // Only a change run has the block, and only when its change set is known.
+  expect(panel({ status: "finished", endedAt: at(70).toISOString() })).not.toContain("What was changed");
+  expect(renderToStaticMarkup(createElement(RunHistoryView, { runs: [past(null)], problem: null, snapshot: null }))).not.toContain("What was changed");
 });
 
 test("markup, instructions and hidden characters in a hostile suggestion show as text in every part of the card", async () => {

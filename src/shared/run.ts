@@ -8,7 +8,8 @@ import type { Id } from "./snapshot";
  * hidden job (Remember, which has no command: JobSleuth starts it with its own words and data), or nothing; and
  * whether AI Job Search's exporter refreshes the snapshot once the run has finished; and what JobSleuth counts of what
  * the run changed, by comparing the snapshot before it with the one its export made (RunChanges' kind): the jobs it
- * scored, the jobs it found to score, or nothing. The browser names one of these and nothing else; the command each
+ * scored, the jobs it found to score, or nothing. A My profile change run (`change`) takes a section and the owner's
+ * request in their own words, and has no command either. The browser names one of these and nothing else; the command each
  * stands for is the server's.
  */
 export const RUN_TYPES = {
@@ -16,6 +17,7 @@ export const RUN_TYPES = {
   scrape: { name: "Find jobs", takes: "focus", exports: true, tally: "found" },
   apply: { name: "Review fit and draft", takes: "posting", exports: true, tally: null },
   remember: { name: "Remember", takes: "hidden", exports: false, tally: null },
+  change: { name: "Change my profile", takes: "request", exports: false, tally: null },
 } as const;
 export type RunType = keyof typeof RUN_TYPES;
 
@@ -97,7 +99,8 @@ export interface Run {
   type: RunType;
   /**
    * What follows the command: what the owner asked the run to look for, cleaned, or for Apply the posting address
-   * (postingLink's); for Remember, the hidden job's id; null for none.
+   * (postingLink's); for Remember, the hidden job's id; for a My profile change run, its section (PROFILE_SECTIONS); null
+   * for none.
    */
   focus: string | null;
   /**
@@ -135,6 +138,8 @@ export interface Run {
    * back to keeps them, and the history shows them. Empty for every other run type.
    */
   suggestions: Suggestion[];
+  /** A My profile change run's change set: what the owner asked, the edits held for approval and what became of them. Null for every other run. */
+  change: ChangeSet | null;
   /** What the run changed (RunChanges): null until a counted run's export has been read, and when either snapshot couldn't be. */
   changes: RunChanges | null;
   waited: Waited;
@@ -209,11 +214,12 @@ export interface Question {
 }
 
 /**
- * The places in AI Job Search's search rules a Remember run may read and change, one section each: the Companies to
- * skip list, the Roles and pay to avoid list and the Location Filter in search-queries.md, and the location rules and
- * deal-breakers in 04-job-evaluation.md. Which file and heading each is, is runPolicy.ts's RULE_PLACES.
+ * The places in AI Job Search's files a run may read and change: the Companies to skip list, the Roles and pay to avoid
+ * list and the Location Filter in search-queries.md, the location rules and deal-breakers in 04-job-evaluation.md, and
+ * the location lines of CLAUDE.md's Candidate Profile section. Where each is, is runPolicy.ts's RULE_PLACES; which run
+ * may reach which, its REMEMBER_PLACES and PROFILE_SECTION_PLACES.
  */
-export const RULE_PLACE_KEYS = ["skip", "rolesAndPay", "locationFilter", "locationRules", "dealBreakers"] as const;
+export const RULE_PLACE_KEYS = ["skip", "rolesAndPay", "locationFilter", "locationRules", "dealBreakers", "flexibility", "candidateLocation"] as const;
 export type RulePlace = (typeof RULE_PLACE_KEYS)[number];
 export const isRulePlace = (value: unknown): value is RulePlace => typeof value === "string" && (RULE_PLACE_KEYS as readonly string[]).includes(value);
 
@@ -228,6 +234,56 @@ export interface ProfileChange {
   place?: RulePlace;
   old: string;
   new: string;
+}
+
+/** The My profile sections whose rules the owner can ask Claude to change, each with its own places (PROFILE_SECTION_PLACES). */
+export const PROFILE_SECTIONS = ["location"] as const;
+export type ProfileSection = (typeof PROFILE_SECTIONS)[number];
+export const isProfileSection = (value: unknown): value is ProfileSection => typeof value === "string" && (PROFILE_SECTIONS as readonly string[]).includes(value);
+
+/** The longest request the owner may make of a change run, in characters, once cleaned (cleanLine). */
+export const MAX_REQUEST = 1_000;
+
+/**
+ * What became of a change run's change set: Claude still working (`suggesting`); edits held and shown for approval
+ * (`waiting`); Claude finished holding none (`none`); Approve, and every edit saved (`saved`); Decline (`declined`);
+ * Change my request (`reworded`); Approve, but a file changed since the edits were held, so nothing was saved
+ * (`stale`); Approve, but a file couldn't be saved, so none was (`notSaved`); or the run ended another way, or JobSleuth
+ * closed before an answer (`unanswered`). Only `waiting` can be answered, once.
+ */
+export const CHANGE_OUTCOMES = ["suggesting", "waiting", "none", "saved", "declined", "reworded", "stale", "notSaved", "unanswered"] as const;
+export type ChangeOutcome = (typeof CHANGE_OUTCOMES)[number];
+
+/** The owner's answer to a waiting change set. */
+export const CHANGE_CHOICES = ["approve", "reword", "decline"] as const;
+export type ChangeChoice = (typeof CHANGE_CHOICES)[number];
+
+/**
+ * One Edit Claude made in a change run, held and never made: its place, JobSleuth's name for its file, Claude's
+ * old_string and new_string exactly as given, the version (readFolderRaw's) of the file it was judged against, and
+ * the whole lines it touches, from that file's text, as they are and as they would become (what the owner is shown).
+ */
+export interface HeldEdit {
+  place: RulePlace;
+  file: string;
+  old: string;
+  new: string;
+  version: string;
+  lines: { old: string; new: string };
+}
+
+/**
+ * A change run's change set: the section, the owner's request as sent (cleaned), the section's places JobSleuth didn't
+ * find when the run started (missing, there twice, or with no lines of the place), so none of them changes, the edits
+ * held in the order Claude made them, what became of them, and, for `stale` and `notSaved`, why, in words fit to show.
+ */
+export interface ChangeSet {
+  section: ProfileSection;
+  request: string;
+  missing: { place: RulePlace; file: string }[];
+  edits: HeldEdit[];
+  outcome: ChangeOutcome;
+  problem: string | null;
 }
 
 /** Which of JobSleuth's decisions a proposed change waits at: a rule decision for a change to a rule place, else a profile one. */
@@ -271,7 +327,7 @@ export interface Refusal {
 }
 
 /** A run as it is saved, once it has ended: GET /api/run/history answers with these, newest first. */
-export interface PastRun extends Pick<Run, "id" | "type" | "focus" | "startedAt" | "summary" | "problem" | "documents" | "refused"> {
+export interface PastRun extends Pick<Run, "id" | "type" | "focus" | "startedAt" | "summary" | "problem" | "documents" | "refused" | "change"> {
   /** As the run's, or null when they aren't known: a run saved before they were recorded, or one saved unreadably. */
   suggestions: Suggestion[] | null;
   status: Exclude<RunStatus, (typeof UNENDED)[number]>;

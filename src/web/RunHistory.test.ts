@@ -37,16 +37,16 @@ afterAll(() => {
 });
 
 const past = (change: Partial<PastRun> = {}): PastRun => ({
-  id: "r1", type: "rank", focus: null, status: "finished", startedAt: "2026-11-20T10:00:00.000Z", endedAt: "2026-11-20T10:03:05.000Z", summary: null, problem: null, documents: null, refused: [], suggestions: [], changes: null, waited: 0, asked: false, ...change,
+  id: "r1", type: "rank", focus: null, status: "finished", startedAt: "2026-11-20T10:00:00.000Z", endedAt: "2026-11-20T10:03:05.000Z", summary: null, problem: null, documents: null, refused: [], suggestions: [], change: null, changes: null, waited: 0, asked: false, ...change,
 });
 const view = (runs: PastRun[] | null, problem: string | null = null, snapshot: Snapshot | null = null, live: Run | null = null) =>
   renderToStaticMarkup(createElement(RunHistoryView, { runs, problem, snapshot, live }));
-const useRunDefault = { shown: null, start: async () => null, stop: async () => null, reply: async () => null, answerQuestion: async () => null, dismiss: () => {}, snapshotRefreshes: 0 };
+const useRunDefault = { shown: null, start: async () => null, stop: async () => null, reply: async () => null, answerQuestion: async () => null, answerChange: async () => null, dismiss: () => {}, snapshotRefreshes: 0 };
 /** Activity with Check them now as usePostingCheck gives it. */
 const createElementView = (runs: PastRun[], snapshot: Snapshot, checks: Parameters<typeof RunHistoryView>[0]["checks"]) =>
   renderToStaticMarkup(createElement(RunHistoryView, { runs, problem: null, snapshot, checks }));
 const live = (change: Partial<Run> = {}): Run => ({
-  id: "now", type: "scrape", status: "running", startedAt: "2026-11-21T01:00:00.000Z", endedAt: null, step: "Searching", focus: null, drafting: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null, suggestions: [], changes: null, waited: { ms: 0, since: null }, ...change,
+  id: "now", type: "scrape", status: "running", startedAt: "2026-11-21T01:00:00.000Z", endedAt: null, step: "Searching", focus: null, drafting: null, asks: [], refused: [], question: null, summary: null, problem: null, refresh: null, documents: null, suggestions: [], change: null, changes: null, waited: { ms: 0, since: null }, ...change,
 });
 /** Each row of the markup, its <li> whole. */
 const rows = (html: string) => [...html.matchAll(/<li class="box pastrun[^"]*"[^>]*>.*?<\/li>(?=<li class="box pastrun|<\/ol>)/g)].map((m) => m[0]);
@@ -178,6 +178,7 @@ describe("Show, Type and older activity", () => {
       "Score jobs",
       "Review fit and draft",
       "Remember (chosen)",
+      "Change my profile",
     ]);
   });
 

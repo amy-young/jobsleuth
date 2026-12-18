@@ -315,3 +315,15 @@ test("the line that carries a run on after a change names that change, from the 
   expect(changePrompt(profile, "go")).toContain("Make it now with Edit, with exactly its file_path, old_string and new_string");
   expect(changePrompt(profile, "decline")).toContain("Leave the profile as it is, don't propose that change again");
 });
+
+test("Edit(CLAUDE.md) stays in every run type's deny rules but a My profile change run's, whose hook allows only its location lines", () => {
+  for (const type of ["rank", "scrape", "apply", "remember"] as const) {
+    for (const drafting of [false, true]) expect({ type, drafting, denied: denyRules(type, drafting).some(({ rule }) => rule === "Edit(CLAUDE.md)") }).toEqual({ type, drafting, denied: true });
+  }
+  const change = denyRules("change", false).map(({ rule }) => rule);
+  expect(change).not.toContain("Edit(CLAUDE.md)");
+  expect(change).toEqual(expect.arrayContaining(["Edit(AGENTS.md)", "Edit(.claude/settings*)", "Edit(tools/**)", `Edit(${TRACKER})`, ...PROFILE_FILES.filter((file) => file !== SEARCH_QUERIES).map((file) => `Edit(${file})`)]));
+  expect(new Set(denyRules("rank", false).map(({ rule }) => rule)).size).toBe(denyRules("rank", false).length);
+  expect(APPROVED_CHANGES.change).toEqual([SEARCH_QUERIES, JOB_EVALUATION, "CLAUDE.md"]);
+  expect(APPROVED_CHANGES.remember).not.toContain("CLAUDE.md");
+});

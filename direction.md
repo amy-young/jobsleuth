@@ -11,7 +11,7 @@ JobSleuth is a local web app where one person runs their AI-assisted job search.
 
 ## It is not
 - A second copy of AI Job Search: searching, scoring and writing rules live in that framework's commands, never here.
-- A general editor of job-search files. JobSleuth itself writes only what release 3 names: uploaded documents and their readable copies, the pay targets file, and the two avoid lists, each when the user uploads or presses Save. AI Job Search's commands and exporter, and changes by Claude that the user approves, do everything else.
+- A general editor of job-search files. JobSleuth itself writes only what release 3 names: uploaded documents and their readable copies, the pay targets file, and the two avoid lists, each when the user uploads or presses Save; and, when the user approves it, exactly the change Claude suggested on My profile, in every place shown. AI Job Search's commands and exporter, and other changes by Claude that the user approves, do everything else.
 - Something that submits applications, sends or drafts email, or runs on a schedule. The user clicks every run and sends everything themselves.
 - Something that handles Claude sign-ins or API keys, or calls a model directly.
 - Online or shared: no hosting, accounts or telemetry, and no install used by more than one person.

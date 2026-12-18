@@ -146,7 +146,7 @@ const withRuns = (answer: RunAnswer | null, shown: Job = top) =>
   renderToStaticMarkup(
     createElement(
       RunContext.Provider,
-      { value: { answer, shown: null, start: async () => null, stop: async () => null, reply: async () => null, answerQuestion: async () => null, dismiss: () => {}, snapshotRefreshes: 0 } },
+      { value: { answer, shown: null, start: async () => null, stop: async () => null, reply: async () => null, answerQuestion: async () => null, answerChange: async () => null, dismiss: () => {}, snapshotRefreshes: 0 } },
       createElement(JobDetails, { jobs: demo.jobs, applications: demo.applications, job: shown, targets: demo.targets, today: demo.today, onHide: async () => null }),
     ),
   );

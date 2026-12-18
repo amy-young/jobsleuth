@@ -62,7 +62,7 @@ test("the job, every choice the owner checked and their words, and each place wi
     { place: "rolesAndPay", file: SEARCH_QUERIES, found: true, offset: 37, limit: 4, text: "## Roles and pay to avoid\n\n- Commission-only roles\n\n" },
     { place: "locationFilter", file: SEARCH_QUERIES, found: true, offset: 33, limit: 4, text: "## Location Filter\n\n- Remote or hybrid, at most 2 office days\n\n" },
     { place: "locationRules", file: JOB_EVALUATION, found: true, offset: 9, limit: 4, text: "## Location rules\n\n- Remote or hybrid, within a day's travel of home\n\n" },
-    { place: "dealBreakers", file: JOB_EVALUATION, found: true, offset: 13, limit: 3, text: "## Deal-breakers\n\n- Unpaid trial work\n" },
+    { place: "dealBreakers", file: JOB_EVALUATION, found: true, offset: 13, limit: 4, text: "## Deal-breakers\n\n- Unpaid trial work\n\n" },
   ]);
 });
 

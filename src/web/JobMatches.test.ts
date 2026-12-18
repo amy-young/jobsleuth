@@ -594,7 +594,7 @@ test("the names a check ends with are text, whatever the snapshot put in them", 
 });
 
 const scoredRunFixture = (jobs: string[]): PastRun => ({
-  id: "r1", type: "rank", focus: null, status: "finished", startedAt: "2026-11-20T10:00:00.000Z", endedAt: "2026-11-20T10:03:00.000Z", summary: null, problem: null, documents: null, refused: [], suggestions: [],
+  id: "r1", type: "rank", focus: null, status: "finished", startedAt: "2026-11-20T10:00:00.000Z", endedAt: "2026-11-20T10:03:00.000Z", summary: null, problem: null, documents: null, refused: [], suggestions: [], change: null,
   changes: { kind: "scored", jobs, ruledOut: 0, nothingWaiting: false }, waited: 0, asked: false,
 });
 const fromRun = (snapshot: LoadedSnapshot["snapshot"], lookup: RunLookup) =>

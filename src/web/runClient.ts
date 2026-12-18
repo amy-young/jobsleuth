@@ -1,4 +1,4 @@
-import type { HistoryAnswer, HistoryQuery, JobTypesAnswer, PastRun, RunAnswer, RunType } from "../shared/run";
+import type { ChangeChoice, HistoryAnswer, HistoryQuery, JobTypesAnswer, PastRun, ProfileSection, RunAnswer, RunType } from "../shared/run";
 
 // The page's side of the run API. Each call answers with the run (or the run history) as the server has it, or
 // throws: an error whose message is the server's own reason when it gave one, or says JobSleuth isn't answering, and
@@ -19,9 +19,10 @@ export const fetchRun = (fetchFn: Fetch = fetch) => ask(fetchFn, "/api/run");
 
 /**
  * What a run is started with, besides its type: a focus as typed (the server cleans it), the match to apply to, named by
- * its id (the server looks up its posting link), or a posting link the owner pasted (the server checks it).
+ * its id (the server looks up its posting link), a posting link the owner pasted (the server checks it), or a My
+ * profile section and the owner's request to change it (the server cleans it).
  */
-export type RunStart = { focus?: string | null } | { job: string } | { posting: string };
+export type RunStart = { focus?: string | null } | { job: string } | { posting: string } | { section: ProfileSection; request: string };
 
 /** Starts a run of this type, with what it takes, or nothing. */
 export const startRun = (type: RunType, what: RunStart = {}, fetchFn: Fetch = fetch) =>
@@ -33,6 +34,10 @@ export const answerAsk = (id: string, allow: boolean, fetchFn: Fetch = fetch) =>
 /** The owner's answers to Claude's waiting question, one for each of its questions. */
 export const answerQuestion = (id: string, answers: string[], fetchFn: Fetch = fetch) =>
   ask(fetchFn, "/api/run/answer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, answers }) });
+
+/** The owner's answer to the change set an ended My profile change run holds. */
+export const answerChange = (run: string, choice: ChangeChoice, fetchFn: Fetch = fetch) =>
+  ask(fetchFn, "/api/run/change", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ run, choice }) });
 
 /** Stops the run, or ends one waiting at a question. */
 export const stopRun = (fetchFn: Fetch = fetch) => ask(fetchFn, "/api/run/stop", { method: "POST" });

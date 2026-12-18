@@ -1,4 +1,5 @@
 import { type FormEvent, Fragment, type ReactNode, useEffect, useState } from "react";
+import { type ChangeChoice, type ChangeSet, isGoing, MAX_REQUEST, type Run, visible } from "../shared/run";
 import { AVOID_LISTS, type AvoidList, type AvoidSave, MAX_ENTRY, type PayRead, type PaySave, type Profile as ProfileData, type ProfileAnswer, type ProfileSaved, type SectionRead } from "../shared/profile";
 import type { Snapshot } from "../shared/snapshot";
 import { moneyAround } from "./pay";
@@ -9,6 +10,13 @@ import {
   boldRuns,
   card,
   CARD_GROUPS,
+  boxAfter,
+  CHANGE_ASK,
+  CHANGE_REVIEW,
+  changedParts,
+  changePlaceName,
+  changeStatus,
+  changeSummary,
   type CardKey,
   cardSummary,
   changedText,
@@ -32,10 +40,13 @@ import {
   USED_FOR_WORDS,
 } from "./profileText";
 import { ask, NOT_ANSWERING } from "./runClient";
+import { useRun } from "./RunContext";
+import { runButtonReason } from "./runText";
 
 // My profile: what the job search runs on now, read from the job-search folder (GET /api/profile). Pay is saved here
-// (PUT /api/profile/pay), and entries added to and removed from the two avoid lists (PUT /api/profile/avoid); nothing
-// else is changed. Cards first; each opens one detail section, beside the list of
+// (PUT /api/profile/pay), and entries added to and removed from the two avoid lists (PUT /api/profile/avoid). Location
+// and work style is changed by asking Claude: a My profile change run, whose suggested change shows for Approve, Change
+// my request or Decline (POST /api/run/change); nothing else is changed. Cards first; each opens one detail section, beside the list of
 // sections, with a way back to the cards. Every string from the files is React text, never markup: parts keep their
 // line breaks as plain text.
 
@@ -59,6 +70,16 @@ export interface SaveControls<Body> {
 export type PayControls = SaveControls<PaySave>;
 /** Each avoid list's form. */
 export type ListControls = Record<AvoidList, SaveControls<AvoidSave>>;
+/**
+ * Location and work style's request box: the latest My profile change run for it, as the server has it (null for none),
+ * why a run can't start now, and what asks Claude and what answers its change, each resolving to why not, or null.
+ */
+export interface ChangeControls {
+  run: (Run & { change: ChangeSet }) | null;
+  off: string | null;
+  onAsk: (request: string) => Promise<string | null>;
+  onAnswer: (choice: ChangeChoice) => Promise<string | null>;
+}
 /** Every form's last message, by what it saves. */
 type Messages = Record<"pay" | AvoidList, SaveMessage>;
 /** No form has said anything: so it starts, and so it is again whenever another section, or the cards, open. */
@@ -131,7 +152,21 @@ export function Profile({ targets }: { targets: Targets }) {
   const pay = controls<PaySave>("pay", "pay", () => PAY_SAVED, { to: "pay" });
   const said = (body: AvoidSave) => (body.add === undefined ? ENTRY_REMOVED : ENTRY_ADDED);
   const lists = Object.fromEntries(AVOID_LISTS.map((list) => [list, controls<AvoidSave>(list, "avoid", said, { to: "list", list })])) as ListControls;
-  return <ProfileView loaded={loaded} targets={targets} view={view} onOpen={open} onBack={back} pay={pay} lists={lists} />;
+  const run = useRun();
+  const latest = run.answer?.run;
+  const changeRun = latest?.type === "change" && latest.change?.section === "location" ? (latest as Run & { change: ChangeSet }) : null;
+  const change: ChangeControls = {
+    run: changeRun,
+    off: runButtonReason(run.answer),
+    onAsk: (request) => run.start("change", { section: "location", request }),
+    onAnswer: async (choice) => {
+      const problem = await run.answerChange(changeRun!.id, choice);
+      // The files changed only on Approve: show what they hold now.
+      if (problem === null && choice === "approve") await fetchProfile().then((answer) => setLoaded({ answer }), () => {});
+      return problem;
+    },
+  };
+  return <ProfileView loaded={loaded} targets={targets} view={view} onOpen={open} onBack={back} pay={pay} lists={lists} change={change} />;
 }
 
 export function ProfileView({
@@ -142,6 +177,7 @@ export function ProfileView({
   onBack,
   pay,
   lists,
+  change,
 }: {
   loaded: Loaded;
   targets: Targets;
@@ -150,6 +186,7 @@ export function ProfileView({
   onBack: () => void;
   pay: PayControls;
   lists: ListControls;
+  change: ChangeControls;
 }) {
   if (loaded === null) return <p role="status">Loading…</p>;
   if ("problem" in loaded) return <p role="alert">Could not load your profile: {loaded.problem}</p>;
@@ -184,7 +221,7 @@ export function ProfileView({
                   </p>
                 </div>
               </div>
-              <Detail at={view.at} skills={view.from === "skills"} profile={profile} targets={targets} pay={pay} lists={lists} />
+              <Detail at={view.at} skills={view.from === "skills"} profile={profile} targets={targets} pay={pay} lists={lists} change={change} />
             </section>
           </div>
         </>
@@ -279,6 +316,7 @@ function Detail({
   targets,
   pay: controls,
   lists,
+  change,
 }: {
   at: SectionKey;
   skills: boolean;
@@ -286,6 +324,7 @@ function Detail({
   targets: Targets;
   pay: PayControls;
   lists: ListControls;
+  change: ChangeControls;
 }) {
   switch (at) {
     case "pay": {
@@ -296,7 +335,12 @@ function Detail({
     case "location": {
       const { location } = profile;
       const chips = location.lines.map(({ chip }) => chip && <span className={`pill ${CHIP_WORDS[chip].tone}`}>{CHIP_WORDS[chip].text}</span>);
-      return <SectionLines read={location} after={chips} />;
+      return (
+        <>
+          <SectionLines read={location} after={chips} />
+          <ChangeRequest controls={change} />
+        </>
+      );
     }
     case "careerAreas": {
       const { careerAreas: areas } = profile;
@@ -507,6 +551,142 @@ function AvoidListForm({ list, read, controls }: { list: AvoidList; read: Sectio
     </div>
   );
 }
+
+/**
+ * Location and work style's request box, then, once Claude has finished, the change it suggests: the owner's request,
+ * each place's text now and as it would become (Claude's text, shown as text), every place it reaches, and Approve,
+ * Change my request and Decline. Each choice gives focus back to the box; Change my request fills it with the request
+ * as it was sent. One status line, which screen readers announce, says what became of the latest run.
+ */
+function ChangeRequest({ controls }: { controls: ChangeControls }) {
+  const [typed, setTyped] = useState("");
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [focusBox, setFocusBox] = useState(false);
+  /**
+   * Where the run this box started is, for focus to follow it: just asked, or seen working (focus on the status line);
+   * null once it has ended and focus has moved on, or when this box asked nothing.
+   */
+  const [following, setFollowing] = useState<"asked" | "working" | null>(null);
+  useEffect(() => {
+    if (!focusBox) return;
+    document.getElementById(BOX)?.focus();
+    setFocusBox(false);
+  }, [focusBox]);
+  const { run, off } = controls;
+  const going = run !== null && isGoing(run);
+  const waiting = run !== null && !going && run.change.outcome === "waiting" ? run.change : null;
+  // Focus follows the run this box started: the status line while Claude works, then the review's heading, or the
+  // status line again when the run ended with nothing to review.
+  useEffect(() => {
+    if (following === null || !run) return;
+    if (going) {
+      // Once, after the status line shows Claude working, so moving on from it meanwhile is left alone.
+      if (following === "asked") document.getElementById(STATUS)?.focus();
+      setFollowing("working");
+      return;
+    }
+    document.getElementById(waiting ? REVIEW : STATUS)?.focus();
+    setFollowing(null);
+  }, [following, going, run, waiting]);
+  const status = problem !== null ? { tone: "err" as const, text: problem } : run ? changeStatus(run) : null;
+  const act = async (send: () => Promise<string | null>) => {
+    if (sending) return null;
+    setSending(true);
+    setProblem(null);
+    try {
+      const refused = await send();
+      setProblem(refused);
+      return refused;
+    } finally {
+      setSending(false);
+    }
+  };
+  const answer = async (choice: ChangeChoice, request: string) => {
+    if ((await act(() => controls.onAnswer(choice))) !== null) return;
+    setTyped(boxAfter(choice, request));
+    setFocusBox(true);
+  };
+  return (
+    <>
+      {waiting ? (
+        <div className="rev" role="group" aria-labelledby={REVIEW}>
+          <h3 id={REVIEW} tabIndex={-1}>
+            {CHANGE_REVIEW.heading}
+          </h3>
+          <h4>{CHANGE_REVIEW.asked}</h4>
+          <p className="said">{waiting.request}</p>
+          {waiting.edits.map((edit, i) => {
+            const parts = changedParts(visible(edit.lines.old), visible(edit.lines.new));
+            return (
+              <div key={i} className="edit">
+                <h4>{changePlaceName(edit.place)}</h4>
+                <p className="lbl">{CHANGE_REVIEW.now}</p>
+                <p className="was">{parts.was.map(({ text, marked }, j) => (marked ? <del key={j}>{text}</del> : text))}</p>
+                <p className="lbl">{CHANGE_REVIEW.becomes}</p>
+                <p className="now">{parts.now.map(({ text, marked }, j) => (marked ? <ins key={j}>{text}</ins> : text))}</p>
+              </div>
+            );
+          })}
+          {changeSummary(waiting).map((line, i) => (
+            <p key={i} className="m">
+              {line}
+            </p>
+          ))}
+          <div className="row">
+            <button type="button" className="primary" disabled={sending} onClick={() => void answer("approve", waiting.request)}>
+              {CHANGE_REVIEW.approve}
+            </button>
+            <button type="button" className="secondary" disabled={sending} onClick={() => void answer("reword", waiting.request)}>
+              {CHANGE_REVIEW.reword}
+            </button>
+            <button type="button" className="secondary" disabled={sending} onClick={() => void answer("decline", waiting.request)}>
+              {CHANGE_REVIEW.decline}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <form
+          className="ask"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void act(() => controls.onAsk(typed)).then((refused) => setFollowing(refused === null ? "asked" : null));
+          }}
+        >
+          <label htmlFor={BOX}>{CHANGE_ASK.label}</label>
+          <p className="m" id={`${BOX}-hint`}>
+            {CHANGE_ASK.hint}
+          </p>
+          <textarea
+            id={BOX}
+            rows={2}
+            maxLength={MAX_REQUEST}
+            aria-describedby={`${BOX}-hint`}
+            placeholder={CHANGE_ASK.placeholder}
+            value={typed}
+            onChange={(e) => {
+              setTyped(e.target.value);
+              setProblem(null);
+            }}
+          />
+          <div className="row">
+            <button type="submit" className="primary" disabled={sending || off !== null || typed.trim() === ""} aria-describedby={off !== null && !going ? `${BOX}-off` : undefined}>
+              {CHANGE_ASK.button}
+            </button>
+            {off !== null && !going && <span id={`${BOX}-off`} className="m">{off}</span>}
+          </div>
+        </form>
+      )}
+      <p role="status" id={STATUS} tabIndex={-1} className={`changestatus ${status?.tone ?? ""}`}>
+        {status?.text}
+      </p>
+    </>
+  );
+}
+/** The ids of the request box, the review's heading and the status line, which focus moves between. */
+const BOX = "change-location";
+const REVIEW = "change-review";
+const STATUS = "change-status";
 
 /** Each card's icon, from the design reference; decoration only. */
 const ICONS: Record<CardKey, ReactNode> = {

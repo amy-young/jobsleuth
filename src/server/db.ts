@@ -6,16 +6,20 @@ import { DOCUMENT_KINDS, type DocumentKind } from "../shared/documents";
 import { type CheckResult, isCheckResult } from "../shared/closedCheck";
 import { HIDE_REASONS, type HideReason, type HideWhy, isHideReason, isWhyChoice, type WhyChoice } from "../shared/hidden";
 import {
+  CHANGE_OUTCOMES,
+  type ChangeSet,
   DECISIONS,
   decisionFor,
   HISTORY_LENGTH,
   isDrafted,
+  isProfileSection,
   isRulePlace,
   type PastRun,
   type ProfileChange,
   type Question,
   REFUSAL_REASONS,
   type Refusal,
+  type RulePlace,
   type Run,
   type RunChanges,
   type RunDocuments,
@@ -27,7 +31,7 @@ import {
 import { sessionId } from "./claudeStream";
 import type { StoredCheck } from "./postingChecks";
 import { type Baseline, readBaseline } from "./runChanges";
-import { PROFILE_FILES, RULE_PLACES } from "./runPolicy";
+import { PROFILE_FILES, PROFILE_SECTION_PLACES, RULE_PLACES } from "./runPolicy";
 
 // Every event the app records, named once. The server writes them and `bun run stats` reads them,
 // so both import this list instead of typing the strings. Add your product's events here.
@@ -68,9 +72,10 @@ export function openDb(path: string): Database {
   // asked to do and was refused (Run.refused), as JSON; what became of each change a Remember run suggested
   // (Run.suggestions), as JSON; and, for issue-211, for a run whose type counts what it changed (RUN_TYPES' tally), the
   // snapshot before it as runChanges.ts's Baseline, written once as it starts, and what it changed (Run.changes), both
-  // JSON; and the time every run waited for the owner (Run.waited), as JSON. All three are NULL for runs saved before.
+  // JSON; and the time every run waited for the owner (Run.waited), as JSON; and a My profile change run's change set
+  // (Run.change), as JSON. All are NULL for runs saved before.
   const columns = new Set((db.query("PRAGMA table_info(runs)").all() as { name: string }[]).map((column) => column.name));
-  const added = ["session", "question", "drafting", "documents", "refused", "suggestions", "baseline", "changes", "waiting"];
+  const added = ["session", "question", "drafting", "documents", "refused", "suggestions", "baseline", "changes", "waiting", "change"];
   for (const [column, type] of added.map((name) => [name, "TEXT"])) {
     if (!columns.has(column!)) db.exec(`ALTER TABLE runs ADD COLUMN ${column} ${type};`);
   }
@@ -250,11 +255,11 @@ export function summarizeEvents(
 export function saveRun(db: Database, run: Run, session: string | null = null, baseline: Baseline | null = null): void {
   try {
     db.query(
-      `INSERT INTO runs (id, type, focus, status, started_at, ended_at, summary, problem, session, question, drafting, documents, refused, suggestions, baseline, changes, waiting)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO runs (id, type, focus, status, started_at, ended_at, summary, problem, session, question, drafting, documents, refused, suggestions, baseline, changes, waiting, change)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET status = excluded.status, ended_at = excluded.ended_at, summary = excluded.summary, problem = excluded.problem,
          session = excluded.session, question = excluded.question, drafting = excluded.drafting, documents = excluded.documents, refused = excluded.refused,
-         suggestions = excluded.suggestions, changes = excluded.changes, waiting = excluded.waiting`,
+         suggestions = excluded.suggestions, changes = excluded.changes, waiting = excluded.waiting, change = excluded.change`,
     ).run(
       run.id,
       run.type,
@@ -273,6 +278,7 @@ export function saveRun(db: Database, run: Run, session: string | null = null, b
       baseline && JSON.stringify(baseline),
       run.changes && JSON.stringify(run.changes),
       JSON.stringify(run.waited),
+      run.change && JSON.stringify(run.change),
     );
   } catch (err) {
     console.error("JobSleuth couldn't save the run:", err);
@@ -294,6 +300,7 @@ type RunRow = {
   drafting: string | null;
   changes: string | null;
   waiting: string | null;
+  change: string | null;
 };
 
 /**
@@ -342,6 +349,7 @@ function readWaitingRun(db: Database): { run: Run; session: string; baseline: Ba
     refresh: null,
     documents: null,
     suggestions,
+    change: null,
     changes: null,
     waited: readWaited(row.waiting) ?? { ms: null, since: null },
   };
@@ -360,6 +368,29 @@ function readWaited(saved: string | null): Waited | null {
     const { ms, since } = waited ?? {};
     const fits = (ms === null || isTime(ms)) && (since === null || (typeof since === "string" && !Number.isNaN(Date.parse(since))));
     return fits ? { ms: ms as number | null, since: since as string | null } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A My profile change run's saved change set, when it has the shape saveRun gave it: its section, the request, each
+ * held edit in one of that section's places and that place's file, with its whole lines, the places not found, each a
+ * place of the section with its file, an outcome and a problem. Otherwise null: not known.
+ */
+function readChangeSet(saved: string | null): ChangeSet | null {
+  try {
+    const set = JSON.parse(saved ?? "null") as Record<string, unknown> | null;
+    if (!set || !isProfileSection(set.section) || typeof set.request !== "string" || !Array.isArray(set.edits)) return null;
+    if (!(CHANGE_OUTCOMES as readonly unknown[]).includes(set.outcome) || (set.problem !== null && typeof set.problem !== "string")) return null;
+    const places = PROFILE_SECTION_PLACES[set.section];
+    const inPlace = (one: Record<string, unknown> | null) => places.includes(one?.place as RulePlace) && one!.file === RULE_PLACES[one!.place as RulePlace].file;
+    const lines = (one: unknown) => typeof (one as Record<string, unknown>)?.old === "string" && typeof (one as Record<string, unknown>)?.new === "string";
+    const fits =
+      Array.isArray(set.missing) &&
+      set.missing.every(inPlace) &&
+      set.edits.every((edit: Record<string, unknown>) => inPlace(edit) && [edit.old, edit.new, edit.version].every((text) => typeof text === "string") && lines(edit.lines));
+    return fits ? (set as unknown as ChangeSet) : null;
   } catch {
     return null;
   }
@@ -483,11 +514,15 @@ function readQuestion(saved: string | null): Question | null {
 
 /**
  * Marks every run saved as running or stopping as interrupted: called once as JobSleuth starts, when none of them can
- * be. A waiting run has no program to have lost, so it stays waiting.
+ * be. A waiting run has no program to have lost, so it stays waiting. A change set still being suggested or waiting
+ * for an answer can't be answered any more (only the run JobSleuth holds can be): it was never answered.
  */
 export function interruptLeftovers(db: Database): void {
   try {
     db.query("UPDATE runs SET status = 'interrupted' WHERE status IN ('running', 'stopping')").run();
+    db.query(
+      "UPDATE runs SET change = json_set(change, '$.outcome', 'unanswered') WHERE json_valid(change) AND json_extract(change, '$.outcome') IN ('suggesting', 'waiting')",
+    ).run();
   } catch (err) {
     console.error("JobSleuth couldn't mark the runs cut off last time as interrupted:", err);
   }
@@ -512,6 +547,7 @@ function pastRunOf(row: RunRow): PastRun {
     documents: readDocuments(row.documents),
     refused: readRefused(row.refused),
     suggestions: readSuggestions(row.suggestions),
+    change: readChangeSet(row.change),
     changes: readChanges(row.changes),
     ...waitedOf(row),
   };
