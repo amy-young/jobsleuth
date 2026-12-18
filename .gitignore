@@ -5,3 +5,4 @@ data/
 *.log
 .DS_Store
 fixtures/job-search/reports/
+vite.config.ts.timestamp-*
