@@ -13,3 +13,5 @@ Quick commands:
 - `bun run stats` prints the bet's signal.
 
 Only fictional data belongs in this repository. Never render snapshot, posting or Claude text as HTML. Never start the real Claude Code from a test, a script that CI runs, or while building a change: use the stand-in.
+
+This computer also runs the owner's JobSleuth, the factory and other Bun programs. Stop only the processes you started: find the process id that holds your server's port and stop that one (on Windows, `Get-NetTCPConnection -LocalPort <port> -State Listen` gives it). Never stop programs by name (`taskkill /IM bun.exe`, `pkill bun`, `killall node`), and never kill an id saved from `$!` in an earlier command, which can belong to another program by then. Give each server you start its own port and `DATA_DIR`.
