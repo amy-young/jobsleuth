@@ -20,9 +20,9 @@ export const fetchRun = (fetchFn: Fetch = fetch) => ask(fetchFn, "/api/run");
 /**
  * What a run is started with, besides its type: a focus as typed (the server cleans it), the match to apply to, named by
  * its id (the server looks up its posting link), a posting link the owner pasted (the server checks it), or a My
- * profile section and the owner's request to change it (the server cleans it).
+ * profile section and the owner's request to change it (the server cleans it), or Pay, whose request the server writes.
  */
-export type RunStart = { focus?: string | null } | { job: string } | { posting: string } | { section: ProfileSection; request: string };
+export type RunStart = { focus?: string | null } | { job: string } | { posting: string } | { section: Exclude<ProfileSection, "pay">; request: string } | { section: "pay" };
 
 /** Starts a run of this type, with what it takes, or nothing. */
 export const startRun = (type: RunType, what: RunStart = {}, fetchFn: Fetch = fetch) =>

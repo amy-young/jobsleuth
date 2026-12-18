@@ -3,7 +3,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { Profile, ProfileAnswer } from "../shared/profile";
+import type { PayBehind, Profile, ProfileAnswer } from "../shared/profile";
+
 import { readProfile } from "../server/profile";
 import { placeProfile, tempDir } from "../server/runTestHelpers";
 import { SnapshotScreen } from "./App";
@@ -37,12 +38,12 @@ beforeAll(() => {
 });
 afterAll(() => temp.remove());
 
-const answer = (profile: Profile | null, unavailable: string | null = null): ProfileAnswer => ({ unavailable, profile });
-const controls = (message: SaveMessage = null) => ({ message, onSave: async () => true, onEdit: () => {} });
+const answer = (profile: Profile | null, unavailable: string | null = null, payBehind: PayBehind | null = null): ProfileAnswer => ({ unavailable, profile, payBehind });
+const controls = (message: SaveMessage = null) => ({ message, onSave: async () => true, onEdit: () => {}, onNotNow: async () => null });
 const NO_CHANGE: ChangeControls = { run: null, off: null, onAsk: async () => null, onAnswer: async () => null };
 const render = (loaded: Parameters<typeof ProfileView>[0]["loaded"], view: View = { at: null }, message: SaveMessage = null, lists: ListControls = { skip: controls(), rolesAndPay: controls() }, boxes: Partial<ChangeBoxes> = {}) =>
   renderToStaticMarkup(
-    createElement(ProfileView, { loaded, targets: demo.targets, view, onOpen: () => {}, onBack: () => {}, pay: controls(message), lists, changes: { location: NO_CHANGE, careerAreas: NO_CHANGE, profile: NO_CHANGE, ...boxes } }),
+    createElement(ProfileView, { loaded, targets: demo.targets, view, onOpen: () => {}, onBack: () => {}, pay: controls(message), lists, changes: { location: NO_CHANGE, careerAreas: NO_CHANGE, profile: NO_CHANGE, pay: NO_CHANGE, ...boxes } }),
   );
 const detail = (profile: Profile, at: SectionKey, from: CardKey = at, message: SaveMessage = null) =>
   render({ answer: answer(profile) }, { at, from }, message);
@@ -162,9 +163,9 @@ test("saving sends the form's body to its path, and gives back the profile the s
   const answering = (status: number, body: unknown) => (async (_url: string, init: RequestInit) => (sent.push(init), Response.json(body, { status }))) as unknown as typeof fetch;
   const body = { floor: "90", target: "110", optimum: "130", version: full.pay.version! };
   const savePay = (sent: typeof body, fetchFn: typeof fetch) => saveProfile("pay", sent, fetchFn);
-  expect(await savePay(body, answering(200, { unavailable: null, profile: full, saved: true, problem: null }))).toEqual({ saved: true, problem: null, answer: { unavailable: null, profile: full } });
+  expect(await savePay(body, answering(200, { unavailable: null, profile: full, saved: true, problem: null }))).toEqual({ saved: true, problem: null, answer: { unavailable: null, profile: full, payBehind: null } });
   expect(sent[0]).toMatchObject({ method: "PUT", body: JSON.stringify(body) });
-  expect(await savePay(body, answering(409, { unavailable: null, profile: full, saved: false, problem: "It changed." }))).toEqual({ saved: false, problem: "It changed.", answer: { unavailable: null, profile: full } });
+  expect(await savePay(body, answering(409, { unavailable: null, profile: full, saved: false, problem: "It changed." }))).toEqual({ saved: false, problem: "It changed.", answer: { unavailable: null, profile: full, payBehind: null } });
   expect(await savePay(body, answering(400, { problem: "No folder." }))).toEqual({ saved: false, problem: "No folder.", answer: null });
   const down = (async () => {
     throw new Error("down");
@@ -369,4 +370,61 @@ test("a Career areas or Professional profile change waiting for review names eac
   }
   expect(areasHtml.replaceAll(/<\/?(?:del|ins)>/g, "")).toContain("&lt;img src=x onerror=alert(1)&gt;");
   expect(profileHtml.replaceAll(/<\/?(?:del|ins)>/g, "")).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+});
+
+const BEHIND: PayBehind = {
+  figures: [
+    { key: "floor", was: 85, now: 90 },
+    { key: "optimum", was: 125, now: 140 },
+  ],
+  lines: [
+    { place: "payCandidate", file: "CLAUDE.md", line: 11, text: "- **Salary:** $85K minimum, $125K+ ideal" },
+    { place: "payEvaluation", file: ".claude/skills/job-application-assistant/04-job-evaluation.md", line: 7, text: "- Below $85K base: <img src=x onerror=alert(1)>" },
+    { place: "payEvaluation", file: ".claude/skills/job-application-assistant/04-job-evaluation.md", line: 9, text: "- $125K+ is ideal" },
+  ],
+  quiet: false,
+};
+const pay = (behind: PayBehind | null, box: ChangeControls = NO_CHANGE) =>
+  render({ answer: answer(full, null, behind) }, { at: "pay", from: "pay" }, null, undefined, { pay: box });
+
+test("after a pay save that leaves old pay in the rules, Pay offers to update them: each figure, each line as text, Update with Claude and Not now", () => {
+  const html = pay(BEHIND);
+  expect(html).toContain('<div class="rev" role="group" aria-labelledby="pay-behind"><h3 id="pay-behind" tabindex="-1">Your rules still use your old pay</h3>');
+  expect(html.indexOf("pay-behind")).toBeGreaterThan(html.indexOf("</form>"));
+  expect(text(html)).toEqual(expect.arrayContaining(["Minimum: $85K, now $90K", "Ideal: $125K, now $140K", "Your main profile file (CLAUDE.md, Candidate Profile)", "- $125K+ is ideal", "Update with Claude", "Not now"]));
+  // Each place once, its lines under it, bold as bold.
+  expect(text(html).filter((line) => line === "Scoring rules (04-job-evaluation.md)")).toHaveLength(1);
+  expect(html).toContain('<p class="was">- <strong>Salary:</strong> $85K minimum, $125K+ ideal</p>');
+  expect(html).not.toContain("<img src=x");
+  expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
+  // While a run can't start, Update with Claude is off and says why.
+  const off = pay(BEHIND, { ...NO_CHANGE, off: "Score jobs is running." });
+  expect(off).toContain('<button type="button" class="primary" disabled="" aria-describedby="pay-behind-off">Update with Claude</button>');
+  expect(off).toContain('<span id="pay-behind-off" class="m">Score jobs is running.</span>');
+});
+
+test("after Not now, Pay says quietly how many places still use the old pay; with none left, nothing", () => {
+  const quiet = pay({ ...BEHIND, quiet: true });
+  expect(quiet).toContain('<p class="m" id="pay-behind-quiet" tabindex="-1">Your rules still use your old pay in 3 places.</p>');
+  expect(quiet).toContain(">Update with Claude</button>");
+  expect(quiet).not.toContain("Your rules still use your old pay</h3>");
+  for (const html of [pay(null), detail(full, "pay")]) {
+    expect(html).not.toContain("old pay");
+    expect(html).not.toContain("Update with Claude");
+  }
+});
+
+test("Pay's change, while Claude works and once it is ready: the status, then the review with Approve and Not now", () => {
+  const request = "My minimum pay is now $90K, not $85K.";
+  const edit = held("payEvaluation", ".claude/skills/job-application-assistant/04-job-evaluation.md", "- Below $85K base: fail", "- Below $90K base: fail");
+  const run = (status: Run["status"], outcome: ChangeSet["outcome"]) => ({ ...changeRun({ section: "pay", request, edits: [edit], outcome }, status)!, focus: "pay" });
+  const going = pay(BEHIND, { ...NO_CHANGE, run: run("running", "suggesting") });
+  expect(going).not.toContain("pay-behind");
+  expect(going).toContain('id="change-status-pay" tabindex="-1" class="changestatus ">Claude is working out the exact change. Nothing is saved yet.</p>');
+  const waiting = pay(BEHIND, { ...NO_CHANGE, run: run("finished", "waiting") });
+  expect(waiting).toContain('<div class="rev" role="group" aria-labelledby="change-review-pay"><h3 id="change-review-pay" tabindex="-1">Review the change</h3><h4>You asked</h4><p class="said">My minimum pay is now $90K, not $85K.</p>');
+  expect(waiting).toContain('<p class="was">- Below $<del>85K</del> base: fail</p>');
+  expect(text(waiting)).toEqual(expect.arrayContaining(["Scoring rules (04-job-evaluation.md)", "Approve", "Not now"]));
+  expect(text(waiting)).not.toContain("Change my request");
+  expect(waiting).not.toContain('id="pay-behind"');
 });

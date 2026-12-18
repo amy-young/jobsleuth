@@ -1,12 +1,11 @@
-import { PAY_TARGETS, payProblem, type PaySave } from "../shared/profile";
+import { PAY_KEYS, PAY_TARGETS, payProblem, type PaySave } from "../shared/profile";
 import { STALE, writeFolderFile } from "./folderWrites";
 
 // Saving pay from My profile into pay_targets.json: the three figures, checked by the one pay rule (payProblem), and
 // written by the one writer (writeFolderFile), which changes only their three numbers in the file's own text.
 
-/** The keys AI Job Search reads pay from, in the order the page names them: Minimum, Target and Ideal. */
-const PAY_KEYS = ["floor", "target", "optimum"] as const;
-type Pay = Record<(typeof PAY_KEYS)[number], number>;
+/** Pay as pay_targets.json holds it, in whole thousands. */
+export type Pay = Record<(typeof PAY_KEYS)[number], number>;
 
 /** A stale save: the page shows the file's figures now, so the owner types the change again. */
 export const PAY_STALE = `${STALE(PAY_TARGETS)} It now holds the figures shown here. Type your change again and press Save pay if you still want it.`;
@@ -72,12 +71,23 @@ export function payText(raw: string, pay: Pay): string | { problem: string } {
     .reduce((text, { start, end, to }) => text.slice(0, start) + String(to) + text.slice(end), raw);
 }
 
-/** Saves the page's pay into `folder`'s pay_targets.json, when it is good pay and the file is still the one it read. */
-export function savePay(folder: string, body: PaySave): { written: true } | { problem: string; stale?: true } {
+/**
+ * Saves the page's pay into `folder`'s pay_targets.json, when it is good pay and the file is still the one it read: and
+ * the pay it replaced (`before`, read from the text replaced, as the page read it) and the pay saved (`after`).
+ */
+export function savePay(folder: string, body: PaySave): { written: true; before: Pay; after: Pay } | { problem: string; stale?: true } {
   const fields = PAY_KEYS.map((key) => body[key]);
   const problem = payProblem(fields);
   if (problem !== null) return { problem };
   const [floor, target, optimum] = fields.map(Number) as [number, number, number];
-  const saved = writeFolderFile(folder, PAY_TARGETS, body.version, (raw) => payText(raw, { floor, target, optimum }));
-  return "stale" in saved ? { problem: PAY_STALE, stale: true } : saved;
+  const after = { floor, target, optimum };
+  let before = after;
+  const saved = writeFolderFile(folder, PAY_TARGETS, body.version, (raw) => {
+    const made = payText(raw, after);
+    // Once payText has found the three numbers at the top of one JSON object.
+    if (typeof made === "string") before = Object.fromEntries(PAY_KEYS.map((key) => [key, (JSON.parse(raw) as Pay)[key]])) as Pay;
+    return made;
+  });
+  if ("stale" in saved) return { problem: PAY_STALE, stale: true };
+  return "written" in saved ? { written: true, before, after } : saved;
 }

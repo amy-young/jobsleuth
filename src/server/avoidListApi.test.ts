@@ -52,7 +52,7 @@ const now = () => JSON.parse(JSON.stringify(readProfile(folder)));
 test("saved: the answer is the profile as it is now, the entry in it; and a Remove takes it out", async () => {
   const { status, said } = await put();
   expect(status).toBe(200);
-  expect(said).toEqual({ unavailable: null, profile: now(), saved: true, problem: null });
+  expect(said).toEqual({ unavailable: null, profile: now(), payBehind: null, saved: true, problem: null });
   expect(readProfile(folder).skip.lines.map(({ text }) => text)).toContain("Northgate Talent");
   expect((await put(body({ remove: 2 }))).status).toBe(200);
   expect(readProfile(folder).skip.lines.map(({ text }) => text)).not.toContain("Northgate Talent");
@@ -68,7 +68,7 @@ test("only JobSleuth's own page may save", async () => {
 
 test("a refused entry answers with the profile and why; a body that isn't one change to one list is refused; nothing is saved", async () => {
   const was = file();
-  expect(await put(body({ add: "# Heading" }))).toEqual({ status: 400, said: { unavailable: null, profile: now(), saved: false, problem: "An entry can't start with #." } });
+  expect(await put(body({ add: "# Heading" }))).toEqual({ status: 400, said: { unavailable: null, profile: now(), payBehind: null, saved: false, problem: "An entry can't start with #." } });
   for (const sent of [
     null,
     {},
@@ -90,7 +90,7 @@ test("a file changed since the page read it isn't overwritten: the answer shows 
   const sent = body();
   const changed = file().replace("- Brightwater Recruiting\n", "");
   writeFileSync(join(folder, SEARCH_QUERIES), changed);
-  expect(await put(sent)).toEqual({ status: 409, said: { unavailable: null, profile: now(), saved: false, problem: AVOID_STALE } });
+  expect(await put(sent)).toEqual({ status: 409, said: { unavailable: null, profile: now(), payBehind: null, saved: false, problem: AVOID_STALE } });
   expect(file()).toBe(changed);
 });
 
@@ -99,7 +99,7 @@ test("while a run is going, or waiting for an answer, nothing is saved, and it s
   const start = () => app.request("/api/run", { method: "POST", headers: OWN, body: JSON.stringify({ type: "rank" }) });
   expect((await start()).status).toBe(202);
   await until("the run going", () => runs.answer().run?.status === "running");
-  expect(await put()).toEqual({ status: 409, said: { unavailable: null, profile: now(), saved: false, problem: "Score jobs is running. Add or remove again once it has finished." } });
+  expect(await put()).toEqual({ status: 409, said: { unavailable: null, profile: now(), payBehind: null, saved: false, problem: "Score jobs is running. Add or remove again once it has finished." } });
   expect((await app.request("/api/run/stop", { method: "POST", headers: OWN })).status).toBe(202);
   await ended(runs);
 

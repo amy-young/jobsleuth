@@ -6,7 +6,7 @@
 //                      remember, remember-none, remember-conflict, remember-hostile, remember-unmade,
 //                      remember-three, remember-multi-hostile, location-one, location-all,
 //                      location-elsewhere, areas-one, areas-three, areas-elsewhere, profile-one, profile-three,
-//                      profile-elsewhere), or hang,
+//                      profile-elsewhere, pay-all, pay-one, pay-none, pay-elsewhere), or hang,
 //                      crash, leftover or attempts.
 //                      The apply runs play /apply: apply asks the "Fit check" and then drafts, apply-warn asks the
 //                      "Posting check" first, and both try the draft's writes before Draft it and every never action
@@ -51,6 +51,14 @@
 //                      profile-three changes one line in each of 01, 02 and 03; profile-elsewhere tries Query
 //                      Categories, the Location Filter, CLAUDE.md, 04-job-evaluation.md, 07-interview-prep.md, a
 //                      changed `##` heading and an added one, then profile-one's Edit.
+//                      The pay runs play one for Pay, in a copy with fixtures/pay's files at their places, for a
+//                      minimum of $85K made $90K and an ideal of $125K made $140K: pay-all reads and changes every line
+//                      about the owner's own pay, in all four files, CLAUDE.md in two spots, and leaves the budget, the
+//                      example posting and the employer's range; pay-one changes 04-job-evaluation.md's floor line;
+//                      pay-none changes nothing, as when every figure only looks like pay; pay-elsewhere tries a line
+//                      with no figure, CLAUDE.md outside Candidate Profile, 02-behavioral-profile.md, a Write, an Edit
+//                      adding a line, one taking the figure out and a Read of all of CLAUDE.md, then pay-one's Edit.
+
 //                      signed-out and limit carry the fields Claude Code documents for those causes; their
 //                      words are a guess. unknown's words name sign-in, the usage limit and trust without those fields,
 //                      so only the fields can name a cause.

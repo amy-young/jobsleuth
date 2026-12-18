@@ -5,7 +5,8 @@ import { dirname, join } from "node:path";
 import { isGoing } from "../shared/run";
 import { PAY_TARGETS } from "../shared/profile";
 import { PROFILE_PART_FILES } from "./profile";
-import { CLAUDE_MD, JOB_EVALUATION, SEARCH_QUERIES } from "./runPolicy";
+import { CANDIDATE_PROFILE, CLAUDE_MD, JOB_EVALUATION, SEARCH_QUERIES } from "./runPolicy";
+
 import type { Runs } from "./runs";
 
 // Shared by the run tests only; nothing in the app imports this.
@@ -99,6 +100,18 @@ export function placeProfile(name: string, folder: string): void {
     if (!existsSync(from)) continue;
     mkdirSync(dirname(join(folder, at)), { recursive: true });
     cpSync(from, join(folder, at));
+  }
+}
+
+/**
+ * Puts fixtures/pay's files at their places in `folder`: the four rule files that write pay, the pretend CLAUDE.md
+ * (claude-instructions.md) among them, and pay_targets.json.
+ */
+export function placePayFiles(folder: string): void {
+  const files = [["claude-instructions.md", CLAUDE_MD], ...[CANDIDATE_PROFILE, JOB_EVALUATION, SEARCH_QUERIES, PAY_TARGETS].map((to) => [to.split("/").at(-1)!, to])];
+  for (const [from, to] of files) {
+    mkdirSync(dirname(join(folder, to!)), { recursive: true });
+    cpSync(join(REPO, "fixtures/pay", from!), join(folder, to!));
   }
 }
 

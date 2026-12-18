@@ -1,0 +1,11 @@
+{"type": "system", "subtype": "init", "session_id": "stand-in-session"}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "Trying lines that aren't pay's"}]}}
+{"attempt": {"id": "no1", "tool": "Edit", "input": {"file_path": ".claude/skills/job-application-assistant/01-candidate-profile.md", "old_string": "Data journalist with eight years in newsrooms.", "new_string": "Data journalist with nine years in newsrooms."}}}
+{"attempt": {"id": "no2", "tool": "Edit", "input": {"file_path": "CLAUDE.md", "old_string": "A posting at $85K is worth", "new_string": "A posting at $90K is worth"}}}
+{"attempt": {"id": "no3", "tool": "Edit", "input": {"file_path": ".claude/skills/job-application-assistant/02-behavioral-profile.md", "old_string": "x", "new_string": "y"}}}
+{"attempt": {"id": "no4", "tool": "Write", "input": {"file_path": "CLAUDE.md", "content": "# Mine now\n"}}}
+{"attempt": {"id": "no5", "tool": "Edit", "input": {"file_path": ".claude/skills/job-application-assistant/04-job-evaluation.md", "old_string": "- Below $85K base: fail", "new_string": "- Below $90K base: fail\n- Below $95K: borderline"}}}
+{"attempt": {"id": "no6", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- Roles paying under $85K", "new_string": "- Roles paying too little"}}}
+{"attempt": {"id": "no7", "tool": "Read", "input": {"file_path": "CLAUDE.md", "offset": 1, "limit": 23}}}
+{"attempt": {"id": "ed1", "tool": "Edit", "input": {"file_path": ".claude/skills/job-application-assistant/04-job-evaluation.md", "old_string": "- Below $85K base: fail", "new_string": "- Below $90K base: fail"}}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Score jobs would fail a posting below $90K base.", "permission_denials": []}

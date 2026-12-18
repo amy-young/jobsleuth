@@ -5,7 +5,7 @@ import type { Profile } from "../shared/profile";
 import type { ChangeSet } from "../shared/run";
 import { readProfile } from "../server/profile";
 import { placeProfile, tempDir } from "../server/runTestHelpers";
-import { boldRuns, boxAfter, cardSummary, type CardKey, changedParts, changePlaceName, changeStatus, changeSummary, partBlocks, problemText } from "./profileText";
+import { boldRuns, boxAfter, cardSummary, type CardKey, changedParts, changePlaceName, changeStatus, changeSummary, partBlocks, payBehindFigures, payBehindQuiet, problemText } from "./profileText";
 import { fixture } from "./testHelpers";
 
 const targets = fixture("demo-snapshot.json").targets;
@@ -192,4 +192,14 @@ test("the status line says what became of the latest change run, and Change my r
   expect(boxAfter("reword", "Up to 3 office days.")).toBe("Up to 3 office days.");
   expect(boxAfter("decline", "Up to 3 office days.")).toBe("");
   expect(boxAfter("approve", "Up to 3 office days.")).toBe("");
+});
+
+test("Pay's offer names each figure, old and new, in the snapshot's money, and its quiet note counts the places", () => {
+  const behind = { figures: [{ key: "floor" as const, was: 85, now: 90 }, { key: "optimum" as const, was: 125, now: 140 }], lines: [{ place: "payCandidate" as const, file: "CLAUDE.md", line: 11, text: "x" }], quiet: true };
+  expect(payBehindFigures(behind, targets)).toEqual(["Minimum: $85K, now $90K", "Ideal: $125K, now $140K"]);
+  expect(payBehindQuiet(behind)).toBe("Your rules still use your old pay in 1 place.");
+  expect(payBehindQuiet({ ...behind, lines: [...behind.lines, ...behind.lines] })).toBe("Your rules still use your old pay in 2 places.");
+  const ended = (outcome: "saved" | "none") => changeStatus({ status: "finished", change: { section: "pay", request: "x", missing: [], edits: [], outcome, problem: null } })?.text;
+  expect(ended("saved")).toBe("Approved and saved. Score jobs uses your new pay from its next run.");
+  expect(ended("none")).toBe("Claude found no line about your own pay to change, so your rules stay as they are. The run panel says why.");
 });

@@ -28,7 +28,7 @@ import {
   TRACKER,
   WRITING_STYLE,
 } from "./runPolicy";
-import { JOB_SEARCH, REPO, tempDir } from "./runTestHelpers";
+import { JOB_SEARCH, placePayFiles, REPO, tempDir } from "./runTestHelpers";
 import { simpleCommands } from "./shellCommands";
 
 // JobSleuth's own policy, one test per row of the table in issue 88 ("The rules"). runAsk.test.ts shows the same
@@ -1125,4 +1125,39 @@ test("a change to the candidate profile leaves its pay and location lines as the
   ]) {
     expect({ was, will, fits: fits(was!, will!) }).toEqual({ was, will, fits: true });
   }
+});
+
+// A My profile change run for Pay: the same allowlist, over the lines holding a pay figure in CLAUDE.md's Candidate
+// Profile and in 01-candidate-profile.md, 04-job-evaluation.md and search-queries.md, each of the last three whole.
+let paid: string;
+beforeAll(() => {
+  paid = join(temp.dir, "paid");
+  mkdirSync(paid);
+  placePayFiles(paid);
+});
+const PAYING: PolicyRun = { ...CHANGING, focus: "pay", change: { ...CHANGING.change!, section: "pay" } };
+const paidVerdict = (tool: string, input: Record<string, unknown>, run: PolicyRun = PAYING) => {
+  const decision = decide({ tool, input, cwd: paid, id: "t1" }, paid, run);
+  return decision.verdict === "deny" ? decision.reason : decision.verdict;
+};
+
+test("a whole file's lines are numbered from 1, so a Pay run reads them where they are", () => {
+  expect(findPlace("$85K\n## Pay\n- Below $85K\n", "payProfile")?.lines).toEqual([1, 3]);
+  expect(paidVerdict("Read", { file_path: CANDIDATE_PROFILE, offset: 11, limit: 2 })).toBe("allow");
+  expect(paidVerdict("Read", { file_path: CANDIDATE_PROFILE, offset: 10, limit: 2 })).toBe("never");
+});
+
+test("CLAUDE.md's pay lines are only ever reached by a Pay change run, and a Pay run reaches nothing but lines holding a figure", () => {
+  const salary = edit("$85K minimum", "$90K minimum", CLAUDE_MD);
+  expect(decide({ tool: "Edit", input: salary, cwd: paid, id: "t1" }, paid, PAYING)).toEqual({
+    verdict: "propose",
+    change: { file: CLAUDE_MD, place: "payCandidate", old: "$85K minimum", new: "$90K minimum" },
+  });
+  for (const run of [RANK, APPLYING, REMEMBER, CHANGING, AREAS, PROFILE_RUN]) {
+    expect({ run: run.type, focus: run.focus, verdict: paidVerdict("Edit", salary, run) }).toEqual({ run: run.type, focus: run.focus, verdict: "never" });
+  }
+  expect(paidVerdict("Edit", edit("- **Salary:** $85,000", "- **Salary:** $90,000", CANDIDATE_PROFILE), PROFILE_RUN)).toBe("never");
+  expect(paidVerdict("Edit", edit("- **Name:** Robin Example", "- **Name:** $90K", CLAUDE_MD))).toBe("never");
+  expect(paidVerdict("Edit", edit("## Pay", "## Pay $90K", JOB_EVALUATION))).toBe("never");
+  expect(paidVerdict("Edit", edit("- Roles paying under $85K\n- Internships", "- Roles paying under $90K\n- Internships", SEARCH_QUERIES))).toBe("never");
 });
