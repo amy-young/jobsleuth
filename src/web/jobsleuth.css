@@ -537,7 +537,7 @@ details.part .parttext,details.part .warnb{margin:0 0 16px 17px}
 .parttext :is(h4,h5,h6){font-size:15px;font-weight:650;margin:14px 0 4px;white-space:normal}
 .parttext>:first-child{margin-top:0}
 .profile .sectionnote{margin:0 0 8px}
-/* Location's request box (.ask) and the change Claude suggests (.rev): the owner's words (.said) and each place's text now
+/* A section's request box (.ask) and the change Claude suggests (.rev): the owner's words (.said) and each place's text now
    (.was) and as it would become (.now), kept as written, in the reference's plain and green pairs; then the status line. */
 .profile .ask{border-top:1px solid var(--line);margin-top:18px;padding-top:16px}
 .profile .ask label{font-weight:600;display:block;margin-bottom:4px}

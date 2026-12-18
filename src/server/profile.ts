@@ -15,8 +15,8 @@ import {
   type UsedFor,
 } from "../shared/profile";
 import type { RulePlace } from "../shared/run";
-import { parseJobTypes, QUERY_CATEGORIES } from "./jobTypes";
-import { BEHAVIORAL_PROFILE, CANDIDATE_PROFILE, caseless, findSection, locate, readFolderFile, RULE_PLACES, SEARCH_QUERIES, sectionsOf, WRITING_STYLE } from "./runPolicy";
+import { parseJobTypes } from "./jobTypes";
+import { BEHAVIORAL_PROFILE, CANDIDATE_PROFILE, caseless, findPlace, locate, readFolderFile, RULE_PLACES, SEARCH_QUERIES, sectionsOf, WRITING_STYLE } from "./runPolicy";
 
 // What My profile shows: the job-search folder as it is now, read each time. Read-only: nothing in this file writes
 // (saving pay is paySave.ts's, the avoid lists avoidLists.ts's), and every file is read through readFolderFile's guard. The files' own words are passed
@@ -133,10 +133,10 @@ function linesOf(body: string): Pick<SectionRead, "notes" | "lines" | "template"
 }
 
 function readSection(queries: Read, place: keyof typeof SECTION_NAMES & RulePlace): SectionRead {
-  const { file, heading } = RULE_PLACES[place];
+  const { file } = RULE_PLACES[place];
   const none = { file, heading: SECTION_NAMES[place], template: false, notes: [], lines: [], version: null };
   if ("problem" in queries) return { ...none, problem: queries.problem };
-  const section = findSection(queries.text, heading);
+  const section = findPlace(queries.text, place);
   if (!section) return { ...none, problem: "noSection" };
   return { ...none, problem: null, ...linesOf(queries.text.slice(section.bodyStart, section.end)), version: queries.version };
 }
@@ -144,7 +144,7 @@ function readSection(queries: Read, place: keyof typeof SECTION_NAMES & RulePlac
 function readCareerAreas(queries: Read): CareerAreas {
   const none = { file: SEARCH_QUERIES, template: false, names: [] };
   if ("problem" in queries) return { ...none, problem: queries.problem };
-  const section = findSection(queries.text, QUERY_CATEGORIES);
+  const section = findPlace(queries.text, "careerAreas");
   if (!section) return { ...none, problem: "noSection" };
   // parseJobTypes leaves out names setup hasn't filled in; the template flag is how the page says so.
   const template = TEMPLATE_TEXT.test(queries.text.slice(section.bodyStart, section.end));

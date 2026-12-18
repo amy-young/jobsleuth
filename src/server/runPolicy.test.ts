@@ -3,8 +3,11 @@ import { cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "nod
 import { dirname, join } from "node:path";
 import { OFFERED_WHYS } from "../shared/hidden";
 import { type HeldEdit, type ProfileChange, SUGGESTION_OUTCOMES } from "../shared/run";
+import { parseJobTypes } from "./jobTypes";
 import {
   type Approval,
+  BEHAVIORAL_PROFILE,
+  CANDIDATE_PROFILE,
   decide,
   draftFilesIn,
   findPlace,
@@ -23,6 +26,7 @@ import {
   SEARCH_QUERIES,
   sectionsOf,
   TRACKER,
+  WRITING_STYLE,
 } from "./runPolicy";
 import { JOB_SEARCH, REPO, tempDir } from "./runTestHelpers";
 import { simpleCommands } from "./shellCommands";
@@ -681,9 +685,9 @@ test("in AI Job Search's own layout, the location rules are the Location & Logis
   }
   // Each accepted form of the heading is the one place; two of them in one file are none.
   for (const heading of ["## Location Rules", "### 4. Location and Logistics", "#### Location & Logistics (Pass/Fail + Notes)"]) {
-    expect({ heading, found: findSection(`${heading}\n- a\n`, RULE_PLACES.locationRules.heading) !== null }).toEqual({ heading, found: true });
+    expect({ heading, found: findSection(`${heading}\n- a\n`, RULE_PLACES.locationRules.heading!) !== null }).toEqual({ heading, found: true });
   }
-  expect(findSection("## Location rules\n- a\n### 4. Location & Logistics\n- b\n", RULE_PLACES.locationRules.heading)).toBeNull();
+  expect(findSection("## Location rules\n- a\n### 4. Location & Logistics\n- b\n", RULE_PLACES.locationRules.heading!)).toBeNull();
 });
 
 test("a rules file with Windows line endings, and an empty section anchored on its heading line, take the same changes", () => {
@@ -731,7 +735,7 @@ test("a place whose heading is missing, or there twice, is no place: nothing the
   expect(findSection("## Companies to skip\n- a\n", /^companies to skip$/i)).toEqual({ headingStart: 0, bodyStart: 21, end: 25, firstLine: 1, lastLine: 2 });
   expect(findSection("# Companies to skip\n", /^companies to skip$/i)).toBeNull();
   expect(findSection("## Companies to skip ##\n- a\n## Next\n", /^companies to skip$/i)).toMatchObject({ firstLine: 1, lastLine: 2, end: 28 });
-  expect(findSection("#### Deal breakers\n- a\n#### Other\n", RULE_PLACES.dealBreakers.heading)).toMatchObject({ lastLine: 2 });
+  expect(findSection("#### Deal breakers\n- a\n#### Other\n", RULE_PLACES.dealBreakers.heading!)).toMatchObject({ lastLine: 2 });
 });
 
 test("an approved rule change is allowed once, as approved; a differing one is never allowed while it waits; once it is made, the next is proposed", () => {
@@ -982,4 +986,143 @@ test("several edits to one file are made together against its text as it is, and
     { old: OFFICE_DAYS, new: "- 4 or more office days a week, at any pay" },
   ]);
   expect(placeEdits(text, [{ place: "candidateLocation", was: "Remote or hybrid", will: "Remote" }, { place: "candidateLocation", was: "at most 2 office days", will: "at most 3" }])).toBeNull();
+});
+
+// My profile change runs for Career areas and Professional profile: the same allowlist, each over its own places. The
+// career areas are search-queries.md's Query Categories section, which may hold only career area headings; the profile
+// is three files, each whole, whose `#` and `##` headings stay as they are.
+const AREA_5 = '- "apiary technician"\n\n### Priority 5: Customer success\n\n- "customer success manager"';
+const CERT = "- Explainers, grant proposals\n\n### Certificates\n\n- Product management certificate";
+const AREAS: PolicyRun = { ...CHANGING, focus: "careerAreas", change: { ...CHANGING.change!, section: "careerAreas" } };
+const PROFILE_RUN: PolicyRun = { ...CHANGING, focus: "profile", change: { ...CHANGING.change!, section: "profile" } };
+beforeAll(() => {
+  for (const file of [CANDIDATE_PROFILE, BEHAVIORAL_PROFILE, WRITING_STYLE]) cpSync(join(REPO, "fixtures/profile/full", file.split("/").at(-1)!), join(located, file));
+});
+
+test("a Career areas change run reads and changes only Query Categories, and a Professional profile one only the three profile files", () => {
+  const verdicts = (run: PolicyRun, attempts: [string, Record<string, unknown>][]) => attempts.map(([tool, input]) => locatedVerdict(tool, input, run));
+  const areas: [string, Record<string, unknown>][] = [
+    ["Read", { file_path: SEARCH_QUERIES, offset: 5, limit: 24 }],
+    ["Edit", edit('- "apiary technician"', AREA_5)],
+  ];
+  const profile: [string, Record<string, unknown>][] = [
+    ["Read", { file_path: CANDIDATE_PROFILE, offset: 1, limit: 29 }],
+    ["Read", { file_path: WRITING_STYLE, offset: 1, limit: 6 }],
+    ["Edit", edit("- Explainers, grant proposals", CERT, CANDIDATE_PROFILE)],
+    ["Edit", edit("- Listens first", "- Listens first, then sums up", BEHAVIORAL_PROFILE)],
+    ["Edit", edit("- Warm but direct", "- Warm but direct, and brief", WRITING_STYLE)],
+  ];
+  const location: [string, Record<string, unknown>][] = [
+    ["Read", { file_path: SEARCH_QUERIES, offset: 33, limit: 4 }],
+    ["Edit", edit(LOCATION_FILTER, "- Remote only")],
+    ["Edit", edit(ARRANGEMENT, ARRANGEMENT.replace("2", "3"), CLAUDE_MD)],
+    ["Edit", edit(FLEXIBILITY, FLEXIBILITY.replace("2", "3"), JOB_EVALUATION)],
+  ];
+  const never = (n: number) => Array(n).fill("never");
+  expect(verdicts(AREAS, areas)).toEqual(["allow", "propose"]);
+  expect(verdicts(PROFILE_RUN, profile)).toEqual(["allow", "allow", "propose", "propose", "propose"]);
+  // Each refuses the other's places, Location's, and the rest of search-queries.md.
+  expect(verdicts(AREAS, [...profile, ...location, ["Read", { file_path: SEARCH_QUERIES, offset: 5, limit: 26 }], ["Edit", edit(SKIP_OLD, SKIP_NEW)]])).toEqual(never(11));
+  expect(verdicts(PROFILE_RUN, [...areas, ...location, ["Edit", edit("x", "y", ".claude/skills/job-application-assistant/07-interview-prep.md")]])).toEqual(never(7));
+  // Location's run and Remember never reach either section's places.
+  expect(verdicts(CHANGING, [...areas, ...profile])).toEqual(never(7));
+  expect([...areas, ...profile].map(([tool, input]) => locatedVerdict(tool, input, REMEMBER))).toEqual(never(7));
+  expect(placesFor(REMEMBER)).toEqual(["skip", "rolesAndPay", "locationFilter", "locationRules", "dealBreakers"]);
+});
+
+test("a change to the career areas may hold career area headings, but no other heading", () => {
+  const text = readFileSync(join(REPO, "fixtures/search-queries/rules.md"), "utf8");
+  const fits = (was: string, will: string) => placeEdits(text, [{ place: "careerAreas", was, will }]) !== null;
+  expect(fits('- "apiary technician"', AREA_5)).toBe(true);
+  expect(fits("### Priority 2: Museum education", "### Priority 5: Museum education")).toBe(true); // renumbered
+  expect(fits('\n### Priority 4: Urban beekeeping\n\n- "apiary technician"', "")).toBe(true); // taken out
+  expect(fits('- "apiary technician"', '- "apiary technician"\n\n### Customer success')).toBe(false); // not one Find jobs searches
+  expect(fits("### Priority 3: Grant writing", "### Grant writing")).toBe(false);
+  // Changing only a heading's words is judged by its whole line.
+  expect(fits("Priority 3: Grant writing", "Area 3: Grant writing")).toBe(false);
+  expect(fits("Priority 3: Grant writing", "Priority 6: Grant writing")).toBe(true);
+  expect(fits("- Fernhill Science Museum", "- Fernhill Science Museum, Lakeport")).toBe(true);
+  expect(fits("### Priority employers\n\n- Fernhill Science Museum", "### Priority employers\n\n- Fernhill Science Museum, Lakeport")).toBe(false); // a heading it doesn't take
+  expect(fits('- "apiary technician"', '- "apiary technician"\n\n## Something')).toBe(false); // would end the section
+  expect(fits('- "apiary technician"', '- "apiary technician"\n---')).toBe(false); // an underline
+  expect(fits('- "apiary technician"', '- "apiary technician"\n\n### Priority 5: Customer success\n\n## Something')).toBe(false); // one good heading hides no bad one
+  // Its own heading line stays as it is, and Companies to skip, next to it, is no part of it.
+  expect(fits("## Query Categories", "## Job types")).toBe(false);
+  expect(fits("- Quillmoor Staffing", "- Quillmoor Staffing\n### Priority 5: x")).toBe(false);
+  // A place without sub-headings still takes none, a career area heading included.
+  expect(placeEdits(text, [{ place: "skip", was: "- Quillmoor Staffing", will: "- Quillmoor Staffing\n### Priority 5: x" }])).toBeNull();
+});
+
+test("a professional profile file is one place, whole: a change may hold `###` headings, never a `#` or `##` one", () => {
+  const text = readFileSync(join(REPO, "fixtures/profile/full/01-candidate-profile.md"), "utf8");
+  expect(findPlace(text, "candidateProfile")).toEqual({ headingStart: 0, bodyStart: 0, end: text.length, firstLine: 1, lastLine: 29 });
+  const fits = (was: string, will: string) => placeEdits(text, [{ place: "candidateProfile", was, will }]) !== null;
+  expect(fits("# Candidate Profile\n\nFictional", "# Candidate Profile\n\nA fictional")).toBe(false);
+  expect(fits("Fictional profile for tests.", "A fictional profile for tests.")).toBe(true); // before the first part
+  expect(fits("- Explainers, grant proposals", CERT)).toBe(true);
+  expect(fits("### Writing", "### Writing and editing")).toBe(true);
+  expect(fits("## Skills", "## Skills and tools")).toBe(false);
+  expect(fits("Skills\n", "Abilities\n")).toBe(false); // the heading's words alone
+  expect(fits("- Explainers, grant proposals", "- Explainers, grant proposals\n\n## Certificates")).toBe(false);
+  expect(fits("- Explainers, grant proposals", "- Explainers\n# New title")).toBe(false);
+  expect(fits("- Explainers, grant proposals", "- Explainers\n===")).toBe(false);
+  // An empty file is a place of one line; nothing in it can be found to change.
+  expect(findPlace("", "candidateProfile")).toMatchObject({ firstLine: 1, lastLine: 1 });
+});
+
+test("a change to the career areas leaves at least one, made alone or with those held for the file", () => {
+  const text = readFileSync(join(REPO, "fixtures/search-queries/rules.md"), "utf8");
+  const areas = ["Priority 2: Museum education", "Priority 1: Data journalism", "Priority 3: Grant writing", "Priority 4: Urban beekeeping"].map((name) => `\n### ${name}`);
+  const removing = (heading: string) => ({ place: "careerAreas" as const, was: heading, will: "" });
+  expect(placeEdits(text, areas.slice(0, 3).map(removing))).not.toBeNull();
+  expect(placeEdits(text, areas.map(removing))).toBeNull();
+  // One Edit that takes out the whole list, or puts another in its place.
+  const two = "## Query Categories\n\n### Priority 1: Data journalism\n\n- \"data journalist\"\n\n### Priority 2: Grant writing\n\n- \"grant writer\"\n\n## Notes\n";
+  const all = two.slice(two.indexOf("### Priority 1"), two.indexOf("## Notes"));
+  expect(placeEdits(two, [{ place: "careerAreas", was: all, will: "- To fill in\n\n" }])).toBeNull();
+  const made = placeEdits(two, [{ place: "careerAreas", was: all, will: "### Priority 1: Customer success\n\n" }]);
+  expect(parseJobTypes(made!.text).map(({ name }) => name)).toEqual(["Customer success"]);
+  // A heading that names no area Find jobs would search is no career area: an empty name or a placeholder.
+  for (const heading of ["### Priority 1:", "### Priority 1: ##", "### Priority 1: [Your area]"]) {
+    expect({ heading, made: placeEdits(two, [{ place: "careerAreas", was: all, will: `${heading}\n\n` }]) }).toEqual({ heading, made: null });
+  }
+});
+
+test("a change to the candidate profile leaves its pay and location lines as they are: those are Pay's and Location's", () => {
+  const text = [
+    "# Candidate Profile",
+    "",
+    "## Identity",
+    "",
+    "- **Name:** Robin Vale",
+    "- **Location:** Fernhill",
+    "- **Constraints:** Fernhill area only, no relocation",
+    "- **Salary (USD/year):** 90 floor, 110 target, 120 optimal",
+    "- Commute: under an hour",
+    "",
+    "## Skills",
+    "",
+    "- SQL, Python",
+    "",
+  ].join("\n");
+  const fits = (was: string, will: string) => placeEdits(text, [{ place: "candidateProfile", was, will }]) !== null;
+  for (const [was, will] of [
+    ["no relocation", "relocation to Boston"],
+    ["110 target", "250 target"],
+    ["- **Location:** Fernhill", "- **Location:** Boston"],
+    ["under an hour", "any"],
+    ["- SQL, Python", "- SQL, Python\n- **Pay:** 250"], // added
+    ["- **Name:** Robin Vale\n", ""], // beside them, the lines they touch hold none
+    ["- **Name:** Robin Vale\n- **Location:** Fernhill\n", "- **Name:** Robin Vale\n"], // taken out
+    ["Robin Vale\n- **Location:** Fernhill", "Robin Vale\n- Work arrangement: remote\n- **Location:** Fernhill"],
+  ]) {
+    expect({ was, will, fits: fits(was!, will!) }).toEqual({ was, will, fits: false });
+  }
+  for (const [was, will] of [
+    ["- **Name:** Robin Vale", "- **Name:** Robin A. Vale"],
+    ["- **Name:** Robin Vale\n- **Location:** Fernhill", "- **Name:** Robin A. Vale\n- **Location:** Fernhill"], // kept as it is
+    ["- SQL, Python", "- SQL, Python, R"],
+  ]) {
+    expect({ was, will, fits: fits(was!, will!) }).toEqual({ was, will, fits: true });
+  }
 });

@@ -14,6 +14,7 @@ import {
   type RefusalReason as SharedRefusalReason,
   type Run,
   type RunType,
+  cleanLine,
 } from "../shared/run";
 import { programName, type SimpleCommand, simpleCommands, type Word } from "./shellCommands";
 
@@ -41,8 +42,9 @@ export const SEARCH_QUERIES = ".claude/skills/job-scraper/search-queries.md";
 export const CANDIDATE_PROFILE = ".claude/skills/job-application-assistant/01-candidate-profile.md";
 export const BEHAVIORAL_PROFILE = ".claude/skills/job-application-assistant/02-behavioral-profile.md";
 /**
- * Not code, so not never: changed only by an Edit the owner approved, in an Apply run (`profileChange`). They sit
- * inside the framework's folder, and are checked before it.
+ * Not code, so not never: changed only by an Edit the owner approved, in an Apply run (`profileChange`), or, for those a
+ * section of My profile holds, by a My profile change run the owner approved (PROFILE_SECTION_PLACES). They sit inside
+ * the framework's folder, and are checked before it.
  */
 export const PROFILE_FILES = [
   CANDIDATE_PROFILE,
@@ -56,7 +58,10 @@ export const RECORD_FOLDERS = [DOCUMENTS, "cv", "cover_letters"];
  * file: outside a Remember run it is AI Job Search's own, never changed.
  */
 export const JOB_EVALUATION = ".claude/skills/job-application-assistant/04-job-evaluation.md";
-/** How the owner writes, which drafting follows; My profile shows it. Not one of PROFILE_FILES: no run changes it. */
+/**
+ * How the owner writes, which drafting follows; My profile shows it. Not one of PROFILE_FILES: only a My profile change
+ * run for the Professional profile changes it, by the owner's approval.
+ */
 export const WRITING_STYLE = ".claude/skills/job-application-assistant/03-writing-style.md";
 /**
  * AI Job Search's own instructions, at the top of its folder: never changed, but for the location lines of its Candidate
@@ -73,8 +78,32 @@ const LIST_ITEM = /^ {0,3}[-*+][ \t]+\S/;
  */
 export const LOCATION_LINE =
   /^ {0,3}[-*+][ \t]+(?:\*\*)?(?:locations?|work[ -]?(?:arrangement|style)|remote|hybrid|on[- ]?site|in[- ]office|office days|relocat\w*|commut\w*|time[ -]?zones?)\b[^:\n]*:/i;
+/**
+ * A list item labelled as pay, or as constraints (where a profile keeps relocation): as `- **Salary (USD/year):** …`,
+ * `- Pay: …` or `- **Constraints:** …`, then `**` or not, a label before `:` starting with salary, pay, compensation or
+ * constraints, in any case.
+ */
+const PAY_LINE = /^ {0,3}[-*+][ \t]+(?:\*\*)?(?:salary|pay|compensation|constraints?)\b[^:\n]*:/i;
 /** A word about where or how the owner works, anywhere in a line. */
 const LOCATION_WORD = /\b(?:locations?|relocat\w*|remote|hybrid|on[- ]?site|in[- ]office|office days?|commut\w*|time[ -]?zones?)\b/i;
+/**
+ * A career area heading in search-queries.md's Query Categories: `### Priority <number>: <name>`, with an optional
+ * closing run of `#`. A heading without a number isn't one. What a change there may write (RULE_PLACES' careerAreas);
+ * whether it names a career area is careerArea's.
+ */
+export const JOB_TYPE_HEADING = /^ {0,3}###[ \t]+Priority[ \t]+(\d+)[ \t]*:(.*?)(?:[ \t]+#+)?[ \t]*$/i;
+/** A name setup hasn't filled in yet, such as `[YOUR_PRIMARY_ROLE_TYPE]`. */
+const PLACEHOLDER = /^\[[^\]]*\]$/;
+/**
+ * The career area a line names, which Find jobs searches (jobTypes.ts): a JOB_TYPE_HEADING with its number and its name
+ * cleaned as a typed focus is; null for any other line, or one whose name is empty or a placeholder setup hasn't filled
+ * in. The one rule of what a career area is.
+ */
+export function careerArea(line: string): { priority: number; name: string } | null {
+  const match = JOB_TYPE_HEADING.exec(line);
+  const name = match ? cleanLine(match[2]!) : "";
+  return name && !PLACEHOLDER.test(name) ? { priority: Number(match![1]), name } : null;
+}
 /** A sub-heading that lists deal-breakers. */
 const DEAL_BREAKERS = /^(?:\d+\.\s*)?deal[- ]?breakers?\b/i;
 
@@ -87,11 +116,24 @@ type LineOf = (line: string, under: string | null) => boolean;
 /**
  * The places a run may read, and change by Edits the owner approves (`decidePlaces`): each a section of one file, found
  * by its heading (after `##` to `####`, trimmed, any case), or, with `label`, by a paragraph whose bold label is that
- * heading (placeSection); or, with `line`, every line of that section `line` takes, wherever it sits. The one list of
- * which files, headings and lines these are. A heading that isn't there, or is there twice, is no place, and so is a
- * section without one such line: nothing is read or changed there.
+ * heading (placeSection); or, with `line`, every line of that section `line` takes, wherever it sits; or, with heading
+ * null, the whole file. The one list of which files, headings and lines these are. A heading that isn't there, or is
+ * there twice, is no place, and so is a section without one such line: nothing is read or changed there. A change to
+ * a place holds no heading line but those its `subheading` takes, if it has one; leaves the lines its `keeps` takes,
+ * another section's, as they are; and leaves it holding a line `holds` takes, if it has one (placeEdits).
  */
-export const RULE_PLACES: Record<RulePlace, { file: string; heading: RegExp; label?: true; line?: LineOf }> = {
+export const RULE_PLACES: Record<
+  RulePlace,
+  {
+    file: string;
+    heading: RegExp | null;
+    label?: true;
+    line?: LineOf;
+    subheading?: (line: string) => boolean;
+    keeps?: (line: string) => boolean;
+    holds?: (line: string) => boolean;
+  }
+> = {
   skip: { file: SEARCH_QUERIES, heading: /^companies to skip$/i },
   // Pay, the kind of role and seniority, which Find jobs and Score jobs leave out. JobSleuth never adds the heading.
   rolesAndPay: { file: SEARCH_QUERIES, heading: /^roles and pay to avoid$/i },
@@ -114,6 +156,15 @@ export const RULE_PLACES: Record<RulePlace, { file: string; heading: RegExp; lab
     heading: /^candidate profile$/i,
     line: (line, under) => LOCATION_LINE.test(line) || (LIST_ITEM.test(line) && under !== null && DEAL_BREAKERS.test(under) && LOCATION_WORD.test(line)),
   },
+  // Find jobs' career areas (jobTypes.ts reads them here). A change may add, rename, renumber or remove one, but holds
+  // no heading Find jobs wouldn't read as one, so every area a change writes is searched; and at least one stays.
+  careerAreas: { file: SEARCH_QUERIES, heading: /^query categories$/i, subheading: (line) => JOB_TYPE_HEADING.test(line), holds: (line) => careerArea(line) !== null },
+  // The professional profile, each file whole. Its `#` and `##` lines are the parts My profile shows and AI Job Search
+  // reads (sectionsOf), so a change keeps them as they are; headings below them it may hold. The candidate profile's
+  // pay and location lines are Pay's and Location and work style's to change, which keep every copy in step.
+  candidateProfile: { file: CANDIDATE_PROFILE, heading: null, subheading: (line) => headingLevel(line) >= 3, keeps: (line) => LOCATION_LINE.test(line) || PAY_LINE.test(line) },
+  behavioralProfile: { file: BEHAVIORAL_PROFILE, heading: null, subheading: (line) => headingLevel(line) >= 3 },
+  writingStyle: { file: WRITING_STYLE, heading: null, subheading: (line) => headingLevel(line) >= 3 },
 };
 
 /** The places a Remember run may read and change. Never CLAUDE.md's. */
@@ -125,6 +176,8 @@ export const REMEMBER_PLACES: readonly RulePlace[] = ["skip", "rolesAndPay", "lo
  */
 export const PROFILE_SECTION_PLACES: Record<ProfileSection, readonly RulePlace[]> = {
   location: ["locationFilter", "locationRules", "flexibility", "candidateLocation"],
+  careerAreas: ["careerAreas"],
+  profile: ["candidateProfile", "behavioralProfile", "writingStyle"],
 };
 
 /** The places this run may read and change: none, but for a Remember run and a My profile change run (by its section). */
@@ -599,9 +652,13 @@ export interface PlaceEdit {
  * before and after it; null when any change wouldn't stay in its place, or two touch the same line. Each `was` must be
  * found once in the text as it is, inside its place, and every change is judged against that same text. In a section,
  * a change may begin with its heading line only if `will` begins with the same line; otherwise neither may hold a
- * heading line. In a place made of lines (`line`), every line a change touches, taken whole, must be one of the place's
- * lines, and afterwards there must be as many lines, each still one of them under the same heading, none empty and none
- * a heading: nothing is added, taken out or joined. Either way a change ending a line keeps ending one. The one rule of
+ * heading line, but for a `#` heading the place's `subheading` takes (none, for a place without one), and the whole
+ * lines it touches keep the other heading lines they had, unchanged, so no heading is renamed by its words, and the
+ * lines the place's `keeps` takes likewise; and once every change is made, a place with `holds` still holds a line it
+ * takes. In a place made
+ * of lines (`line`), every line a change touches, taken whole, must be one of the place's lines, and afterwards there
+ * must be as many lines, each still one of them under the same heading, none empty and none a heading: nothing is
+ * added, taken out or joined. Either way a change ending a line keeps ending one. The one rule of
  * what a change to a place may be: the policy judges each Edit by it with those already held for the file, the run
  * shows each held edit's lines from it, and the save after Approve makes the held edits with it (profileChange.ts).
  */
@@ -634,7 +691,16 @@ export function placeEdits(text: string, edits: PlaceEdit[]): { text: string; li
       const heading = text.slice(headingStart, bodyStart).replace(/\n$/, "");
       const rest = (part: string) => (at < bodyStart ? part.slice(heading.length) : part);
       const keepsHeading = at >= bodyStart || (at === headingStart && was.startsWith(heading) && will.startsWith(heading) && /^(\n|$)/.test(rest(will)));
-      if (!keepsHeading || HEADING_LINE.test(rest(was)) || HEADING_LINE.test(rest(will))) return null;
+      // Line by line, so a heading the place takes can't hide one it doesn't. An underline never makes one it takes.
+      const { subheading } = RULE_PLACES[place];
+      const refused = (one: string) => HEADING_LINE.test(one) && !(subheading && headingLevel(one) > 0 && subheading(one));
+      if (!keepsHeading || [rest(was), rest(will)].some((part) => part.split("\n").some(refused))) return null;
+      // And over the whole lines it touches, so changing only a heading's words can't rename one it doesn't take, or
+      // turn one it takes into one it doesn't: those lines keep exactly the headings it doesn't take that they had, and
+      // the lines the place leaves to another section (`keeps`), none added or taken out.
+      const { keeps } = RULE_PLACES[place];
+      const fixed = (lines: string) => lines.split("\n").filter((one) => refused(one) || keeps?.(one) === true).join("\n");
+      if (fixed(text.slice(from, to)) !== fixed(text.slice(from, at) + will + text.slice(end, to))) return null;
     }
     spans.push({ from, to, at, end, will });
   }
@@ -642,6 +708,12 @@ export function placeEdits(text: string, edits: PlaceEdit[]): { text: string; li
   if (order.some((span, i) => i > 0 && span.from < order[i - 1]!.to)) return null;
   let changed = text;
   for (const { at, end, will } of [...order].reverse()) changed = changed.slice(0, at) + will + changed.slice(end);
+  // A place that must hold a line of a kind (`holds`) still does, once every change is made.
+  for (const place of new Set(edits.map((edit) => edit.place))) {
+    const { holds } = RULE_PLACES[place];
+    const after = holds && findPlace(changed, place);
+    if (holds && !(after && changed.slice(after.bodyStart, after.end).split("\n").some(holds))) return null;
+  }
   const lines = spans.map(({ from, to, at, end, will }) => ({
     old: text.slice(from, to).replace(/\n$/, ""),
     new: (text.slice(from, at) + will + text.slice(end, to)).replace(/\n$/, ""),
@@ -784,12 +856,14 @@ export function findPlace(text: string, place: RulePlace): (Section & { lines?: 
 }
 
 /**
- * The section one of the RULE_PLACES is in, in its file's text, line endings folded: the section under its heading
- * (findSection); or, for a place with `label`, that or a paragraph opening with a line whose bold label is the heading
- * (`**Life situation alignment:** …`), up to where paragraphEnds says. Null when none is found, or more than one is.
+ * The section one of the RULE_PLACES is in, in its file's text, line endings folded: for a place whose heading is null,
+ * the whole text, as a section with no heading line; the section under its heading (findSection); or, for a place with
+ * `label`, that or a paragraph opening with a line whose bold label is the heading (`**Life situation alignment:** …`),
+ * up to where paragraphEnds says. Null when none is found, or more than one is.
  */
 function placeSection(text: string, place: RulePlace): Section | null {
   const { heading, label } = RULE_PLACES[place];
+  if (heading === null) return { headingStart: 0, bodyStart: 0, end: text.length, firstLine: 1, lastLine: Math.max(1, text.replace(/\n$/, "").split("\n").length) };
   if (!label) return findSection(text, heading);
   const labelled = (line: string) => heading.test(boldLabel(line) ?? "");
   return textBlock(

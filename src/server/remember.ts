@@ -86,8 +86,14 @@ export function rememberCarryOn(folder: string, suggestions: Suggestion[], chose
   return `${words} Data: ${JSON.stringify(data)}`;
 }
 
-/** What each section's rules are called in a change run's first line. */
-const SECTION_WORDS: Record<ProfileSection, string> = { location: "location and work style rules" };
+/** What each section is called in a change run's first line, with what Claude needs to know of its places' shape. */
+const SECTION_WORDS: Record<ProfileSection, string> = {
+  location: "location and work style rules",
+  careerAreas:
+    "career areas: each is a `### Priority <number>: <name>` heading under Query Categories, with its search terms below it, and the place may hold only those sub-headings; a new one takes the next number, and at least one must stay",
+  profile:
+    "professional profile, written in sentences across three files, each a place: change only the facts the request names, keep each file's `#` and `##` headings as they are, and add a fact under the part it belongs to; a place may hold `###` and deeper sub-headings. Pay and location (salary, constraints, relocation, commute, work arrangement) are changed in My profile's Pay and Location and work style sections, never here: for that part of a request make no edit, and say where it is changed",
+};
 
 /**
  * The first line of a My profile change run: JobSleuth's own words, then, after "Data: ", the owner's request and the

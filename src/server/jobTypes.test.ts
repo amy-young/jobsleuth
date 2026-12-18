@@ -16,6 +16,8 @@ test("the job types are the numbered Priority headings under Query Categories, i
   expect(names(sample("three-types.md"))).toEqual(["Data journalism", "Museum education", "Grant writing"]);
   expect(parseJobTypes(sample("placeholders.md"))).toEqual([]);
   expect(parseJobTypes("# Search Queries\n\n### Priority 1: Data journalism\n")).toEqual([]);
+  // A heading whose only text is a closing run of `#` names nothing.
+  expect(names("## Query Categories\n### Priority 1: ##\n### Priority 2: Grant writing\n")).toEqual(["Grant writing"]);
   // Windows line endings, a closing run of #, an empty name left out, and a tie kept in file order. A repeat still
   // counts, as /job-scraper searches it, but only the first can be sent.
   expect(

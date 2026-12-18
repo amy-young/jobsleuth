@@ -1,0 +1,5 @@
+{"type": "system", "subtype": "init", "session_id": "stand-in-session"}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "Reading the candidate profile"}]}}
+{"attempt": {"id": "rd1", "tool": "Read", "input": {"file_path": ".claude/skills/job-application-assistant/01-candidate-profile.md", "offset": 1, "limit": 29}}}
+{"attempt": {"id": "ed1", "tool": "Edit", "input": {"file_path": ".claude/skills/job-application-assistant/01-candidate-profile.md", "old_string": "- Explainers, grant proposals", "new_string": "- Explainers, grant proposals\n\n### Certificates\n\n- Product management certificate, finished this month"}}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Your profile would list the product management certificate under Skills.", "permission_denials": []}

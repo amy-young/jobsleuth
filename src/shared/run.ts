@@ -215,11 +215,24 @@ export interface Question {
 
 /**
  * The places in AI Job Search's files a run may read and change: the Companies to skip list, the Roles and pay to avoid
- * list and the Location Filter in search-queries.md, the location rules and deal-breakers in 04-job-evaluation.md, and
- * the location lines of CLAUDE.md's Candidate Profile section. Where each is, is runPolicy.ts's RULE_PLACES; which run
- * may reach which, its REMEMBER_PLACES and PROFILE_SECTION_PLACES.
+ * list, the Location Filter and the career areas (Query Categories) in search-queries.md, the location rules, the
+ * deal-breakers and the Flexibility line in 04-job-evaluation.md, the location lines of CLAUDE.md's Candidate Profile
+ * section, and the three professional profile files, each whole. Where each is, is runPolicy.ts's RULE_PLACES; which
+ * run may reach which, its REMEMBER_PLACES and PROFILE_SECTION_PLACES.
  */
-export const RULE_PLACE_KEYS = ["skip", "rolesAndPay", "locationFilter", "locationRules", "dealBreakers", "flexibility", "candidateLocation"] as const;
+export const RULE_PLACE_KEYS = [
+  "skip",
+  "rolesAndPay",
+  "locationFilter",
+  "locationRules",
+  "dealBreakers",
+  "flexibility",
+  "candidateLocation",
+  "careerAreas",
+  "candidateProfile",
+  "behavioralProfile",
+  "writingStyle",
+] as const;
 export type RulePlace = (typeof RULE_PLACE_KEYS)[number];
 export const isRulePlace = (value: unknown): value is RulePlace => typeof value === "string" && (RULE_PLACE_KEYS as readonly string[]).includes(value);
 
@@ -236,8 +249,11 @@ export interface ProfileChange {
   new: string;
 }
 
-/** The My profile sections whose rules the owner can ask Claude to change, each with its own places (PROFILE_SECTION_PLACES). */
-export const PROFILE_SECTIONS = ["location"] as const;
+/**
+ * The My profile sections the owner can ask Claude to change, each with its own places (PROFILE_SECTION_PLACES): by
+ * their CardKey, so the page and the run panel name them by the card's title.
+ */
+export const PROFILE_SECTIONS = ["location", "careerAreas", "profile"] as const;
 export type ProfileSection = (typeof PROFILE_SECTIONS)[number];
 export const isProfileSection = (value: unknown): value is ProfileSection => typeof value === "string" && (PROFILE_SECTIONS as readonly string[]).includes(value);
 

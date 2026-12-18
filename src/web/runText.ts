@@ -195,9 +195,13 @@ export const RULE_WORDS: Record<RulePlace, { ask: string; will: string; name: st
   locationFilter: { ask: "Change where Find jobs looks?", will: `${RUN_TYPES.scrape.name} will follow:`, name: "the Location Filter" },
   locationRules: { ask: "Change your location rules?", will: `${RUN_TYPES.rank.name} will follow:`, name: "your location rules" },
   dealBreakers: { ask: "Add a deal-breaker?", will: `${RUN_TYPES.rank.name} will rule out:`, name: "your deal-breakers" },
-  // Never a Remember run's places: only a My profile change run reaches these two.
+  // Never a Remember run's places: only a My profile change run reaches these and the ones after them.
   flexibility: { ask: "Change your Flexibility line?", will: `${RUN_TYPES.rank.name} will follow:`, name: "the Flexibility line of your scoring rules" },
   candidateLocation: { ask: "Change the location lines of your main profile?", will: `${RUN_TYPES.rank.name} will follow:`, name: "the location lines of CLAUDE.md" },
+  careerAreas: { ask: "Change your career areas?", will: `${RUN_TYPES.scrape.name} will search:`, name: "your career areas" },
+  candidateProfile: { ask: "Change your profile?", will: `${RUN_TYPES.rank.name} and applications will use:`, name: "01-candidate-profile.md" },
+  behavioralProfile: { ask: "Change your profile?", will: `${RUN_TYPES.rank.name} and applications will use:`, name: "02-behavioral-profile.md" },
+  writingStyle: { ask: "Change your writing style?", will: "Applications will use:", name: "03-writing-style.md" },
 };
 
 /** The rest of a suggestion card's words: what it takes out, the disclosure of the exact text, and a change of no lines. */

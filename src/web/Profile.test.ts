@@ -8,7 +8,7 @@ import { readProfile } from "../server/profile";
 import { placeProfile, tempDir } from "../server/runTestHelpers";
 import { SnapshotScreen } from "./App";
 import type { ChangeSet, Run } from "../shared/run";
-import { type ChangeControls, type ListControls, payDraft, ProfileView, type SaveMessage, saveProfile, type View } from "./Profile";
+import { type ChangeBoxes, type ChangeControls, type ListControls, payDraft, ProfileView, type SaveMessage, saveProfile, type View } from "./Profile";
 import { type CardKey, DETAIL_SECTIONS, ENTRY_ADDED, PAY_SAVED, type SectionKey } from "./profileText";
 import { fixture, staleAfter } from "./testHelpers";
 
@@ -40,8 +40,10 @@ afterAll(() => temp.remove());
 const answer = (profile: Profile | null, unavailable: string | null = null): ProfileAnswer => ({ unavailable, profile });
 const controls = (message: SaveMessage = null) => ({ message, onSave: async () => true, onEdit: () => {} });
 const NO_CHANGE: ChangeControls = { run: null, off: null, onAsk: async () => null, onAnswer: async () => null };
-const render = (loaded: Parameters<typeof ProfileView>[0]["loaded"], view: View = { at: null }, message: SaveMessage = null, lists: ListControls = { skip: controls(), rolesAndPay: controls() }, change = NO_CHANGE) =>
-  renderToStaticMarkup(createElement(ProfileView, { loaded, targets: demo.targets, view, onOpen: () => {}, onBack: () => {}, pay: controls(message), lists, change }));
+const render = (loaded: Parameters<typeof ProfileView>[0]["loaded"], view: View = { at: null }, message: SaveMessage = null, lists: ListControls = { skip: controls(), rolesAndPay: controls() }, boxes: Partial<ChangeBoxes> = {}) =>
+  renderToStaticMarkup(
+    createElement(ProfileView, { loaded, targets: demo.targets, view, onOpen: () => {}, onBack: () => {}, pay: controls(message), lists, changes: { location: NO_CHANGE, careerAreas: NO_CHANGE, profile: NO_CHANGE, ...boxes } }),
+  );
 const detail = (profile: Profile, at: SectionKey, from: CardKey = at, message: SaveMessage = null) =>
   render({ answer: answer(profile) }, { at, from }, message);
 const text = (html: string) => html.replace(/<[^>]+>/g, "\n").replace(/&#x27;/g, "'").split("\n").map((s) => s.trim()).filter(Boolean);
@@ -263,7 +265,7 @@ const changeRun = (change: Partial<ChangeSet>, status: Run["status"] = "finished
   change: { section: "location", request: "Up to 3 office days.", missing: [], edits: [], outcome: "waiting", problem: null, ...change },
 });
 const location = (run: ChangeControls["run"], profile = full) =>
-  render({ answer: answer(profile) }, { at: "location", from: "location" }, null, undefined, { ...NO_CHANGE, run });
+  render({ answer: answer(profile) }, { at: "location", from: "location" }, null, undefined, { location: { ...NO_CHANGE, run } });
 /** A held edit whose old and new strings are its whole lines. */
 const held = (place: ChangeSet["edits"][number]["place"], file: string, old: string, next: string) => ({ place, file, old, new: next, version: "v", lines: { old, new: next } });
 const EDITS: ChangeSet["edits"] = [
@@ -278,10 +280,10 @@ test("Location and work style has a request box under its rules, with a status l
   expect(html).toContain("Say it in your own words. You see the exact change before anything is saved.");
   expect(html).toContain('<textarea id="change-location" rows="2" maxLength="1000" aria-describedby="change-location-hint"');
   expect(html).toContain(">Ask Claude</button>");
-  expect(html).toContain('<p role="status" id="change-status" tabindex="-1" class="changestatus ">');
+  expect(html).toContain('<p role="status" id="change-status-location" tabindex="-1" class="changestatus ">');
   expect(html.indexOf("change-location")).toBeGreaterThan(html.indexOf('class="ls"'));
   // While a run can't start, the button is off and says why.
-  expect(render({ answer: answer(full) }, { at: "location", from: "location" }, null, undefined, { ...NO_CHANGE, off: "Score jobs is running." })).toContain('<span id="change-location-off" class="m">Score jobs is running.</span>');
+  expect(render({ answer: answer(full) }, { at: "location", from: "location" }, null, undefined, { location: { ...NO_CHANGE, off: "Score jobs is running." } })).toContain('<span id="change-location-off" class="m">Score jobs is running.</span>');
 });
 
 test("once Claude has finished, the review card shows the request, the whole lines of every place now and as they would become, and the three choices", () => {
@@ -289,7 +291,7 @@ test("once Claude has finished, the review card shows the request, the whole lin
   const html = location(changeRun({ edits: [...EDITS, { ...fragment, lines: { old: "- 5 office days a week, at any pay", new: "- 4 or more office days a week, at any pay" } }] }));
   expect(html).not.toContain("<textarea");
   // The heading takes focus when the review appears; it is the review's label.
-  expect(html).toContain('<div class="rev" role="group" aria-labelledby="change-review"><h3 id="change-review" tabindex="-1">Review the change</h3><h4>You asked</h4><p class="said">Up to 3 office days.</p>');
+  expect(html).toContain('<div class="rev" role="group" aria-labelledby="change-review-location"><h3 id="change-review-location" tabindex="-1">Review the change</h3><h4>You asked</h4><p class="said">Up to 3 office days.</p>');
   expect(text(html)).toEqual(expect.arrayContaining(["Search rules (Location Filter)", "Scoring rules (location rules)", "Your main profile file (CLAUDE.md, Candidate Profile)", "Now", "Would become"]));
   // Whole lines, the changed words marked.
   expect(html).toContain('<p class="was">- Remote or hybrid, at most <del>2</del> office days</p>');
@@ -308,7 +310,7 @@ test("the review card says which of the section's places weren't found, by file,
 
 test("what became of the latest change run shows in the status line", () => {
   expect(location(changeRun({ outcome: "suggesting" }, "running"))).toContain("Claude is working out the exact change. Nothing is saved yet.");
-  expect(location(changeRun({ outcome: "saved" }))).toContain('<p role="status" id="change-status" tabindex="-1" class="changestatus saved">Approved and saved. Find jobs and Score jobs follow the new rule from now on.</p>');
+  expect(location(changeRun({ outcome: "saved" }))).toContain('<p role="status" id="change-status-location" tabindex="-1" class="changestatus saved">Approved and saved. Find jobs and Score jobs follow the new rule from now on.</p>');
   expect(location(changeRun({ outcome: "stale", problem: "CLAUDE.md changed since Claude suggested this. Nothing was saved. Ask Claude again." }))).toContain("CLAUDE.md changed since Claude suggested this.");
   expect(location(changeRun({ outcome: "declined" }))).toContain("Declined. Nothing was changed.");
 });
@@ -323,4 +325,48 @@ test("markup in the request and in Claude's change shows as text", () => {
   const text = html.replaceAll(/<\/?(?:del|ins)>/g, "");
   expect(text).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
   expect(text).toContain("&lt;b&gt;bold&lt;/b&gt;\\u{202e}");
+});
+
+test("Career areas and Professional profile each have their own request box, after what they show, with their own words", () => {
+  const areas = detail(full, "careerAreas");
+  expect(areas).toContain('<label for="change-careerAreas">Add, change or reorder career areas</label>');
+  expect(areas).toContain('placeholder="For example: Add customer success roles at AI companies."');
+  expect(areas).toContain('<p role="status" id="change-status-careerAreas" tabindex="-1" class="changestatus ">');
+  expect(areas.indexOf("change-careerAreas")).toBeGreaterThan(areas.indexOf("Find jobs searches all of them unless you pick one."));
+  const profile = detail(full, "profile");
+  expect(profile).toContain('<label for="change-profile">Change something in your profile</label>');
+  expect(profile).toContain('placeholder="For example: Add the product management certificate I finished this month."');
+  expect(profile.indexOf("change-profile")).toBeGreaterThan(profile.lastIndexOf('class="partfile"'));
+  // Each section shows its own box's run, and only that.
+  const run = (section: "careerAreas" | "profile", edits: ChangeSet["edits"]) => ({ ...changeRun({ section, edits })!, focus: section });
+  const waiting = render({ answer: answer(full) }, { at: "profile", from: "profile" }, null, undefined, { careerAreas: { ...NO_CHANGE, run: run("careerAreas", []) } });
+  expect(waiting).toContain('<textarea id="change-profile"');
+  expect(waiting).not.toContain("Review the change");
+});
+
+test("a Career areas or Professional profile change waiting for review names each place, and shows markup as text", () => {
+  const areas = held("careerAreas", ".claude/skills/job-scraper/search-queries.md", "### Priority 3: <img src=x onerror=alert(1)>", "### Priority 3: <b>Grant</b> writing");
+  const profile = [
+    held("candidateProfile", ".claude/skills/job-application-assistant/01-candidate-profile.md", "- <script>alert(1)</script>", "- Led a team of four"),
+    held("writingStyle", ".claude/skills/job-application-assistant/03-writing-style.md", "- Warm but direct", "- Warm but direct, and brief"),
+  ];
+  const review = (section: "careerAreas" | "profile", edits: ChangeSet["edits"]) =>
+    render({ answer: answer(hostile) }, { at: section, from: section }, null, undefined, {
+      [section]: { ...NO_CHANGE, run: { ...changeRun({ section, request: "<img src=x onerror=alert(2)>", edits })!, focus: section } },
+    });
+  const areasHtml = review("careerAreas", [areas]);
+  expect(areasHtml).toContain('<div class="rev" role="group" aria-labelledby="change-review-careerAreas"><h3 id="change-review-careerAreas" tabindex="-1">Review the change</h3>');
+  expect(text(areasHtml)).toEqual(expect.arrayContaining(["Search rules (career areas)", "Approve", "Change my request", "Decline"]));
+  expect(areasHtml).toContain('<p class="m">Changes 1 place: search rules. Everything else stays the same.</p>');
+  const profileHtml = review("profile", profile);
+  expect(text(profileHtml)).toEqual(expect.arrayContaining(["Your profile (01-candidate-profile.md)", "Your profile (03-writing-style.md)"]));
+  expect(profileHtml).toContain('<p class="m">Changes 2 places: your profile. Everything else stays the same.</p>');
+  for (const html of [areasHtml, profileHtml]) {
+    expect(html).not.toContain("<img src=x");
+    expect(html).not.toContain("<script>");
+    expect(html).not.toContain("<b>Grant");
+    expect(html).toContain("&lt;img src=x onerror=alert(2)&gt;");
+  }
+  expect(areasHtml.replaceAll(/<\/?(?:del|ins)>/g, "")).toContain("&lt;img src=x onerror=alert(1)&gt;");
+  expect(profileHtml.replaceAll(/<\/?(?:del|ins)>/g, "")).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
 });

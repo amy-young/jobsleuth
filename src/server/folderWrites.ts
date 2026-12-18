@@ -3,7 +3,7 @@ import { copyFileSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node
 import { basename, dirname, join } from "node:path";
 import { PAY_TARGETS } from "../shared/profile";
 import { dataDir } from "./db";
-import { CLAUDE_MD, JOB_EVALUATION, readFolderRaw, SEARCH_QUERIES } from "./runPolicy";
+import { APPROVED_CHANGES, readFolderRaw, SEARCH_QUERIES } from "./runPolicy";
 
 // The only function that writes into the job-search folder (engineering.md, "Writing job-search files"). Each form
 // save names its file in WRITABLE_FILES and brings its own edit, which owns what in the file it changes (paySave.ts,
@@ -12,10 +12,11 @@ import { CLAUDE_MD, JOB_EVALUATION, readFolderRaw, SEARCH_QUERIES } from "./runP
 
 /**
  * The files JobSleuth itself may change, each at its place in the job-search folder, as written here: pay, the search
- * rules whose two avoid lists My profile changes, and the files whose location rules an approved My profile change
- * changes (search-queries.md again, 04-job-evaluation.md and CLAUDE.md, only inside their places).
+ * rules whose two avoid lists My profile changes, and the files an approved My profile change changes, only inside
+ * their places (APPROVED_CHANGES' change: search-queries.md again, 04-job-evaluation.md, CLAUDE.md and the three
+ * professional profile files).
  */
-export const WRITABLE_FILES: readonly string[] = [PAY_TARGETS, SEARCH_QUERIES, JOB_EVALUATION, CLAUDE_MD];
+export const WRITABLE_FILES: readonly string[] = [...new Set([PAY_TARGETS, SEARCH_QUERIES, ...APPROVED_CHANGES.change])];
 
 /** Where the dated copies go, inside JobSleuth's own data folder. */
 export const BACKUPS = "backups";
