@@ -6,6 +6,7 @@ import { dataDir, openDb } from "./db";
 import { createClosedCheck } from "./closedCheck";
 import { createPostingChecks } from "./postingChecks";
 import { createRuns } from "./runs";
+import { allowedHostnames } from "./ownPage";
 import { createWork } from "./work";
 
 // Production mode: one process serves the API and the built UI from dist/.
@@ -25,3 +26,8 @@ closeOnSignals(async () => {
   db.close();
 });
 console.log(`JobSleuth on http://127.0.0.1:${port}`);
+const allowed = allowedHostnames(process.env.JOBSLEUTH_ALLOWED_HOSTS);
+if (allowed.names.length > 0) console.log(`Also answering at: ${allowed.names.join(", ")}`);
+for (const entry of allowed.ignored) {
+  console.warn(`JOBSLEUTH_ALLOWED_HOSTS: ignoring "${entry}". List bare names only, with no port, scheme, path or *.`);
+}
