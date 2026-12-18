@@ -1068,3 +1068,55 @@ test("a professional profile file is one place, whole: a change may hold `###` h
   // An empty file is a place of one line; nothing in it can be found to change.
   expect(findPlace("", "candidateProfile")).toMatchObject({ firstLine: 1, lastLine: 1 });
 });
+
+test("a change to the career areas leaves at least one, made alone or with those held for the file", () => {
+  const text = readFileSync(join(REPO, "fixtures/search-queries/rules.md"), "utf8");
+  const areas = ["Priority 2: Museum education", "Priority 1: Data journalism", "Priority 3: Grant writing", "Priority 4: Urban beekeeping"].map((name) => `\n### ${name}`);
+  const removing = (heading: string) => ({ place: "careerAreas" as const, was: heading, will: "" });
+  expect(placeEdits(text, areas.slice(0, 3).map(removing))).not.toBeNull();
+  expect(placeEdits(text, areas.map(removing))).toBeNull();
+  // One Edit that takes out the whole list, or puts another in its place.
+  const two = "## Query Categories\n\n### Priority 1: Data journalism\n\n- \"data journalist\"\n\n### Priority 2: Grant writing\n\n- \"grant writer\"\n\n## Notes\n";
+  const all = two.slice(two.indexOf("### Priority 1"), two.indexOf("## Notes"));
+  expect(placeEdits(two, [{ place: "careerAreas", was: all, will: "- To fill in\n\n" }])).toBeNull();
+  expect(placeEdits(two, [{ place: "careerAreas", was: all, will: "### Priority 1: Customer success\n\n" }])).not.toBeNull();
+});
+
+test("a change to the candidate profile leaves its pay and location lines as they are: those are Pay's and Location's", () => {
+  const text = [
+    "# Candidate Profile",
+    "",
+    "## Identity",
+    "",
+    "- **Name:** Robin Vale",
+    "- **Location:** Fernhill",
+    "- **Constraints:** Fernhill area only, no relocation",
+    "- **Salary (USD/year):** 90 floor, 110 target, 120 optimal",
+    "- Commute: under an hour",
+    "",
+    "## Skills",
+    "",
+    "- SQL, Python",
+    "",
+  ].join("\n");
+  const fits = (was: string, will: string) => placeEdits(text, [{ place: "candidateProfile", was, will }]) !== null;
+  for (const [was, will] of [
+    ["no relocation", "relocation to Boston"],
+    ["110 target", "250 target"],
+    ["- **Location:** Fernhill", "- **Location:** Boston"],
+    ["under an hour", "any"],
+    ["- SQL, Python", "- SQL, Python\n- **Pay:** 250"], // added
+    ["- **Name:** Robin Vale\n", ""], // beside them, the lines they touch hold none
+    ["- **Name:** Robin Vale\n- **Location:** Fernhill\n", "- **Name:** Robin Vale\n"], // taken out
+    ["Robin Vale\n- **Location:** Fernhill", "Robin Vale\n- Work arrangement: remote\n- **Location:** Fernhill"],
+  ]) {
+    expect({ was, will, fits: fits(was!, will!) }).toEqual({ was, will, fits: false });
+  }
+  for (const [was, will] of [
+    ["- **Name:** Robin Vale", "- **Name:** Robin A. Vale"],
+    ["- **Name:** Robin Vale\n- **Location:** Fernhill", "- **Name:** Robin A. Vale\n- **Location:** Fernhill"], // kept as it is
+    ["- SQL, Python", "- SQL, Python, R"],
+  ]) {
+    expect({ was, will, fits: fits(was!, will!) }).toEqual({ was, will, fits: true });
+  }
+});

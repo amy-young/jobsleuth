@@ -104,6 +104,7 @@ describe("Career areas", () => {
     const queries = read(SEARCH_QUERIES);
     const done = await areas("areas-one");
     expect(firstLine()).toStartWith("JobSleuth asks for the exact change the owner wants to their career areas: each is a `### Priority <number>: <name>` heading");
+    expect(firstLine()).toContain("a new one takes the next number, and at least one must stay");
     const data = JSON.parse(firstLine().slice(firstLine().indexOf("Data: ") + "Data: ".length)) as { request: string; places: { place: string; offset: number; limit: number; text: string }[] };
     expect(data.request).toBe(REQUEST);
     expect(data.places.map(({ place, offset, limit }) => ({ place, offset, limit }))).toEqual([{ place: "careerAreas", offset: 5, limit: 24 }]);
@@ -185,6 +186,7 @@ describe("Professional profile", () => {
     const was = read(CANDIDATE_PROFILE);
     const done = await profile("profile-one");
     expect(firstLine()).toStartWith("JobSleuth asks for the exact change the owner wants to their professional profile, written in sentences across three files");
+    expect(firstLine()).toContain("Pay and location (salary, constraints, relocation, commute, work arrangement) are changed in My profile's Pay and Location and work style sections, never here");
     const data = JSON.parse(firstLine().slice(firstLine().indexOf("Data: ") + "Data: ".length)) as { places: { place: string; file: string; offset: number; limit: number; text: string }[] };
     expect(data.places.map(({ place, file, offset, limit }) => ({ place, file, offset, limit }))).toEqual([
       { place: "candidateProfile", file: CANDIDATE_PROFILE, offset: 1, limit: 29 },
