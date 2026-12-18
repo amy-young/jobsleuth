@@ -65,7 +65,8 @@ export const JOB_EVALUATION = ".claude/skills/job-application-assistant/04-job-e
 export const WRITING_STYLE = ".claude/skills/job-application-assistant/03-writing-style.md";
 /**
  * AI Job Search's own instructions, at the top of its folder: never changed, but for the location lines of its Candidate
- * Profile section (`candidateLocation`), and those only by a My profile change for Location and work style.
+ * Profile section (`candidateLocation`), by a My profile change for Location and work style, and the lines there holding
+ * a pay figure (`payCandidate`), by one for Pay.
  */
 export const CLAUDE_MD = "CLAUDE.md";
 
@@ -84,6 +85,14 @@ export const LOCATION_LINE =
  * constraints, in any case.
  */
 const PAY_LINE = /^ {0,3}[-*+][ \t]+(?:\*\*)?(?:salary|pay|compensation|constraints?)\b[^:\n]*:/i;
+/**
+ * A pay figure in a line, in the forms the rule files write pay: `$85K` or `$85k`, or `$85,000`, either followed by
+ * `+` or not, in whole thousands from 1 to 9999, with a thousands comma from 1000 (`$1,200K`, `$1,200,000`). Never part
+ * of a larger number: `$850K`, `$85.5K`, `$85,0001` and `$85,000,000` hold no figure of 85.
+ */
+const PAY_FIGURE = /\$([1-9]\d{0,2}|[1-9],\d{3})(?:[kK]|,000)(?!\d|[,.]\d)/g;
+/** The pay figures a line holds, in thousands, in order (PAY_FIGURE): the one rule of what a pay figure is. */
+export const payFigures = (line: string): number[] => [...line.matchAll(PAY_FIGURE)].map((match) => Number(match[1]!.replace(",", "")));
 /** A word about where or how the owner works, anywhere in a line. */
 const LOCATION_WORD = /\b(?:locations?|relocat\w*|remote|hybrid|on[- ]?site|in[- ]office|office days?|commut\w*|time[ -]?zones?)\b/i;
 /**
@@ -165,6 +174,13 @@ export const RULE_PLACES: Record<
   candidateProfile: { file: CANDIDATE_PROFILE, heading: null, subheading: (line) => headingLevel(line) >= 3, keeps: (line) => LOCATION_LINE.test(line) || PAY_LINE.test(line) },
   behavioralProfile: { file: BEHAVIORAL_PROFILE, heading: null, subheading: (line) => headingLevel(line) >= 3 },
   writingStyle: { file: WRITING_STYLE, heading: null, subheading: (line) => headingLevel(line) >= 3 },
+  // Pay as the rules write it, which Score jobs reads rather than pay_targets.json: every line holding a pay figure, in
+  // CLAUDE.md only inside Candidate Profile, in the other three files wherever it sits. Which of them is about the
+  // owner's own pay, and not an example or an employer's range, is Claude's to suggest and the owner's to approve.
+  payCandidate: { file: CLAUDE_MD, heading: /^candidate profile$/i, line: (line) => payFigures(line).length > 0 },
+  payProfile: { file: CANDIDATE_PROFILE, heading: null, line: (line) => payFigures(line).length > 0 },
+  payEvaluation: { file: JOB_EVALUATION, heading: null, line: (line) => payFigures(line).length > 0 },
+  paySearch: { file: SEARCH_QUERIES, heading: null, line: (line) => payFigures(line).length > 0 },
 };
 
 /** The places a Remember run may read and change. Never CLAUDE.md's. */
@@ -178,6 +194,7 @@ export const PROFILE_SECTION_PLACES: Record<ProfileSection, readonly RulePlace[]
   location: ["locationFilter", "locationRules", "flexibility", "candidateLocation"],
   careerAreas: ["careerAreas"],
   profile: ["candidateProfile", "behavioralProfile", "writingStyle"],
+  pay: ["payCandidate", "payProfile", "payEvaluation", "paySearch"],
 };
 
 /** The places this run may read and change: none, but for a Remember run and a My profile change run (by its section). */
@@ -882,8 +899,10 @@ function sectionLines(text: string, section: Section): { n: number; text: string
   if (lines.at(-1) === "") lines.pop();
   let start = section.bodyStart;
   let under: string | null = null;
+  // Numbered from where the body starts: the line after the heading, or a whole file's first line, as it has none.
+  const first = text.slice(0, section.bodyStart).split("\n").length;
   return lines.map((one, i) => {
-    const line = { n: section.firstLine + 1 + i, text: one, start, end: Math.min(text.length, start + one.length + 1), under };
+    const line = { n: first + i, text: one, start, end: Math.min(text.length, start + one.length + 1), under };
     start += one.length + 1;
     if (headingLevel(one) > 0) under = one.trim().replace(/^#+\s*/, "").replace(/\s+#+$/, "");
     return line;

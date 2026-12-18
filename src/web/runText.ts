@@ -37,7 +37,8 @@ import { type Application, type Job, type Snapshot, uncheckedJobs, waitingToScor
 import { draftToReview } from "./applicationText";
 import { hiddenName } from "./hiddenText";
 import { uncheckedHeading } from "./uncheckedText";
-import { card, changePlaceName } from "./profileText";
+import { card, changePlaceName, declineChoice } from "./profileText";
+
 
 // The words about a run.
 
@@ -202,6 +203,10 @@ export const RULE_WORDS: Record<RulePlace, { ask: string; will: string; name: st
   candidateProfile: { ask: "Change your profile?", will: `${RUN_TYPES.rank.name} and applications will use:`, name: "01-candidate-profile.md" },
   behavioralProfile: { ask: "Change your profile?", will: `${RUN_TYPES.rank.name} and applications will use:`, name: "02-behavioral-profile.md" },
   writingStyle: { ask: "Change your writing style?", will: "Applications will use:", name: "03-writing-style.md" },
+  payCandidate: { ask: "Change the pay in your main profile?", will: `${RUN_TYPES.rank.name} will use:`, name: "the pay lines of CLAUDE.md" },
+  payProfile: { ask: "Change the pay in your profile?", will: `${RUN_TYPES.rank.name} will use:`, name: "the pay lines of 01-candidate-profile.md" },
+  payEvaluation: { ask: "Change the pay in your scoring rules?", will: `${RUN_TYPES.rank.name} will use:`, name: "the pay lines of your scoring rules" },
+  paySearch: { ask: "Change the pay in your search rules?", will: `${RUN_TYPES.scrape.name} and ${RUN_TYPES.rank.name} will use:`, name: "the pay lines of your search rules" },
 };
 
 /** The rest of a suggestion card's words: what it takes out, the disclosure of the exact text, and a change of no lines. */
@@ -284,7 +289,7 @@ export const CHANGED_HEADING = "What was changed";
 /** What became of a change run's change set, in words, from JobSleuth's own record of it, never Claude's report. */
 const CHANGE_OUTCOME_TEXT: Record<ChangeOutcome, (change: ChangeSet) => string> = {
   saved: ({ edits }) => `Saved in ${edits.length === 1 ? "1 place" : `${edits.length} places`}.`,
-  declined: () => "Not saved: you chose Decline.",
+  declined: ({ section }) => `Not saved: you chose ${declineChoice(section)}.`,
   reworded: () => "Not saved: you chose Change my request.",
   stale: ({ problem }) => problem ?? "Not saved.",
   notSaved: ({ problem }) => problem ?? "Not saved.",

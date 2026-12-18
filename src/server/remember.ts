@@ -93,6 +93,7 @@ const SECTION_WORDS: Record<ProfileSection, string> = {
     "career areas: each is a `### Priority <number>: <name>` heading under Query Categories, with its search terms below it, and the place may hold only those sub-headings; a new one takes the next number, and at least one must stay",
   profile:
     "professional profile, written in sentences across three files, each a place: change only the facts the request names, keep each file's `#` and `##` headings as they are, and add a fact under the part it belongs to; a place may hold `###` and deeper sub-headings. Pay and location (salary, constraints, relocation, commute, work arrangement) are changed in My profile's Pay and Location and work style sections, never here: for that part of a request make no edit, and say where it is changed",
+  pay: "pay figures as the rules write them, which Score jobs reads: each place is the lines holding a dollar figure. Change only a line that states the owner's own minimum, target or ideal pay, or a rule that uses it, from the old figure the request names to the new one, written in the same form ($85K, $85,000 or $85,000+). Leave a figure in an example, an employer's or a posting's range, or anything else that isn't the owner's pay. Where it isn't clear, make the edit and name that line in your closing sentence, so the owner decides",
 };
 
 /**

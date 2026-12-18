@@ -111,7 +111,56 @@ export function openDb(path: string): Database {
     found TEXT,
     checked_at TEXT NOT NULL
   );`);
+  // The pay figures the rules may still hold after a pay save replaced them in pay_targets.json, one row at most: for
+  // each of floor, target and optimum the old figure, in thousands, or NULL; when the save was, a toISOString()
+  // string; and whether the owner chose Not now (1). Only payRules.ts' notePayChange and Not now (quietPayBehind) write it.
+  db.exec(`CREATE TABLE IF NOT EXISTS pay_behind (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    floor INTEGER,
+    target INTEGER,
+    optimum INTEGER,
+    saved_at TEXT NOT NULL,
+    quiet INTEGER NOT NULL
+  );`);
   return db;
+}
+
+/** The pay figures a save left behind, as pay_behind holds them, by pay_targets.json's keys. */
+export interface PayBehindRow {
+  floor: number | null;
+  target: number | null;
+  optimum: number | null;
+  savedAt: string;
+  quiet: boolean;
+}
+
+export function readPayBehind(db: Database): PayBehindRow | null {
+  const row = db.query("SELECT floor, target, optimum, saved_at, quiet FROM pay_behind WHERE id = 1").get() as
+    | { floor: number | null; target: number | null; optimum: number | null; saved_at: string; quiet: number }
+    | null;
+  return row && { floor: row.floor, target: row.target, optimum: row.optimum, savedAt: row.saved_at, quiet: row.quiet === 1 };
+}
+
+export function writePayBehind(db: Database, row: PayBehindRow): void {
+  db.query("INSERT OR REPLACE INTO pay_behind (id, floor, target, optimum, saved_at, quiet) VALUES (1, ?, ?, ?, ?, ?)").run(row.floor, row.target, row.optimum, row.savedAt, row.quiet ? 1 : 0);
+}
+
+/** Not now: the figures stay noted, and the Pay section says so quietly. Whether there were any to quiet. */
+export function quietPayBehind(db: Database): boolean {
+  return db.query("UPDATE pay_behind SET quiet = 1").run().changes > 0;
+}
+
+export function clearPayBehind(db: Database): void {
+  db.query("DELETE FROM pay_behind").run();
+}
+
+/**
+ * The change set of the latest My profile change run for this section that started at or after `since` (a
+ * toISOString() string), as saved (readChangeSet); null when there is none or it isn't known.
+ */
+export function latestChange(db: Database, section: string, since: string): ChangeSet | null {
+  const row = db.query("SELECT change FROM runs WHERE type = 'change' AND focus = ? AND started_at >= ? ORDER BY started_at DESC LIMIT 1").get(section, since) as { change: string | null } | null;
+  return row ? readChangeSet(row.change) : null;
 }
 
 /** Saves what a check for closed jobs found for a job, in place of what an earlier one found. */

@@ -5,7 +5,7 @@ import type { Profile } from "../shared/profile";
 import type { ChangeSet } from "../shared/run";
 import { readProfile } from "../server/profile";
 import { placeProfile, tempDir } from "../server/runTestHelpers";
-import { boldRuns, boxAfter, cardSummary, type CardKey, changedParts, changePlaceName, changeStatus, changeSummary, partBlocks, problemText } from "./profileText";
+import { boldRuns, boxAfter, cardSummary, type CardKey, changedParts, changePlaceName, changeStatus, changeSummary, partBlocks, payBehindFigures, problemText } from "./profileText";
 import { fixture } from "./testHelpers";
 
 const targets = fixture("demo-snapshot.json").targets;
@@ -192,4 +192,9 @@ test("the status line says what became of the latest change run, and Change my r
   expect(boxAfter("reword", "Up to 3 office days.")).toBe("Up to 3 office days.");
   expect(boxAfter("decline", "Up to 3 office days.")).toBe("");
   expect(boxAfter("approve", "Up to 3 office days.")).toBe("");
+});
+
+test("Pay's offer names each figure, old and new, in the snapshot's money", () => {
+  const behind = { figures: [{ key: "floor" as const, was: 85, now: 90 }, { key: "optimum" as const, was: 125, now: 140 }], lines: [{ place: "payCandidate" as const, file: "CLAUDE.md", line: 11, text: "x" }], savedAt: "2026-12-17T09:00:00.000Z", quiet: true };
+  expect(payBehindFigures(behind, targets)).toEqual(["Minimum: $85K, now $90K", "Ideal: $125K, now $140K"]);
 });

@@ -43,16 +43,16 @@ test("pay is whole thousands above 0, going from lowest to highest, or nothing i
 });
 
 test("equal figures are good pay, saved as floor, target and optimum", () => {
-  expect(save("100", "100", "100")).toEqual({ written: true });
+  expect(save("100", "100", "100")).toMatchObject({ written: true });
   expect(JSON.parse(file())).toEqual({ floor: 100, target: 100, optimum: 100 });
   expect(readProfile(folder).pay).toMatchObject({ problem: null, floor: 100, target: 100, optimum: 100 });
-  expect(save("9999", "9999", "9999")).toEqual({ written: true });
+  expect(save("9999", "9999", "9999")).toMatchObject({ written: true });
 });
 
-test("only the three numbers change: other keys, nested ones, spacing, Windows line endings and no final newline stay", () => {
+test("only the three numbers change: other keys, nested ones, spacing, Windows line endings and no final newline stay; it says what it replaced", () => {
   const before = '{\r\n  "currency": "USD",\r\n  "floor": 85,\r\n  "detail": { "floor": 1, "text": "\\"target\\": 7" },\r\n  "target" :105,\r\n  "optimum":\t125.0,\r\n  "list": [{ "optimum": 3 }]\r\n}';
   writeFileSync(join(folder, PAY_TARGETS), before);
-  expect(save("90", "110", "130")).toEqual({ written: true });
+  expect(save("90", "110", "130")).toEqual({ written: true, before: { floor: 85, target: 105, optimum: 125 }, after: { floor: 90, target: 110, optimum: 130 } });
   expect(file()).toBe(before.replace('"floor": 85', '"floor": 90').replace('"target" :105', '"target" :110').replace("\t125.0", "\t130"));
 });
 

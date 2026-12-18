@@ -51,7 +51,7 @@ test("saved: the file holds the new figures, and the answer is the profile as it
   const was = readProfile(folder).pay.version;
   const { status, said } = await put();
   expect(status).toBe(200);
-  expect(said).toEqual({ unavailable: null, profile: now(), saved: true, problem: null });
+  expect(said).toEqual({ unavailable: null, profile: now(), payBehind: null, saved: true, problem: null });
   expect(readProfile(folder).pay).toMatchObject({ floor: 90, target: 110, optimum: 130 });
   expect(readProfile(folder).pay.version).not.toBe(was);
 });
@@ -66,7 +66,7 @@ test("only JobSleuth's own page may save", async () => {
 
 test("a wrong value, or a body that isn't the form's, is refused and nothing is saved", async () => {
   const was = file();
-  expect(await put(body({ floor: "90.5" }))).toEqual({ status: 400, said: { unavailable: null, profile: now(), saved: false, problem: "Use whole thousands, such as 90." } });
+  expect(await put(body({ floor: "90.5" }))).toEqual({ status: 400, said: { unavailable: null, profile: now(), payBehind: null, saved: false, problem: "Use whole thousands, such as 90." } });
   expect((await put(body({ floor: "200" }))).said.problem).toBe("Minimum, target and ideal need to go from lowest to highest.");
   for (const sent of [null, {}, { ...body(), floor: 90 }, { ...body(), version: undefined }]) expect((await put(sent)).status).toBe(400);
   expect(file()).toBe(was);
@@ -75,7 +75,7 @@ test("a wrong value, or a body that isn't the form's, is refused and nothing is 
 test("a file changed since the page read it isn't overwritten: the answer shows what it holds now", async () => {
   const version = readProfile(folder).pay.version!;
   writeFileSync(join(folder, PAY_TARGETS), '{ "floor": 70, "target": 80, "optimum": 95 }\n');
-  expect(await put(body({ version }))).toEqual({ status: 409, said: { unavailable: null, profile: now(), saved: false, problem: PAY_STALE } });
+  expect(await put(body({ version }))).toEqual({ status: 409, said: { unavailable: null, profile: now(), payBehind: null, saved: false, problem: PAY_STALE } });
   expect(file()).toBe('{ "floor": 70, "target": 80, "optimum": 95 }\n');
 });
 
@@ -89,7 +89,7 @@ test("while a run is going, or waiting for an answer, nothing is saved, and it s
   const start = () => app.request("/api/run", { method: "POST", headers: OWN, body: JSON.stringify({ type: "rank" }) });
   expect((await start()).status).toBe(202);
   await until("the run going", () => runs.answer().run?.status === "running");
-  expect(await put()).toEqual({ status: 409, said: { unavailable: null, profile: now(), saved: false, problem: "Score jobs is running. Save pay again once it has finished." } });
+  expect(await put()).toEqual({ status: 409, said: { unavailable: null, profile: now(), payBehind: null, saved: false, problem: "Score jobs is running. Save pay again once it has finished." } });
   expect((await app.request("/api/run/stop", { method: "POST", headers: OWN })).status).toBe(202);
   await ended(runs);
 

@@ -6,14 +6,15 @@ import { CHANGE_CHOICES, cleanLine, type HistoryAnswer, isProfileSection, isRunT
 import { postingLink } from "../shared/safeLink";
 import { AVOID_LISTS, type AvoidSave, type PaySave, type ProfileAnswer, type ProfileSaved } from "../shared/profile";
 import { type Job, uncheckedJobs } from "../shared/snapshot";
-import { hideJob, noteWhy, pastRuns, putBackJob, recordEvent, runDocument, runIndex } from "./db";
+import { hideJob, noteWhy, pastRuns, putBackJob, quietPayBehind, recordEvent, runDocument, runIndex } from "./db";
 import { historyPage, historyQuery, NOT_IN_HISTORY } from "./history";
 import { checkDocument, findDocument, type Found } from "./documents";
 import { snapshotAnswer } from "./hiddenJobs";
 import { readJobTypes } from "./jobTypes";
 import { saveAvoidList } from "./avoidLists";
 import { savePay } from "./paySave";
-import { readProfile } from "./profile";
+import { notePayChange, payBehind, payRequest } from "./payRules";
+import { readPay, readProfile } from "./profile";
 import { changeInput, rememberInput } from "./remember";
 import { ownPageOnly } from "./ownPage";
 import { createClosedCheck } from "./closedCheck";
@@ -28,6 +29,9 @@ const NOT_A_KIND = "That isn't a kind of document.";
 /** Documents open only from the owner's own folder; demo data and a snapshot named without one have none. */
 const NO_FOLDER =
   "Documents open only from your own job-search folder. JobSleuth is showing demo data or a snapshot without one: set JOB_SEARCH_DIR to your AI Job Search folder, then start JobSleuth again.";
+
+/** Pay's offer, or Not now, when the rules no longer write any pay from before the latest save. */
+const NOTHING_BEHIND = "Your rules already use your pay.";
 
 /** What a check for closed jobs may not be given: it reads only the snapshot's own posting links. */
 const NAMED_POSTINGS = ["url", "posting", "link", "jobs"];
@@ -113,11 +117,15 @@ export function createApp(
   });
   // The owner's job types, for Find jobs' focus box: read now, from the one file jobTypes.ts reads, and never written.
   app.get("/api/job-types", (c) => c.json({ types: readJobTypes(jobSearchDir()) } satisfies JobTypesAnswer));
-  // My profile: what the job search uses now, read from the folder each time (profile.ts). Pay and the two avoid lists
-  // are changed here.
+  // My profile: what the job search uses now, read from the folder each time (profile.ts), and the pay the rules still
+  // write from before the latest pay save (payRules.ts). Pay and the two avoid lists are changed here.
+  const profileNow = (folder: string) => {
+    const profile = readProfile(folder);
+    return { profile, payBehind: payBehind(db, folder, profile.pay) };
+  };
   app.get("/api/profile", (c) => {
     const folder = jobSearchDir();
-    return c.json({ unavailable: needsFolder(), profile: folder ? readProfile(folder) : null } satisfies ProfileAnswer);
+    return c.json({ unavailable: needsFolder(), ...(folder ? profileNow(folder) : { profile: null, payBehind: null }) } satisfies ProfileAnswer);
   });
   // A save into the job-search folder from My profile, once its body is checked. Every answer that got as far as the
   // folder carries the profile as it is now, so the page shows what the file holds. All of it is synchronous: no run
@@ -125,19 +133,32 @@ export function createApp(
   const saveToFolder = (c: Context, again: string, save: (folder: string) => { written: true } | { problem: string; stale?: true }) => {
     const folder = jobSearchDir();
     if (folder === null) return c.json({ problem: needsFolder() }, 400);
-    const answer = (saved: boolean, problem: string | null) => ({ unavailable: null, profile: readProfile(folder), saved, problem }) satisfies ProfileSaved;
+    const answer = (saved: boolean, problem: string | null) => ({ unavailable: null, ...profileNow(folder), saved, problem }) satisfies ProfileSaved;
     const busy = work.busy();
     if (busy !== null) return c.json(answer(false, `${busy} ${again}`), 409);
     const saved = save(folder);
     if ("written" in saved) return c.json(answer(true, null));
     return c.json(answer(false, saved.problem), saved.stale ? 409 : 400);
   };
-  // Saves pay into pay_targets.json (paySave.ts).
+  // Saves pay into pay_targets.json (paySave.ts), then notes the figures it replaced that the rules still write (payRules.ts).
   app.put("/api/profile/pay", async (c) => {
     const body = (await c.req.json().catch(() => null)) as Partial<Record<keyof PaySave, unknown>> | null;
     const fields = [body?.floor, body?.target, body?.optimum, body?.version];
     if (!fields.every((field) => typeof field === "string")) return c.json({ problem: "Send minimum, target and ideal pay as text." }, 400);
-    return saveToFolder(c, "Save pay again once it has finished.", (folder) => savePay(folder, body as PaySave));
+    return saveToFolder(c, "Save pay again once it has finished.", (folder) => {
+      const saved = savePay(folder, body as PaySave);
+      if ("written" in saved) notePayChange(db, folder, saved.before, saved.after);
+      return saved;
+    });
+  });
+  // Not now on the offer to update the rules that still write the old pay: it stays, as a quiet note.
+  app.put("/api/profile/pay/behind", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { quiet?: unknown } | null;
+    if (body?.quiet !== true) return c.json({ problem: "Send quiet: true for Not now." }, 400);
+    const folder = jobSearchDir();
+    if (folder === null) return c.json({ problem: needsFolder() }, 400);
+    const quieted = quietPayBehind(db);
+    return c.json({ unavailable: null, ...profileNow(folder), saved: quieted, problem: quieted ? null : NOTHING_BEHIND } satisfies ProfileSaved, quieted ? 200 : 409);
   });
   // Adds an entry to, or removes one from, Companies to skip or Roles and pay to avoid in search-queries.md (avoidLists.ts).
   app.put("/api/profile/avoid", async (c) => {
@@ -165,13 +186,21 @@ export function createApp(
     let request: string | undefined;
     if ((body.section != null || body.request != null) && takes !== "request") return c.json({ problem: `${name} doesn't take a request.` }, 400);
     if (takes === "request") {
-      // A My profile change: one of the sections, and the owner's words as one line of plain text, which reach Claude as data.
+      // A My profile change: one of the sections, and the owner's words as one line of plain text, which reach Claude as
+      // data; for Pay, JobSleuth's own words from the figures the rules still write, and never the page's.
       if (body.job != null || body.posting != null || !isProfileSection(body.section)) return c.json({ problem: `${name} takes a section of My profile and your request.` }, 400);
+      const pay = body.section === "pay";
+      if (pay && body.request != null) return c.json({ problem: "JobSleuth writes Pay's request itself, from your saved pay." }, 400);
       request = typeof body.request === "string" ? cleanLine(body.request) : "";
-      if (request === "") return c.json({ problem: "Say what to change, in your own words." }, 400);
+      if (!pay && request === "") return c.json({ problem: "Say what to change, in your own words." }, 400);
       if (request.length > MAX_REQUEST) return c.json({ problem: `Your request can be at most ${MAX_REQUEST} characters.` }, 400);
       const folder = jobSearchDir();
       if (folder === null) return c.json({ problem: needsFolder() }, 400);
+      if (pay) {
+        const behind = payBehind(db, folder, readPay(folder));
+        if (behind === null) return c.json({ problem: NOTHING_BEHIND }, 400);
+        request = payRequest(behind.figures);
+      }
       [after, input] = [body.section, changeInput(folder, body.section, request)];
     } else if (takes === "hidden") {
       // Remember: the hidden job by its id alone. The server reads the job, the owner's words and the rules itself.

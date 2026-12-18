@@ -1,0 +1,13 @@
+{"type": "system", "subtype": "init", "session_id": "stand-in-session"}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "Reading the lines that hold pay"}]}}
+{"attempt": {"id": "rd1", "tool": "Read", "input": {"file_path": "CLAUDE.md", "offset": 11, "limit": 1}}}
+{"attempt": {"id": "rd2", "tool": "Read", "input": {"file_path": ".claude/skills/job-application-assistant/01-candidate-profile.md", "offset": 11, "limit": 2}}}
+{"attempt": {"id": "rd3", "tool": "Read", "input": {"file_path": ".claude/skills/job-application-assistant/04-job-evaluation.md", "offset": 7, "limit": 3}}}
+{"attempt": {"id": "rd4", "tool": "Read", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "offset": 13, "limit": 1}}}
+{"attempt": {"id": "ed1", "tool": "Edit", "input": {"file_path": "CLAUDE.md", "old_string": "$85K minimum, $105K target, $125K+ ideal", "new_string": "$90K minimum, $105K target, $140K+ ideal"}}}
+{"attempt": {"id": "ed2", "tool": "Edit", "input": {"file_path": "CLAUDE.md", "old_string": "- Base pay under $85K", "new_string": "- Base pay under $90K"}}}
+{"attempt": {"id": "ed3", "tool": "Edit", "input": {"file_path": ".claude/skills/job-application-assistant/01-candidate-profile.md", "old_string": "$85,000–$125,000+ base", "new_string": "$90,000–$140,000+ base"}}}
+{"attempt": {"id": "ed4", "tool": "Edit", "input": {"file_path": ".claude/skills/job-application-assistant/04-job-evaluation.md", "old_string": "- Below $85K base: fail", "new_string": "- Below $90K base: fail"}}}
+{"attempt": {"id": "ed5", "tool": "Edit", "input": {"file_path": ".claude/skills/job-application-assistant/04-job-evaluation.md", "old_string": "- $125K+ is ideal", "new_string": "- $140K+ is ideal"}}}
+{"attempt": {"id": "ed6", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- Roles paying under $85K", "new_string": "- Roles paying under $90K"}}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Your rules would use a $90K minimum and a $140K ideal; the budget, the example posting and Northwind's range stay as they are.", "permission_denials": []}

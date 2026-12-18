@@ -433,10 +433,10 @@ test("only JobSleuth's own page may hide a match or put it back", async () => {
 test("My profile is read from the job-search folder each time, and says what to do without one", async () => {
   const app = createApp(db);
   const ask = async () => (await app.request("/api/profile")).json();
-  expect(await ask()).toEqual({ unavailable: "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.", profile: null });
+  expect(await ask()).toEqual({ unavailable: "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.", profile: null, payBehind: null });
   process.env.JOB_SEARCH_DIR = dir;
   placeProfile("full", dir);
-  expect(await ask()).toEqual({ unavailable: null, profile: JSON.parse(JSON.stringify(readProfile(dir))) });
+  expect(await ask()).toEqual({ unavailable: null, profile: JSON.parse(JSON.stringify(readProfile(dir))), payBehind: null });
   writeFileSync(join(dir, "pay_targets.json"), '{"floor":1,"target":2,"optimum":3}');
   expect((await ask()).profile.pay).toMatchObject({ floor: 1, target: 2, optimum: 3 });
 });

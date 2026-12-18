@@ -1,3 +1,5 @@
+import type { RulePlace } from "./run";
+
 // What My profile shows: the job-search folder as it is now, read by src/server/profile.ts and answered by GET
 // /api/profile. Every string is the files' own text, shown on the page as text, never markup.
 
@@ -129,10 +131,31 @@ export interface Profile {
   documents: DocumentsRead;
 }
 
-/** GET /api/profile: the profile, or why there is none (JOB_SEARCH_DIR unset). */
+/** The keys AI Job Search reads pay from in pay_targets.json, in the order the page names them: Minimum, Target and Ideal. */
+export const PAY_KEYS = ["floor", "target", "optimum"] as const;
+export type PayKey = (typeof PAY_KEYS)[number];
+
+/**
+ * The pay a save replaced that the rules still write (payRules.ts' payBehind): each figure still there, as it was and
+ * as pay_targets.json has it now, in thousands; each line holding one, by its place, file and 1-based number, as
+ * written; when the save that left them was (a toISOString() string); and whether the owner chose Not now.
+ */
+export interface PayBehind {
+  figures: { key: PayKey; was: number; now: number }[];
+  lines: { place: RulePlace; file: string; line: number; text: string }[];
+  savedAt: string;
+
+  quiet: boolean;
+}
+
+/**
+ * GET /api/profile: the profile, or why there is none (JOB_SEARCH_DIR unset); and the pay the rules still write from
+ * before the latest pay save, null when there is none left to update.
+ */
 export interface ProfileAnswer {
   unavailable: string | null;
   profile: Profile | null;
+  payBehind: PayBehind | null;
 }
 
 /** Where AI Job Search keeps pay, at the top of the job-search folder. */

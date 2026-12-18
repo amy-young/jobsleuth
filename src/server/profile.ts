@@ -89,7 +89,8 @@ export function readProfile(folder: string): Profile {
 
 type Read = ReturnType<typeof readFolderFile>;
 
-function readPay(folder: string): PayRead {
+/** pay_targets.json as it is now: its three figures, or why they aren't pay. */
+export function readPay(folder: string): PayRead {
   const none = { file: PAY_TARGETS, floor: null, target: null, optimum: null, version: null };
   const read = readFolderFile(folder, PAY_TARGETS);
   if ("problem" in read) return { ...none, problem: read.problem };

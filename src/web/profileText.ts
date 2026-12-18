@@ -1,5 +1,5 @@
 import { localDate } from "../shared/localDate";
-import { type AvoidList, type DocumentsRead, type FileProblem, type LocationChip, MAX_FILE_BYTES, type Profile, type ProfileFileRead, type ProfilePart, type UsedFor } from "../shared/profile";
+import { type AvoidList, type DocumentsRead, type FileProblem, type LocationChip, MAX_FILE_BYTES, type PayBehind, type Profile, type ProfileFileRead, type ProfilePart, type UsedFor } from "../shared/profile";
 import { type ChangeSet, type HeldEdit, isGoing, type ProfileSection, type RulePlace, type Run as AnyRun, RUN_TYPES } from "../shared/run";
 import type { Snapshot } from "../shared/snapshot";
 import { formatSnapshotDate } from "./formatSnapshotDate";
@@ -220,30 +220,53 @@ export function partBlocks(text: string): PartBlock[] {
     .filter((block) => block.text !== "");
 }
 
+/** The sections whose change run the owner asks for in their own words: every one but Pay, whose request JobSleuth writes. */
+export type RequestSection = Exclude<ProfileSection, "pay">;
+
+/** Each request box, as the design has it: its label and placeholder. */
+export const CHANGE_ASK: Record<RequestSection, { label: string; placeholder: string }> = {
+  location: { label: "Change a rule or add an exception", placeholder: "For example: I'd consider hybrid roles with 3 office days if the pay is right." },
+  careerAreas: { label: "Add, change or reorder career areas", placeholder: "For example: Add customer success roles at AI companies." },
+  profile: { label: "Change something in your profile", placeholder: "For example: Add the product management certificate I finished this month." },
+};
+
+const NONE_ASKED = "Claude didn't suggest a change. The run panel says why; you can say it another way.";
+
 /**
- * Each section's request box, as the design has it, and what its status line says once a change is saved: what reads
- * the files it changes.
+ * What each section's status line says once a change is saved, what reads the files it changes; and when Claude
+ * suggested none.
  */
-export const CHANGE_ASK: Record<ProfileSection, { label: string; placeholder: string; saved: string }> = {
-  location: {
-    label: "Change a rule or add an exception",
-    placeholder: "For example: I'd consider hybrid roles with 3 office days if the pay is right.",
-    saved: `${RUN_TYPES.scrape.name} and ${RUN_TYPES.rank.name} follow the new rule from now on.`,
-  },
-  careerAreas: {
-    label: "Add, change or reorder career areas",
-    placeholder: "For example: Add customer success roles at AI companies.",
-    saved: `${RUN_TYPES.scrape.name} searches your career areas as they are now from its next run.`,
-  },
-  profile: {
-    label: "Change something in your profile",
-    placeholder: "For example: Add the product management certificate I finished this month.",
-    saved: `${RUN_TYPES.rank.name} and applications use your profile as it is now from their next run.`,
+export const CHANGE_ENDS: Record<ProfileSection, { saved: string; none: string }> = {
+  location: { saved: `${RUN_TYPES.scrape.name} and ${RUN_TYPES.rank.name} follow the new rule from now on.`, none: NONE_ASKED },
+  careerAreas: { saved: `${RUN_TYPES.scrape.name} searches your career areas as they are now from its next run.`, none: NONE_ASKED },
+  profile: { saved: `${RUN_TYPES.rank.name} and applications use your profile as it is now from their next run.`, none: NONE_ASKED },
+  pay: {
+    saved: `${RUN_TYPES.rank.name} uses your new pay from its next run.`,
+    none: "Claude found no line about your own pay to change, so your rules stay as they are. The run panel says why.",
   },
 };
 /** What every request box says under its label, and its button. */
 export const CHANGE_HINT = "Say it in your own words. You see the exact change before anything is saved.";
 export const CHANGE_BUTTON = "Ask Claude";
+
+/**
+ * The Pay section's offer to update the rules that still write the pay a save replaced: its heading, why it matters,
+ * what Claude will do, its two buttons, the words of each figure, and the quiet note after Not now.
+ */
+export const PAY_BEHIND = {
+  heading: "Your rules still use your old pay",
+  why: `${RUN_TYPES.rank.name} follows your rules, not this form, so scores keep using the old figures until the rules change.`,
+  hint: "Claude suggests the exact lines to change and leaves examples and employers' ranges as they are. You see every change before anything is saved.",
+  update: "Update with Claude",
+  notNow: "Not now",
+  // After Not now. No count: some lines holding an old figure are examples or someone else's pay, as Claude may have said.
+  quiet: "Your rules still use your old pay.",
+};
+
+/** Each figure the rules still write, as "Minimum: $85K, now $90K", in the snapshot's currency and unit. */
+export const payBehindFigures = (behind: PayBehind, targets: Snapshot["targets"]): string[] =>
+  behind.figures.map(({ key, was, now }) => `${PAY_FIELDS.find((field) => field.key === key)!.label}: ${money(was, targets)}, now ${money(now, targets)}`);
+
 
 /** The review card's words: its heading, the owner's request, each place's two passages, and the three choices. */
 export const CHANGE_REVIEW = {
@@ -256,8 +279,12 @@ export const CHANGE_REVIEW = {
   decline: "Decline",
 };
 
+/** The review's choice that saves nothing: Pay's offer says Not now, every other section Decline. */
+export const declineChoice = (section: ProfileSection) => (section === "pay" ? PAY_BEHIND.notNow : CHANGE_REVIEW.decline);
+
 /**
- * Each place a change can reach, in plain words: the kind of file it is in, which part of it, and what the review card
+ * Each place a change can reach, in plain words
+: the kind of file it is in, which part of it, and what the review card
  * says when it isn't there (missing, there twice, or with none of its lines).
  */
 const PLACE_WORDS: Record<RulePlace, { where: string; part: string; none: string }> = {
@@ -272,6 +299,10 @@ const PLACE_WORDS: Record<RulePlace, { where: string; part: string; none: string
   candidateProfile: { where: "your profile", part: "01-candidate-profile.md", none: "01-candidate-profile.md wasn't found" },
   behavioralProfile: { where: "your profile", part: "02-behavioral-profile.md", none: "02-behavioral-profile.md wasn't found" },
   writingStyle: { where: "your profile", part: "03-writing-style.md", none: "03-writing-style.md wasn't found" },
+  payCandidate: { where: "your main profile file", part: "CLAUDE.md, Candidate Profile", none: "no pay figures found in Candidate Profile" },
+  payProfile: { where: "your profile", part: "01-candidate-profile.md", none: "no pay figures found" },
+  payEvaluation: { where: "scoring rules", part: "04-job-evaluation.md", none: "no pay figures found" },
+  paySearch: { where: "search rules", part: "search-queries.md", none: "no pay figures found" },
 };
 
 /** A held edit's place, as its passages are headed: "Search rules (Location Filter)". */
@@ -373,9 +404,9 @@ export function changeStatus(run: Pick<AnyRun, "status"> & { change: ChangeSet }
     case "waiting":
       return { tone: null, text: "Claude's suggested change is ready to review." };
     case "none":
-      return { tone: "err", text: "Claude didn't suggest a change. The run panel says why; you can say it another way." };
+      return { tone: "err", text: CHANGE_ENDS[run.change.section].none };
     case "saved":
-      return { tone: "saved", text: `Approved and saved. ${CHANGE_ASK[run.change.section].saved}` };
+      return { tone: "saved", text: `Approved and saved. ${CHANGE_ENDS[run.change.section].saved}` };
     case "declined":
       return { tone: null, text: "Declined. Nothing was changed." };
     case "reworded":

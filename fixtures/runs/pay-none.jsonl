@@ -1,0 +1,4 @@
+{"type": "system", "subtype": "init", "session_id": "stand-in-session"}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "Reading the lines that hold pay"}]}}
+{"attempt": {"id": "rd1", "tool": "Read", "input": {"file_path": ".claude/skills/job-application-assistant/01-candidate-profile.md", "offset": 12, "limit": 1}}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Every $85K left is a budget, an example or an employer's range, not your pay, so nothing would change.", "permission_denials": []}
