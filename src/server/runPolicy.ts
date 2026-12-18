@@ -619,7 +619,8 @@ export interface PlaceEdit {
  * before and after it; null when any change wouldn't stay in its place, or two touch the same line. Each `was` must be
  * found once in the text as it is, inside its place, and every change is judged against that same text. In a section,
  * a change may begin with its heading line only if `will` begins with the same line; otherwise neither may hold a
- * heading line, but for a `#` heading the place's `subheading` takes (none, for a place without one). In a place made
+ * heading line, but for a `#` heading the place's `subheading` takes (none, for a place without one), and the whole
+ * lines it touches keep the other heading lines they had, unchanged, so no heading is renamed by its words. In a place made
  * of lines (`line`), every line a change touches, taken whole, must be one of the place's lines, and afterwards there
  * must be as many lines, each still one of them under the same heading, none empty and none a heading: nothing is
  * added, taken out or joined. Either way a change ending a line keeps ending one. The one rule of
@@ -659,6 +660,10 @@ export function placeEdits(text: string, edits: PlaceEdit[]): { text: string; li
       const { subheading } = RULE_PLACES[place];
       const refused = (one: string) => HEADING_LINE.test(one) && !(subheading && headingLevel(one) > 0 && subheading(one));
       if (!keepsHeading || [rest(was), rest(will)].some((part) => part.split("\n").some(refused))) return null;
+      // And over the whole lines it touches, so changing only a heading's words can't rename one it doesn't take, or
+      // turn one it takes into one it doesn't: those lines keep exactly the headings it doesn't take that they had.
+      const headings = (lines: string) => lines.split("\n").filter(refused).join("\n");
+      if (headings(text.slice(from, to)) !== headings(text.slice(from, at) + will + text.slice(end, to))) return null;
     }
     spans.push({ from, to, at, end, will });
   }

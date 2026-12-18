@@ -1037,6 +1037,9 @@ test("a change to the career areas may hold career area headings, but no other h
   expect(fits('\n### Priority 4: Urban beekeeping\n\n- "apiary technician"', "")).toBe(true); // taken out
   expect(fits('- "apiary technician"', '- "apiary technician"\n\n### Customer success')).toBe(false); // not one Find jobs searches
   expect(fits("### Priority 3: Grant writing", "### Grant writing")).toBe(false);
+  // Changing only a heading's words is judged by its whole line.
+  expect(fits("Priority 3: Grant writing", "Area 3: Grant writing")).toBe(false);
+  expect(fits("Priority 3: Grant writing", "Priority 6: Grant writing")).toBe(true);
   expect(fits("- Fernhill Science Museum", "- Fernhill Science Museum, Lakeport")).toBe(true);
   expect(fits("### Priority employers\n\n- Fernhill Science Museum", "### Priority employers\n\n- Fernhill Science Museum, Lakeport")).toBe(false); // a heading it doesn't take
   expect(fits('- "apiary technician"', '- "apiary technician"\n\n## Something')).toBe(false); // would end the section
@@ -1058,6 +1061,7 @@ test("a professional profile file is one place, whole: a change may hold `###` h
   expect(fits("- Explainers, grant proposals", CERT)).toBe(true);
   expect(fits("### Writing", "### Writing and editing")).toBe(true);
   expect(fits("## Skills", "## Skills and tools")).toBe(false);
+  expect(fits("Skills\n", "Abilities\n")).toBe(false); // the heading's words alone
   expect(fits("- Explainers, grant proposals", "- Explainers, grant proposals\n\n## Certificates")).toBe(false);
   expect(fits("- Explainers, grant proposals", "- Explainers\n# New title")).toBe(false);
   expect(fits("- Explainers, grant proposals", "- Explainers\n===")).toBe(false);
