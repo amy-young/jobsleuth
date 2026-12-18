@@ -138,11 +138,12 @@ export type PayKey = (typeof PAY_KEYS)[number];
 /**
  * The pay a save replaced that the rules still write (payRules.ts' payBehind): each figure still there, as it was and
  * as pay_targets.json has it now, in thousands; each line holding one, by its place, file and 1-based number, as
- * written; and whether the owner chose Not now.
+ * written; when the save that left them was (a toISOString() string); and whether the owner chose Not now.
  */
 export interface PayBehind {
   figures: { key: PayKey; was: number; now: number }[];
   lines: { place: RulePlace; file: string; line: number; text: string }[];
+  savedAt: string;
 
   quiet: boolean;
 }

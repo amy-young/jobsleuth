@@ -59,7 +59,7 @@ export function payBehind(db: Database, folder: string, pay: PayRead): PayBehind
   const lines = oldPayIn(folder, Object.fromEntries(noted.map(({ key, was }) => [key, was])));
   const figures = noted.filter(({ key }) => lines.some(({ keys }) => keys.includes(key)));
   if (figures.length === 0) return null;
-  return { figures, lines: lines.map(({ keys: _, ...line }) => line), quiet: row.quiet || latest?.outcome === "declined" };
+  return { figures, lines: lines.map(({ keys: _, ...line }) => line), savedAt: row.savedAt, quiet: row.quiet || latest?.outcome === "declined" };
 }
 
 /**

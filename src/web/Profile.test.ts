@@ -382,6 +382,8 @@ const BEHIND: PayBehind = {
     { place: "payEvaluation", file: ".claude/skills/job-application-assistant/04-job-evaluation.md", line: 7, text: "- Below $85K base: <img src=x onerror=alert(1)>" },
     { place: "payEvaluation", file: ".claude/skills/job-application-assistant/04-job-evaluation.md", line: 9, text: "- $125K+ is ideal" },
   ],
+  // Before changeRun's start, so a run shown is one for this save.
+  savedAt: "2026-12-17T09:00:00.000Z",
   quiet: false,
 };
 const pay = (behind: PayBehind | null, box: ChangeControls = NO_CHANGE) =>
@@ -403,9 +405,9 @@ test("after a pay save that leaves old pay in the rules, Pay offers to update th
   expect(off).toContain('<span id="pay-behind-off" class="m">Score jobs is running.</span>');
 });
 
-test("after Not now, Pay says quietly how many places still use the old pay; with none left, nothing", () => {
+test("after Not now, Pay says quietly that the rules still use the old pay; with none left, nothing", () => {
   const quiet = pay({ ...BEHIND, quiet: true });
-  expect(quiet).toContain('<p class="m" id="pay-behind-quiet" tabindex="-1">Your rules still use your old pay in 3 places.</p>');
+  expect(quiet).toContain('<p class="m" id="pay-behind-quiet" tabindex="-1">Your rules still use your old pay.</p>');
   expect(quiet).toContain(">Update with Claude</button>");
   expect(quiet).not.toContain("Your rules still use your old pay</h3>");
   for (const html of [pay(null), detail(full, "pay")]) {
@@ -427,4 +429,14 @@ test("Pay's change, while Claude works and once it is ready: the status, then th
   expect(text(waiting)).toEqual(expect.arrayContaining(["Scoring rules (04-job-evaluation.md)", "Approve", "Not now"]));
   expect(text(waiting)).not.toContain("Change my request");
   expect(waiting).not.toContain('id="pay-behind"');
+});
+
+test("a Pay run from before the latest pay save says nothing under the offer that save left", () => {
+  const approved = { ...changeRun({ section: "pay", request: "x", outcome: "saved" })!, focus: "pay" };
+  const html = pay({ ...BEHIND, savedAt: "2026-12-17T11:00:00.000Z" }, { ...NO_CHANGE, run: approved });
+  expect(html).toContain('id="pay-behind"');
+  expect(html).not.toContain("Approved and saved");
+  expect(pay({ ...BEHIND, quiet: true, savedAt: "2026-12-17T11:00:00.000Z" }, { ...NO_CHANGE, run: approved })).not.toContain("Approved and saved");
+  // With nothing left, that run's status still says what became of it.
+  expect(pay(null, { ...NO_CHANGE, run: approved })).toContain("Approved and saved");
 });

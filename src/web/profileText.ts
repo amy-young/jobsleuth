@@ -259,14 +259,14 @@ export const PAY_BEHIND = {
   hint: "Claude suggests the exact lines to change and leaves examples and employers' ranges as they are. You see every change before anything is saved.",
   update: "Update with Claude",
   notNow: "Not now",
+  // After Not now. No count: some lines holding an old figure are examples or someone else's pay, as Claude may have said.
+  quiet: "Your rules still use your old pay.",
 };
 
 /** Each figure the rules still write, as "Minimum: $85K, now $90K", in the snapshot's currency and unit. */
 export const payBehindFigures = (behind: PayBehind, targets: Snapshot["targets"]): string[] =>
   behind.figures.map(({ key, was, now }) => `${PAY_FIELDS.find((field) => field.key === key)!.label}: ${money(was, targets)}, now ${money(now, targets)}`);
 
-/** The quiet note on Pay after Not now, while the rules still write old pay. */
-export const payBehindQuiet = (behind: PayBehind) => `Your rules still use your old pay in ${count(behind.lines.length, "place", "places")}.`;
 
 /** The review card's words: its heading, the owner's request, each place's two passages, and the three choices. */
 export const CHANGE_REVIEW = {

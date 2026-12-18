@@ -49,7 +49,6 @@ import {
   partBlocks,
   payBehindFigures,
 
-  payBehindQuiet,
   problemText,
   type RequestSection,
   REMOVE_ENTRY,
@@ -784,7 +783,9 @@ function ChangeRequest({ section, controls }: { section: RequestSection; control
  * no old pay is left. Every line from the files is React text.
  */
 function PayBehindPanel({ behind, targets, controls, onNotNow }: { behind: PayBehind | null; targets: Targets; controls: ChangeControls; onNotNow: () => Promise<string | null> }) {
-  const { reviewId, statusId, sending, going, waiting, act, ask, statusLine } = useChangeBox("pay", controls);
+  // A Pay run started before the latest pay save says nothing of what that save left, so its status isn't shown.
+  const before = behind !== null && controls.run !== null && controls.run.startedAt < behind.savedAt;
+  const { reviewId, statusId, sending, going, waiting, act, ask, statusLine } = useChangeBox("pay", before ? { ...controls, run: null } : controls);
   const { off } = controls;
   // Once a suggested change is answered: the quiet note after Not now, else (or when none is left) the status line.
   const [focusTo, setFocusTo] = useState<string | null>(null);
@@ -823,7 +824,7 @@ function PayBehindPanel({ behind, targets, controls, onNotNow }: { behind: PayBe
       ) : behind === null || going ? null : behind.quiet ? (
         <div className="row">
           <p className="m" id={QUIET_ID} tabIndex={-1}>
-            {payBehindQuiet(behind)}
+            {PAY_BEHIND.quiet}
           </p>
           {update}
           {why}

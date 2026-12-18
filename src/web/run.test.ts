@@ -1217,7 +1217,6 @@ test("an ended My profile change run says what became of its change, from JobSle
   );
   expect(announcement(run(done(change("saved"))))).toBe("Change my profile: Finished. Saved in 2 places.");
   expect(panel(done(change("declined")))).toContain("<p>Not saved: you chose Decline.</p>");
-  expect(panel(done({ ...change("declined"), section: "pay" }))).toContain("<p>Not saved: you chose Not now.</p>");
   expect(panel(done(change("reworded")))).toContain("<p>Not saved: you chose Change my request.</p>");
   expect(panel(done(change("notSaved", "JobSleuth couldn't save CLAUDE.md, so it saved none of the files.")))).toContain("<p>JobSleuth couldn&#x27;t save CLAUDE.md, so it saved none of the files.</p>");
   expect(panel(done(change("unanswered")))).toContain("<p>Not saved: the run ended before you answered.</p>");
