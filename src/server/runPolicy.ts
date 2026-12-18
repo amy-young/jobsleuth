@@ -14,6 +14,7 @@ import {
   type RefusalReason as SharedRefusalReason,
   type Run,
   type RunType,
+  cleanLine,
 } from "../shared/run";
 import { programName, type SimpleCommand, simpleCommands, type Word } from "./shellCommands";
 
@@ -86,10 +87,23 @@ const PAY_LINE = /^ {0,3}[-*+][ \t]+(?:\*\*)?(?:salary|pay|compensation|constrai
 /** A word about where or how the owner works, anywhere in a line. */
 const LOCATION_WORD = /\b(?:locations?|relocat\w*|remote|hybrid|on[- ]?site|in[- ]office|office days?|commut\w*|time[ -]?zones?)\b/i;
 /**
- * A career area in search-queries.md's Query Categories: `### Priority <number>: <name>`, with an optional closing run
- * of `#`. Find jobs searches each (jobTypes.ts); a heading without a number isn't one. The one rule of what one is.
+ * A career area heading in search-queries.md's Query Categories: `### Priority <number>: <name>`, with an optional
+ * closing run of `#`. A heading without a number isn't one. What a change there may write (RULE_PLACES' careerAreas);
+ * whether it names a career area is careerArea's.
  */
-export const JOB_TYPE_HEADING = /^ {0,3}###[ \t]+Priority[ \t]+(\d+)[ \t]*:[ \t]*(.*?)(?:[ \t]+#+)?[ \t]*$/i;
+export const JOB_TYPE_HEADING = /^ {0,3}###[ \t]+Priority[ \t]+(\d+)[ \t]*:(.*?)(?:[ \t]+#+)?[ \t]*$/i;
+/** A name setup hasn't filled in yet, such as `[YOUR_PRIMARY_ROLE_TYPE]`. */
+const PLACEHOLDER = /^\[[^\]]*\]$/;
+/**
+ * The career area a line names, which Find jobs searches (jobTypes.ts): a JOB_TYPE_HEADING with its number and its name
+ * cleaned as a typed focus is; null for any other line, or one whose name is empty or a placeholder setup hasn't filled
+ * in. The one rule of what a career area is.
+ */
+export function careerArea(line: string): { priority: number; name: string } | null {
+  const match = JOB_TYPE_HEADING.exec(line);
+  const name = match ? cleanLine(match[2]!) : "";
+  return name && !PLACEHOLDER.test(name) ? { priority: Number(match![1]), name } : null;
+}
 /** A sub-heading that lists deal-breakers. */
 const DEAL_BREAKERS = /^(?:\d+\.\s*)?deal[- ]?breakers?\b/i;
 
@@ -110,7 +124,15 @@ type LineOf = (line: string, under: string | null) => boolean;
  */
 export const RULE_PLACES: Record<
   RulePlace,
-  { file: string; heading: RegExp | null; label?: true; line?: LineOf; subheading?: (line: string) => boolean; keeps?: (line: string) => boolean; holds?: RegExp }
+  {
+    file: string;
+    heading: RegExp | null;
+    label?: true;
+    line?: LineOf;
+    subheading?: (line: string) => boolean;
+    keeps?: (line: string) => boolean;
+    holds?: (line: string) => boolean;
+  }
 > = {
   skip: { file: SEARCH_QUERIES, heading: /^companies to skip$/i },
   // Pay, the kind of role and seniority, which Find jobs and Score jobs leave out. JobSleuth never adds the heading.
@@ -136,7 +158,7 @@ export const RULE_PLACES: Record<
   },
   // Find jobs' career areas (jobTypes.ts reads them here). A change may add, rename, renumber or remove one, but holds
   // no heading Find jobs wouldn't read as one, so every area a change writes is searched; and at least one stays.
-  careerAreas: { file: SEARCH_QUERIES, heading: /^query categories$/i, subheading: (line) => JOB_TYPE_HEADING.test(line), holds: JOB_TYPE_HEADING },
+  careerAreas: { file: SEARCH_QUERIES, heading: /^query categories$/i, subheading: (line) => JOB_TYPE_HEADING.test(line), holds: (line) => careerArea(line) !== null },
   // The professional profile, each file whole. Its `#` and `##` lines are the parts My profile shows and AI Job Search
   // reads (sectionsOf), so a change keeps them as they are; headings below them it may hold. The candidate profile's
   // pay and location lines are Pay's and Location and work style's to change, which keep every copy in step.
@@ -690,7 +712,7 @@ export function placeEdits(text: string, edits: PlaceEdit[]): { text: string; li
   for (const place of new Set(edits.map((edit) => edit.place))) {
     const { holds } = RULE_PLACES[place];
     const after = holds && findPlace(changed, place);
-    if (holds && !(after && changed.slice(after.bodyStart, after.end).split("\n").some((one) => holds.test(one)))) return null;
+    if (holds && !(after && changed.slice(after.bodyStart, after.end).split("\n").some(holds))) return null;
   }
   const lines = spans.map(({ from, to, at, end, will }) => ({
     old: text.slice(from, to).replace(/\n$/, ""),

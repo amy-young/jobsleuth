@@ -3,6 +3,7 @@ import { cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "nod
 import { dirname, join } from "node:path";
 import { OFFERED_WHYS } from "../shared/hidden";
 import { type HeldEdit, type ProfileChange, SUGGESTION_OUTCOMES } from "../shared/run";
+import { parseJobTypes } from "./jobTypes";
 import {
   type Approval,
   BEHAVIORAL_PROFILE,
@@ -1079,7 +1080,12 @@ test("a change to the career areas leaves at least one, made alone or with those
   const two = "## Query Categories\n\n### Priority 1: Data journalism\n\n- \"data journalist\"\n\n### Priority 2: Grant writing\n\n- \"grant writer\"\n\n## Notes\n";
   const all = two.slice(two.indexOf("### Priority 1"), two.indexOf("## Notes"));
   expect(placeEdits(two, [{ place: "careerAreas", was: all, will: "- To fill in\n\n" }])).toBeNull();
-  expect(placeEdits(two, [{ place: "careerAreas", was: all, will: "### Priority 1: Customer success\n\n" }])).not.toBeNull();
+  const made = placeEdits(two, [{ place: "careerAreas", was: all, will: "### Priority 1: Customer success\n\n" }]);
+  expect(parseJobTypes(made!.text).map(({ name }) => name)).toEqual(["Customer success"]);
+  // A heading that names no area Find jobs would search is no career area: an empty name or a placeholder.
+  for (const heading of ["### Priority 1:", "### Priority 1: ##", "### Priority 1: [Your area]"]) {
+    expect({ heading, made: placeEdits(two, [{ place: "careerAreas", was: all, will: `${heading}\n\n` }]) }).toEqual({ heading, made: null });
+  }
 });
 
 test("a change to the candidate profile leaves its pay and location lines as they are: those are Pay's and Location's", () => {
