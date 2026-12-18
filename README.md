@@ -163,11 +163,16 @@ Some things are always refused, whatever you choose. You'll see those marked "Ne
 
 ## Using JobSleuth from your other devices
 
-This is optional. JobSleuth answers only at addresses on this computer. To open it from your phone or laptop, use a private network that only your own devices can reach, such as a [Tailscale](https://tailscale.com) tailnet with Tailscale Serve forwarding to http://127.0.0.1:3000. Then tell JobSleuth the name it is reached at:
+This is optional. JobSleuth answers only at addresses on this computer. To open it from your phone or laptop, use a private network that only your own devices can reach, such as a [Tailscale](https://tailscale.com) tailnet with Tailscale Serve forwarding to http://127.0.0.1:3000. Then tell JobSleuth the name it is reached at. You only do this once:
 
 ```powershell
-$env:JOBSLEUTH_ALLOWED_HOSTS = "your-pc.your-tailnet.ts.net"
-bun run start
+[Environment]::SetEnvironmentVariable('JOBSLEUTH_ALLOWED_HOSTS', 'your-pc.your-tailnet.ts.net', 'User')
+```
+
+Close PowerShell, then start JobSleuth from a new window. To stop answering at those names, run this line, then start JobSleuth again from a new window:
+
+```powershell
+[Environment]::SetEnvironmentVariable('JOBSLEUTH_ALLOWED_HOSTS', $null, 'User')
 ```
 
 - Use the name only, as it appears in the address bar, with no `https://` and no port. Separate several names with commas.
@@ -212,7 +217,7 @@ git pull
 | The page says "Demo data" | JobSleuth doesn't know where your folder is. Do the last line of step 5 again, then start it from a new window. |
 | "Claude Code isn't signed in" | Do step 6 again. |
 | "pay targets aren't set" | Do step 6 again, then type `/setup --section goals`. |
-| On another device the page opens but says "JobSleuth only answers at an address on this computer" | Set `JOBSLEUTH_ALLOWED_HOSTS` to the name in that device's address bar, then start JobSleuth again. See [Using JobSleuth from your other devices](#using-jobsleuth-from-your-other-devices). |
+| On another device the page opens but says "GET /api/snapshot answered 403" | Set `JOBSLEUTH_ALLOWED_HOSTS` to the name in that device's address bar, then start JobSleuth from a new window. See [Using JobSleuth from your other devices](#using-jobsleuth-from-your-other-devices). |
 
 ```powershell
 [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ";$HOME\.local\bin", 'User')
