@@ -5,7 +5,8 @@
 //                      apply-hostile, apply-profile, apply-profile-hostile, apply-profile-unmade,
 //                      remember, remember-none, remember-conflict, remember-hostile, remember-unmade,
 //                      remember-three, remember-multi-hostile, location-one, location-all,
-//                      location-elsewhere), or hang,
+//                      location-elsewhere, areas-one, areas-three, areas-elsewhere, profile-one, profile-three,
+//                      profile-elsewhere), or hang,
 //                      crash, leftover or attempts.
 //                      The apply runs play /apply: apply asks the "Fit check" and then drafts, apply-warn asks the
 //                      "Posting check" first, and both try the draft's writes before Draft it and every never action
@@ -40,6 +41,16 @@
 //                      location-one makes one Edit, in the Location Filter; location-all reads every place and makes
 //                      matching Edits in all of them, three files, CLAUDE.md in two spots; location-elsewhere tries Companies to skip, a CLAUDE.md line that
 //                      isn't a location line, a Write of CLAUDE.md and a Read of all of it, then one good Edit.
+//                      The areas and profile runs play one for Career areas and for Professional profile, in a copy
+//                      with fixtures/profile/full's files at their places and then the location runs' files:
+//                      areas-one adds career area 5 after Priority 4; areas-three renames Priority 3, adds a search
+//                      term under Priority 1 and adds Priority 5; areas-elsewhere tries Companies to skip, the
+//                      Location Filter, a `###` heading that isn't a Priority one, a `##` heading, CLAUDE.md,
+//                      01-candidate-profile.md and a Write of search-queries.md, then areas-one's Edit.
+//                      profile-one adds a `### Certificates` part under Skills in 01-candidate-profile.md;
+//                      profile-three changes one line in each of 01, 02 and 03; profile-elsewhere tries Query
+//                      Categories, the Location Filter, CLAUDE.md, 04-job-evaluation.md, 07-interview-prep.md, a
+//                      changed `##` heading and an added one, then profile-one's Edit.
 //                      signed-out and limit carry the fields Claude Code documents for those causes; their
 //                      words are a guess. unknown's words name sign-in, the usage limit and trust without those fields,
 //                      so only the fields can name a cause.

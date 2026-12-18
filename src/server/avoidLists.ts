@@ -1,11 +1,11 @@
 import { AVOID_LISTS, type AvoidList, type AvoidSave, MAX_ENTRY } from "../shared/profile";
 import { STALE, type WriteIo, writeFolderFile } from "./folderWrites";
 import { entryText, isEntry } from "./profile";
-import { findSection, fold, RULE_PLACES, SEARCH_QUERIES } from "./runPolicy";
+import { findPlace, fold, RULE_PLACES, SEARCH_QUERIES } from "./runPolicy";
 
 // Adding and removing an entry of Companies to skip or Roles and pay to avoid from My profile: one line at a time, in
 // search-queries.md's own text, written by the one writer (writeFolderFile). Where each section is is RULE_PLACES' and
-// findSection's; what an entry is and its text, profile.ts's isEntry and entryText. Every other line stays as it was, its line ending too.
+// findPlace's; what an entry is and its text, profile.ts's isEntry and entryText. Every other line stays as it was, its line ending too.
 
 /** The section's name, as the page shows it. */
 const NAMES: Record<AvoidList, string> = { skip: "Companies to skip", rolesAndPay: "Roles and pay to avoid" };
@@ -41,9 +41,9 @@ export function entryProblem(text: string): string | null {
  * gives back the same text. New lines end as the section's heading line does.
  */
 export function listText(raw: string, list: AvoidList, change: { add: string } | { remove: number }): string | { problem: string } {
-  const at = findSection(fold(raw), RULE_PLACES[list].heading);
+  const at = findPlace(fold(raw), list);
   if (!at) return { problem: NO_SECTION(list) };
-  // Each line with its own ending. Folding only drops a `\r` before a `\n`, so line i here is findSection's line i.
+  // Each line with its own ending. Folding only drops a `\r` before a `\n`, so line i here is findPlace's line i.
   const lines = raw.split(/(?<=\n)/);
   const ending = (line: string) => /\r?\n$/.exec(line)?.[0] ?? "";
   const text = (line: string) => line.slice(0, line.length - ending(line).length);

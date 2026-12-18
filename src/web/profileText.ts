@@ -1,6 +1,6 @@
 import { localDate } from "../shared/localDate";
 import { type AvoidList, type DocumentsRead, type FileProblem, type LocationChip, MAX_FILE_BYTES, type Profile, type ProfileFileRead, type ProfilePart, type UsedFor } from "../shared/profile";
-import { type ChangeSet, type HeldEdit, isGoing, type RulePlace, type Run as AnyRun, RUN_TYPES } from "../shared/run";
+import { type ChangeSet, type HeldEdit, isGoing, type ProfileSection, type RulePlace, type Run as AnyRun, RUN_TYPES } from "../shared/run";
 import type { Snapshot } from "../shared/snapshot";
 import { formatSnapshotDate } from "./formatSnapshotDate";
 import { money } from "./pay";
@@ -220,13 +220,30 @@ export function partBlocks(text: string): PartBlock[] {
     .filter((block) => block.text !== "");
 }
 
-/** Location and work style's request box, as the design has it. */
-export const CHANGE_ASK = {
-  label: "Change a rule or add an exception",
-  hint: "Say it in your own words. You see the exact change before anything is saved.",
-  placeholder: "For example: I'd consider hybrid roles with 3 office days if the pay is right.",
-  button: "Ask Claude",
+/**
+ * Each section's request box, as the design has it, and what its status line says once a change is saved: what reads
+ * the files it changes.
+ */
+export const CHANGE_ASK: Record<ProfileSection, { label: string; placeholder: string; saved: string }> = {
+  location: {
+    label: "Change a rule or add an exception",
+    placeholder: "For example: I'd consider hybrid roles with 3 office days if the pay is right.",
+    saved: `${RUN_TYPES.scrape.name} and ${RUN_TYPES.rank.name} follow the new rule from now on.`,
+  },
+  careerAreas: {
+    label: "Add, change or reorder career areas",
+    placeholder: "For example: Add customer success roles at AI companies.",
+    saved: `${RUN_TYPES.scrape.name} searches your career areas as they are now from its next run.`,
+  },
+  profile: {
+    label: "Change something in your profile",
+    placeholder: "For example: Add the product management certificate I finished this month.",
+    saved: `${RUN_TYPES.rank.name} and applications use your profile as it is now from their next run.`,
+  },
 };
+/** What every request box says under its label, and its button. */
+export const CHANGE_HINT = "Say it in your own words. You see the exact change before anything is saved.";
+export const CHANGE_BUTTON = "Ask Claude";
 
 /** The review card's words: its heading, the owner's request, each place's two passages, and the three choices. */
 export const CHANGE_REVIEW = {
@@ -251,6 +268,10 @@ const PLACE_WORDS: Record<RulePlace, { where: string; part: string; none: string
   dealBreakers: { where: "scoring rules", part: "deal-breakers", none: "no deal-breakers section found" },
   flexibility: { where: "scoring rules", part: "Flexibility", none: "no Flexibility line found under Life situation alignment" },
   candidateLocation: { where: "your main profile file", part: "CLAUDE.md, Candidate Profile", none: "no location lines found in Candidate Profile" },
+  careerAreas: { where: "search rules", part: "career areas", none: "no Query Categories section found" },
+  candidateProfile: { where: "your profile", part: "01-candidate-profile.md", none: "01-candidate-profile.md wasn't found" },
+  behavioralProfile: { where: "your profile", part: "02-behavioral-profile.md", none: "02-behavioral-profile.md wasn't found" },
+  writingStyle: { where: "your profile", part: "03-writing-style.md", none: "03-writing-style.md wasn't found" },
 };
 
 /** A held edit's place, as its passages are headed: "Search rules (Location Filter)". */
@@ -342,8 +363,8 @@ const merge = (parts: MarkedPart[]) =>
   }, []);
 
 /**
- * What the Location section's status line says of the latest change run for it: working, ready to review, or what
- * became of it; null for nothing to say. A save that failed says why, in the server's words.
+ * What a section's status line says of the latest change run for it: working, ready to review, or what became of it;
+ * null for nothing to say. A save that failed says why, in the server's words.
  */
 export function changeStatus(run: Pick<AnyRun, "status"> & { change: ChangeSet }): { tone: "saved" | "err" | null; text: string } | null {
   const { outcome, problem } = run.change;
@@ -354,7 +375,7 @@ export function changeStatus(run: Pick<AnyRun, "status"> & { change: ChangeSet }
     case "none":
       return { tone: "err", text: "Claude didn't suggest a change. The run panel says why; you can say it another way." };
     case "saved":
-      return { tone: "saved", text: `Approved and saved. ${RUN_TYPES.scrape.name} and ${RUN_TYPES.rank.name} follow the new rule from now on.` };
+      return { tone: "saved", text: `Approved and saved. ${CHANGE_ASK[run.change.section].saved}` };
     case "declined":
       return { tone: null, text: "Declined. Nothing was changed." };
     case "reworded":

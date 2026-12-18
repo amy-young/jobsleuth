@@ -182,6 +182,10 @@ test("the status line says what became of the latest change run, and Change my r
   expect(said("suggesting", "running")).toEqual({ tone: null, text: "Claude is working out the exact change. Nothing is saved yet." });
   expect(said("waiting")?.text).toBe("Claude's suggested change is ready to review.");
   expect(said("saved")).toEqual({ tone: "saved", text: "Approved and saved. Find jobs and Score jobs follow the new rule from now on." });
+  // What reads the files a section changes.
+  const saved = (section: "careerAreas" | "profile") => changeStatus({ status: "finished", change: { section, request: "x", missing: [], edits: [], outcome: "saved", problem: null } })?.text;
+  expect(saved("careerAreas")).toBe("Approved and saved. Find jobs searches your career areas as they are now from its next run.");
+  expect(saved("profile")).toBe("Approved and saved. Score jobs and applications use your profile as it is now from their next run.");
   expect(said("notSaved", "finished", "JobSleuth couldn't save CLAUDE.md, so it saved none of the files.")).toEqual({ tone: "err", text: "JobSleuth couldn't save CLAUDE.md, so it saved none of the files." });
   expect(said("unanswered", "stopped")?.tone).toBe("err");
   expect(said("none")?.text).toContain("didn't suggest a change");

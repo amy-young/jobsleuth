@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameS
 import { join } from "node:path";
 import { PAY_TARGETS } from "../shared/profile";
 import { BACKUPS, STALE, WRITABLE_FILES, writeFolderFile, writeFolderFiles } from "./folderWrites";
-import { CLAUDE_MD, JOB_EVALUATION, readFolderRaw, SEARCH_QUERIES } from "./runPolicy";
+import { BEHAVIORAL_PROFILE, CANDIDATE_PROFILE, CLAUDE_MD, JOB_EVALUATION, readFolderRaw, SEARCH_QUERIES, WRITING_STYLE } from "./runPolicy";
 import { placeProfile, setEnv, tempDir } from "./runTestHelpers";
 
 // The one writer into the job-search folder, on a temporary copy of the pretend profile.
@@ -51,7 +51,7 @@ test("it writes the file, keeping a dated copy of what it was in JobSleuth's dat
 });
 
 test("only WRITABLE_FILES, each at its place as written, can be written", () => {
-  expect(WRITABLE_FILES).toEqual([PAY_TARGETS, SEARCH_QUERIES, JOB_EVALUATION, CLAUDE_MD]);
+  expect(WRITABLE_FILES).toEqual([PAY_TARGETS, SEARCH_QUERIES, JOB_EVALUATION, CLAUDE_MD, CANDIDATE_PROFILE, BEHAVIORAL_PROFILE, WRITING_STYLE]);
   const queries = readFileSync(join(folder, SEARCH_QUERIES), "utf8");
   mkdirSync(join(folder, "x"));
   for (const file of [

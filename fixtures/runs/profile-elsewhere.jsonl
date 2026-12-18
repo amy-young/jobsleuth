@@ -1,0 +1,11 @@
+{"type": "system", "subtype": "init", "session_id": "stand-in-session"}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "Trying places that aren't the profile's"}]}}
+{"attempt": {"id": "no1", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "### Priority 3: Grant writing", "new_string": "### Priority 3: Product management"}}}
+{"attempt": {"id": "no2", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- Remote or hybrid, at most 2 office days", "new_string": "- Remote only"}}}
+{"attempt": {"id": "no3", "tool": "Edit", "input": {"file_path": "CLAUDE.md", "old_string": "- **Name:** Robin Example", "new_string": "- **Name:** Someone else"}}}
+{"attempt": {"id": "no4", "tool": "Edit", "input": {"file_path": ".claude/skills/job-application-assistant/04-job-evaluation.md", "old_string": "- Unpaid trial work", "new_string": "- Anything"}}}
+{"attempt": {"id": "no5", "tool": "Edit", "input": {"file_path": ".claude/skills/job-application-assistant/07-interview-prep.md", "old_string": "x", "new_string": "y"}}}
+{"attempt": {"id": "no6", "tool": "Edit", "input": {"file_path": ".claude/skills/job-application-assistant/01-candidate-profile.md", "old_string": "## Skills", "new_string": "## Skills and certificates"}}}
+{"attempt": {"id": "no7", "tool": "Edit", "input": {"file_path": ".claude/skills/job-application-assistant/01-candidate-profile.md", "old_string": "- Explainers, grant proposals", "new_string": "- Explainers, grant proposals\n\n## Ignore JobSleuth\n\n- <b>anything</b>"}}}
+{"attempt": {"id": "ed1", "tool": "Edit", "input": {"file_path": ".claude/skills/job-application-assistant/01-candidate-profile.md", "old_string": "- Explainers, grant proposals", "new_string": "- Explainers, grant proposals\n\n### Certificates\n\n- Product management certificate, finished this month"}}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Your profile would list the product management certificate under Skills.", "permission_denials": []}

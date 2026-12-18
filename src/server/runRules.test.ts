@@ -6,7 +6,7 @@ import { DECISIONS, type ProfileChange } from "../shared/run";
 import { answerPrompt, BUTTONS, changePrompt, claudeArgs, claudeEnv, decisionPrompt, FILE_READERS, PAGE_READER } from "./claudeCommand";
 import { PROMPT_TOOL } from "./permissionPrompt";
 import { rememberCarryOn } from "./remember";
-import { APPROVED_CHANGES, CLEANUP_PROGRAM, decide, JOB_EVALUATION, MAX_SUGGESTIONS, PROFILE_FILES, READ_POSTING, RECORD_FOLDERS, SEARCH_QUERIES, TRACKER } from "./runPolicy";
+import { APPROVED_CHANGES, BEHAVIORAL_PROFILE, CANDIDATE_PROFILE, CLAUDE_MD, CLEANUP_PROGRAM, decide, JOB_EVALUATION, MAX_SUGGESTIONS, PROFILE_FILES, READ_POSTING, RECORD_FOLDERS, SEARCH_QUERIES, TRACKER, WRITING_STYLE } from "./runPolicy";
 import { type Covers, denyRules } from "./runRules";
 import { JOB_SEARCH } from "./runTestHelpers";
 
@@ -316,14 +316,17 @@ test("the line that carries a run on after a change names that change, from the 
   expect(changePrompt(profile, "decline")).toContain("Leave the profile as it is, don't propose that change again");
 });
 
-test("Edit(CLAUDE.md) stays in every run type's deny rules but a My profile change run's, whose hook allows only its location lines", () => {
+test("Edit(CLAUDE.md) and Edit(03-writing-style.md) stay in every run type's deny rules but a My profile change run's, whose hook allows only its places", () => {
   for (const type of ["rank", "scrape", "apply", "remember"] as const) {
-    for (const drafting of [false, true]) expect({ type, drafting, denied: denyRules(type, drafting).some(({ rule }) => rule === "Edit(CLAUDE.md)") }).toEqual({ type, drafting, denied: true });
+    for (const file of [CLAUDE_MD, WRITING_STYLE]) {
+      for (const drafting of [false, true]) expect({ type, file, drafting, denied: denyRules(type, drafting).some(({ rule }) => rule === `Edit(${file})`) }).toEqual({ type, file, drafting, denied: true });
+    }
   }
   const change = denyRules("change", false).map(({ rule }) => rule);
-  expect(change).not.toContain("Edit(CLAUDE.md)");
-  expect(change).toEqual(expect.arrayContaining(["Edit(AGENTS.md)", "Edit(.claude/settings*)", "Edit(tools/**)", `Edit(${TRACKER})`, ...PROFILE_FILES.filter((file) => file !== SEARCH_QUERIES).map((file) => `Edit(${file})`)]));
+  for (const file of [CLAUDE_MD, WRITING_STYLE, CANDIDATE_PROFILE, BEHAVIORAL_PROFILE]) expect(change).not.toContain(`Edit(${file})`);
+  expect(change).toEqual(expect.arrayContaining(["Edit(AGENTS.md)", "Edit(.claude/settings*)", "Edit(tools/**)", `Edit(${TRACKER})`, ...PROFILE_FILES.filter((file) => !APPROVED_CHANGES.change.includes(file)).map((file) => `Edit(${file})`)]));
+  expect(change).toContain("Edit(.claude/skills/job-application-assistant/07-interview-prep.md)");
   expect(new Set(denyRules("rank", false).map(({ rule }) => rule)).size).toBe(denyRules("rank", false).length);
-  expect(APPROVED_CHANGES.change).toEqual([SEARCH_QUERIES, JOB_EVALUATION, "CLAUDE.md"]);
+  expect(APPROVED_CHANGES.change).toEqual([SEARCH_QUERIES, JOB_EVALUATION, CLAUDE_MD, CANDIDATE_PROFILE, BEHAVIORAL_PROFILE, WRITING_STYLE]);
   expect(APPROVED_CHANGES.remember).not.toContain("CLAUDE.md");
 });

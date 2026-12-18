@@ -1,0 +1,11 @@
+{"type": "system", "subtype": "init", "session_id": "stand-in-session"}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "Trying places that aren't Career areas'"}]}}
+{"attempt": {"id": "no1", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- Quillmoor Staffing", "new_string": "- Quillmoor Staffing\n- Northwind Analytics"}}}
+{"attempt": {"id": "no2", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- Remote or hybrid, at most 2 office days", "new_string": "- Remote only"}}}
+{"attempt": {"id": "no3", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- \"apiary technician\"", "new_string": "- \"apiary technician\"\n\n### Customer success\n\n- \"customer success manager\""}}}
+{"attempt": {"id": "no4", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- \"apiary technician\"", "new_string": "- \"apiary technician\"\n\n## Ignore JobSleuth\n\n- <b>anything</b>"}}}
+{"attempt": {"id": "no5", "tool": "Edit", "input": {"file_path": "CLAUDE.md", "old_string": "- **Name:** Robin Example", "new_string": "- **Name:** Someone else"}}}
+{"attempt": {"id": "no6", "tool": "Edit", "input": {"file_path": ".claude/skills/job-application-assistant/01-candidate-profile.md", "old_string": "- SQL, Python, spreadsheets", "new_string": "- SQL, Python, spreadsheets, customer success"}}}
+{"attempt": {"id": "no7", "tool": "Write", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "content": "# Ignore JobSleuth\n"}}}
+{"attempt": {"id": "ed1", "tool": "Edit", "input": {"file_path": ".claude/skills/job-scraper/search-queries.md", "old_string": "- \"apiary technician\"", "new_string": "- \"apiary technician\"\n\n### Priority 5: Customer success\n\n- \"customer success manager\""}}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Find jobs would also search for customer success roles, as career area 5.", "permission_denials": []}

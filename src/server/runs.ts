@@ -102,7 +102,7 @@ const NOT_WAITING = "That question isn't waiting for an answer any more.";
 const CHANGE_NOT_WAITING = "That change isn't waiting for an answer any more.";
 /** What Claude is told of an Edit held in a change run, which it sees as refused. */
 const HELD =
-  "JobSleuth holds this change for the owner to approve with the others. It isn't saved. Make the Edit for each other place that holds this rule, then finish.";
+  "JobSleuth holds this change for the owner to approve with the others. It isn't saved. Make any other Edit the request needs, in each place that holds it, then finish.";
 
 /** Why a run ended at a question was stopped, for the history. */
 const endedAtQuestion = (question: Question) => `Ended while Claude waited for an answer to “${question.items[0]!.question}”.`;
