@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { HIDE_REASONS, type HideReason, OFFERED_WHYS, WHY_CHOICES, WHY_WORDS_MAX } from "../shared/hidden";
 import type { Application, IsoDate, Job, PostingFinding, Snapshot } from "../shared/snapshot";
 import { applicationStageText, isDraft } from "./applicationText";
-import { FitChip, PayChip, PlaceLine, ScoreChip } from "./chips";
+import { ADDED_BY_ME, FitChip, PayChip, PlaceLine, ScoreChip } from "./chips";
 import { applicationForJob } from "./findApplication";
 import { FIT_HINT, fitLabel, TOP_MATCH } from "./fit";
 import type { RankedJob } from "./filterAndSortJobs";
@@ -34,12 +34,12 @@ export function focusTarget<T>(cards: ReadonlyMap<string, T>, jobId: string | nu
 // The match cards, one per ranked job, in the order given, and the one details dialog they open. The match list and
 // the overview both render these, so a card looks and behaves the same on both. Each card shows its fit rank, the
 // company, the fit label (fit.ts: none without a known verdict and a score), the score chip, the Top match tag, the
-// title, the stage of the application holding its posting address when one does (applicationForJob, worded as
-// "Your application · Drafted"), the reason line, the location line, the posted line (how old the posting is against the snapshot's
+// Added by me tag (a job the owner added themselves, `addedBy` "candidate"), the title, the stage of the application
+// holding its posting address when one does (applicationForJob, worded as "Your application · Drafted"), the reason line, the location line, the posted line (how old the posting is against the snapshot's
 // `today`, postedAge.ts; none when unknown) and the pay chip; every snapshot string is React text.
 // The score's hint (FIT_HINT) shows on hover of the score and on keyboard focus of the card, and is every card's
 // description for screen readers through one hidden copy; the icon and the visible hint are hidden from them, so the
-// card's name reads rank, company, label, score, Top match, title, stage, reason, location, posted. Nothing inside the button is focusable.
+// card's name reads rank, company, label, score, Top match, Added by me, title, stage, reason, location, posted. Nothing inside the button is focusable.
 // The Top match tag's hint (TOP_MATCH_HINT) opens over the card above the tag on hover of the tag and keyboard focus of
 // the card, taking no room, and is a Top match card's second description through its own hidden copy.
 // Each card is a button that opens the job's details in the one modal dialog. Escape and the close button both close
@@ -235,6 +235,7 @@ export function MatchCards({
                           </span>
                         </span>
                       )}
+                      {job.addedBy === "candidate" && <span className="addedby">{ADDED_BY_ME}</span>}
                     </span>
                     <span className="title">{job.title}</span>
                     {app && <span className="appstage">{applicationStageText(app)}</span>}

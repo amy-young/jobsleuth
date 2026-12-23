@@ -81,6 +81,8 @@ export interface Job {
   officeDays?: number | null;
   /** Whether /rank's hidden-text check on the posting ran and what it found; absent means unknown (snapshots exported before the field), not unchecked. */
   postingCheck?: "clean" | "flagged" | "not_run";
+  /** Who put the job in the job search: the candidate from a posting link, or Find jobs; absent in snapshots exported before the field, shown as Find jobs. */
+  addedBy?: "candidate" | "find_jobs";
   /** The four parts of the fit score, each 0-100 and possibly a decimal; absent before schema 1.1.0 and for jobs scored before the parts were saved. `score` is never worked out from them. */
   scores?: FitScores;
 }
