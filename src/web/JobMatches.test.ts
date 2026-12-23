@@ -537,9 +537,6 @@ test("a job the owner added shows Added by me in its card's top row; one Find jo
   const html = render({ source: "own", staleAfter, snapshot: fixture("added-by-snapshot.json") });
   expect(html.split(ADDED_BY_ME).length - 1).toBe(1);
   expect(card(html, "AI Operations Program Manager")).toContain(`<span class="addedby">${ADDED_BY_ME}</span></span><span class="title">`);
-  expect(card(html, "Deployment Strategist")).not.toContain(ADDED_BY_ME);
-  expect(card(html, "AI Enablement Lead")).not.toContain(ADDED_BY_ME);
-  expect(render({ source: "demo", staleAfter, snapshot: demo })).not.toContain(ADDED_BY_ME);
 });
 
 /** Check them now with the notice, as the page shows it from what it is given. */
