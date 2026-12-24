@@ -140,6 +140,18 @@ test("a workArrangement outside its list is named by place", () => {
   ]);
 });
 
+test("the added-by fixture, a job the owner added, one Find jobs found and the rest without addedBy, matches the schema", () => {
+  expect(snapshotIssues(fixture("added-by-snapshot.json"))).toEqual([]);
+});
+
+test("an addedBy outside its list, or null, is named by place", () => {
+  const snapshot = fixture("demo-snapshot.json");
+  snapshot.jobs[0].addedBy = "me";
+  expect(snapshotIssues(snapshot)).toEqual(['jobs[0].addedBy is not one of the allowed values (expected "candidate" or "find_jobs", got "me")']);
+  snapshot.jobs[0].addedBy = null;
+  expect(snapshotIssues(snapshot)).toEqual(['jobs[0].addedBy is not one of the allowed values (expected "candidate" or "find_jobs", got null)']);
+});
+
 test("a non-number or negative officeDays is named by place", () => {
   const snapshot = fixture("demo-snapshot.json");
   snapshot.jobs[0].officeDays = "3";

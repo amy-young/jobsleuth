@@ -11,6 +11,9 @@ import { safeLink } from "../shared/safeLink";
 /** What a job without a fit score is called, on its chip and wherever else its score would show. */
 export const NOT_SCORED = "Not scored";
 
+/** The tag on the card of a job the owner added themselves from a posting link (`addedBy` "candidate"). */
+export const ADDED_BY_ME = "Added by me";
+
 export function ScoreChip({ score }: { score: number | null }) {
   return score === null ? <span className="score none">{NOT_SCORED}</span> : <span className="score">{score} fit</span>;
 }

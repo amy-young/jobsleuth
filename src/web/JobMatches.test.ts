@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { PostingCheck } from "../shared/postingCheck";
 import type { PastRun } from "../shared/run";
 import type { Job, LoadedSnapshot, PayVerdict } from "../shared/snapshot";
+import { ADDED_BY_ME } from "./chips";
 import { FIT_HINT, TOP_MATCH } from "./fit";
 import { type MatchFilters, NO_FILTERS, WORK_STYLE_NOTE } from "./filterAndSortJobs";
 import { HiddenList, JobMatches, NoMatches, type RunLookup, scoredRun, ShowRow } from "./JobMatches";
@@ -530,6 +531,12 @@ test("each card says how old its posting is against the snapshot's today, under 
   const snapshot = { ...demo, jobs: [{ ...first!, postedDate: "2026-10-09" }, ...demo.jobs.slice(1)] };
   const html = render({ source: "demo", staleAfter, snapshot });
   expect(card(html, first!.title)).toMatch(/<\/span><\/span><span class="posted">Posted 6 weeks ago<\/span><span class="paychip/);
+});
+
+test("a job the owner added shows Added by me in its card's top row; one Find jobs found, or without addedBy, shows nothing", () => {
+  const html = render({ source: "own", staleAfter, snapshot: fixture("added-by-snapshot.json") });
+  expect(html.split(ADDED_BY_ME).length - 1).toBe(1);
+  expect(card(html, "AI Operations Program Manager")).toContain(`<span class="addedby">${ADDED_BY_ME}</span></span><span class="title">`);
 });
 
 /** Check them now with the notice, as the page shows it from what it is given. */
