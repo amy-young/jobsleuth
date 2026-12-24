@@ -318,6 +318,12 @@ const PORTAL_CLI = /^\.agents\/skills\/[^/]+\/cli\/src\/cli\.ts$/;
 const POSTING_GUARD = "tools/posting_guard.py";
 /** How a run reads a posting without a question (readsPosting): its portal CLI's detail, piped straight into the posting guard. */
 export const READ_POSTING = `bun run .agents/skills/<portal>/cli/src/cli.ts detail <url> --format plain | python ${POSTING_GUARD} --text --json`;
+/** AI Job Search's reader of any posting page (its /add-job), which prints the page for the guard and writes nothing. */
+const POSTING_READER = "tools/read_posting.py";
+/** How a run reads any other posting page without a question (readsPosting); any other start of the reader is never allowed. */
+export const READ_ANY_POSTING = `python ${POSTING_READER} <url> | python ${POSTING_GUARD} --html --json`;
+/** A web address, as both posting reads take it. */
+const WEB_LINK = /^https?:\/\//i;
 /** Programs that run the script named first, so that `python tools/x.py` is known as one of AI Job Search's own. */
 const INTERPRETERS = ["python", "node", "bun"];
 
@@ -359,6 +365,8 @@ const MESSAGES: Record<Covers, string> = {
 };
 const RUNS_SAVED =
   "JobSleuth never lets a run use a file it saved as code: a card can't show what is in the file. Use AI Job Search's own scripts, or read the file.";
+const READ_THROUGH_GUARD =
+  `JobSleuth lets a run start AI Job Search's posting reader only as ${READ_ANY_POSTING}, with one http or https link, its output piped straight into the posting check: never on its own, into a file, or with anything before or after it.`;
 const UNKNOWN_PROGRAM = `JobSleuth lets a run start only programs that can't run code they are given: ${[...READERS].join(", ")}, and AI Job Search's own scripts. Use Read, Grep or Glob, or those scripts.`;
 /** What an Apply run is told when it tries to write the draft before the owner chose to. */
 const DRAFT_FIRST =
@@ -468,18 +476,23 @@ export function decide(request: ToolRequest, folder: string, run: PolicyRun): De
 /**
  * Every part of a shell command is judged first, and any refusal stands; a never or phase refusal in any part is given
  * over an unlisted program in another. Then what is allowed: a command whose every part is a `cd` or a part judgePart
- * allows (removing a draft's build files), with at least one such part; or the posting read readsPosting names, which
- * is two parts piped. Everything else is asked. The plain commands that need no question are approved by the folder's
- * own settings before they reach the prompt.
+ * allows (removing a draft's build files), with at least one such part; or a posting read readsPosting names, which
+ * is two parts piped. A command that runs AI Job Search's posting reader and isn't that read is never allowed, since
+ * the folder's settings would approve it unasked, reading a posting without the posting check. Everything else is
+ * asked. The plain commands that need no question are approved by the folder's own settings before they reach the
+ * prompt.
  */
 function decideCommand(command: string, cwd: string, folder: string, run: PolicyRun): Decision {
   const parts = simpleCommands(command);
   if (!parts) return refuse("shell", UNREADABLE);
   let at = cwd;
   let unlisted = false;
+  let reader = false;
   let allowed = 0;
   let moves = 0;
   for (const part of parts) {
+    const own = ownScript(part.words, at, folder);
+    reader ||= !!own && locate(own.text, at, folder)?.rel === caseless(POSTING_READER);
     const verdict = judgePart(part, at, folder, run);
     if (typeof verdict === "string") {
       at = verdict;
@@ -489,17 +502,20 @@ function decideCommand(command: string, cwd: string, folder: string, run: Policy
     else if (verdict) return verdict;
   }
   if (unlisted) return UNLISTED;
+  if (reader) return readsPosting(parts, cwd, folder) ? ALLOW : refuse("shell", READ_THROUGH_GUARD);
   if (allowed > 0 && allowed + moves === parts.length) return ALLOW;
   return readsPosting(parts, cwd, folder) ? ALLOW : ASK;
 }
 
 /**
- * Whether a command is AI Job Search reading a posting: a portal CLI's `detail` for one web address, piped once into
- * the posting guard, `bun run .agents/skills/<portal>/cli/src/cli.ts detail <url> [--format plain] | python
- * tools/posting_guard.py --text [--json]`, by relative or full path. That is "reading and scoring postings" in
- * PRD-release-2.md's table, which needs no question (#97); the folder's settings could approve a pipe only by matching
- * its text. Exactly this shape: nothing in front, no redirects (not even `2>&1`), no wildcards, no other options. Only
- * asked after judgePart found nothing to refuse in either part.
+ * Whether a command is AI Job Search reading a posting, piped once into the posting guard, in one of two forms, by
+ * relative or full path: a portal CLI's `detail` for one web address, `bun run .agents/skills/<portal>/cli/src/cli.ts
+ * detail <url> [--format plain] | python tools/posting_guard.py --text [--json]` (READ_POSTING); or the folder's reader
+ * of any posting page, `python tools/read_posting.py <url> | python tools/posting_guard.py --html [--json]`
+ * (READ_ANY_POSTING). That is "reading and scoring postings" in PRD-release-2.md's table, which needs no question
+ * (#97, #251); the folder's settings could approve a pipe only by matching its text. Exactly this shape: nothing in
+ * front, no redirects (not even `2>&1`), no wildcards, no other options. Only asked after judgePart found nothing to
+ * refuse in either part.
  */
 function readsPosting(parts: SimpleCommand[], cwd: string, folder: string): boolean {
   if (parts.length !== 2 || !parts[1]!.piped) return false;
@@ -509,19 +525,25 @@ function readsPosting(parts: SimpleCommand[], cwd: string, folder: string): bool
     const own = ownScript(words, cwd, folder);
     return own ? { at: locate(own.text, cwd, folder)?.rel, after: words.slice(words.indexOf(own) + 1).map((word) => word.text) } : null;
   };
+  // A bare python, so ownScript found the script straight after it.
+  const python = (words: Word[]) => !/[\\/]/.test(words[0]!.text) && isProgram(programName(words[0]!.text), "python");
 
-  const cli = script(fetching);
-  if (!cli || !PORTAL_CLI.test(cli.at ?? "")) return false;
-  const [subcommand, url, ...format] = cli.after;
-  if (subcommand !== "detail" || !/^https?:\/\//i.test(url ?? "")) return false;
-  if (![[], ["--format", "plain"], ["--format=plain"]].some((allowed) => JSON.stringify(allowed) === JSON.stringify(format))) return false;
+  const read = script(fetching);
+  let mode: string;
+  if (read && PORTAL_CLI.test(read.at ?? "")) {
+    const [subcommand, url, ...format] = read.after;
+    if (subcommand !== "detail" || !WEB_LINK.test(url ?? "")) return false;
+    if (![[], ["--format", "plain"], ["--format=plain"]].some((allowed) => JSON.stringify(allowed) === JSON.stringify(format))) return false;
+    mode = "--text";
+  } else if (read && read.at === caseless(POSTING_READER) && python(fetching)) {
+    if (read.after.length !== 1 || !WEB_LINK.test(read.after[0]!)) return false;
+    mode = "--html";
+  } else return false;
 
-  // A bare python, so ownScript found the guard straight after it.
-  const python = guarding[0]!.text;
   const checked = script(guarding);
-  if (/[\\/]/.test(python) || !isProgram(programName(python), "python") || checked?.at !== caseless(POSTING_GUARD)) return false;
+  if (!python(guarding) || checked?.at !== caseless(POSTING_GUARD)) return false;
   const options = new Set(checked.after);
-  return options.size === checked.after.length && options.has("--text") && [...options].every((option) => option === "--text" || option === "--json");
+  return options.size === checked.after.length && options.has(mode) && [...options].every((option) => option === mode || option === "--json");
 }
 
 /**

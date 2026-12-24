@@ -19,6 +19,7 @@ import {
   placesFor,
   type PolicyRun,
   PROFILE_FILES,
+  READ_ANY_POSTING,
   READ_POSTING,
   READERS,
   RECORD_FOLDERS,
@@ -256,6 +257,79 @@ test("show Allow / Deny, as before: anything else piped into or out of the posti
     ],
     "ask",
   );
+});
+
+const LINK = "'https://jobs.example.com/a'";
+const READER = `python tools/read_posting.py ${LINK}`;
+const HTML_GUARD = "python tools/posting_guard.py --html --json";
+
+test("no need to ask: AI Job Search's posting reader for one link, piped into posting_guard.py --html, short or full path", () => {
+  expect(bash(READ_ANY_POSTING.replace("<url>", LINK))).toBe("allow");
+  expectCommands(
+    [
+      `python3 tools/read_posting.py ${LINK} | python3 tools/posting_guard.py --html --json`,
+      `python3.12 tools/read_posting.py ${LINK} | python3.12 tools/posting_guard.py --json --html`,
+      `${READER} | python tools/posting_guard.py --html`,
+      `python ${full()}/tools/read_posting.py ${LINK} | python ${full()}/tools/posting_guard.py --html --json`,
+      `python tools/read_posting.py http://jobs.example.com/a | ${HTML_GUARD}`,
+      `${READER} |\n  ${HTML_GUARD}`,
+    ],
+    "allow",
+  );
+});
+
+test("never: the posting reader in any other form, so no posting is read without the posting check", () => {
+  expectCommands(
+    [
+      READER,
+      `${READER} > notes.md`,
+      `${READER} > job_scraper/tmp.txt`,
+      `${READER} | ${HTML_GUARD} > notes.md`,
+      `${READER} | ${HTML_GUARD} < job_scraper/seen_jobs.json`,
+      `${READER} 2>&1 | ${HTML_GUARD}`,
+      `${READER} 2>/dev/null | ${HTML_GUARD}`,
+      `${READER} >&2 | ${HTML_GUARD}`,
+      // The guard missing, swapped or in the wrong mode.
+      `${READER} | cat`,
+      `${READER} | python tools/rank_state.py --html --json`,
+      `${READER} | ./tools/posting_guard.py --html --json`,
+      `${READER} | python tools/posting_guard.py --text --json`,
+      `${READER} | python tools/posting_guard.py --text --html`,
+      `${READER} | python tools/posting_guard.py --html --html`,
+      `${READER} | python tools/posting_guard.py --json`,
+      // Extra arguments, or no link.
+      `${READER} 'https://jobs.example.com/b' | ${HTML_GUARD}`,
+      `${READER} --timeout 5 | ${HTML_GUARD}`,
+      `python tools/read_posting.py | ${HTML_GUARD}`,
+      // Not a web link.
+      `python tools/read_posting.py jobs.example.com/a | ${HTML_GUARD}`,
+      `python tools/read_posting.py file:///etc/passwd | ${HTML_GUARD}`,
+      `python tools/read_posting.py 'javascript:alert(1)' | ${HTML_GUARD}`,
+      `python tools/read_posting.py ftp://jobs.example.com/a | ${HTML_GUARD}`,
+      // Chained.
+      `${READER} && ${HTML_GUARD}`,
+      `${READER}; ${HTML_GUARD}`,
+      `${READER} || ${HTML_GUARD}`,
+      `${READER} |& ${HTML_GUARD}`,
+      `${READER}\n| ${HTML_GUARD}`,
+      `${READER} | ${HTML_GUARD} | cat`,
+      `pwd && ${READER} | ${HTML_GUARD}`,
+      `cd job_scraper && python ../tools/read_posting.py ${LINK} | python ../tools/posting_guard.py --html --json`,
+      // Another interpreter or form.
+      `node tools/read_posting.py ${LINK} | ${HTML_GUARD}`,
+      `bun tools/read_posting.py ${LINK} | ${HTML_GUARD}`,
+      `./tools/read_posting.py ${LINK} | ${HTML_GUARD}`,
+    ],
+    "never",
+  );
+  const refusal = decide({ tool: "Bash", input: { command: READER }, cwd: folder, id: "t1" }, folder, RANK);
+  expect(refusal.verdict === "deny" && refusal.message).toContain(READ_ANY_POSTING);
+});
+
+test("the posting reader opens nothing else: other fetches and writes keep their verdicts", () => {
+  expectCommands([`${READER} | python tools/posting_guard.py --html --json --out notes.md`, `curl ${LINK}`, `wget ${LINK}`], "never");
+  expectCommands([`python tools/fetch_page.py ${LINK} | ${HTML_GUARD}`], "ask");
+  expectCommands(["cat tools/read_posting.py"], "ask");
 });
 
 test("unlisted: a program off the list, however it is approved or dressed, refused and shown as not on JobSleuth's list", () => {
