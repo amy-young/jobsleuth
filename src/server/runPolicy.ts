@@ -322,6 +322,10 @@ export const READ_POSTING = `bun run .agents/skills/<portal>/cli/src/cli.ts deta
 const POSTING_READER = "tools/read_posting.py";
 /** How a run reads any other posting page without a question (readsPosting); any other start of the reader is never allowed. */
 export const READ_ANY_POSTING = `python ${POSTING_READER} <url> | python ${POSTING_GUARD} --html --json`;
+/** The quoted delimiter of the one here-document a run may send: pasted posting text, for the posting guard. */
+const PASTED_END = "POSTING";
+/** How a run sends pasted posting text to the posting guard without a question (readsPasted). */
+export const READ_PASTED = `python ${POSTING_GUARD} --text --json <<'${PASTED_END}'\n<the pasted text>\n${PASTED_END}`;
 /** A web address, as both posting reads take it. */
 const WEB_LINK = /^https?:\/\//i;
 /** Programs that run the script named first, so that `python tools/x.py` is known as one of AI Job Search's own. */
@@ -389,7 +393,8 @@ const HELD_ALREADY = "This run already holds a change to these lines; change oth
 const SUGGESTED_BEFORE = "This change was already suggested in this run; don't suggest it again.";
 const NO_MORE = "This run has made as many suggestions as it may. Finish now.";
 const UNREADABLE =
-  "JobSleuth can't tell what this command would do, so it refused it. Run one plain command at a time, without variables, substitutions, here-documents or wildcards in the files it changes.";
+  `JobSleuth can't tell what this command would do, so it refused it. Run one plain command at a time, without variables, substitutions, here-documents or wildcards in the files it changes. ` +
+  `The one here-document allowed is pasted posting text sent to the posting check, alone: ${READ_PASTED}`;
 
 const refuse = (covers: Covers, message = MESSAGES[covers]): Decision => ({ verdict: "deny", reason: covers === "records" ? "phase" : "never", message });
 /**
@@ -474,7 +479,8 @@ export function decide(request: ToolRequest, folder: string, run: PolicyRun): De
 }
 
 /**
- * Every part of a shell command is judged first, and any refusal stands; a never or phase refusal in any part is given
+ * Pasted posting text sent to the posting guard (readsPasted) is allowed; any other here-document is unreadable. Then
+ * every part of a shell command is judged, and any refusal stands; a never or phase refusal in any part is given
  * over an unlisted program in another. Then what is allowed: a command whose every part is a `cd` or a part judgePart
  * allows (removing a draft's build files), with at least one such part; or a posting read readsPosting names, which
  * is two parts piped. A command that runs AI Job Search's posting reader and isn't that read is never allowed, since
@@ -483,6 +489,7 @@ export function decide(request: ToolRequest, folder: string, run: PolicyRun): De
  * prompt.
  */
 function decideCommand(command: string, cwd: string, folder: string, run: PolicyRun): Decision {
+  if (readsPasted(command, cwd, folder)) return ALLOW;
   const parts = simpleCommands(command);
   if (!parts) return refuse("shell", UNREADABLE);
   let at = cwd;
@@ -518,30 +525,51 @@ function decideCommand(command: string, cwd: string, folder: string, run: Policy
  * refuse in either part.
  */
 function readsPosting(parts: SimpleCommand[], cwd: string, folder: string): boolean {
-  if (parts.length !== 2 || !parts[1]!.piped) return false;
-  if (parts.some(({ words, redirects, streamsMoved }) => redirects.length || streamsMoved || words.some((word) => word.glob))) return false;
+  if (parts.length !== 2 || !parts[1]!.piped || !parts.every(plain)) return false;
   const [fetching, guarding] = parts.map(({ words }) => words) as [Word[], Word[]];
-  const script = (words: Word[]) => {
-    const own = ownScript(words, cwd, folder);
-    return own ? { at: locate(own.text, cwd, folder)?.rel, after: words.slice(words.indexOf(own) + 1).map((word) => word.text) } : null;
-  };
-  // A bare python, so ownScript found the script straight after it.
-  const python = (words: Word[]) => !/[\\/]/.test(words[0]!.text) && isProgram(programName(words[0]!.text), "python");
-
-  const read = script(fetching);
-  let mode: string;
+  const read = scriptIn(fetching, cwd, folder);
   if (read && PORTAL_CLI.test(read.at ?? "")) {
     const [subcommand, url, ...format] = read.after;
     if (subcommand !== "detail" || !WEB_LINK.test(url ?? "")) return false;
     if (![[], ["--format", "plain"], ["--format=plain"]].some((allowed) => JSON.stringify(allowed) === JSON.stringify(format))) return false;
-    mode = "--text";
-  } else if (read && read.at === caseless(POSTING_READER) && python(fetching)) {
-    if (read.after.length !== 1 || !WEB_LINK.test(read.after[0]!)) return false;
-    mode = "--html";
-  } else return false;
+    return guards(guarding, "--text", cwd, folder);
+  }
+  if (read?.at !== caseless(POSTING_READER) || !barePython(fetching)) return false;
+  return read.after.length === 1 && WEB_LINK.test(read.after[0]!) && guards(guarding, "--html", cwd, folder);
+}
 
-  const checked = script(guarding);
-  if (!python(guarding) || checked?.at !== caseless(POSTING_GUARD)) return false;
+/**
+ * Whether a command is pasted text sent to the posting guard, READ_PASTED: the guard alone, with a bare python and
+ * `--text`, fed one here-document whose delimiter is quoted (`<<'POSTING'`, so the shell expands nothing in it), and
+ * nothing after its closing line. No line of the text may be the delimiter, since the shell would end the text there
+ * and run what follows; nor may the line before it hold a `#`. Every other here-document stays unreadable to
+ * simpleCommands, and so never allowed.
+ */
+function readsPasted(command: string, cwd: string, folder: string): boolean {
+  const [head, ...rest] = command.replace(/\n$/, "").split("\n");
+  const opener = ` <<'${PASTED_END}'`;
+  // A `#` could make the opener a comment, and the text lines commands.
+  if (!head!.endsWith(opener) || head!.includes("#") || rest.at(-1) !== PASTED_END || rest.slice(0, -1).includes(PASTED_END)) return false;
+  const parts = simpleCommands(head!.slice(0, -opener.length));
+  return parts?.length === 1 && plain(parts[0]!) && guards(parts[0]!.words, "--text", cwd, folder);
+}
+
+/** Whether a command has no redirects, no stream pointed at another (not even `2>&1`) and no wildcards. */
+const plain = ({ words, redirects, streamsMoved }: SimpleCommand) => !redirects.length && !streamsMoved && !words.some((word) => word.glob);
+
+/** The own script a command runs (ownScript), by its place in the folder, and the words after it; or null. */
+function scriptIn(words: Word[], cwd: string, folder: string): { at: string | undefined; after: string[] } | null {
+  const own = ownScript(words, cwd, folder);
+  return own ? { at: locate(own.text, cwd, folder)?.rel, after: words.slice(words.indexOf(own) + 1).map((word) => word.text) } : null;
+}
+
+/** Whether a command's program is a bare python, so ownScript found the script straight after it. */
+const barePython = (words: Word[]) => !/[\\/]/.test(words[0]!.text) && isProgram(programName(words[0]!.text), "python");
+
+/** Whether a command is the posting guard, by a bare python, reading in `mode`, with or without `--json`, and nothing else. */
+function guards(words: Word[], mode: "--text" | "--html", cwd: string, folder: string): boolean {
+  const checked = scriptIn(words, cwd, folder);
+  if (!barePython(words) || checked?.at !== caseless(POSTING_GUARD)) return false;
   const options = new Set(checked.after);
   return options.size === checked.after.length && options.has(mode) && [...options].every((option) => option === mode || option === "--json");
 }
