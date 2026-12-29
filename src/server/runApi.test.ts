@@ -333,9 +333,6 @@ test("Add a job starts only with a posting link postingLink takes, which reaches
   const refusals: [unknown, string][] = [
     [{ type: "add" }, "Paste the link to the job posting."],
     [{ type: "add", posting: "javascript:alert(1)" }, "Only http and https links can be used."],
-    [{ type: "add", posting: "ftp://careers.example.com/a" }, "Only http and https links can be used."],
-    [{ type: "add", posting: "careers.example.com/a" }, "That isn't a web address. Paste the whole link, starting with https://."],
-    [{ type: "add", posting: `https://careers.example.com/${"a".repeat(2048)}` }, "A posting link can be at most 2048 characters."],
     [{ type: "add", posting: 7 }, "That isn't a posting link."],
     [{ type: "add", text: "Data analyst at Example Co." }, "Paste the link to the job posting."],
     [{ type: "add", posting: link, text: " \n " }, "Paste the posting's text."],

@@ -65,14 +65,16 @@ export const OPEN_JOB = "Open the job";
  * whether it offers the paste box or Score jobs. Null when the run didn't finish, or its reply has no Result line, so the
  * panel shows Claude's summary alone. `jobs` are the snapshot's visible jobs now.
  * - added: the job the run's export added (Run.changes, which only the owner's own jobs can be); or, when that count
- *   isn't known, the job whose link is the one given. None: the rules ruled it out of the job matches.
+ *   isn't known, the job whose link is the one given. None, in a snapshot its export made and the screens show: the
+ *   rules ruled it out of the job matches; with no such snapshot (the refresh failed, or JobSleuth reads another
+ *   file), it shows once the snapshot refreshes.
  * - added, not scored: Score jobs.
  * - already on the list: the job whose link is the one given; else the one job whose link, company and title all
  *   appear in the reply. None, or more than one: the plain line.
  * - couldn't read it: the reason in plain words, and the paste box, but for a posting that has closed.
  */
 export function addOutcome(
-  run: Pick<Run, "status" | "focus" | "summary" | "changes">,
+  run: Pick<Run, "status" | "focus" | "summary" | "changes" | "refresh">,
   jobs: readonly Job[],
 ): { heading: string; words: string; job: Job | null; paste: boolean; score: boolean } | null {
   const result = run.status === "finished" ? addResult(run.summary) : null;
@@ -86,8 +88,10 @@ export function addOutcome(
     case "added": {
       const { changes } = run;
       const added = changes?.kind === "scored" ? jobs.find(({ id, addedBy }) => addedBy === "candidate" && changes.jobs.includes(id)) : given;
-      if (!added) return { heading: "Added", words: "Added, but your rules ruled it out, so it isn't among your job matches.", ...none };
-      return { heading: "Added", words: `Added and scored: ${added.title} at ${added.company}.`, ...none, job: added };
+      if (added) return { heading: "Added", words: `Added and scored: ${added.title} at ${added.company}.`, ...none, job: added };
+      // Absent from a snapshot the run's export made and the screens show: the rules left it out. Otherwise nothing has shown it yet.
+      if (run.refresh?.status === "done") return { heading: "Added", words: "Added, but your rules ruled it out, so it isn't among your job matches.", ...none };
+      return { heading: "Added", words: "Added. It shows on your job matches once the snapshot refreshes.", ...none };
     }
     case "notScored":
       return { heading: "Added, not scored", words: "Added, not scored yet.", ...none, score: true };

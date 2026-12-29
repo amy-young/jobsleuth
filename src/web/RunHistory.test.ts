@@ -179,6 +179,7 @@ describe("Show, Type and older activity", () => {
       "Review fit and draft",
       "Remember (chosen)",
       "Change my profile",
+      "Add a job",
     ]);
   });
 

@@ -14,10 +14,11 @@ const LINK = own.url!;
 /** What the stand-in's run ends its reply with. */
 const standIn = (name: string) =>
   JSON.parse(readFileSync(join(import.meta.dir, "../../fixtures/runs", `${name}.jsonl`), "utf8").trim().split("\n").at(-1)!).result as string;
-const ended = (summary: string, change: Partial<Run> = {}): Pick<Run, "status" | "focus" | "summary" | "changes"> => ({
+const ended = (summary: string, change: Partial<Run> = {}): Pick<Run, "status" | "focus" | "summary" | "changes" | "refresh"> => ({
   status: "finished",
   focus: LINK,
   summary,
+  refresh: { status: "done", waiting: 0, unchecked: 0 },
   changes: { kind: "scored", jobs: [own.id], ruledOut: 0, nothingWaiting: false },
   ...change,
 });
@@ -49,6 +50,10 @@ test("added opens the job the run's own count says it added, never one Claude na
     });
   }
   expect(addOutcome(ended(standIn("add-ruled-out")), demo)!.job).toBeNull();
+  // With no snapshot from the run on screen (the refresh failed, or JobSleuth reads another file), nothing has judged it yet.
+  for (const refresh of [{ status: "failed", message: "x" }, { status: "elsewhere", message: "x" }] as const) {
+    expect(addOutcome(ended(standIn("add-added"), { changes: null, refresh }), demo)).toMatchObject({ words: "Added. It shows on your job matches once the snapshot refreshes.", job: null });
+  }
   // When the count isn't known (no snapshot before the run), the job whose link is the one given.
   expect(addOutcome(ended(standIn("add-added"), { changes: null }), added)!.job).toBe(own);
   expect(addOutcome(ended(standIn("add-added"), { changes: null, focus: "https://careers.example.com/other" }), added)!.job).toBeNull();

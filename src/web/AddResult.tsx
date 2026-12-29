@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { MAX_PASTED, type Run } from "../shared/run";
 import { type Snapshot, waitingToScore } from "../shared/snapshot";
 import { ADD_START, addOutcome, OPEN_JOB, PASTE_HINT, PASTE_LABEL } from "./addJobText";
-import { useRun } from "./RunContext";
+import { type RunState, useRun } from "./RunContext";
 import { ScoreButton } from "./RunControls";
 import { runButtonReason } from "./runText";
 import { jobHref } from "./screens";
@@ -34,6 +34,9 @@ export function PasteBox({ id, text, onTextChange, disabled, onStart }: { id: st
   );
 }
 
+/** Starts Add a job again with the run's link and the posting's text as typed (the server cleans it); resolves to why it was refused, or null. */
+export const addPasted = (run: Pick<Run, "focus">, text: string, start: RunState["start"]) => start("add", { posting: run.focus ?? "", text });
+
 // How an ended Add a job run came out (addOutcome), in the run panel, under a heading: JobSleuth's own words; Open the
 // job, a link to Job matches with that job's details open; Score jobs, for a job added but not scored; or, when its page
 // couldn't be read, a box for the posting's text and Add it, which starts Add a job again with the same link and that
@@ -55,7 +58,7 @@ export function AddResult({ run, snapshot, focus }: { run: Run; snapshot: Snapsh
   const off = { disabled: runButtonReason(answer) !== null, "aria-describedby": undefined };
   const begin = (type: "rank" | "add") => {
     setRefusal(null);
-    void (type === "rank" ? start("rank") : start("add", { posting: run.focus ?? "", text })).then(setRefusal);
+    void (type === "rank" ? start("rank") : addPasted(run, text, start)).then(setRefusal);
   };
   return (
     <div className="addresult" role="group" aria-labelledby={id}>

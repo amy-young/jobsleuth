@@ -1,6 +1,6 @@
 import { type FocusEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { type JobType, MAX_FOCUS, RUN_TYPES, type RunType } from "../shared/run";
-import { useRun } from "./RunContext";
+import { type RunState, useRun } from "./RunContext";
 import { MAX_POSTING, postingLink } from "../shared/safeLink";
 import { fetchJobTypes, type RunStart } from "./runClient";
 import { ADD_LABEL, ADD_START } from "./addJobText";
@@ -123,6 +123,15 @@ export function FocusBox({
 }
 
 /**
+ * Starts Add a job with a pasted link, once postingLink takes it (the server checks it again); resolves to why the link
+ * isn't one, or why the server refused the run, or null once it started.
+ */
+export async function addLink(link: string, start: RunState["start"]): Promise<string | null> {
+  const posting = postingLink(link);
+  return "problem" in posting ? posting.problem : start("add", { posting: posting.url });
+}
+
+/**
  * Add a job's box, open under its button: the posting link as the label of a text box, focused, `problem` (postingLink's)
  * as an alert it points to, and Add it (Enter does the same). Escape and leaving it as FocusBox. Hook-free, so a test
  * can render it open.
@@ -156,10 +165,12 @@ export function AddJobBox({
         <label className="focus">
           <span>{ADD_LABEL}</span>
           <input
-            type="url"
+            type="text"
+            inputMode="url"
             value={link}
             maxLength={MAX_POSTING}
             autoComplete="off"
+            spellCheck={false}
             autoFocus
             aria-describedby={problem === null ? undefined : problemId}
             aria-invalid={problem !== null || undefined}
@@ -197,16 +208,16 @@ export function ScoreButton({ waiting, off, onScore }: { waiting: number | null;
   );
 }
 
-// What starts a run, in the header: Find jobs, which opens its focus box (FocusBox), Add a job, which opens its link box
-// (AddJobBox), then Score jobs, which starts at once (ScoreButton). One box is open at a time. While they are off, the
-// one reason is beside them and describes them all, and the box closes; a refusal by the server shows the same way. Find
-// jobs reads the owner's job types each time it opens the box, and opens it once they are read (with none if they can't
-// be). Escape or the box's button again closes the box and puts focus back on that button. Start (or Add it) closes it
-// too, but the run it starts turns the buttons off at once, so focus falls to the page; Something else left blank, or a
-// link postingLink refuses, keeps it open and says why. Focus moving on from the box, by Tab or a click on another
-// control, closes it where focus went, so the box never hides the control that has focus; moving back to the box's own
-// button leaves that button's click to decide. The choice, while still offered, and the text typed or pasted stay for
-// the next time a box opens.
+// What starts a run, in the header: Find jobs, which opens its focus box (FocusBox), Add a job, which opens its link
+// box (AddJobBox), then Score jobs, which starts at once (ScoreButton). One box is open at a time. While they are off,
+// the one reason is beside them and describes them all, and the box closes; a refusal by the server shows the same way.
+// Find jobs reads the owner's job types each time it opens the box, and opens it once they are read (with none if they
+// can't be). Escape or the box's button again closes the box and puts focus back on that button. Start (or Add it)
+// closes it too, but the run it starts turns the buttons off at once, so focus falls to the page; Something else left
+// blank, or a link postingLink or the server refuses, keeps it open and says why in the box. Focus moving on from the
+// box, by Tab or a click on another control, closes it where focus went, so the box never hides the control that has
+// focus; moving back to the box's own button leaves that button's click to decide. The choice, while still offered, and
+// the text typed or pasted stay for the next time a box opens.
 export function RunControls({ waiting }: { waiting: number | null }) {
   const { answer, start } = useRun();
   const [types, setTypes] = useState<JobType[]>([]);
@@ -310,12 +321,7 @@ export function RunControls({ waiting }: { waiting: number | null }) {
             setLinkProblem(null);
           }}
           problem={linkProblem}
-          onStart={() => {
-            const posting = postingLink(link);
-            if ("problem" in posting) return setLinkProblem(posting.problem);
-            run("add", { posting: posting.url });
-            close();
-          }}
+          onStart={() => void addLink(link, start).then((problem) => (problem === null ? close() : setLinkProblem(problem)))}
           onClose={close}
           onLeave={leave(addRef.current)}
         />

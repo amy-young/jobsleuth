@@ -5,11 +5,11 @@ import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MAX_PASTED, type Run, type RunAnswer } from "../shared/run";
 import type { Snapshot } from "../shared/snapshot";
-import { PasteBox } from "./AddResult";
+import { addPasted, PasteBox } from "./AddResult";
 import { NO_FILTERS } from "./filterAndSortJobs";
 import { JobMatches } from "./JobMatches";
 import { RunContext, type RunState } from "./RunContext";
-import { AddJobBox, RunControls } from "./RunControls";
+import { addLink, AddJobBox, RunControls } from "./RunControls";
 import { RunPanelView } from "./RunPanel";
 import { runAbout, runOutcome } from "./runText";
 import { fixture, staleAfter } from "./testHelpers";
@@ -50,7 +50,7 @@ test("Add a job sits right after Find jobs, off with the others while a run can'
 test("Add a job's box asks for the posting link in a focused text box, then Add it; a refused link is an alert the box points to", () => {
   expect(linkBox().html).toBe(
     '<div class="focusbox" id="add"><form><label class="focus"><span>Paste the link to a job posting</span>' +
-      '<input type="url" maxLength="2048" autoComplete="off" autofocus="" value=""/></label>' +
+      '<input type="text" inputMode="url" maxLength="2048" autoComplete="off" spellcheck="false" autofocus="" value=""/></label>' +
       '<button type="submit" class="primary">Add it</button></form></div>',
   );
   const refused = linkBox({ link: "javascript:alert(1)", problem: "Only http and https links can be used." }).html;
@@ -100,13 +100,23 @@ test("couldn't read it offers the paste box, but not for a closed posting", () =
   expect(closed).not.toContain("<textarea");
 });
 
-test("the paste box submits by Add it or Enter on it, and its text is the owner's as typed", () => {
-  const calls: string[] = [];
-  const props = { id: "p", text: "Data Programme Lead", onTextChange: (text: string) => calls.push(text), disabled: false, onStart: () => calls.push("start") };
-  const box = PasteBox(props);
-  box.props.onSubmit({ preventDefault() {} });
-  expect(calls).toEqual(["start"]);
-  expect(renderToStaticMarkup(createElement(PasteBox, { ...props, disabled: true }))).toContain('<button type="submit" class="primary" disabled="">Add it</button>');
+test("the paste box starts Add a job again with the run's link and the text as typed; Add it is off while a run can't start", async () => {
+  const started: unknown[][] = [];
+  const text = ["Data Programme Lead", "Remote, United States"].join(String.fromCharCode(10));
+  expect(await addPasted(run("add-unreadable"), text, async (...args) => (started.push(args), null))).toBeNull();
+  expect(started).toEqual([["add", { posting: LINK, text }]]);
+  const props = { id: "p", text, onTextChange: () => {}, disabled: true, onStart: () => {} };
+  expect(renderToStaticMarkup(createElement(PasteBox, props))).toContain('<button type="submit" class="primary" disabled="">Add it</button>');
+});
+
+test("Add it in the link box starts Add a job with the link as postingLink writes it, and a refused link starts nothing", async () => {
+  const started: unknown[][] = [];
+  const start = async (...args: unknown[]) => (started.push(args), null);
+  expect(await addLink(` ${LINK} `, start)).toBeNull();
+  expect(started).toEqual([["add", { posting: LINK }]]);
+  expect(await addLink("careers.example.com/a", start)).toBe("That isn't a web address. Paste the whole link, starting with https://.");
+  expect(await addLink("javascript:alert(1)", start)).toBe("Only http and https links can be used.");
+  expect(started).toHaveLength(1);
 });
 
 test("a hostile reply shows as text: its markup, its instructions and the Result line hidden in the middle", () => {
