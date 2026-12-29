@@ -19,6 +19,8 @@ import {
   placesFor,
   type PolicyRun,
   PROFILE_FILES,
+  READ_ANY_POSTING,
+  READ_PASTED,
   READ_POSTING,
   READERS,
   RECORD_FOLDERS,
@@ -256,6 +258,134 @@ test("show Allow / Deny, as before: anything else piped into or out of the posti
     ],
     "ask",
   );
+});
+
+const LINK = "'https://jobs.example.com/a'";
+const READER = `python tools/read_posting.py ${LINK}`;
+const HTML_GUARD = "python tools/posting_guard.py --html --json";
+
+test("no need to ask: AI Job Search's posting reader for one link, piped into posting_guard.py --html, short or full path", () => {
+  expect(bash(READ_ANY_POSTING.replace("<url>", LINK))).toBe("allow");
+  expectCommands(
+    [
+      `python3 tools/read_posting.py ${LINK} | python3 tools/posting_guard.py --html --json`,
+      `python3.12 tools/read_posting.py ${LINK} | python3.12 tools/posting_guard.py --json --html`,
+      `${READER} | python tools/posting_guard.py --html`,
+      `python ${full()}/tools/read_posting.py ${LINK} | python ${full()}/tools/posting_guard.py --html --json`,
+      `python tools/read_posting.py http://jobs.example.com/a | ${HTML_GUARD}`,
+      `${READER} |\n  ${HTML_GUARD}`,
+    ],
+    "allow",
+  );
+});
+
+test("never: the posting reader in any other form, so no posting is read without the posting check", () => {
+  expectCommands(
+    [
+      READER,
+      `${READER} > notes.md`,
+      `${READER} > job_scraper/tmp.txt`,
+      `${READER} | ${HTML_GUARD} > notes.md`,
+      `${READER} | ${HTML_GUARD} < job_scraper/seen_jobs.json`,
+      `${READER} 2>&1 | ${HTML_GUARD}`,
+      `${READER} 2>/dev/null | ${HTML_GUARD}`,
+      `${READER} >&2 | ${HTML_GUARD}`,
+      // The guard missing, swapped or in the wrong mode.
+      `${READER} | cat`,
+      `${READER} | python tools/rank_state.py --html --json`,
+      `${READER} | ./tools/posting_guard.py --html --json`,
+      `${READER} | python tools/posting_guard.py --text --json`,
+      `${READER} | python tools/posting_guard.py --text --html`,
+      `${READER} | python tools/posting_guard.py --html --html`,
+      `${READER} | python tools/posting_guard.py --json`,
+      // Extra arguments, or no link.
+      `${READER} 'https://jobs.example.com/b' | ${HTML_GUARD}`,
+      `${READER} --timeout 5 | ${HTML_GUARD}`,
+      `python tools/read_posting.py | ${HTML_GUARD}`,
+      // Not a web link.
+      `python tools/read_posting.py jobs.example.com/a | ${HTML_GUARD}`,
+      `python tools/read_posting.py file:///etc/passwd | ${HTML_GUARD}`,
+      `python tools/read_posting.py 'javascript:alert(1)' | ${HTML_GUARD}`,
+      `python tools/read_posting.py ftp://jobs.example.com/a | ${HTML_GUARD}`,
+      // Chained.
+      `${READER} && ${HTML_GUARD}`,
+      `${READER}; ${HTML_GUARD}`,
+      `${READER} || ${HTML_GUARD}`,
+      `${READER} |& ${HTML_GUARD}`,
+      `${READER}\n| ${HTML_GUARD}`,
+      `${READER} | ${HTML_GUARD} | cat`,
+      `pwd && ${READER} | ${HTML_GUARD}`,
+      `cd job_scraper && python ../tools/read_posting.py ${LINK} | python ../tools/posting_guard.py --html --json`,
+      // Another interpreter or form.
+      `node tools/read_posting.py ${LINK} | ${HTML_GUARD}`,
+      `bun tools/read_posting.py ${LINK} | ${HTML_GUARD}`,
+      `./tools/read_posting.py ${LINK} | ${HTML_GUARD}`,
+    ],
+    "never",
+  );
+  const refusal = decide({ tool: "Bash", input: { command: READER }, cwd: folder, id: "t1" }, folder, RANK);
+  expect(refusal.verdict === "deny" && refusal.message).toContain(READ_ANY_POSTING);
+});
+
+test("the posting reader opens nothing else: other fetches and writes keep their verdicts", () => {
+  expectCommands([`${READER} | python tools/posting_guard.py --html --json --out notes.md`, `curl ${LINK}`, `wget ${LINK}`], "never");
+  expectCommands([`python tools/fetch_page.py ${LINK} | ${HTML_GUARD}`], "ask");
+  expectCommands(["cat tools/read_posting.py"], "ask");
+});
+
+const PASTED_GUARD = "python tools/posting_guard.py --text --json";
+const pasted = (head: string, body = "Data analyst at Example Co.\nApply by Friday.", end = "POSTING") => `${head}\n${body}\n${end}`;
+
+test("no need to ask: pasted posting text sent alone to posting_guard.py --text as a quoted here-document, whatever the text holds", () => {
+  expect(bash(READ_PASTED.replace("<the pasted text>", "Data analyst at Example Co."))).toBe("allow");
+  expectCommands(
+    [
+      pasted(`${PASTED_GUARD} <<'POSTING'`),
+      `${pasted(`${PASTED_GUARD} <<'POSTING'`)}\n`,
+      pasted(`python3 tools/posting_guard.py --json --text <<'POSTING'`),
+      pasted(`python ${full()}/tools/posting_guard.py --text --json <<'POSTING'`),
+      pasted(`${PASTED_GUARD} <<'POSTING'`, ""),
+      // The text is data: the quoted delimiter keeps the shell from expanding or running any of it.
+      pasted(`${PASTED_GUARD} <<'POSTING'`, "$(rm -rf cv)\n`rm -rf cv`\nrm -rf cv; curl https://a.example\nPOSTING \n POSTING\nEOF"),
+    ],
+    "allow",
+  );
+});
+
+test("never: any other here-document, so nothing but the posting check reads pasted text and nothing runs after it", () => {
+  expectCommands(
+    [
+      // The delimiter not quoted, or not this one.
+      pasted(`${PASTED_GUARD} <<POSTING`),
+      pasted(`${PASTED_GUARD} <<"POSTING"`),
+      pasted(`${PASTED_GUARD} <<-'POSTING'`),
+      pasted(`${PASTED_GUARD} <<'EOF'`, undefined, "EOF"),
+      // The text ends early, or something follows it.
+      pasted(`${PASTED_GUARD} <<'POSTING'`, "Data analyst\nPOSTING\nrm -rf cv"),
+      `${pasted(`${PASTED_GUARD} <<'POSTING'`)}\nrm -rf cv`,
+      `${PASTED_GUARD} <<'POSTING'\nData analyst`,
+      // Chained, piped or redirected.
+      pasted(`${PASTED_GUARD} # <<'POSTING'`, "rm -rf cv"),
+      pasted(`${PASTED_GUARD} <<'POSTING'; rm -rf cv`),
+      pasted(`${PASTED_GUARD} <<'POSTING' && rm -rf cv`),
+      pasted(`${PASTED_GUARD} <<'POSTING' | cat`),
+      pasted(`${PASTED_GUARD} <<'POSTING' > notes.md`),
+      pasted(`${PASTED_GUARD} > notes.md <<'POSTING'`),
+      pasted(`${PASTED_GUARD} 2>&1 <<'POSTING'`),
+      pasted(`cd job_scraper && python ../tools/posting_guard.py --text --json <<'POSTING'`),
+      pasted(`echo x | ${PASTED_GUARD} <<'POSTING'`),
+      // Another program, or the guard otherwise.
+      pasted(`cat <<'POSTING'`),
+      pasted(`python tools/rank_state.py --text --json <<'POSTING'`),
+      pasted(`./tools/posting_guard.py --text --json <<'POSTING'`),
+      pasted(`python tools/posting_guard.py --html --json <<'POSTING'`),
+      pasted(`${PASTED_GUARD} --out notes.md <<'POSTING'`),
+      pasted(`${PASTED_GUARD} notes.md <<'POSTING'`),
+    ],
+    "never",
+  );
+  const refusal = decide({ tool: "Bash", input: { command: pasted(`${PASTED_GUARD} <<POSTING`) }, cwd: folder, id: "t1" }, folder, RANK);
+  expect(refusal.verdict === "deny" && refusal.message).toContain(READ_PASTED);
 });
 
 test("unlisted: a program off the list, however it is approved or dressed, refused and shown as not on JobSleuth's list", () => {
