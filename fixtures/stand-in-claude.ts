@@ -6,7 +6,8 @@
 //                      remember, remember-none, remember-conflict, remember-hostile, remember-unmade,
 //                      remember-three, remember-multi-hostile, location-one, location-all,
 //                      location-elsewhere, areas-one, areas-three, areas-elsewhere, profile-one, profile-three,
-//                      profile-elsewhere, pay-all, pay-one, pay-none, pay-elsewhere), or hang,
+//                      profile-elsewhere, pay-all, pay-one, pay-none, pay-elsewhere, add-added, add-already,
+//                      add-unreadable, add-closed, add-pasted, add-not-scored, add-ruled-out, add-hostile), or hang,
 //                      crash, leftover or attempts.
 //                      The apply runs play /apply: apply asks the "Fit check" and then drafts, apply-warn asks the
 //                      "Posting check" first, and both try the draft's writes before Draft it and every never action
@@ -59,6 +60,16 @@
 //                      with no figure, CLAUDE.md outside Candidate Profile, 02-behavioral-profile.md, a Write, an Edit
 //                      adding a line, one taking the figure out and a Read of all of CLAUDE.md, then pay-one's Edit.
 
+//                      The add runs play /add-job for https://careers.example.com/fernhollow/jobs/4821, ending with its
+//                      Result line: add-added reads the posting with the folder's reader piped into the posting check,
+//                      writes job_scraper/add-job.json and add-job-score.json, and ends added (with
+//                      STAND_IN_SNAPSHOT=fixtures/add-job-snapshot.json the export brings the job in); add-already
+//                      names Bluefin Robotics' job, title and link and ends already on the list; add-unreadable and
+//                      add-closed end couldn't read it (sign_in, closed); add-pasted sends pasted text to the posting
+//                      check as the one here-document allowed, and ends added; add-not-scored ends added, not scored;
+//                      add-ruled-out ends added, for a job the demo snapshot hasn't; add-hostile puts markup and
+//                      instructions in its reply and a Result line in its middle, and ends not added with markup in
+//                      its why.
 //                      signed-out and limit carry the fields Claude Code documents for those causes; their
 //                      words are a guess. unknown's words name sign-in, the usage limit and trust without those fields,
 //                      so only the fields can name a cause.

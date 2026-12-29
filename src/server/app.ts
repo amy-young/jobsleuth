@@ -2,7 +2,7 @@ import { type Context, Hono } from "hono";
 import type { Database } from "bun:sqlite";
 import { DOCUMENT_KINDS, isDocumentKind } from "../shared/documents";
 import { HIDE_REASONS, isHideReason, isOfferedWhy, WHY_WORDS_MAX } from "../shared/hidden";
-import { CHANGE_CHOICES, cleanLine, type HistoryAnswer, isProfileSection, isRunType, type JobTypesAnswer, MAX_ANSWER, MAX_FOCUS, MAX_REQUEST, RUN_TYPES } from "../shared/run";
+import { CHANGE_CHOICES, cleanLine, type HistoryAnswer, isProfileSection, isRunType, type JobTypesAnswer, MAX_ANSWER, MAX_FOCUS, MAX_PASTED, MAX_REQUEST, RUN_TYPES } from "../shared/run";
 import { postingLink } from "../shared/safeLink";
 import { AVOID_LISTS, type AvoidSave, type PaySave, type ProfileAnswer, type ProfileSaved } from "../shared/profile";
 import { type Job, uncheckedJobs } from "../shared/snapshot";
@@ -19,7 +19,7 @@ import { changeInput, rememberInput } from "./remember";
 import { ownPageOnly } from "./ownPage";
 import { createClosedCheck } from "./closedCheck";
 import { createPostingChecks } from "./postingChecks";
-import { createRuns } from "./runs";
+import { addJobLine, createRuns } from "./runs";
 import { jobSearchDir, loadSnapshot, needsFolder } from "./snapshot";
 import { createWork } from "./work";
 
@@ -173,7 +173,7 @@ export function createApp(
   // The one run. Its state is the server's, so the page only ever asks for it. Every refusal is `{ problem }`.
   app.get("/api/run", (c) => c.json(runs.answer()));
   app.post("/api/run", async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { type?: unknown; focus?: unknown; job?: unknown; posting?: unknown; section?: unknown; request?: unknown } | null;
+    const body = (await c.req.json().catch(() => null)) as { type?: unknown; focus?: unknown; job?: unknown; posting?: unknown; text?: unknown; section?: unknown; request?: unknown } | null;
     if (!isRunType(body?.type)) return c.json({ problem: "That isn't a kind of run." }, 400);
     const { name, takes } = RUN_TYPES[body.type];
     // A focus is one line of plain text, kept short; an empty one is none.
@@ -185,6 +185,7 @@ export function createApp(
     let input: string | undefined;
     let request: string | undefined;
     if ((body.section != null || body.request != null) && takes !== "request") return c.json({ problem: `${name} doesn't take a request.` }, 400);
+    if (body.text != null && takes !== "link") return c.json({ problem: `${name} doesn't take a posting's text.` }, 400);
     if (takes === "request") {
       // A My profile change: one of the sections, and the owner's words as one line of plain text, which reach Claude as
       // data; for Pay, JobSleuth's own words from the figures the rules still write, and never the page's.
@@ -208,6 +209,20 @@ export function createApp(
       const started = rememberInput(db, body.job);
       if ("problem" in started) return c.json({ problem: started.problem }, 400);
       [after, input] = [body.job, started.input];
+    } else if (takes === "link") {
+      // Add a job: a posting link the owner pasted, which only postingLink accepts; and, once a read of its page failed,
+      // the posting's text the owner pasted, as one line of plain text after the link, which reaches Claude as data for
+      // the posting check. The text is never kept: the run's focus is the link.
+      if (body.job != null) return c.json({ problem: `${name} takes a posting link, not a match.` }, 400);
+      const posting = body.posting == null || typeof body.posting === "string" ? postingLink(body.posting) : { problem: "That isn't a posting link." };
+      if ("problem" in posting) return c.json({ problem: posting.problem }, 400);
+      if (body.text != null) {
+        const text = typeof body.text === "string" ? cleanLine(body.text) : "";
+        if (text === "") return c.json({ problem: "Paste the posting's text." }, 400);
+        if (text.length > MAX_PASTED) return c.json({ problem: `The posting's text can be at most ${MAX_PASTED.toLocaleString("en-US")} characters.` }, 400);
+        input = addJobLine(posting.url, text);
+      }
+      after = posting.url;
     } else if ((body.job != null || body.posting != null) && takes !== "posting") {
       return c.json({ problem: `${name} doesn't take a posting.` }, 400);
     }

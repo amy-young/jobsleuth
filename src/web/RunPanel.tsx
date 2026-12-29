@@ -27,6 +27,7 @@ import {
 } from "./runText";
 import { DisallowedSteps } from "./DisallowedSteps";
 import { ChangedProfile, RememberedChanges } from "./RememberedChanges";
+import { AddResult } from "./AddResult";
 import { DraftResult, RunPosting } from "./DraftResult";
 import { SummaryText } from "./SummaryText";
 import { UncheckedPostings } from "./UncheckedPostings";
@@ -280,7 +281,7 @@ function DecisionCard({
 
 // The run panel: what is running (with what it is about, runAbout's, and an Apply run's posting), for how long, what is
 // waiting for the owner, its latest step and Stop; or Claude's question (or one of JobSleuth's decisions) and End run, while the run waits for an answer; then how it ended: what
-// a finished Apply run drafted (DraftResult), what became of a Remember run's suggestions (RememberedChanges) and of a My profile change (ChangedProfile), the quiet block of steps JobSleuth doesn't allow (DisallowedSteps, only once it has
+// a finished Apply run drafted (DraftResult), what an Add a job run came to (AddResult), what became of a Remember run's suggestions (RememberedChanges) and of a My profile change (ChangedProfile), the quiet block of steps JobSleuth doesn't allow (DisallowedSteps, only once it has
 // ended), Claude's closing summary, what became of the snapshot, how many postings a finished Score jobs run's snapshot still needs the
 // hidden-text check on (UncheckedPostings, through uncheckedNews) and Close. Everything Claude wrote, the focus and what the
 // owner types are React text; the summary's Markdown is built into elements (SummaryText), never parsed as HTML.
@@ -329,6 +330,9 @@ export function RunPanelView({
   };
 
   const going = isGoing(run);
+  // The run this panel saw going, so the result of an Add a job run takes focus as it ends, but not on a later visit.
+  const watched = useRef<string | null>(null);
+  if (going) watched.current = run.id;
   const about = runAbout(run, snapshot, hidden);
   return (
     <section className="box runpanel" ref={panelRef} tabIndex={-1} aria-label="Run">
@@ -363,6 +367,7 @@ export function RunPanelView({
       <RunPosting run={run} />
       {going && stopProblem && <p role="alert">{stopProblem}</p>}
       {!going && <DraftResult run={run} />}
+      {!going && <AddResult key={run.id} run={run} snapshot={snapshot} focus={watched.current === run.id} />}
       {run.status === "running" && run.asks.map((ask) => <AskCard key={ask.id} ask={ask} onReply={onReply} onAnswered={answered} />)}
       {run.status === "waiting" && run.question?.decision && (
         <DecisionCard

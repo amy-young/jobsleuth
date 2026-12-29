@@ -1,0 +1,4 @@
+{"type": "system", "subtype": "init", "session_id": "stand-in-session"}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "Checking whether this job is already on your list."}]}}
+{"attempt": {"id": "a1", "tool": "Read", "input": {"file_path": "job_scraper/seen_jobs.json"}}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "That job is already on your list: AI Operations Program Manager at Bluefin Robotics (https://jobs.example.com/bluefin/ai-operations-program-manager), scored 74. Nothing was added.\n\nResult: already on the list (bluefin-robotics__ai-operations-program-manager)", "permission_denials": []}

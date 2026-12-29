@@ -296,11 +296,11 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .runbar .focus{flex:1 1 260px;display:flex;align-items:center;gap:8px;color:var(--ink);font-weight:600}
 .runbar .focus input{flex:1;min-width:0;padding:10px 12px;border-radius:8px;background:var(--panel);border:1px solid var(--muted);font-weight:400}
 .runhead h2 .focus{color:var(--muted);font-weight:400}
-/* The run buttons (RunControls): Find jobs (.primary) and Score jobs (.secondary), then in muted text how many
+/* The run buttons (RunControls): Find jobs (.primary), Add a job and Score jobs (.secondary), then in muted text how many
    wait, when more wait than one run scores, and the reason they are off. Find jobs' focus box (.focusbox) opens under them on the panel: with the owner's job types, the question
    as a borderless fieldset's legend over one radio per choice (.choice, the radio beside its words, the default's
    job types under them in muted text, .names), Something else's text box and its alert; without, the question above
-   a text box (.focus). Then the hint in muted text, then Start; it is never wider than the screen and long names wrap. In the header it lines up with the right
+   a text box (.focus). Add a job's box is the same box, its link's text box (.focus) and its alert. Then the hint in muted text, then Start; it is never wider than the screen and long names wrap. In the header it lines up with the right
    edge of the pill and buttons, or, at 620 px, where their row starts; above a snapshot problem, where they sit in
    #view, with the buttons' left edge. */
 .runbuttons{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;color:var(--muted);font-size:14px}
@@ -318,6 +318,7 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .focusbox .choices>p{margin:0;color:var(--ink);font-size:13px}
 .focusbox .hint p{margin:6px 0 0;color:var(--muted);font-size:13px}
 .focusbox .primary{margin-top:12px}
+.focusbox form>p{margin:8px 0 0;color:var(--ink);font-size:13px}
 .refreshed{margin-top:12px}
 .elapsed{color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
 .primary{padding:9px 15px;background:var(--accent);color:var(--panel);border-radius:8px;font-weight:650;font-size:14px}
@@ -338,6 +339,15 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .draftresult .notice strong{color:var(--ink)}
 .draftlinks,.draftresult .docs{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:14px}
 .draftresult .missing{color:var(--muted);font-size:14px}
+/* An ended Add a job run's result (.addresult): its heading, JobSleuth's words, then Open the job, Score jobs, or the
+   paste box (.pastebox): its label over a full-width textarea, a muted hint, then Add it. */
+.addresult{margin-top:12px}
+.addresult h3{margin:0 0 6px;font-size:16px}
+.addresult p{margin:6px 0}
+.pastebox{margin-top:10px}
+.pastebox label{display:grid;gap:6px;color:var(--ink);font-weight:600}
+.pastebox textarea{width:100%;box-sizing:border-box;font:inherit;font-weight:400;color:var(--ink);background:var(--panel);border:1px solid var(--muted);border-radius:8px;padding:10px 12px;resize:vertical}
+.pastebox .sub{color:var(--muted);font-size:13px}
 .summary{margin-top:12px}
 .runpanel .summary{max-height:40vh;overflow:auto}
 .summary>:first-child{margin-top:0}

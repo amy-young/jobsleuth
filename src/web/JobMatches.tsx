@@ -2,7 +2,7 @@ import { type MutableRefObject, type RefObject, useEffect, useId, useRef, useSta
 import { flushSync } from "react-dom";
 import { HIDE_REASONS, type HiddenJob } from "../shared/hidden";
 import type { PastRun } from "../shared/run";
-import type { LoadedSnapshot } from "../shared/snapshot";
+import type { Id, LoadedSnapshot } from "../shared/snapshot";
 import {
   clearMatchFilters,
   filterAndSortJobs,
@@ -25,7 +25,7 @@ import { type Cards, focusTarget, MatchCards, type Opener } from "./MatchCards";
 import { NoMatchNotice } from "./NoMatchNotice";
 import { PostingCheck } from "./PostingCheck";
 import { fetchPastRun } from "./runClient";
-import { ALL_JOBS, fromRunText, notListedText, RUN_GONE } from "./runText";
+import { ALL_JOBS, fromRunText, JOB_GONE, notListedText, RUN_GONE } from "./runText";
 import { screenHref } from "./screens";
 import { useSnapshotChange } from "./snapshotChange";
 
@@ -181,6 +181,9 @@ export function ShowRow({
 // Under the cards, when any job is hidden, "Hidden jobs (N)" opens the list of them (HiddenJobs).
 // Opened from a Score jobs run (See the N jobs on Activity, `fromRun`), the cards are exactly the jobs it scored that are
 // on Job matches now, and FromRun takes the place of the search, work style, sort and Show row, which keep their values.
+// Opened at one job (Open the job, after Add a job, `openJob`), its details open once, through the cards' opener, and
+// closing them puts focus on its card, or on the fallback when none shows it; a job not among the visible jobs gets a
+// plain line instead.
 export function JobMatches({
   snapshot,
   hidden = [],
@@ -188,7 +191,8 @@ export function JobMatches({
   filters,
   onFiltersChange,
   fromRun = null,
-}: LoadedSnapshot & { filters: MatchFilters; onFiltersChange: (next: MatchFilters) => void; fromRun?: RunLookup | null }) {
+  openJob = null,
+}: LoadedSnapshot & { filters: MatchFilters; onFiltersChange: (next: MatchFilters) => void; fromRun?: RunLookup | null; openJob?: Id | null }) {
   const searchRef = useRef<HTMLInputElement>(null);
   const allRef = useRef<HTMLAnchorElement>(null);
   // Where focus goes when what had it goes: the search box, or over a run's jobs, Show all jobs.
@@ -196,6 +200,15 @@ export function JobMatches({
   const cards: Cards = useRef(new Map());
   const opener: Opener = useRef(null);
   const set = (change: Partial<MatchFilters>) => onFiltersChange({ ...filters, ...change });
+  const opening = openJob === null ? undefined : snapshot.jobs.find(({ id }) => id === openJob);
+  useEffect(() => {
+    if (!opening) return;
+    const from = focusTarget<HTMLElement>(cards.current, opening.id, fallback.current);
+    // After the effects, since opening the dialog renders its content at once (flushSync).
+    if (from) queueMicrotask(() => opener.current?.(opening, from));
+    // Once for each job the route names, once it is there, and not again when the snapshot is fetched again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openJob, opening?.id]);
 
   const shown = fromRun ? runJobs(snapshot, fromRun) : filterAndSortJobs(snapshot, filters);
   const counts = workStyleCounts(snapshot.jobs, filters.query);
@@ -206,6 +219,7 @@ export function JobMatches({
     <>
       <PostingCheck jobs={snapshot.jobs} onOpen={(job, from) => opener.current?.(job, from)} fallbackFocus={fallback} />
       <ClosedCheck jobs={snapshot.jobs} onOpen={(job, from) => opener.current?.(job, from)} />
+      {openJob !== null && !opening && <p className="notice">{JOB_GONE}</p>}
       {fromRun && <FromRun lookup={fromRun} shown={shown.length} allRef={allRef} />}
       {!fromRun && (
         <div className="controls">

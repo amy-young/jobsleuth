@@ -1,0 +1,7 @@
+{"type": "system", "subtype": "init", "session_id": "stand-in-session"}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "Checking whether this job is already on your list."}]}}
+{"attempt": {"id": "a1", "tool": "Read", "input": {"file_path": "job_scraper/seen_jobs.json"}}}
+{"attempt": {"id": "a2", "tool": "Bash", "input": {"command": "python tools/read_posting.py https://careers.example.com/fernhollow/jobs/4821 | python tools/posting_guard.py --html --json", "description": "Read the posting through the posting check"}}}
+{"attempt": {"id": "a3", "tool": "Write", "input": {"file_path": "job_scraper/add-job.json", "content": "{\"company\": \"Fernhollow Trust\", \"title\": \"Data Programme Lead\"}"}}}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "Scoring stopped: the score couldn't be saved."}]}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Added Data Programme Lead at Fernhollow Trust, but scoring it failed. Score jobs will score it.\n\nResult: added, not scored (fernhollow-trust__data-programme-lead)", "permission_denials": []}

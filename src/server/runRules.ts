@@ -74,12 +74,23 @@ export function denyRules(type: RunType, drafting: boolean): { covers: Covers; r
 const RUN_TOOLS = ["Agent", "AskUserQuestion", "Bash", "Edit", "Glob", "Grep", "Read", "Skill", "WebFetch", "WebSearch", "Write"];
 /**
  * A Remember run, and a My profile change run, read named places and propose Edits; their policy (runPolicy.ts) refuses
- * everything else anyway.
+ * everything else anyway. An Add a job run reads its posting only through the posting check (READ_ANY_POSTING or
+ * READ_POSTING, or READ_PASTED for pasted text), so it has no web tools, and no Agent to read one for it.
  */
-const TOOLS: Record<RunType, string[]> = { rank: RUN_TOOLS, scrape: RUN_TOOLS, apply: RUN_TOOLS, remember: ["Read", "Edit"], change: ["Read", "Edit"] };
+const TOOLS: Record<RunType, string[]> = {
+  rank: RUN_TOOLS,
+  scrape: RUN_TOOLS,
+  apply: RUN_TOOLS,
+  remember: ["Read", "Edit"],
+  change: ["Read", "Edit"],
+  add: RUN_TOOLS.filter((tool) => !["Agent", "WebFetch", "WebSearch"].includes(tool)),
+};
 
 /** Where a /rank run keeps its scores while it works. */
 export const RANK_RESULTS = "job_scraper/rank-results.json";
+
+/** Where an /add-job run keeps the job it adds, and then its score, while it works. */
+export const ADD_JOB_FILES = ["job_scraper/add-job.json", "job_scraper/add-job-score.json"];
 
 /**
  * What each run type may do unasked, beside what the project's own settings allow. Find jobs saves in job_scraper/,
@@ -91,6 +102,7 @@ const ALLOW: Record<RunType, string[]> = {
   apply: ["WebFetch", "WebSearch"],
   remember: [],
   change: [],
+  add: changing(...ADD_JOB_FILES),
 };
 
 export function runTools(type: RunType): string {
