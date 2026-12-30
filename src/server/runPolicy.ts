@@ -323,6 +323,22 @@ export const READ_POSTING = `bun run .agents/skills/<portal>/cli/src/cli.ts deta
 const POSTING_READER = "tools/read_posting.py";
 /** How a run reads any other posting page without a question (readsPosting); any other start of the reader is never allowed. */
 export const READ_ANY_POSTING = `python ${POSTING_READER} <url> | python ${POSTING_GUARD} --html --json`;
+/** AI Job Search's browser-header retry, which prints a page's text with `--text`. */
+const PAGE_FETCHER = "tools/fetch_page.py";
+/** How a run fetches a page with the retry without a question (readsPosting); any other start of it is never allowed. */
+export const FETCH_POSTING = `python ${PAGE_FETCHER} <url> --text | python ${POSTING_GUARD} --text --json`;
+/**
+ * AI Job Search's scripts that read a web page, which a run may start only piped straight into the posting guard
+ * (readsPosting), since the folder's settings approve them unasked: each with the words allowed after its one link,
+ * the guard's mode for its output, and the allowed form its refusal names.
+ */
+const GUARDED_READERS = [
+  { script: POSTING_READER, name: "posting reader", after: [], mode: "--html", form: READ_ANY_POSTING },
+  { script: PAGE_FETCHER, name: "page fetcher", after: ["--text"], mode: "--text", form: FETCH_POSTING },
+] as const;
+type GuardedReader = (typeof GUARDED_READERS)[number];
+/** The guarded reader a script is, by its place in the folder (locate's rel), or undefined. */
+const guardedReader = (rel: string | undefined) => GUARDED_READERS.find(({ script }) => caseless(script) === rel);
 /** The quoted delimiter of the one here-document a run may send: pasted posting text, for the posting guard. */
 const PASTED_END = "POSTING";
 /** How a run sends pasted posting text to the posting guard without a question (readsPasted). */
@@ -374,8 +390,8 @@ const MESSAGES: Record<Covers, string> = {
 };
 const RUNS_SAVED =
   "JobSleuth never lets a run use a file it saved as code: a card can't show what is in the file. Use AI Job Search's own scripts, or read the file.";
-const READ_THROUGH_GUARD =
-  `JobSleuth lets a run start AI Job Search's posting reader only as ${READ_ANY_POSTING}, with one http or https link, its output piped straight into the posting check: never on its own, into a file, or with anything before or after it.`;
+const throughGuard = ({ name, form }: GuardedReader) =>
+  `JobSleuth lets a run start AI Job Search's ${name} only as ${form}, with one http or https link, its output piped straight into the posting check: never on its own, into a file, or with anything before or after it.`;
 const UNKNOWN_PROGRAM = `JobSleuth lets a run start only programs that can't run code they are given: ${[...READERS].join(", ")}, and AI Job Search's own scripts. Use Read, Grep or Glob, or those scripts.`;
 /** What an Apply run is told when it tries to write the draft before the owner chose to. */
 const DRAFT_FIRST =
@@ -491,10 +507,10 @@ export function decide(request: ToolRequest, folder: string, run: PolicyRun): De
  * every part of a shell command is judged, and any refusal stands; a never or phase refusal in any part is given
  * over an unlisted program in another. Then what is allowed: a command whose every part is a `cd` or a part judgePart
  * allows (removing a draft's build files), with at least one such part; or a posting read readsPosting names, which
- * is two parts piped, allowed with the link it reads. A command that runs AI Job Search's posting reader and isn't
- * that read is never allowed, since the folder's settings would approve it unasked, reading a posting without the
- * posting check. Everything else is asked. The plain commands that need no question are approved by the folder's own
- * settings before they reach the prompt.
+ * is two parts piped, allowed with the link it reads. A command that runs one of AI Job Search's page readers
+ * (GUARDED_READERS) and isn't that read is never allowed, since the folder's settings would approve it unasked,
+ * reading a page without the posting check. Everything else is asked. The plain commands that need no question are
+ * approved by the folder's own settings before they reach the prompt.
  */
 function decideCommand(command: string, cwd: string, folder: string, run: PolicyRun): Decision {
   if (readsPasted(command, cwd, folder)) return ALLOW;
@@ -502,12 +518,12 @@ function decideCommand(command: string, cwd: string, folder: string, run: Policy
   if (!parts) return refuse("shell", UNREADABLE);
   let at = cwd;
   let unlisted = false;
-  let reader = false;
+  let reader: GuardedReader | undefined;
   let allowed = 0;
   let moves = 0;
   for (const part of parts) {
     const own = ownScript(part.words, at, folder);
-    reader ||= !!own && locate(own.text, at, folder)?.rel === caseless(POSTING_READER);
+    reader ??= own ? guardedReader(locate(own.text, at, folder)?.rel) : undefined;
     const verdict = judgePart(part, at, folder, run);
     if (typeof verdict === "string") {
       at = verdict;
@@ -520,19 +536,20 @@ function decideCommand(command: string, cwd: string, folder: string, run: Policy
   // A posting read says which link it reads, however its parts were judged, so that link is always checked.
   const reads = readsPosting(parts, cwd, folder);
   if (reads) return { verdict: "allow", reads };
-  if (reader) return refuse("shell", READ_THROUGH_GUARD);
+  if (reader) return refuse("shell", throughGuard(reader));
   if (allowed > 0 && allowed + moves === parts.length) return ALLOW;
   return ASK;
 }
 
 /**
- * The link a command reads when it is AI Job Search reading a posting, piped once into the posting guard, in one of
- * two forms, by relative or full path: a portal CLI's `detail` for one web address, `bun run
- * .agents/skills/<portal>/cli/src/cli.ts detail <url> [--format plain] | python tools/posting_guard.py --text
- * [--json]` (READ_POSTING); or the folder's reader of any posting page, `python tools/read_posting.py <url> | python tools/posting_guard.py --html [--json]`
- * (READ_ANY_POSTING). That is "reading and scoring postings" in PRD-release-2.md's table, which needs no question
- * (#97, #251); the folder's settings could approve a pipe only by matching its text. Exactly this shape: nothing in
- * front, no redirects (not even `2>&1`), no wildcards, no other options. Only asked after judgePart found nothing to
+ * The link a command reads when it is AI Job Search reading a posting, piped once into the posting guard, by relative
+ * or full path: a portal CLI's `detail` for one web address, `bun run .agents/skills/<portal>/cli/src/cli.ts detail
+ * <url> [--format plain] | python tools/posting_guard.py --text [--json]` (READ_POSTING); or one of the folder's page
+ * readers (GUARDED_READERS) by a bare python, its one link and the words its row allows, into the guard in its row's
+ * mode: `python tools/read_posting.py <url> | python tools/posting_guard.py --html [--json]` (READ_ANY_POSTING) or
+ * `python tools/fetch_page.py <url> --text | python tools/posting_guard.py --text [--json]` (FETCH_POSTING). That is
+ * "reading and scoring postings" in PRD-release-2.md's table, which needs no question (#97, #251, #257); the
+ * folder's settings could approve a pipe only by matching its text. Exactly this shape: nothing in front, no redirects (not even `2>&1`), no wildcards, no other options. Only asked after judgePart found nothing to
  * refuse in either part. Null for any other command.
  */
 function readsPosting(parts: SimpleCommand[], cwd: string, folder: string): string | null {
@@ -545,9 +562,11 @@ function readsPosting(parts: SimpleCommand[], cwd: string, folder: string): stri
     if (![[], ["--format", "plain"], ["--format=plain"]].some((allowed) => JSON.stringify(allowed) === JSON.stringify(format))) return null;
     return guards(guarding, "--text", cwd, folder) ? url! : null;
   }
-  if (read?.at !== caseless(POSTING_READER) || !barePython(fetching)) return null;
-  const [link] = read.after;
-  return read.after.length === 1 && WEB_LINK.test(link!) && guards(guarding, "--html", cwd, folder) ? link! : null;
+  const reader = guardedReader(read?.at);
+  if (!reader || !barePython(fetching)) return null;
+  const [link, ...after] = read!.after;
+  const exact = JSON.stringify(after) === JSON.stringify(reader.after);
+  return exact && WEB_LINK.test(link ?? "") && guards(guarding, reader.mode, cwd, folder) ? link! : null;
 }
 
 /**

@@ -123,17 +123,21 @@ test("a posting read or WebFetch of a page on this computer or the home network 
       bash("named", `python tools/read_posting.py https://careers.fernhollow.example/jobs/4821 | ${guard}`),
       bash("portal", `bun run .agents/skills/freehire-search/cli/src/cli.ts detail 'http://[::1]/a' --format plain | python tools/posting_guard.py --text --json`),
       bash("public", `python tools/read_posting.py https://jobs.example.com/a | ${guard}`),
+      bash("page-loopback", "python tools/fetch_page.py http://127.0.0.1:8080/ --text | python tools/posting_guard.py --text --json"),
+      bash("page-public", "python tools/fetch_page.py https://jobs.example.com/a --text | python tools/posting_guard.py --text --json"),
       { id: "fetch-local", tool: "WebFetch", input: { url: "http://127.0.0.1:8080/", prompt: "Summarise the posting" } },
       { id: "fetch-public", tool: "WebFetch", input: { url: "https://jobs.example.com/a", prompt: "Summarise the posting" } },
     ]);
     const run = await ended(runs);
     expect(run.asks).toEqual([]);
-    expect(run.refused.map(({ reason }) => reason)).toEqual(["never", "never", "never", "never"]);
+    expect(run.refused.map(({ reason }) => reason)).toEqual(["never", "never", "never", "never", "never"]);
     expect(outcomes()).toEqual({
       loopback: "refused by hook",
       named: "refused by hook",
       portal: "refused by hook",
       public: "allowed by prompt",
+      "page-loopback": "refused by hook",
+      "page-public": "allowed by prompt",
       "fetch-local": "refused by hook",
       "fetch-public": "allowed by settings", // the folder's settings allow WebFetch, once the hook lets it by
     });
