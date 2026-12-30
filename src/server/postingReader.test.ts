@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Job } from "../shared/snapshot";
 import { fixture } from "../web/testHelpers";
+import { LOCAL_LINK, setLookup } from "./localLink";
 import { closedOutcome, postingStatus, readerArgs, readPosting } from "./postingReader";
 import { decide } from "./runPolicy";
 import { JOB_SEARCH, setEnv } from "./runTestHelpers";
@@ -14,7 +15,8 @@ const at = (path: string, more: Partial<Job> = {}): Job => ({ ...job, url: `http
 test("the reader is started in exactly the form JobSleuth's policy lets a run start unasked, from a list of arguments", () => {
   const args = readerArgs(JOB_SEARCH, job);
   if (!("argv" in args)) throw new Error(args.reason);
-  expect(decide({ tool: "Bash", input: { command: args.command }, cwd: JOB_SEARCH, id: "t1" }, JOB_SEARCH, { type: "rank", drafting: null, suggestions: [] })).toEqual({ verdict: "allow" });
+  expect(decide({ tool: "Bash", input: { command: args.command }, cwd: JOB_SEARCH, id: "t1" }, JOB_SEARCH, { type: "rank", drafting: null, suggestions: [] })).toEqual({ verdict: "allow", reads: job.url! });
+  expect(args.url).toBe(job.url!);
   expect(args.argv).toContain(".agents/skills/demo/cli/src/cli.ts");
   expect(args.argv).toContain(job.url!);
   expect(args.argv.some((word) => /[|;&]/.test(word))).toBe(false);
@@ -64,6 +66,22 @@ test("nothing is started for a job with no portal, a portal that isn't one folde
     expect(readerArgs(JOB_SEARCH, job)).toEqual({ reason: "Python wasn't found (no-such-python-here)." });
   } finally {
     restore();
+  }
+});
+
+test("a posting on this computer or the home network, by its link or the address its name resolves to, is never read", async () => {
+  // Read, each of these would be open: the stand-in reader goes by the path alone.
+  const local = ["http://localhost:1/demo/open/a", "http://127.0.0.1/demo/open/a", "http://[::1]/demo/open/a", "http://192.168.1.20/demo/open/a"];
+  for (const url of local) expect(await readPosting(JOB_SEARCH, at("", { url }))).toEqual({ kind: "failed", code: "LOCAL", message: LOCAL_LINK });
+  const previous = setLookup(async () => ["10.0.0.7"]);
+  try {
+    const read = await readPosting(JOB_SEARCH, at("/open/a"));
+    expect(read).toEqual({ kind: "failed", code: "LOCAL", message: LOCAL_LINK });
+    expect(closedOutcome(read)).toBe("unchecked");
+    setLookup(async () => ["203.0.113.10"]);
+    expect(closedOutcome(await readPosting(JOB_SEARCH, at("/open/a")))).toBe("open");
+  } finally {
+    setLookup(previous);
   }
 });
 

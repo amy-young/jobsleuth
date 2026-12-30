@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Database } from "bun:sqlite";
 import { createServer } from "vite";
 import { createApp } from "./app";
+import { LOCAL_LINK } from "./localLink";
 import { hideJob, noteWhy, openDb, saveRun } from "./db";
 import type { Run } from "../shared/run";
 import { fetchHistory } from "../web/runClient";
@@ -326,7 +327,7 @@ test("Review fit and draft never takes a pasted posting link, which becomes a ma
   expect(existsSync(recordFile())).toBe(false);
 });
 
-test("Add a job starts only with a posting link postingLink takes, which reaches Claude as one word after /add-job, and pasted text only after it, folded to one line", async () => {
+test("Add a job starts only with a posting link postingLink takes, never one to this computer or the home network, which reaches Claude as one word after /add-job, and pasted text only after it, folded to one line", async () => {
   const link = "https://careers.example.com/fernhollow/jobs/4821";
   const refusals: [unknown, string][] = [
     [{ type: "add" }, "Paste the link to the job posting."],
@@ -336,6 +337,8 @@ test("Add a job starts only with a posting link postingLink takes, which reaches
     [{ type: "add", posting: link, text: " \n " }, "Paste the posting's text."],
     [{ type: "add", posting: link, text: 7 }, "Paste the posting's text."],
     [{ type: "add", posting: link, text: "x".repeat(20_001) }, "The posting's text can be at most 20,000 characters."],
+    [{ type: "add", posting: "http://192.168.1.10/job" }, LOCAL_LINK],
+    [{ type: "add", posting: "http://localhost:5173/", text: "Data analyst at Example Co." }, LOCAL_LINK],
     [{ type: "add", posting: link, job: "j434bc92c9f58" }, "Add a job takes a posting link, not a match."],
     [{ type: "add", posting: link, focus: "x" }, "Add a job doesn't take a focus."],
     [{ type: "add", posting: link, section: "location", request: "x" }, "Add a job doesn't take a request."],
