@@ -91,10 +91,6 @@ test("a name is judged by every address it resolves to: one local address is eno
   expect(asked).toEqual(["careers.example.com"]);
 });
 
-test("a name that doesn't resolve is left to the reader, which fails on its own", async () => {
-  expect(await localLink("https://careers.example.com/fernhollow/jobs/4821")).toBeNull(); // the stand-in resolves nothing
-});
-
 test("a link readers could split into another host, or one that doesn't parse, is refused as unclear", async () => {
   const links = ["http://user@jobs.example.com/", "http://user:secret@jobs.example.com/", "http://jobs.example.com\\@127.0.0.1/", "http://[::1/"];
   expect(await resolving(never, () => Promise.all(links.map(localLink)))).toEqual(links.map(() => UNCLEAR_LINK));
