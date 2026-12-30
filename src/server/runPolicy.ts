@@ -217,6 +217,7 @@ export const APPROVED_CHANGES: Record<RunType, string[]> = {
   apply: PROFILE_FILES,
   remember: filesOf(REMEMBER_PLACES),
   change: filesOf(Object.values(PROFILE_SECTION_PLACES).flat()),
+  add: [],
 };
 /** AI Job Search's instructions, agents, tools and settings. */
 export const FRAMEWORK_FOLDERS = [".claude", ".agents", ".github", ".git", "tools", "templates", "tests", "node_modules"];

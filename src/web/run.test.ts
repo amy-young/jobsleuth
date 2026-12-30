@@ -82,9 +82,9 @@ const research = screen("research");
 const runControls = (html: string) => html.match(/<div class="runbuttons">(.*?)<\/div>/)![1]!;
 // The demo has one job found but not yet scored and one posting to try again.
 const buttons =
-  '<button type="button" class="primary" aria-expanded="false">Find jobs</button><button type="button" class="secondary">Score 2 jobs</button>';
+  '<button type="button" class="primary" aria-expanded="false">Find jobs</button>' + '<button type="button" class="secondary" aria-expanded="false">Add a job</button>' + '<button type="button" class="secondary">Score 2 jobs</button>';
 
-test("every screen's header has Find jobs, its focus box closed, and Score jobs, on when a run can start, and off with one reason for both when it can't", () => {
+test("every screen's header has Find jobs, its focus box closed, Add a job and Score jobs, on when a run can start, and off with one reason for all of them when it can't", () => {
   for (const { key } of SCREENS) expect({ key, controls: runControls(inPage({ unavailable: null, run: null }, screen(key))) }).toEqual({ key, controls: buttons });
 
   const unset = "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.";
@@ -96,8 +96,8 @@ test("every screen's header has Find jobs, its focus box closed, and Score jobs,
   ] as const) {
     const html = runControls(inPage(answer, research));
     const ids = [...html.matchAll(/<button type="button" class="(?:primary|secondary)" disabled="" aria-describedby="([^"]+)"/g)].map((m) => m[1]);
-    expect(ids).toHaveLength(2);
-    expect(ids[0]).toBe(ids[1]!);
+    expect(ids).toHaveLength(3);
+    expect(new Set(ids).size).toBe(1);
     expect(html.match(/<span id=/g)).toHaveLength(1);
     expect(html).toEndWith(`<span id="${ids[0]}">${reason}</span>`);
   }
@@ -790,7 +790,7 @@ test("when the snapshot can't be used, the run controls are still there, so a ru
   const problem = createElement(SnapshotScreen, { problem: "Snapshot file not found.", path: "/nowhere/reports/jobsleuth-snapshot.json" });
   const html = inPage({ unavailable: null, run: null }, problem);
   // With no usable snapshot, nothing says how many jobs wait.
-  expect(runControls(html)).toBe('<button type="button" class="primary" aria-expanded="false">Find jobs</button><button type="button" class="secondary">Score jobs</button>');
+  expect(runControls(html)).toBe('<button type="button" class="primary" aria-expanded="false">Find jobs</button>' + '<button type="button" class="secondary" aria-expanded="false">Add a job</button>' + '<button type="button" class="secondary">Score jobs</button>');
   expect(html).toContain("Snapshot file not found.");
   expect(runControls(inPage({ unavailable: null, run: run() }, problem))).toContain(">Score jobs is running.</span>");
 });

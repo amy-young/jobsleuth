@@ -34,6 +34,7 @@ import { uncheckedScored, waitsForOwner } from "../shared/attention";
 import type { HiddenJob } from "../shared/hidden";
 import { postingLink, safeLink } from "../shared/safeLink";
 import { type Application, type Job, type Snapshot, uncheckedJobs, waitingToScore } from "../shared/snapshot";
+import { addChip } from "./addJobText";
 import { draftToReview } from "./applicationText";
 import { hiddenName } from "./hiddenText";
 import { uncheckedHeading } from "./uncheckedText";
@@ -54,8 +55,8 @@ const STATUS_TEXT: Record<Run["status"], string> = {
 
 export const runName = (run: Pick<Run, "type">) => RUN_TYPES[run.type].name;
 /**
- * What follows a run's name in its heading. For Review fit and draft, "· <title> at <company>" from the snapshot job
- * whose posting is the run's, else from the application whose source is, else "· <site>" (the posting's host without
+ * What follows a run's name in its heading. For Review fit and draft and Add a job, "· <title> at <company>" from the
+ * snapshot job whose posting is the run's, else from the application whose source is, else "· <site>" (the posting's host without
  * "www."), so a pasted link shows its site until the export brings the job in. For Remember, "· <company> — <title>" of
  * the job it is about, hidden or put back, by its id (none once the snapshot no longer has it). For Find jobs' focus
  * ALL_JOB_TYPES, "· " and ALL_TYPES_TITLE unquoted, as the other runs' titles read, however the run was started; for any other focus, the focus in quotes; null
@@ -70,7 +71,7 @@ export function runAbout(run: Pick<Run, "type" | "focus">, snapshot: Snapshot | 
     const job = snapshot?.jobs.find(({ id }) => id === focus) ?? hidden.find(({ job }) => job.id === focus)?.job;
     return job ? `· ${hiddenName(job)}` : null;
   }
-  if (run.type !== "apply") return focus === ALL_JOB_TYPES ? `· ${ALL_TYPES_TITLE}` : `“${focus}”`;
+  if (run.type !== "apply" && run.type !== "add") return focus === ALL_JOB_TYPES ? `· ${ALL_TYPES_TITLE}` : `“${focus}”`;
   const isRun = (url: string | null) => {
     const link = postingLink(url);
     return "url" in link && link.url === focus;
@@ -535,7 +536,8 @@ function counted(run: PastRun | Run, jobs: readonly Job[]) {
  * How an Activity row says a run went: its chip, the chip's tone, and a few words after it, or null. A run going on now
  * is "Waiting for you" while it waits for the owner (a question, or a request on a card, as announcement counts it),
  * else its status. A finished Review fit and draft run that drafted is "Draft ready" and not submitted, amber when a PDF
- * wasn't found; a finished Remember run whose suggestions are known counts those saved (rememberedText). A finished
+ * wasn't found; a finished Remember run whose suggestions are known counts those saved (rememberedText); a finished
+ * Add a job run says what its Result line said (addChip). A finished
  * Score jobs run whose count is known says how many it scored ("10 scored", with how many more the owner's rules ruled
  * out), or, while some of them still need the hidden-text check, "10 checks missed" in amber; "No new jobs" when it
  * scored none, saying when nothing was waiting. A finished Find jobs run says how many it found to score ("28 to
@@ -554,6 +556,8 @@ export function runOutcome(run: PastRun | Run, jobs: readonly Job[] = []): { chi
     return { chip: total > 0 ? `Saved ${saved} of ${total}` : "Nothing saved", tone: saved > 0 ? "good" : "plain", words: null };
   }
   if (run.type === "change" && run.change !== null) return { ...CHANGE_CHIPS[run.change.outcome], words: null };
+  const added = run.type === "add" ? addChip(run) : null;
+  if (added) return { ...added, words: null };
   const count = counted(run, jobs);
   if (count?.kind === "found") {
     return count.count > 0 ? { chip: `${count.count} new ${count.count === 1 ? "job" : "jobs"}`, tone: "good", words: null } : { chip: NO_NEW_JOBS, tone: "plain", words: null };
@@ -612,6 +616,9 @@ export function fromRunText(run: Pick<PastRun, "type" | "startedAt">, n: number)
 
 /** What Job matches says when the run a link names isn't in the history. */
 export const RUN_GONE = "That run isn't in Activity any more.";
+
+/** What Job matches says when the job a link opens isn't among its jobs. */
+export const JOB_GONE = "That job isn't among your job matches now.";
 
 /** What goes back from a run's jobs to all of them. */
 export const ALL_JOBS = "Show all jobs";

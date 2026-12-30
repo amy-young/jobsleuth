@@ -5,7 +5,8 @@ import type { Id } from "./snapshot";
 
 /**
  * The one list of run types, with what each takes after its command: a focus the owner types, a posting address, a
- * hidden job (Remember, which has no command: JobSleuth starts it with its own words and data), or nothing; and
+ * posting link the owner pasted, with the posting's text after a read of it failed (Add a job: `link`), a hidden job
+ * (Remember, which has no command: JobSleuth starts it with its own words and data), or nothing; and
  * whether AI Job Search's exporter refreshes the snapshot once the run has finished; and what JobSleuth counts of what
  * the run changed, by comparing the snapshot before it with the one its export made (RunChanges' kind): the jobs it
  * scored, the jobs it found to score, or nothing. A My profile change run (`change`) takes a section and the owner's
@@ -18,6 +19,7 @@ export const RUN_TYPES = {
   apply: { name: "Review fit and draft", takes: "posting", exports: true, tally: null },
   remember: { name: "Remember", takes: "hidden", exports: false, tally: null },
   change: { name: "Change my profile", takes: "request", exports: false, tally: null },
+  add: { name: "Add a job", takes: "link", exports: true, tally: "scored" },
 } as const;
 export type RunType = keyof typeof RUN_TYPES;
 
@@ -27,6 +29,9 @@ export function isRunType(value: unknown): value is RunType {
 
 /** The longest focus, in characters, once cleaned. */
 export const MAX_FOCUS = 80;
+
+/** The longest posting text the owner may paste into Add a job, in characters, once cleaned (cleanLine). */
+export const MAX_PASTED = 20_000;
 
 /** The focus that makes /job-scraper search every one of the owner's job types. */
 export const ALL_JOB_TYPES = "broad";
@@ -98,9 +103,9 @@ export interface Run {
   id: string;
   type: RunType;
   /**
-   * What follows the command: what the owner asked the run to look for, cleaned, or for Apply the posting address
-   * (postingLink's); for Remember, the hidden job's id; for a My profile change run, its section (PROFILE_SECTIONS); null
-   * for none.
+   * What follows the command: what the owner asked the run to look for, cleaned, or for Apply and Add a job the
+   * posting address (postingLink's; never Add a job's pasted text, which is never kept); for Remember, the hidden
+   * job's id; for a My profile change run, its section (PROFILE_SECTIONS); null for none.
    */
   focus: string | null;
   /**

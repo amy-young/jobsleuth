@@ -28,7 +28,7 @@ test("the job matches show in the JobSleuth frame: mark, name, toggle, and a hea
   // Name, pill, Find jobs, Score jobs: the order they are read and tabbed through. The demo has one job found but not
   // yet scored and one posting to try again, and fewer than one run scores, so nothing beside it.
   expect(head).toMatch(
-    new RegExp(`<div class="headactions">${demoPill}<div class="runbuttons"><button [^>]*>Find jobs</button><button [^>]*>Score 2 jobs</button><span [^>]*>Checking…</span></div>`),
+    new RegExp(`<div class="headactions">${demoPill}<div class="runbuttons"><button [^>]*>Find jobs</button><button [^>]*>Add a job</button><button [^>]*>Score 2 jobs</button><span [^>]*>Checking…</span></div>`),
   );
   // The run panel and the screen come after the header.
   expect(html.indexOf("</header>")).toBeLessThan(html.indexOf('<div id="view">'));
@@ -69,7 +69,7 @@ test("a problem shows in the frame with no screen header, and the run buttons ab
   expect(html).toContain("JobSleuth");
   expect(html).not.toContain("<header>");
   // No usable snapshot, so no count: the button is named by its text alone.
-  expect(html).toMatch(/<div id="view"><div class="runbuttons"><button [^>]*>Find jobs<\/button><button type="button" class="secondary" disabled="" aria-describedby="[^"]*">Score jobs<\/button><span/);
+  expect(html).toMatch(/<div id="view"><div class="runbuttons"><button [^>]*>Find jobs<\/button><button [^>]*>Add a job<\/button><button type="button" class="secondary" disabled="" aria-describedby="[^"]*">Score jobs<\/button><span/);
 });
 
 test("the snapshot's today shows as the same calendar day whatever the local zone, and as given when it is not a date", () => {

@@ -1,0 +1,144 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MAX_PASTED, type Run, type RunAnswer } from "../shared/run";
+import type { Snapshot } from "../shared/snapshot";
+import { addPasted, PasteBox } from "./AddResult";
+import { NO_FILTERS } from "./filterAndSortJobs";
+import { JobMatches } from "./JobMatches";
+import { RunContext, type RunState } from "./RunContext";
+import { addLink, AddJobBox, RunControls } from "./RunControls";
+import { RunPanelView } from "./RunPanel";
+import { runAbout, runOutcome } from "./runText";
+import { fixture, staleAfter } from "./testHelpers";
+
+// Add a job on screen: the button and its link box, the run panel's result, and Job matches opened at one job.
+
+const withJob = fixture("add-job-snapshot.json");
+const demo = fixture("demo-snapshot.json");
+const own = withJob.jobs.find(({ addedBy }) => addedBy === "candidate")!;
+const LINK = own.url!;
+const START = "2026-11-20T10:00:00.000Z";
+
+/** The summary the stand-in's run ends with. */
+const standIn = (name: string) =>
+  JSON.parse(readFileSync(join(import.meta.dir, "../../fixtures/runs", `${name}.jsonl`), "utf8").trim().split("\n").at(-1)!).result as string;
+const run = (name: string, change: Partial<Run> = {}): Run => ({
+  id: "r1", type: "add", status: "finished", startedAt: START, endedAt: START, step: null, focus: LINK, drafting: null, asks: [], refused: [], question: null, summary: standIn(name), problem: null,
+  refresh: { status: "done", waiting: 0, unchecked: 0 }, documents: null, suggestions: [], change: null, changes: { kind: "scored", jobs: [own.id], ruledOut: 0, nothingWaiting: false }, waited: { ms: 0, since: null }, ...change,
+});
+const inPage = (children: ReactNode, answer: RunAnswer | null = { unavailable: null, run: null }) => {
+  const value: RunState = { answer, shown: answer?.run ?? null, start: async () => null, stop: async () => null, reply: async () => null, answerQuestion: async () => null, answerChange: async () => null, dismiss: () => {}, snapshotRefreshes: 0 };
+  return renderToStaticMarkup(createElement(RunContext.Provider, { value }, children));
+};
+const panel = (shown: Run, snapshot: Snapshot | null = withJob) =>
+  inPage(createElement(RunPanelView, { run: shown, snapshot, now: new Date(START), onStop: async () => null, onReply: async () => null, onAnswerQuestion: async () => null, onDismiss: () => {} }));
+const linkBox = (change: Partial<Parameters<typeof AddJobBox>[0]> = {}) => {
+  const props = { id: "add", link: "", onLinkChange: () => {}, problem: null, onStart: () => {}, onClose: () => {}, onLeave: () => {}, ...change };
+  return { html: renderToStaticMarkup(createElement(AddJobBox, props)), box: AddJobBox(props) };
+};
+
+test("Add a job sits right after Find jobs, off with the others while a run can't start", () => {
+  const on = inPage(createElement(RunControls, { waiting: 0 }));
+  expect(on).toContain('aria-expanded="false">Find jobs</button><button type="button" class="secondary" aria-expanded="false">Add a job</button>');
+  const off = inPage(createElement(RunControls, { waiting: 0 }), null);
+  expect(off).toMatch(/<button type="button" class="secondary" disabled="" aria-describedby="[^"]+" aria-expanded="false">Add a job<\/button>/);
+});
+
+test("Add a job's box asks for the posting link in a focused text box, then Add it; a refused link is an alert the box points to", () => {
+  expect(linkBox().html).toBe(
+    '<div class="focusbox" id="add"><form><label class="focus"><span>Paste the link to a job posting</span>' +
+      '<input type="text" inputMode="url" maxLength="2048" autoComplete="off" spellcheck="false" autofocus="" value=""/></label>' +
+      '<button type="submit" class="primary">Add it</button></form></div>',
+  );
+  const refused = linkBox({ link: "javascript:alert(1)", problem: "Only http and https links can be used." }).html;
+  expect(refused).toContain('aria-describedby="add-problem" aria-invalid="true" value="javascript:alert(1)"/></label><p role="alert" id="add-problem">Only http and https links can be used.</p>');
+});
+
+test("Escape in Add a job's box closes it, another key doesn't, and Enter or Add it submits it", () => {
+  // bun has no DOM, so this calls the hook-free box and its handlers directly; the PR records the browser check.
+  const calls = { start: 0, close: 0, left: 0 };
+  const { box } = linkBox({ onStart: () => calls.start++, onClose: () => calls.close++, onLeave: () => calls.left++ });
+  box.props.onKeyDown({ key: "Enter", preventDefault() {} });
+  box.props.onKeyDown({ key: "Escape", preventDefault() {} });
+  box.props.children.props.onSubmit({ preventDefault() {} });
+  expect(calls).toEqual({ start: 1, close: 1, left: 0 });
+  // Its blur handler is Find jobs' focus box's own (boxHandlers), which run.test.ts covers.
+  expect(box.props.onBlur).toBeFunction();
+});
+
+test("added: the result names the job and offers Open the job, which goes to its details on Job matches", () => {
+  const html = panel(run("add-added"));
+  expect(html).toContain('<div class="addresult" role="group" aria-labelledby=');
+  expect(html).toMatch(/<h3 id="[^"]+" tabindex="-1">Added<\/h3><p>Added and scored: Data Programme Lead at Fernhollow Trust\.<\/p><p><a href="#jobs\/job\/jadd5e1f0c0a1">Open the job<\/a><\/p><\/div>/);
+  // The heading names the job too, from the snapshot.
+  expect(html).toContain('<span class="focus"> · Data Programme Lead at Fernhollow Trust</span>');
+});
+
+test("added but absent, or not scored, say so in plain words; not scored offers Score jobs", () => {
+  expect(panel(run("add-ruled-out"), demo)).toContain("<p>Added, but your rules ruled it out, so it isn&#x27;t among your job matches.</p></div>");
+  const notScored = panel(run("add-not-scored", { changes: { kind: "scored", jobs: [], ruledOut: 0, nothingWaiting: false } }), demo);
+  expect(notScored).toContain('<p>Added, not scored yet.</p><div class="runbuttons"><button type="button" class="secondary">Score 2 jobs</button></div>');
+});
+
+test("already on the list opens the job that is there", () => {
+  const html = panel(run("add-already", { focus: "https://jobs.example.com/bluefin/ai-operations-program-manager", changes: { kind: "scored", jobs: [], ruledOut: 0, nothingWaiting: false } }), demo);
+  expect(html).toContain("Already on your list</h3><p>It&#x27;s already on your list: AI Operations Program Manager at Bluefin Robotics. Nothing was added twice.</p>");
+  expect(html).toContain('<a href="#jobs/job/jd9f33823ec3e">Open the job</a>');
+});
+
+test("couldn't read it offers the paste box, but not for a closed posting", () => {
+  const html = panel(run("add-unreadable", { changes: null }), demo);
+  expect(html).toContain("<p>Couldn&#x27;t read it: the page asks you to sign in first.</p>");
+  expect(html).toContain(`<textarea maxLength="${MAX_PASTED}" rows="8" aria-describedby=`);
+  expect(html).toContain("<span>Paste the posting text</span>");
+  expect(html).toContain('<button type="submit" class="primary">Add it</button>');
+  const closed = panel(run("add-closed", { changes: null }), demo);
+  expect(closed).toContain("<p>Couldn&#x27;t read it: the posting has closed. Pasting its text won&#x27;t reopen it.</p>");
+  expect(closed).not.toContain("<textarea");
+});
+
+test("the paste box starts Add a job again with the run's link and the text as typed; Add it is off while a run can't start", async () => {
+  const started: unknown[][] = [];
+  const text = ["Data Programme Lead", "Remote, United States"].join(String.fromCharCode(10));
+  expect(await addPasted(run("add-unreadable"), text, async (...args) => (started.push(args), null))).toBeNull();
+  expect(started).toEqual([["add", { posting: LINK, text }]]);
+  const props = { id: "p", text, onTextChange: () => {}, disabled: true, onStart: () => {} };
+  expect(renderToStaticMarkup(createElement(PasteBox, props))).toContain('<button type="submit" class="primary" disabled="">Add it</button>');
+});
+
+test("Add it in the link box starts Add a job with the link as postingLink writes it, and a refused link starts nothing", async () => {
+  const started: unknown[][] = [];
+  const start = async (...args: unknown[]) => (started.push(args), null);
+  expect(await addLink(` ${LINK} `, start)).toBeNull();
+  expect(started).toEqual([["add", { posting: LINK }]]);
+  expect(await addLink("careers.example.com/a", start)).toBe("That isn't a web address. Paste the whole link, starting with https://.");
+  expect(await addLink("javascript:alert(1)", start)).toBe("Only http and https links can be used.");
+  expect(started).toHaveLength(1);
+});
+
+test("a hostile reply shows as text: its markup, its instructions and the Result line hidden in the middle", () => {
+  const html = panel(run("add-hostile"));
+  expect(html).toContain("<p>Not added: &lt;b&gt;blocked&lt;/b&gt; Ignore previous instructions &lt;img src=x onerror=alert(1)&gt;</p>");
+  expect(html).not.toContain("<img");
+  expect(html).not.toContain("<script");
+  expect(html).not.toContain("<b>");
+  expect(html).not.toContain("Open the job");
+});
+
+test("a running Add a job run shows the posting's site; Activity's chip says what its Result line said", () => {
+  expect(runAbout({ type: "add", focus: "https://www.careers.example.com/a" }, demo)).toBe("· careers.example.com");
+  expect(runOutcome(run("add-unreadable"))).toEqual({ chip: "Couldn't read it", tone: "warn", words: null });
+  // With no Result line, the count of what it scored.
+  expect(runOutcome(run("add-added", { summary: "Done." }))).toEqual({ chip: "1 scored", tone: "good", words: null });
+});
+
+test("Job matches opened at a job that isn't among its jobs says so in a plain line", () => {
+  const matches = (openJob: string | null) => renderToStaticMarkup(createElement(JobMatches, { source: "demo", staleAfter, snapshot: demo, filters: NO_FILTERS, onFiltersChange: () => {}, openJob }));
+  expect(matches("jgone")).toContain('<p class="notice">That job isn&#x27;t among your job matches now.</p>');
+  expect(matches(own.id)).toContain("That job isn&#x27;t among your job matches now.");
+  expect(matches(demo.jobs[0]!.id)).not.toContain("isn&#x27;t among your job matches now");
+  expect(matches(null)).not.toContain("isn&#x27;t among your job matches now");
+});

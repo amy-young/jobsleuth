@@ -12,7 +12,7 @@ export const waitsForOwner = (run: Pick<AttentionRun, "status" | "asks">) =>
   run.status === "waiting" || (run.status === "running" && (run.asks?.length ?? 0) > 0);
 
 /**
- * How many of the jobs a finished Score jobs run scored still need the hidden-text check now: those among `jobs`, the
+ * How many of the jobs a finished Score jobs or Add a job run scored still need the hidden-text check now: those among `jobs`, the
  * snapshot's visible jobs, that uncheckedJobs gives, so a check done since, or a job hidden or gone since, takes them
  * off. 0 for every other run, and when what it scored isn't known.
  */
@@ -45,7 +45,7 @@ export function lastFinishedOf(runs: readonly Pick<AttentionRun, "type" | "statu
  * Whether a run needs the owner's attention, from current data, so it stops needing it by itself once the thing is done:
  * - it waits for the owner's answer (waitsForOwner), until they answer or end it;
  * - it failed or was interrupted, until a run of the same type that started later has finished;
- * - it is a finished Score jobs run some of whose jobs still need the hidden-text check (uncheckedScored), until they
+ * - it is a finished Score jobs or Add a job run some of whose jobs still need the hidden-text check (uncheckedScored), until they
  *   are checked, hidden or gone.
  * Nothing else does: not a stopped run, and not a finished draft, which has its own place on Applications.
  */

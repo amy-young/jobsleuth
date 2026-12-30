@@ -51,7 +51,8 @@ export function afterFetch(state: State, fetched: Fetched): State {
  * buttons. Each screen's filters are also kept in sessionStorage, so they survive a reload of this tab; a stored value
  * that is not valid falls back to the default, field by field.
  * `application` is the one Applications opens at, when the route names one (Review draft); `run` is the Score jobs run
- * whose jobs Job matches shows, when the route names one (See the N jobs).
+ * whose jobs Job matches shows, when the route names one (See the N jobs); `job` the one whose details Job matches
+ * opens, when the route names one (Open the job, after Add a job).
  * `now` is the time the snapshot's age is judged at; tests pass a fixed one.
  */
 export function SnapshotScreen({
@@ -59,9 +60,10 @@ export function SnapshotScreen({
   screen = "jobs",
   application = null,
   run = null,
+  job = null,
   refreshProblem = null,
   ...answer
-}: SnapshotAnswer & { now?: Date; screen?: ScreenKey; application?: Id | null; run?: string | null; refreshProblem?: string | null }) {
+}: SnapshotAnswer & { now?: Date; screen?: ScreenKey; application?: Id | null; run?: string | null; job?: Id | null; refreshProblem?: string | null }) {
   const [matchFilters, setMatchFilters] = useSessionState(FILTER_KEYS.jobs, matchFiltersFrom);
   const fromRun = useScoredRun(screen === "jobs" ? run : null);
   const [appFilters, setAppFilters] = useSessionState(FILTER_KEYS.applications, appFiltersFrom);
@@ -82,7 +84,7 @@ export function SnapshotScreen({
       body = <Overview snapshot={answer.snapshot} postingChecks={answer.postingChecks} />;
       break;
     case "jobs":
-      body = <JobMatches {...answer} filters={matchFilters} onFiltersChange={setMatchFilters} fromRun={fromRun} />;
+      body = <JobMatches {...answer} filters={matchFilters} onFiltersChange={setMatchFilters} fromRun={fromRun} openJob={job} />;
       break;
     case "applications":
       body = <Applications snapshot={answer.snapshot} filters={appFilters} onFiltersChange={setAppFilters} target={application} />;

@@ -412,3 +412,17 @@ test("with no snapshot before the run, or none usable after it, a run saves no c
   expect(await ended(runs)).toMatchObject({ status: "stopped", changes: null });
   expect(recentRuns(db).map(({ changes }) => changes)).toEqual([null, null, null, null]);
 }, 40_000);
+
+test("an Add a job run reads the posting through the posting check, refreshes the snapshot and saves the job it added, by JobSleuth's own count", async () => {
+  const folder = ownFolder();
+  mkdirSync(join(folder, "reports"), { recursive: true });
+  cpSync(join(REPO, "fixtures/demo-snapshot.json"), join(folder, EXPORTED_SNAPSHOT));
+  set({ STAND_IN_SNAPSHOT: join(REPO, "fixtures/add-job-snapshot.json") });
+  const link = "https://careers.example.com/fernhollow/jobs/4821";
+  const run = await play("add-added", "add", link);
+  expect(run).toMatchObject({ status: "finished", refused: [], refresh: { status: "done" } });
+  expect(run.summary).toEndWith("Result: added (fernhollow-trust__data-programme-lead)");
+  expect(run.changes).toEqual({ kind: "scored", jobs: ["jadd5e1f0c0a1"], ruledOut: 0, nothingWaiting: false });
+  expect(records().map(({ stdin }) => stdin)).toEqual([`/add-job ${link}\n`]);
+  expect(exports()).toHaveLength(1);
+}, 30_000);

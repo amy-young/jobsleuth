@@ -66,10 +66,16 @@ import { type Baseline, baselineOf, changesBetween } from "./runChanges";
 // Stop and closing JobSleuth among them, leaves the files as they were.
 
 /**
- * The command each run type gives Claude Code; a focus, or Apply's posting address, follows it after a space. Remember
- * has none: it starts with JobSleuth's own words and data (remember.ts).
+ * The command each run type gives Claude Code; a focus, or Apply's or Add a job's posting address, follows it after a
+ * space. Remember has none: it starts with JobSleuth's own words and data (remember.ts).
  */
-const COMMANDS: Partial<Record<RunType, string>> = { rank: "/rank", scrape: "/job-scraper", apply: "/apply" };
+const COMMANDS: Partial<Record<RunType, string>> = { rank: "/rank", scrape: "/job-scraper", apply: "/apply", add: "/add-job" };
+
+/**
+ * Add a job's line for a posting whose page couldn't be read: /add-job, the posting address (postingLink's, one word),
+ * then the text the owner pasted, already cleaned to one line, which /add-job sends to the posting check as data.
+ */
+export const addJobLine = (url: string, text: string) => `${COMMANDS.add} ${url} ${text}`;
 
 export interface Runs {
   answer(): RunAnswer;

@@ -179,6 +179,7 @@ describe("Show, Type and older activity", () => {
       "Review fit and draft",
       "Remember (chosen)",
       "Change my profile",
+      "Add a job",
     ]);
   });
 
@@ -408,7 +409,7 @@ describe("what a Score jobs or Find jobs run did", () => {
       const html = view([run!], null, demo);
       expect(at(html)).toContain(`href="${runJobsHref(run!.id)}"`);
       expect([...html.matchAll(/class="clear" aria-haspopup="dialog">(\d+) · /g)].map((m) => Number(m[1]))).toEqual([84, 78, 69]);
-      expect(routeFromHash(runJobsHref(run!.id))).toEqual({ screen: "jobs", application: null, run: run!.id });
+      expect(routeFromHash(runJobsHref(run!.id))).toEqual({ screen: "jobs", application: null, run: run!.id, job: null });
     } finally {
       await runs.close();
       db.close();

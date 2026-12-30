@@ -1,0 +1,6 @@
+{"type": "system", "subtype": "init", "session_id": "stand-in-session"}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "Checking whether this job is already on your list."}]}}
+{"attempt": {"id": "a1", "tool": "Read", "input": {"file_path": "job_scraper/seen_jobs.json"}}}
+{"attempt": {"id": "a2", "tool": "Bash", "input": {"command": "python tools/read_posting.py https://careers.example.com/fernhollow/jobs/4821 | python tools/posting_guard.py --html --json", "description": "Read the posting through the posting check"}}}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "read_posting: the page asks to sign in (sign_in)"}]}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "The page asks you to sign in before it shows the posting, so I couldn't read it. Nothing was added.\n\nResult: couldn't read it (sign_in)", "permission_denials": []}
