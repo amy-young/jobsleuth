@@ -75,7 +75,7 @@ test("already on the list opens the job with the link given, else the one job wh
   expect(already(bluefin.url!)).toEqual({ heading: "Already on your list", words, job: bluefin, paste: false, score: false });
   // Another form of the link, as the owner might paste it: the reply names the job.
   expect(already(`${bluefin.url!}?utm_source=example`)!.job).toBe(bluefin);
-  const gone = { heading: "Already on your list", words: "It's already on your list, but it isn't among your job matches.", job: null, paste: false, score: false };
+  const gone = { heading: "Already on your list", words: "It's already on your list, but it isn't among your job matches (it may still wait to be scored, or your rules skipped it), so it can't be drafted from here.", job: null, paste: false, score: false };
   expect(already("https://careers.example.com/other", "Result: already on the list (k1)")).toEqual(gone);
   expect(already(`${bluefin.url!}?x=1`, standIn("add-already"), demo.filter(({ id }) => id !== bluefin.id))).toEqual(gone);
   const twice = demo.map((job) => (job.id === bluefin.id ? job : { ...job, url: bluefin.url, company: bluefin.company, title: bluefin.title }));

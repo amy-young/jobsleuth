@@ -1,5 +1,6 @@
 import type { PastRun } from "../shared/run";
-import type { Application, Draft, Snapshot } from "../shared/snapshot";
+import type { Application, Draft, Job, Snapshot } from "../shared/snapshot";
+import { NOT_SCORED } from "./chips";
 import { applicationForJob, findApplication } from "./findApplication";
 
 // How the applications screen words an application. The screen renders these as React text.
@@ -26,6 +27,16 @@ export const REVIEW_DRAFT = "Review draft";
 /** An application by its company and role: "Quillmark — Product Marketing Manager, AI". Its card's accessible name. */
 export function applicationName(app: Application): string {
   return `${app.company} — ${app.role}`;
+}
+
+/** The link on an application's card to its job on Job matches (jobForApplication's): "On your job matches · 81 fit". */
+export function appJobText(job: Pick<Job, "score">): string {
+  return `On your job matches · ${job.score === null ? NOT_SCORED : `${job.score} fit`}`;
+}
+
+/** That link's accessible name, which names the job, since the page has one for each such application. */
+export function appJobLabel(job: Pick<Job, "score" | "title" | "company">): string {
+  return `${appJobText(job)}: ${job.title} at ${job.company}`;
 }
 
 /** Review draft's accessible name: the application it opens, then, where several runs could offer it, the one it is on. */

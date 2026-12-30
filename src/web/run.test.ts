@@ -658,7 +658,7 @@ test("the page starts a run, hears about it and stops it through the server's ow
     expect((await startRun("scrape", { focus: "product manager" }, page)).run).toMatchObject({ type: "scrape", focus: "product manager" });
     await stopRun(page);
     await ended(runs);
-    expect((await startRun("apply", { posting: "https://jobs.example.com/a" }, page)).run).toMatchObject({ type: "apply", focus: "https://jobs.example.com/a" });
+    expect((await startRun("add", { posting: "https://jobs.example.com/a" }, page)).run).toMatchObject({ type: "add", focus: "https://jobs.example.com/a" });
   } finally {
     await runs.close();
     db.close();

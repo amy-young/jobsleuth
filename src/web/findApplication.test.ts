@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Application } from "../shared/snapshot";
-import { applicationForJob, postingAddress } from "./findApplication";
+import { applicationForJob, jobForApplication, postingAddress } from "./findApplication";
 import { fixture } from "./testHelpers";
 
 const demo = fixture("demo-snapshot.json");
@@ -50,4 +50,16 @@ test("of several applications on one address, the latest date wins, then the fir
 test("a job the exporter tracks by role but whose address no application holds has no application", () => {
   const job = { ...demo.jobs[0]!, tracked: "role" as const, url: "https://jobs.example.com/elsewhere/other-role" };
   expect(applicationForJob(job, demo.applications)).toBeNull();
+});
+
+test("an application's job is the same join read from the other side: the first job in snapshot order on its address, or none", () => {
+  const paired = demo.applications.filter((one) => jobForApplication(one, demo.jobs) !== null);
+  expect(paired.length).toBeGreaterThan(0);
+  for (const one of paired) expect(applicationForJob(jobForApplication(one, demo.jobs)!, demo.applications)?.source).toBe(one.source);
+  const job = demo.jobs.find(({ company }) => company === "Quillmark")!;
+  expect(jobForApplication(applicationForJob(job, demo.applications)!, demo.jobs)).toBe(job); // a trailing slash apart
+  const jobs = [{ ...job, id: "first", url: `${POSTING}#top` }, { ...job, id: "second", url: POSTING }];
+  expect(jobForApplication({ source: `${POSTING}/` }, jobs)?.id).toBe("first");
+  expect(jobForApplication({ source: `${POSTING}?id=1` }, jobs)).toBeNull();
+  for (const source of [null, "javascript:alert(1)"]) expect(jobForApplication({ source }, [{ ...job, url: source }])).toBeNull();
 });

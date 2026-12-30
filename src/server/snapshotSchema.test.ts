@@ -144,6 +144,10 @@ test("the added-by fixture, a job the owner added, one Find jobs found and the r
   expect(snapshotIssues(fixture("added-by-snapshot.json"))).toEqual([]);
 });
 
+test("the add-job-applied fixture, the added job with its drafted application, matches the schema", () => {
+  expect(snapshotIssues(fixture("add-job-applied-snapshot.json"))).toEqual([]);
+});
+
 test("an addedBy outside its list, or null, is named by place", () => {
   const snapshot = fixture("demo-snapshot.json");
   snapshot.jobs[0].addedBy = "me";
