@@ -6,7 +6,7 @@ import { DECISIONS, type ProfileChange } from "../shared/run";
 import { answerPrompt, BUTTONS, changePrompt, claudeArgs, claudeEnv, decisionPrompt, FILE_READERS, PAGE_READER } from "./claudeCommand";
 import { PROMPT_TOOL } from "./permissionPrompt";
 import { rememberCarryOn } from "./remember";
-import { APPROVED_CHANGES, BEHAVIORAL_PROFILE, CANDIDATE_PROFILE, CLAUDE_MD, CLEANUP_PROGRAM, decide, FETCH_POSTING, JOB_EVALUATION, MAX_SUGGESTIONS, PROFILE_FILES, READ_ANY_POSTING, READ_PASTED, READ_POSTING, RECORD_FOLDERS, SEARCH_QUERIES, TRACKER, WRITING_STYLE } from "./runPolicy";
+import { APPROVED_CHANGES, BEHAVIORAL_PROFILE, CANDIDATE_PROFILE, CLAUDE_MD, CLEANUP_PROGRAM, decide, JOB_EVALUATION, MAX_SUGGESTIONS, PROFILE_FILES, READ_ANY_POSTING, READ_PASTED, READ_POSTING, RECORD_FOLDERS, SEARCH_QUERIES, TRACKER, WRITING_STYLE } from "./runPolicy";
 import { type Covers, denyRules } from "./runRules";
 import { JOB_SEARCH } from "./runTestHelpers";
 
@@ -70,7 +70,6 @@ test("the commands ranking runs are not refused", () => {
     'python3 tools/rank_state.py candidates --limit 10 --focus "data science"',
     "python tools/rank_state.py sweep --write --exclude a,b",
     "python tools/rank_state.py apply --results job_scraper/rank-results.json",
-    FETCH_POSTING.replace("<url>", "'https://jobs.example.com/a'"),
     "python tools/posting_guard.py --in documents/postings/a.html --html --json",
   ]) {
     expect({ command, refused: refused(command) }).toEqual({ command, refused: false });
