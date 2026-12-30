@@ -277,7 +277,7 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
       refuse(request.id, refusalFor(request.tool, request.input), decision.reason);
       return { allow: false, message: decision.message };
     }
-    // A posting read the policy allows is never of a page on this computer or the home network.
+    // A read the policy allows is never of a page on this computer or the home network.
     if (decision.verdict === "allow" && decision.reads) {
       const local = await localLink(decision.reads);
       if (going.status !== "running") return GONE;

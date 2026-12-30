@@ -52,7 +52,7 @@ JobSleuth's local server starts the owner's own installed Claude Code in the job
 
 | Rule | What it covers |
 |---|---|
-| **No need to ask** (clicking the button is the permission) | Searching, reading and scoring postings (never a posting at a link to this computer or the home network), researching companies, saving those results in the job-search folder, writing a skill-gap report or an interview prep pack, and refreshing the snapshot |
+| **No need to ask** (clicking the button is the permission) | Searching, reading and scoring postings, researching companies (never a posting or page at a link to this computer or the home network), saving those results in the job-search folder, writing a skill-gap report or an interview prep pack, and refreshing the snapshot |
 | **Ask me first** | Starting to draft an application; changing an application's status, dates or notes; any change suggested by Gmail; any change to my profile or search preferences |
 | **Show Allow / Deny** | Anything Claude asks to do that the rows above don't cover. The card shows the exact command, file or address |
 | **Never, even if I click Allow** | Submitting an application, sending or drafting email, changing anything in Gmail, deleting my files, editing AI Job Search's own code, or reaching files outside the job-search folder |

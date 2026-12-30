@@ -351,8 +351,9 @@ export interface ToolRequest {
 export type RefusalReason = Extract<SharedRefusalReason, "never" | "unlisted" | "phase">;
 export type Decision =
   /**
-   * `spends`: the call is the owner's approved change, which runs.ts marks as spent on this call. `reads`: the call is a
-   * posting read (readsPosting), of this link, which runs.ts still checks is no link to this computer (localLink.ts).
+   * `spends`: the call is the owner's approved change, which runs.ts marks as spent on this call. `reads`: the link the
+   * call will fetch (a posting read readsPosting names, or a WebFetch), which runs.ts still checks is no link to this
+   * computer or the home network (localLink.ts).
    */
   | { verdict: "allow"; spends?: true; reads?: string }
   | { verdict: "ask" }
@@ -467,7 +468,10 @@ export function decide(request: ToolRequest, folder: string, run: PolicyRun): De
       if (profile !== undefined) return profileChange(tool, input, profile, request.id, run);
       return kind === "results" ? ALLOW : kind ? refuse(kind) : ASK;
     }
-    case "WebFetch":
+    case "WebFetch": {
+      const url = text(input.url);
+      return url ? { verdict: "allow", reads: url } : ALLOW;
+    }
     case "WebSearch":
     case "Skill":
     case "Agent":
