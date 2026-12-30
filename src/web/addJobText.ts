@@ -60,9 +60,12 @@ export const PASTE_HINT = "If you can see the posting, copy its text and paste i
 export const PASTE_LABEL = "Paste the posting text";
 export const OPEN_JOB = "Open the job";
 
+/** The line under Start with a posting link on Applications, which starts Add a job: Review fit and draft follows from its result. */
+export const APPLY_VIA_ADD = "JobSleuth adds the job to your job matches and scores it first. Then you can review fit and draft it from there.";
+
 /**
- * How an ended Add a job run came out, for the run panel: its heading and words, the job it opens (null for none) and
- * whether it offers the paste box or Score jobs. Null when the run didn't finish, or its reply has no Result line, so the
+ * How an ended Add a job run came out, for the run panel: its heading and words, the job it opens and offers Review fit
+ * and draft for (null for none) and whether it offers the paste box or Score jobs. Null when the run didn't finish, or its reply has no Result line, so the
  * panel shows Claude's summary alone. `jobs` are the snapshot's visible jobs now.
  * - added: the job the run's export added (Run.changes, which only the owner's own jobs can be); or, when that count
  *   isn't known, the job whose link is the one given. None, in a snapshot its export made and the screens show: the
@@ -99,7 +102,12 @@ export function addOutcome(
       const summary = run.summary ?? "";
       const named = jobs.filter(({ url, company, title }) => [url, company, title].every((part) => !!part && summary.includes(part)));
       const found = given ?? (named.length === 1 ? named[0] : undefined);
-      if (!found) return { heading: "Already on your list", words: "It's already on your list, but it isn't among your job matches.", ...none };
+      if (!found)
+        return {
+          heading: "Already on your list",
+          words: "It's already on your list, but it isn't among your job matches (it may still wait to be scored, or your rules skipped it), so it can't be drafted from here.",
+          ...none,
+        };
       return { heading: "Already on your list", words: `It's already on your list: ${found.title} at ${found.company}. Nothing was added twice.`, ...none, job: found };
     }
     case "unreadable": {

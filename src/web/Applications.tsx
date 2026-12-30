@@ -1,11 +1,13 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { documentHref } from "../shared/documents";
 import { RUN_TYPES } from "../shared/run";
-import { postingLink } from "../shared/safeLink";
 import type { Id, Snapshot } from "../shared/snapshot";
+import { APPLY_VIA_ADD } from "./addJobText";
 import {
   APPLICATION_MISSING,
   applicationName,
+  appJobLabel,
+  appJobText,
   dateLabel,
   daysQuietText,
   draftAgeText,
@@ -28,15 +30,19 @@ import {
   filterAndSortApplications,
   noApplicationsMatchText,
 } from "./filterAndSortApplications";
+import { jobForApplication } from "./findApplication";
 import { listFollowups } from "./followups";
 import { formatSnapshotDate } from "./formatSnapshotDate";
 import { NoMatchNotice } from "./NoMatchNotice";
-import { type RunState, useRun } from "./RunContext";
+import { addLink } from "./RunControls";
+import { useRun } from "./RunContext";
 import { runButtonReason } from "./runText";
+import { jobHref } from "./screens";
 
 // The applications screen: Start with a posting link, then the roles closing soon, all applications, the drafts, then the follow-ups. All applications
 // has a search box and a sort above one card per application, with its company, role, stage, reviewed fit, dates and links
-// that open its CV and cover letter (DocumentLinks). The search and sort are one AppFilters value owned by the screen
+// that open its CV and cover letter (DocumentLinks), and, when its posting is one of the job matches (jobForApplication), a link
+// to that job on Job matches with its fit. The search and sort are one AppFilters value owned by the screen
 // above (SnapshotScreen), so they outlive a visit to another screen; they do not filter the drafts or the follow-ups. A
 // search that leaves nothing says so and offers to clear it (NoMatchNotice). Every snapshot string is React text.
 // Opened at one application (`target`, from the route Review draft sets), its card stays in the list whatever the search
@@ -103,40 +109,50 @@ export function Applications({
               />
             ) : (
               <ul className="apps">
-                {shown.map((app) => (
-                  <li
-                    key={app.id}
-                    className="app"
-                    tabIndex={-1}
-                    aria-label={applicationName(app)}
-                    ref={(el) => {
-                      if (el) cards.current.set(app.id, el);
-                      else cards.current.delete(app.id);
-                    }}
-                  >
-                    <span className="company">{app.company}</span>
-                    <span className="title">{app.role}</span>
-                    <span className="stage">
-                      <span className="pill">{stageText(app)}</span>
-                      <span className="reviewedfit">{reviewedFitText(app.fit)}</span>
-                    </span>
-                    <span className="dates">
-                      {app.date === null ? (
-                        <span>{dateLabel(app)}, no date</span>
-                      ) : (
-                        <span>
-                          {dateLabel(app)} <time dateTime={app.date}>{formatSnapshotDate(app.date)}</time>
+                {shown.map((app) => {
+                  const job = jobForApplication(app, snapshot.jobs);
+                  return (
+                    <li
+                      key={app.id}
+                      className="app"
+                      tabIndex={-1}
+                      aria-label={applicationName(app)}
+                      ref={(el) => {
+                        if (el) cards.current.set(app.id, el);
+                        else cards.current.delete(app.id);
+                      }}
+                    >
+                      <span className="company">{app.company}</span>
+                      <span className="title">{app.role}</span>
+                      <span className="stage">
+                        <span className="pill">{stageText(app)}</span>
+                        <span className="reviewedfit">{reviewedFitText(app.fit)}</span>
+                      </span>
+                      <span className="dates">
+                        {app.date === null ? (
+                          <span>{dateLabel(app)}, no date</span>
+                        ) : (
+                          <span>
+                            {dateLabel(app)} <time dateTime={app.date}>{formatSnapshotDate(app.date)}</time>
+                          </span>
+                        )}
+                        {app.deadline !== null && (
+                          <span>
+                            Deadline <time dateTime={app.deadline}>{formatSnapshotDate(app.deadline)}</time>
+                          </span>
+                        )}
+                      </span>
+                      <DocumentLinks kinds={kindsWhere((kind) => app[kind] !== null)} href={(kind) => documentHref(app.id, kind)} />
+                      {job && (
+                        <span className="appjob">
+                          <a href={jobHref(job.id)} aria-label={appJobLabel(job)}>
+                            {appJobText(job)}
+                          </a>
                         </span>
                       )}
-                      {app.deadline !== null && (
-                        <span>
-                          Deadline <time dateTime={app.deadline}>{formatSnapshotDate(app.deadline)}</time>
-                        </span>
-                      )}
-                    </span>
-                    <DocumentLinks kinds={kindsWhere((kind) => app[kind] !== null)} href={(kind) => documentHref(app.id, kind)} />
-                  </li>
-                ))}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </>
@@ -149,30 +165,22 @@ export function Applications({
 }
 
 /**
- * Starts a Review fit and draft run with a pasted posting link, once postingLink accepts it, as the URL parser writes it; resolves to
- * why it was refused, here or by the server, or null.
- */
-export async function applyLink(link: string, start: RunState["start"]): Promise<string | null> {
-  const posting = postingLink(link);
-  return "problem" in posting ? posting.problem : start("apply", { posting: posting.url });
-}
-
-/**
- * Start with a posting link: a pasted posting link and Review fit and draft, which starts that run with it (Enter in the box does the
- * same). The link is checked here first, as the server checks it again, and only an http or https link is sent; why one
- * isn't, or why the server refused it, shows beside the button. The button is off, with the one reason, while a run can't
- * start.
+ * Start with a posting link: a pasted posting link and Add a job, which starts that run with it (addLink, as the header's
+ * Add a job box does; Enter in the box does the same), and the line under them saying Review fit and draft follows from its
+ * result in the run panel. Why the link isn't one, or why the server refused it, shows beside the button. The button is
+ * off, with the one reason, while a run can't start.
  */
 function ApplyToAnother() {
   const { answer, start } = useRun();
   const [link, setLink] = useState("");
   const [refusal, setRefusal] = useState<string | null>(null);
   const reasonId = useId();
+  const hintId = useId();
   const reason = runButtonReason(answer);
-  const apply = async () => {
+  const add = async () => {
     if (reason !== null) return;
     setRefusal(null);
-    const refused = await applyLink(link, start);
+    const refused = await addLink(link, start);
     setRefusal(refused);
     if (refused === null) setLink("");
   };
@@ -183,18 +191,21 @@ function ApplyToAnother() {
         className="runbar"
         onSubmit={(e) => {
           e.preventDefault();
-          void apply();
+          void add();
         }}
       >
         <label className="focus">
           <span>Posting link</span>
           <input type="text" inputMode="url" value={link} autoComplete="off" spellCheck={false} onChange={(e) => setLink(e.target.value)} />
         </label>
-        <button type="submit" className="primary" disabled={reason !== null} aria-describedby={reason === null ? undefined : reasonId}>
-          {RUN_TYPES.apply.name}
+        <button type="submit" className="primary" disabled={reason !== null} aria-describedby={reason === null ? hintId : `${reasonId} ${hintId}`}>
+          {RUN_TYPES.add.name}
         </button>
         {reason !== null && <span id={reasonId}>{reason}</span>}
         {reason === null && refusal !== null && <span role="alert">{refusal}</span>}
+        <p className="sub" id={hintId}>
+          {APPLY_VIA_ADD}
+        </p>
       </form>
     </section>
   );

@@ -331,12 +331,11 @@ function documentAnswer(c: Context, found: Found): Response {
 
 /**
  * The posting address an Apply run is given: a match the browser names by its id, whose link the server looks up in the
- * snapshot itself, or a link the owner pasted; either way only one postingLink accepts. Or why there is none.
+ * snapshot itself, and only one postingLink accepts. Or why there is none. A pasted link becomes a match only through
+ * Add a job, so its posting is read through the posting check first.
  */
 function postingFor(job: unknown, pasted: unknown): { url: string } | { problem: string } {
-  if (job != null && pasted != null) return { problem: "Name a match or paste a posting link, not both." };
-  if (pasted != null) return typeof pasted === "string" ? postingLink(pasted) : { problem: "That isn't a posting link." };
-  if (typeof job !== "string") return { problem: "Name a match or paste a posting link." };
+  if (pasted != null || typeof job !== "string") return { problem: "Review fit and draft takes a match. Add a pasted link with Add a job first." };
   const answer = loadSnapshot();
   if ("problem" in answer) return { problem: answer.problem };
   const found = answer.snapshot.jobs.find(({ id }) => id === job);

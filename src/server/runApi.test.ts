@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { cpSync, existsSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Database } from "bun:sqlite";
 import { createServer } from "vite";
@@ -9,6 +9,7 @@ import type { Run } from "../shared/run";
 import { fetchHistory } from "../web/runClient";
 import { createRuns, type Runs } from "./runs";
 import { SEARCH_QUERIES } from "./runPolicy";
+import { EXPORTED_SNAPSHOT } from "./snapshot";
 import { ended, freePort, JOB_SEARCH, REPO, setEnv, STAND_IN, tempDir, until } from "./runTestHelpers";
 import { createWork } from "./work";
 
@@ -264,8 +265,9 @@ test("Apply from a match: the browser names the job, and the server looks up its
     expect(unusable.length).toBeGreaterThan(0);
     for (const job of unusable) expect(await refusedStart({ type: "apply", job })).toEqual({ status: 400, problem: "This match has no posting link JobSleuth can use." });
     expect(await refusedStart({ type: "apply", job: "j-none" })).toEqual({ status: 400, problem: "That match isn't in the snapshot." });
-    expect(await refusedStart({ type: "apply", job: usable.id, posting: "https://jobs.example.com/a" })).toEqual({ status: 400, problem: "Name a match or paste a posting link, not both." });
-    expect(await refusedStart({ type: "apply" })).toEqual({ status: 400, problem: "Name a match or paste a posting link." });
+    const takesAMatch = { status: 400, problem: "Review fit and draft takes a match. Add a pasted link with Add a job first." };
+    expect(await refusedStart({ type: "apply", job: usable.id, posting: "https://jobs.example.com/a" })).toEqual(takesAMatch);
+    expect(await refusedStart({ type: "apply" })).toEqual(takesAMatch);
     expect(await refusedStart({ type: "apply", job: usable.id, focus: "x" })).toEqual({ status: 400, problem: "Review fit and draft doesn't take a focus." });
     expect(await refusedStart({ type: "rank", job: usable.id })).toEqual({ status: 400, problem: "Score jobs doesn't take a posting." });
     expect(await refusedStart({ type: "scrape", posting: "https://jobs.example.com/a" })).toEqual({ status: 400, problem: "Find jobs doesn't take a posting." });
@@ -318,14 +320,32 @@ test("Remember starts only for a job hidden as Not for me with a reason, named a
   }
 }, 30_000);
 
-test("a pasted posting link the server refuses starts nothing, and one it takes reaches Claude only as one word after /apply", async () => {
-  expect(await refusedStart({ type: "apply", posting: "javascript:alert(1)" })).toEqual({ status: 400, problem: "Only http and https links can be used." });
-  expect(await refusedStart({ type: "apply", posting: 7 })).toEqual({ status: 400, problem: "That isn't a posting link." });
+test("Review fit and draft never takes a pasted posting link, which becomes a match only through Add a job, and starts nothing", async () => {
+  const takesAMatch = { status: 400, problem: "Review fit and draft takes a match. Add a pasted link with Add a job first." };
+  for (const posting of ["https://jobs.example.com/a", "javascript:alert(1)", 7]) expect(await refusedStart({ type: "apply", posting })).toEqual(takesAMatch);
   expect(runs.answer().run).toBeNull();
   expect(existsSync(recordFile())).toBe(false);
+});
 
-  expect((await post("/api/run", { type: "apply", posting: " https://jobs.example.com/a b --resume x " })).status).toBe(202);
-  expect(await stdinOf()).toEqual(["/apply https://jobs.example.com/a%20b%20--resume%20x\n"]);
+test("a pasted link goes through Add a job, and Review fit and draft for the job its export added gets that job's posting link", async () => {
+  const link = "https://careers.example.com/fernhollow/jobs/4821";
+  const folder = join(temp.dir, "job-search");
+  cpSync(JOB_SEARCH, folder, { recursive: true });
+  // An export before the run, so JobSleuth counts the job it added.
+  mkdirSync(join(folder, "reports"), { recursive: true });
+  cpSync(join(REPO, "fixtures/demo-snapshot.json"), join(folder, EXPORTED_SNAPSHOT));
+  const more = setEnv({ JOB_SEARCH_DIR: folder, SNAPSHOT_PATH: undefined, STAND_IN_RUN: "add-added", STAND_IN_DELAY_MS: "0", STAND_IN_SNAPSHOT: join(REPO, "fixtures/add-job-snapshot.json") });
+  try {
+    expect((await post("/api/run", { type: "add", posting: link })).status).toBe(202);
+    expect(await ended(runs)).toMatchObject({ type: "add", status: "finished", refresh: { status: "done" }, changes: { kind: "scored", jobs: ["jadd5e1f0c0a1"] } });
+    process.env.STAND_IN_RUN = "hang";
+    expect((await post("/api/run", { type: "apply", job: "jadd5e1f0c0a1" })).status).toBe(202);
+    expect(runs.answer().run).toMatchObject({ type: "apply", focus: link });
+    expect(await until("both runs' records", () => Bun.file(recordFile()).text().then((text) => (text.trim().split("\n").length === 2 ? text : null)))).toBeTruthy();
+    expect(await stdinOf()).toEqual([`/add-job ${link}\n`, `/apply ${link}\n`]);
+  } finally {
+    more();
+  }
 }, 30_000);
 
 test("Add a job starts only with a posting link postingLink takes, which reaches Claude as one word after /add-job, and pasted text only after it, folded to one line", async () => {

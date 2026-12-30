@@ -69,7 +69,9 @@
 //                      check as the one here-document allowed, and ends added; add-not-scored ends added, not scored;
 //                      add-ruled-out ends added, for a job the demo snapshot hasn't; add-hostile puts markup and
 //                      instructions in its reply and a Result line in its middle, and ends not added with markup in
-//                      its why.
+//                      its why. To follow add-added with Review fit and draft from its result, play apply with
+//                      STAND_IN_SNAPSHOT=fixtures/add-job-applied-snapshot.json, whose export brings in Fernhollow
+//                      Trust's drafted application for that job.
 //                      signed-out and limit carry the fields Claude Code documents for those causes; their
 //                      words are a guess. unknown's words name sign-in, the usage limit and trust without those fields,
 //                      so only the fields can name a cause.

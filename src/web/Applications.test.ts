@@ -3,9 +3,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { documentHref } from "../shared/documents";
 import type { Snapshot } from "../shared/snapshot";
-import { Applications, applyLink } from "./Applications";
+import { Applications } from "./Applications";
 import type { RunAnswer } from "../shared/run";
-import { RunContext, type RunState } from "./RunContext";
+import { RunContext } from "./RunContext";
 import {
   APPLICATION_MISSING,
   dateLabel,
@@ -315,8 +315,10 @@ test("markup in the applications, closing-soon, drafts and follow-ups text shows
   expect(html).not.toContain("<b ");
   const linked = closingWithinWindow(hostile).filter(({ item }) => safeLink(item.url) !== null);
   expect(linked.length).toBe(1);
-  // Besides the document links (each to JobSleuth's own address, tested below).
-  expect(html.split("<a ").length - 1 - docLinks(html).length).toBe(linked.length);
+  // Besides the document links and the links to an application's job, each to JobSleuth's own address.
+  const jobLinks = html.split('<a href="#jobs/job/').length - 1;
+  expect(jobLinks).toBeGreaterThan(0);
+  expect(html.split("<a ").length - 1 - docLinks(html).length - jobLinks).toBe(linked.length);
   expect(html).toContain("Posting link (not a web address):  JavaScript:alert(document.cookie)");
   expect(html).toContain("Posting link (not a web address): &lt;a href=&quot;javascript:alert(1)&quot;&gt;click&lt;/a&gt;");
 });
@@ -360,24 +362,29 @@ const withRuns = (answer: RunAnswer | null) =>
     ),
   );
 
-test("Start with a posting link comes first: a labelled posting link box and Review fit and draft, off with the one reason while a run can't start", () => {
+test("Start with a posting link comes first: a labelled posting link box and Add a job, described by the line saying Review fit and draft follows, off with the one reason while a run can't start", () => {
   const on = withRuns({ unavailable: null, run: null });
+  const hint = on.match(/<p class="sub" id="([^"]+)">JobSleuth adds the job to your job matches and scores it first\. Then you can review fit and draft it from there\.<\/p>/)![1];
   expect(on).toStartWith(
-    '<section aria-labelledby="apply-heading"><h2 id="apply-heading">Start with a posting link</h2><form class="runbar"><label class="focus"><span>Posting link</span><input type="text" inputMode="url" autoComplete="off" spellcheck="false" value=""/></label><button type="submit" class="primary">Review fit and draft</button></form></section>',
+    `<section aria-labelledby="apply-heading"><h2 id="apply-heading">Start with a posting link</h2><form class="runbar"><label class="focus"><span>Posting link</span><input type="text" inputMode="url" autoComplete="off" spellcheck="false" value=""/></label><button type="submit" class="primary" aria-describedby="${hint}">Add a job</button><p class="sub" id="${hint}">`,
   );
   const off = withRuns({ unavailable: "Set JOB_SEARCH_DIR to your AI Job Search folder to use this.", run: null });
-  const id = off.match(/<button type="submit" class="primary" disabled="" aria-describedby="([^"]+)">Review fit and draft<\/button>/)![1];
+  const [, id, offHint] = off.match(/<button type="submit" class="primary" disabled="" aria-describedby="([^" ]+) ([^"]+)">Add a job<\/button>/)!;
   expect(off).toContain(`<span id="${id}">Set JOB_SEARCH_DIR to your AI Job Search folder to use this.</span>`);
+  expect(off).toContain(`<p class="sub" id="${offHint}">`);
 });
 
-test("Start with a posting link sends only a link postingLink takes, as the URL parser writes it, and shows why not, or the server's refusal", async () => {
-  const started: unknown[][] = [];
-  const start: RunState["start"] = async (...args) => (started.push(args), null);
-  expect(await applyLink("javascript:alert(1)", start)).toBe("Only http and https links can be used.");
-  expect(started).toEqual([]);
-  expect(await applyLink(" HTTPS://jobs.example.com/a ", start)).toBeNull();
-  expect(started).toEqual([["apply", { posting: "https://jobs.example.com/a" }]]);
-  expect(await applyLink("https://jobs.example.com/a", async () => "Score jobs is running.")).toBe("Score jobs is running.");
+test("an application whose posting is one of the job matches links to that job, with its fit, named by the job; one whose posting isn't has no link", () => {
+  const snapshot = fixture("add-job-applied-snapshot.json");
+  const html = appsSection(render(snapshot));
+  expect(html).toContain(
+    '<span class="appjob"><a href="#jobs/job/jadd5e1f0c0a1" aria-label="On your job matches · 81 fit: Data Programme Lead at Fernhollow Trust">On your job matches · 81 fit</a></span>',
+  );
+  const unscored = { ...snapshot, jobs: snapshot.jobs.map((job) => (job.id === "jadd5e1f0c0a1" ? { ...job, score: null } : job)) };
+  expect(appsSection(render(unscored))).toContain(">On your job matches · Not scored</a>");
+  const fernhollow = (html: string) => html.split('aria-label="Fernhollow Trust — Data Programme Lead">')[1]!.split("</li>")[0]!;
+  expect(fernhollow(html)).toContain('class="appjob"');
+  expect(fernhollow(appsSection(render({ ...snapshot, jobs: snapshot.jobs.filter((job) => job.id !== "jadd5e1f0c0a1") })))).not.toContain('class="appjob"');
 });
 
 test("opened at an application, its card stays whatever the search, focusable and named by its company and role", () => {

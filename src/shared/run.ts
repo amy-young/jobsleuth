@@ -4,7 +4,8 @@ import type { Id } from "./snapshot";
 // A run: one AI Job Search command, started from JobSleuth. The shapes GET /api/run answers with.
 
 /**
- * The one list of run types, with what each takes after its command: a focus the owner types, a posting address, a
+ * The one list of run types, with what each takes after its command: a focus the owner types, a posting address (Review
+ * fit and draft: a match's, which the server looks up by its id), a
  * posting link the owner pasted, with the posting's text after a read of it failed (Add a job: `link`), a hidden job
  * (Remember, which has no command: JobSleuth starts it with its own words and data), or nothing; and
  * whether AI Job Search's exporter refreshes the snapshot once the run has finished; and what JobSleuth counts of what
@@ -103,8 +104,8 @@ export interface Run {
   id: string;
   type: RunType;
   /**
-   * What follows the command: what the owner asked the run to look for, cleaned, or for Apply and Add a job the
-   * posting address (postingLink's; never Add a job's pasted text, which is never kept); for Remember, the hidden
+   * What follows the command: what the owner asked the run to look for, cleaned, or for Apply (a match's) and Add a job
+   * the posting address (postingLink's; never Add a job's pasted text, which is never kept); for Remember, the hidden
    * job's id; for a My profile change run, its section (PROFILE_SECTIONS); null for none.
    */
   focus: string | null;

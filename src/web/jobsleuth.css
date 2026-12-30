@@ -202,6 +202,8 @@ ul.apps,ul.closings,ol.ranking{list-style:none;margin:0;padding:0;display:grid;g
 .pill.stale,.pill.unreadable{background:var(--warn);color:var(--amber)}
 .duepill{align-self:flex-start;background:var(--warn);color:var(--amber)}
 .app .appid{font-size:14px;color:var(--muted)}
+/* An application's link to its job on Job matches, with its fit. */
+.app .appjob{font-size:14px}
 /* The application Applications was opened at (Review draft) takes focus: an accent ring round its card, since the card is
    not a control and the browser's own ring may not show on a focus a script moved. */
 .app:focus{outline:2px solid var(--accent);outline-offset:2px}
@@ -291,8 +293,9 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .runhead h2,.pastrun .runhead h3{min-width:0}
 .posting{font-size:14px}
 .runbar{margin:0 0 18px;color:var(--muted);font-size:14px}
-/* A .runbar row (the applications screen's Review fit and draft form): the lists' .controls field, in its visible label, growing to
-   fill the row (full width at 620 px). Each focus shown in the run panel's heading is muted and lighter than the run's name. */
+/* A .runbar row (the applications screen's Start with a posting link form): the lists' .controls field, in its visible label, growing to
+   fill the row (full width at 620 px), with the muted line closing the row (.sub) saying Add a job comes first. Each focus shown in the run panel's heading is muted and lighter than the run's name. */
+.runbar .sub{flex-basis:100%;margin:0}
 .runbar .focus{flex:1 1 260px;display:flex;align-items:center;gap:8px;color:var(--ink);font-weight:600}
 .runbar .focus input{flex:1;min-width:0;padding:10px 12px;border-radius:8px;background:var(--panel);border:1px solid var(--muted);font-weight:400}
 .runhead h2 .focus{color:var(--muted);font-weight:400}
@@ -339,11 +342,13 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .draftresult .notice strong{color:var(--ink)}
 .draftlinks,.draftresult .docs{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:14px}
 .draftresult .missing{color:var(--muted);font-size:14px}
-/* An ended Add a job run's result (.addresult): its heading, JobSleuth's words, then Open the job, Score jobs, or the
-   paste box (.pastebox): its label over a full-width textarea, a muted hint, then Add it. */
+/* An ended Add a job run's result (.addresult): its heading, JobSleuth's words, then the job's posting address
+   (.addposting, wrapping anywhere so a long one fits at 390 px) over Open the job and Review fit and draft, Score jobs, or
+   the paste box (.pastebox): its label over a full-width textarea, a muted hint, then Add it. */
 .addresult{margin-top:12px}
 .addresult h3{margin:0 0 6px;font-size:16px}
 .addresult p{margin:6px 0}
+.addresult .addposting{font-size:14px;overflow-wrap:anywhere}
 .pastebox{margin-top:10px}
 .pastebox label{display:grid;gap:6px;color:var(--ink);font-weight:600}
 .pastebox textarea{width:100%;box-sizing:border-box;font:inherit;font-weight:400;color:var(--ink);background:var(--panel);border:1px solid var(--muted);border-radius:8px;padding:10px 12px;resize:vertical}
