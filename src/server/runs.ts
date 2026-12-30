@@ -27,6 +27,7 @@ import { answerPrompt, changePrompt, claudeArgs, claudeProgram, decisionPrompt, 
 import { type ClaudeTrouble, claudeReader, questionFrom, refusalFor, sessionId, wanted } from "./claudeStream";
 import { type Judge, openPermissions, type Reply } from "./permissionPrompt";
 import { draftedDocuments } from "./documents";
+import { localLink } from "./localLink";
 import { type Approval, decide, draftFilesIn, fold, placeEdits, placesFor, readFolderRaw, readPlace, RULE_PLACES, type ToolRequest } from "./runPolicy";
 import { saveChange } from "./profileChange";
 import { claudeProblem, EXPORT_STOPPED, exportedElsewhere, exportFailed, exportUnusable, pythonProblem, troubleMessage } from "./runTrouble";
@@ -275,6 +276,15 @@ export function createRuns(db: Database, work: Work = createWork()): Runs {
     if (decision.verdict === "deny") {
       refuse(request.id, refusalFor(request.tool, request.input), decision.reason);
       return { allow: false, message: decision.message };
+    }
+    // A read the policy allows is never of a page on this computer or the home network.
+    if (decision.verdict === "allow" && decision.reads) {
+      const local = await localLink(decision.reads);
+      if (going.status !== "running") return GONE;
+      if (local !== null) {
+        refuse(request.id, refusalFor(request.tool, request.input), "never");
+        return { allow: false, message: local };
+      }
     }
     session = sessionId(request.session) ?? session;
     if (decision.verdict === "propose") {

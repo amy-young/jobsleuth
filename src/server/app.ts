@@ -21,6 +21,7 @@ import { createClosedCheck } from "./closedCheck";
 import { createPostingChecks } from "./postingChecks";
 import { addJobLine, createRuns } from "./runs";
 import { jobSearchDir, loadSnapshot, needsFolder } from "./snapshot";
+import { localLink } from "./localLink";
 import { createWork } from "./work";
 
 /** Every document answer: a PDF only ever shows as one, and only JobSleuth's own page may embed it. */
@@ -212,10 +213,13 @@ export function createApp(
     } else if (takes === "link") {
       // Add a job: a posting link the owner pasted, which only postingLink accepts; and, once a read of its page failed,
       // the posting's text the owner pasted, as one line of plain text after the link, which reaches Claude as data for
-      // the posting check. The text is never kept: the run's focus is the link.
+      // the posting check. The text is never kept: the run's focus is the link. A link to this computer or the home
+      // network (localLink.ts) starts nothing.
       if (body.job != null) return c.json({ problem: `${name} takes a posting link, not a match.` }, 400);
       const posting = body.posting == null || typeof body.posting === "string" ? postingLink(body.posting) : { problem: "That isn't a posting link." };
       if ("problem" in posting) return c.json({ problem: posting.problem }, 400);
+      const local = await localLink(posting.url);
+      if (local !== null) return c.json({ problem: local }, 400);
       if (body.text != null) {
         const text = typeof body.text === "string" ? cleanLine(body.text) : "";
         if (text === "") return c.json({ problem: "Paste the posting's text." }, 400);

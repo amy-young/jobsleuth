@@ -279,6 +279,30 @@ test("no need to ask: AI Job Search's posting reader for one link, piped into po
   );
 });
 
+test("an allowed posting read or WebFetch names the link it reads, for the check that it is no link to this computer; nothing else names one", () => {
+  const readsBy = (tool: string, input: Record<string, unknown>) => {
+    const decision = decide({ tool, input, cwd: folder, id: "t1" }, folder, RANK);
+    return decision.verdict === "allow" ? (decision.reads ?? null) : decision.verdict;
+  };
+  const reads = (command: string) => readsBy("Bash", { command });
+  expect(reads(READ_ANY_POSTING.replace("<url>", "'http://127.0.0.1:8080/'"))).toBe("http://127.0.0.1:8080/");
+  expect(reads(`python ${full()}/tools/read_posting.py ${LINK} | python tools/posting_guard.py --html`)).toBe("https://jobs.example.com/a");
+  expect(reads(READ_POSTING.replace("<portal>", "linkedin-search").replace("<url>", "http://localhost/a"))).toBe("http://localhost/a");
+  expect(reads(`bun run ${cliOf("freehire-search")} detail https://jobs.example.com/b --format=plain | ${GUARD}`)).toBe("https://jobs.example.com/b");
+  expect(readsBy("WebFetch", { url: "http://127.0.0.1:8080/", prompt: "Summarise" })).toBe("http://127.0.0.1:8080/");
+  expect(readsBy("WebFetch", { url: "https://jobs.example.com/a", prompt: "Summarise" })).toBe("https://jobs.example.com/a");
+  const others: [string, Record<string, unknown>][] = [
+    ["WebFetch", { prompt: "Summarise" }],
+    ["WebSearch", { query: "localhost" }],
+    ["Bash", { command: `python tools/posting_guard.py --text --json <<'POSTING'
+http://localhost/
+POSTING` }],
+    ["Read", { file_path: "job_scraper/seen_jobs.json" }],
+    ["Grep", { pattern: "localhost", path: "job_scraper" }],
+  ];
+  for (const [tool, input] of others) expect({ tool, reads: readsBy(tool, input) }).toEqual({ tool, reads: null });
+});
+
 test("never: the posting reader in any other form, so no posting is read without the posting check", () => {
   expectCommands(
     [

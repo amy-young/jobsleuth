@@ -5,6 +5,7 @@ import type { Run } from "../shared/run";
 import type { Database } from "bun:sqlite";
 import { openDb } from "./db";
 import { createRuns, type Runs } from "./runs";
+import { setLookup } from "./localLink";
 import { TRACKER } from "./runPolicy";
 import { allEnd, ended, freePort, JOB_SEARCH, pidsIn, REPO, setEnv, STAND_IN, tempDir, until } from "./runTestHelpers";
 
@@ -111,6 +112,34 @@ test("reading a posting through a portal CLI and the posting guard needs no card
   runs.answerAsk(ask.id, false);
   await ended(runs);
   expect(outcomes()).toEqual({ read: "allowed by prompt", other: "refused by prompt" });
+}, 30_000);
+
+test("a posting read or WebFetch of a page on this computer or the home network is never allowed, by its link or the address its name resolves to", async () => {
+  const guard = "python tools/posting_guard.py --html --json";
+  const previous = setLookup(async (host) => (host === "jobs.example.com" ? ["203.0.113.10"] : ["192.168.1.20"]));
+  try {
+    start([
+      bash("loopback", `python tools/read_posting.py http://127.0.0.1:8080/ | ${guard}`),
+      bash("named", `python tools/read_posting.py https://careers.fernhollow.example/jobs/4821 | ${guard}`),
+      bash("portal", `bun run .agents/skills/freehire-search/cli/src/cli.ts detail 'http://[::1]/a' --format plain | python tools/posting_guard.py --text --json`),
+      bash("public", `python tools/read_posting.py https://jobs.example.com/a | ${guard}`),
+      { id: "fetch-local", tool: "WebFetch", input: { url: "http://127.0.0.1:8080/", prompt: "Summarise the posting" } },
+      { id: "fetch-public", tool: "WebFetch", input: { url: "https://jobs.example.com/a", prompt: "Summarise the posting" } },
+    ]);
+    const run = await ended(runs);
+    expect(run.asks).toEqual([]);
+    expect(run.refused.map(({ reason }) => reason)).toEqual(["never", "never", "never", "never"]);
+    expect(outcomes()).toEqual({
+      loopback: "refused by hook",
+      named: "refused by hook",
+      portal: "refused by hook",
+      public: "allowed by prompt",
+      "fetch-local": "refused by hook",
+      "fetch-public": "allowed by settings", // the folder's settings allow WebFetch, once the hook lets it by
+    });
+  } finally {
+    setLookup(previous);
+  }
 }, 30_000);
 
 test("each thing a run may never do is refused, plain or disguised, never becomes a card, and no answer changes that", async () => {

@@ -4,6 +4,7 @@ import { postingLink } from "../shared/safeLink";
 import type { Job } from "../shared/snapshot";
 import { pythonProgram } from "./claudeCommand";
 import { DRAIN_MS, eachLine, endKeeper, PIPE, startKeeper } from "./keeper";
+import { localLink } from "./localLink";
 import { BUN_IN_FOLDER } from "./permissionPrompt";
 import { locate, READ_POSTING } from "./runPolicy";
 
@@ -16,7 +17,10 @@ import { locate, READ_POSTING } from "./runPolicy";
 export type PostingRead =
   /** The guard's verdict line, its findings and the posting's cleaned text. */
   | { kind: "read"; verdict: string; findings: unknown; text: string }
-  /** The CLI's error code and message (`NOT_FOUND`, `DETAIL_FAILED`...), or JobSleuth's own: TIMEOUT, STOPPED, NO_TEXT. */
+  /**
+   * The CLI's error code and message (`NOT_FOUND`, `DETAIL_FAILED`...), or JobSleuth's own: TIMEOUT, STOPPED, NO_TEXT,
+   * and LOCAL for a link to this computer or the home network (localLink.ts), which is never read.
+   */
   | { kind: "failed"; code: string; message: string }
   /** The site asked for fewer requests. */
   | { kind: "slowDown" }
@@ -36,10 +40,10 @@ const PORTAL = /^[^/\\]+$/;
 const [FETCHING, GUARDING] = READ_POSTING.split(" | ").map((part) => part.split(" ")) as [string[], string[]];
 
 /**
- * The keeper's arguments that read this job's posting in the folder, and the command a run would type for the same
- * read; or why there is none: no portal, no CLI for it in the folder, no posting link, or no Python.
+ * The keeper's arguments that read this job's posting in the folder, the command a run would type for the same read,
+ * and the link it reads; or why there is none: no portal, no CLI for it in the folder, no posting link, or no Python.
  */
-export function readerArgs(folder: string, job: Job): { argv: string[]; command: string } | { reason: string } {
+export function readerArgs(folder: string, job: Job): { argv: string[]; command: string; url: string } | { reason: string } {
   const portal = job.portal ?? "";
   if (!PORTAL.test(portal) || portal === "." || portal === "..") return { reason: "This job doesn't say which AI Job Search reader it came from." };
   const posting = postingLink(job.url);
@@ -55,6 +59,7 @@ export function readerArgs(folder: string, job: Job): { argv: string[]; command:
   return {
     argv: [process.execPath, ...BUN_IN_FOLDER, ...fetchArgs, PIPE, ...python, ...guardArgs],
     command: [FETCHING.map((word) => (word === "<url>" ? `'${posting.url}'` : fill(word))), GUARDING].map((words) => words.join(" ")).join(" | "),
+    url: posting.url,
   };
 }
 
@@ -65,6 +70,9 @@ export function readerArgs(folder: string, job: Job): { argv: string[]; command:
 export async function readPosting(folder: string, job: Job, { timeoutMs = READ_TIMEOUT_MS, signal }: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<PostingRead> {
   const args = readerArgs(folder, job);
   if ("reason" in args) return { kind: "noReader", reason: args.reason };
+  if (signal?.aborted) return stopped();
+  const local = await localLink(args.url);
+  if (local !== null) return { kind: "failed", code: "LOCAL", message: local };
   if (signal?.aborted) return stopped();
   const keeper = startKeeper(folder, args.argv, "", process.env);
   const out: string[] = [];

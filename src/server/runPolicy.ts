@@ -350,8 +350,12 @@ export interface ToolRequest {
 /** The reasons a policy refusal can have; the panel names each (src/web/runText.ts). */
 export type RefusalReason = Extract<SharedRefusalReason, "never" | "unlisted" | "phase">;
 export type Decision =
-  /** `spends`: the call is the owner's approved change, which runs.ts marks as spent on this call. */
-  | { verdict: "allow"; spends?: true }
+  /**
+   * `spends`: the call is the owner's approved change, which runs.ts marks as spent on this call. `reads`: the link the
+   * call will fetch (a posting read readsPosting names, or a WebFetch), which runs.ts still checks is no link to this
+   * computer or the home network (localLink.ts).
+   */
+  | { verdict: "allow"; spends?: true; reads?: string }
   | { verdict: "ask" }
   | { verdict: "deny"; reason: RefusalReason; message: string }
   /** A change to the profile, or a Remember run's to a rule place, which the run holds for the owner to approve or decline. */
@@ -464,7 +468,10 @@ export function decide(request: ToolRequest, folder: string, run: PolicyRun): De
       if (profile !== undefined) return profileChange(tool, input, profile, request.id, run);
       return kind === "results" ? ALLOW : kind ? refuse(kind) : ASK;
     }
-    case "WebFetch":
+    case "WebFetch": {
+      const url = text(input.url);
+      return url ? { verdict: "allow", reads: url } : ALLOW;
+    }
     case "WebSearch":
     case "Skill":
     case "Agent":
@@ -484,10 +491,10 @@ export function decide(request: ToolRequest, folder: string, run: PolicyRun): De
  * every part of a shell command is judged, and any refusal stands; a never or phase refusal in any part is given
  * over an unlisted program in another. Then what is allowed: a command whose every part is a `cd` or a part judgePart
  * allows (removing a draft's build files), with at least one such part; or a posting read readsPosting names, which
- * is two parts piped. A command that runs AI Job Search's posting reader and isn't that read is never allowed, since
- * the folder's settings would approve it unasked, reading a posting without the posting check. Everything else is
- * asked. The plain commands that need no question are approved by the folder's own settings before they reach the
- * prompt.
+ * is two parts piped, allowed with the link it reads. A command that runs AI Job Search's posting reader and isn't
+ * that read is never allowed, since the folder's settings would approve it unasked, reading a posting without the
+ * posting check. Everything else is asked. The plain commands that need no question are approved by the folder's own
+ * settings before they reach the prompt.
  */
 function decideCommand(command: string, cwd: string, folder: string, run: PolicyRun): Decision {
   if (readsPasted(command, cwd, folder)) return ALLOW;
@@ -510,33 +517,37 @@ function decideCommand(command: string, cwd: string, folder: string, run: Policy
     else if (verdict) return verdict;
   }
   if (unlisted) return UNLISTED;
-  if (reader) return readsPosting(parts, cwd, folder) ? ALLOW : refuse("shell", READ_THROUGH_GUARD);
+  // A posting read says which link it reads, however its parts were judged, so that link is always checked.
+  const reads = readsPosting(parts, cwd, folder);
+  if (reads) return { verdict: "allow", reads };
+  if (reader) return refuse("shell", READ_THROUGH_GUARD);
   if (allowed > 0 && allowed + moves === parts.length) return ALLOW;
-  return readsPosting(parts, cwd, folder) ? ALLOW : ASK;
+  return ASK;
 }
 
 /**
- * Whether a command is AI Job Search reading a posting, piped once into the posting guard, in one of two forms, by
- * relative or full path: a portal CLI's `detail` for one web address, `bun run .agents/skills/<portal>/cli/src/cli.ts
- * detail <url> [--format plain] | python tools/posting_guard.py --text [--json]` (READ_POSTING); or the folder's reader
- * of any posting page, `python tools/read_posting.py <url> | python tools/posting_guard.py --html [--json]`
+ * The link a command reads when it is AI Job Search reading a posting, piped once into the posting guard, in one of
+ * two forms, by relative or full path: a portal CLI's `detail` for one web address, `bun run
+ * .agents/skills/<portal>/cli/src/cli.ts detail <url> [--format plain] | python tools/posting_guard.py --text
+ * [--json]` (READ_POSTING); or the folder's reader of any posting page, `python tools/read_posting.py <url> | python tools/posting_guard.py --html [--json]`
  * (READ_ANY_POSTING). That is "reading and scoring postings" in PRD-release-2.md's table, which needs no question
  * (#97, #251); the folder's settings could approve a pipe only by matching its text. Exactly this shape: nothing in
  * front, no redirects (not even `2>&1`), no wildcards, no other options. Only asked after judgePart found nothing to
- * refuse in either part.
+ * refuse in either part. Null for any other command.
  */
-function readsPosting(parts: SimpleCommand[], cwd: string, folder: string): boolean {
-  if (parts.length !== 2 || !parts[1]!.piped || !parts.every(plain)) return false;
+function readsPosting(parts: SimpleCommand[], cwd: string, folder: string): string | null {
+  if (parts.length !== 2 || !parts[1]!.piped || !parts.every(plain)) return null;
   const [fetching, guarding] = parts.map(({ words }) => words) as [Word[], Word[]];
   const read = scriptIn(fetching, cwd, folder);
   if (read && PORTAL_CLI.test(read.at ?? "")) {
     const [subcommand, url, ...format] = read.after;
-    if (subcommand !== "detail" || !WEB_LINK.test(url ?? "")) return false;
-    if (![[], ["--format", "plain"], ["--format=plain"]].some((allowed) => JSON.stringify(allowed) === JSON.stringify(format))) return false;
-    return guards(guarding, "--text", cwd, folder);
+    if (subcommand !== "detail" || !WEB_LINK.test(url ?? "")) return null;
+    if (![[], ["--format", "plain"], ["--format=plain"]].some((allowed) => JSON.stringify(allowed) === JSON.stringify(format))) return null;
+    return guards(guarding, "--text", cwd, folder) ? url! : null;
   }
-  if (read?.at !== caseless(POSTING_READER) || !barePython(fetching)) return false;
-  return read.after.length === 1 && WEB_LINK.test(read.after[0]!) && guards(guarding, "--html", cwd, folder);
+  if (read?.at !== caseless(POSTING_READER) || !barePython(fetching)) return null;
+  const [link] = read.after;
+  return read.after.length === 1 && WEB_LINK.test(link!) && guards(guarding, "--html", cwd, folder) ? link! : null;
 }
 
 /**
