@@ -5,7 +5,8 @@ import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MAX_PASTED, type Run, type RunAnswer, type RunChanges } from "../shared/run";
 import type { Snapshot } from "../shared/snapshot";
-import { addPasted, PasteBox } from "./AddResult";
+import { addPasted, JobButtons, PasteBox } from "./AddResult";
+import { addOutcome } from "./addJobText";
 import { NO_FILTERS } from "./filterAndSortJobs";
 import { JobMatches } from "./JobMatches";
 import { RunContext, type RunState } from "./RunContext";
@@ -81,6 +82,23 @@ test("added: the result names the job, shows its posting address, and offers Ope
   expect(panel(run("add-added"), withJob, null)).toMatch(/<button type="button" class="primary" disabled="" aria-describedby="[^"]+-applyoff">Review fit and draft<\/button><span id="[^"]+-applyoff">Checking…<\/span>/);
   // The heading names the job too, from the snapshot.
   expect(html).toContain('<span class="focus"> · Data Programme Lead at Fernhollow Trust</span>');
+});
+
+test("Review fit and draft in the result starts that run for the job the result names, by its id: added, already on the list, and added from pasted text", async () => {
+  const none: RunChanges = { kind: "scored", jobs: [], ruledOut: 0, nothingWaiting: false };
+  const cases: [Run, Snapshot, string][] = [
+    [run("add-added"), withJob, own.id],
+    [run("add-already", { changes: none }), demo, "jd9f33823ec3e"],
+    [run("add-pasted"), withJob, own.id],
+  ];
+  for (const [ended, snapshot, id] of cases) {
+    const job = addOutcome(ended, snapshot.jobs)!.job!;
+    const started: unknown[][] = [];
+    const buttons = JobButtons({ id: "r", job, reason: null, start: async (...args) => (started.push(args), null), begin: (starting) => void starting() });
+    const [, row] = buttons.props.children;
+    row.props.children[1].props.onClick();
+    expect(started).toEqual([["apply", { job: id }]]);
+  }
 });
 
 test("added but absent, or not scored, say so in plain words; not scored offers Score jobs", () => {

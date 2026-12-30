@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { MAX_PASTED, type Run, RUN_TYPES } from "../shared/run";
-import { type Snapshot, waitingToScore } from "../shared/snapshot";
+import { type Job, type Snapshot, waitingToScore } from "../shared/snapshot";
 import { ADD_START, addOutcome, OPEN_JOB, PASTE_HINT, PASTE_LABEL } from "./addJobText";
 import { ExternalLink } from "./chips";
 import { applyToMatch } from "./JobDetails";
@@ -39,12 +39,35 @@ export function PasteBox({ id, text, onTextChange, disabled, onStart }: { id: st
 /** Starts Add a job again with the run's link and the posting's text as typed (the server cleans it); resolves to why it was refused, or null. */
 export const addPasted = (run: Pick<Run, "focus">, text: string, start: RunState["start"]) => start("add", { posting: run.focus ?? "", text });
 
+/**
+ * For the job an Add a job run added or found: its posting address (so one found already on the list by its company and
+ * title, not the link given, shows which it is before drafting), then Open the job, a link to Job matches with that job's
+ * details open, and Review fit and draft, which starts that run for the job by its id (applyToMatch, as its details do)
+ * through `begin`, off with `reason` (applyReason's) beside it. Hook-free, so a test can press it.
+ */
+export function JobButtons({ id, job, reason, start, begin }: { id: string; job: Job; reason: string | null; start: RunState["start"]; begin: (starting: () => Promise<string | null>) => void }) {
+  const reasonId = `${id}-applyoff`;
+  return (
+    <>
+      {job.url && (
+        <p className="addposting">
+          <ExternalLink url={job.url} />
+        </p>
+      )}
+      <div className="runbuttons">
+        <a href={jobHref(job.id)}>{OPEN_JOB}</a>
+        <button type="button" className="primary" disabled={reason !== null} aria-describedby={reason === null ? undefined : reasonId} onClick={() => begin(() => applyToMatch(job, start))}>
+          {RUN_TYPES.apply.name}
+        </button>
+        {reason !== null && <span id={reasonId}>{reason}</span>}
+      </div>
+    </>
+  );
+}
+
 // How an ended Add a job run came out (addOutcome), in the run panel, under a heading: JobSleuth's own words; for the job
-// it added or found, its posting address (so one found already on the list by its company and title, not the link given,
-// shows which it is before drafting), then Open the job, a link to Job matches with that job's details open, and Review
-// fit and draft, which starts that run for the job by its id (applyToMatch, as its details do), off with applyReason's
-// reason; Score jobs, for a job added but not scored; or, when its page couldn't be read, a box for the posting's text and
-// Add it, which starts Add a job again with the same link and that text. A refusal by the server shows under them.
+// it added or found, JobButtons; Score jobs, for a job added but not scored; or, when its page couldn't be read, a box
+// for the posting's text and Add it, which starts Add a job again with the same link and that text. A refusal by the server shows under them.
 // Nothing for any other run, or for one whose reply has no Result line. `focus` moves focus to the heading as it appears,
 // for a run the panel watched end. Every string is React text.
 export function AddResult({ run, snapshot, focus }: { run: Run; snapshot: Snapshot | null; focus: boolean }) {
@@ -66,27 +89,13 @@ export function AddResult({ run, snapshot, focus }: { run: Run; snapshot: Snapsh
     setRefusal(null);
     void starting().then(setRefusal);
   };
-  const applyOff = job ? applyReason(answer, job.url) : null;
   return (
     <div className="addresult" role="group" aria-labelledby={id}>
       <h3 id={id} ref={headingRef} tabIndex={-1}>
         {outcome.heading}
       </h3>
       <p>{outcome.words}</p>
-      {job?.url && (
-        <p className="addposting">
-          <ExternalLink url={job.url} />
-        </p>
-      )}
-      {job && (
-        <div className="runbuttons">
-          <a href={jobHref(job.id)}>{OPEN_JOB}</a>
-          <button type="button" className="primary" disabled={applyOff !== null} aria-describedby={applyOff === null ? undefined : `${id}-applyoff`} onClick={() => begin(() => applyToMatch(job, start))}>
-            {RUN_TYPES.apply.name}
-          </button>
-          {applyOff !== null && <span id={`${id}-applyoff`}>{applyOff}</span>}
-        </div>
-      )}
+      {job && <JobButtons id={id} job={job} reason={applyReason(answer, job.url)} start={start} begin={begin} />}
       {outcome.score && (
         <div className="runbuttons">
           <ScoreButton waiting={snapshot ? waitingToScore(snapshot) : null} off={off} onScore={() => begin(() => start("rank"))} />

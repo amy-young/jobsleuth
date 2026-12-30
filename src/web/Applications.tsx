@@ -35,7 +35,7 @@ import { listFollowups } from "./followups";
 import { formatSnapshotDate } from "./formatSnapshotDate";
 import { NoMatchNotice } from "./NoMatchNotice";
 import { addLink } from "./RunControls";
-import { useRun } from "./RunContext";
+import { type RunState, useRun } from "./RunContext";
 import { runButtonReason } from "./runText";
 import { jobHref } from "./screens";
 
@@ -164,50 +164,78 @@ export function Applications({
   );
 }
 
-/**
- * Start with a posting link: a pasted posting link and Add a job, which starts that run with it (addLink, as the header's
- * Add a job box does; Enter in the box does the same), and the line under them saying Review fit and draft follows from its
- * result in the run panel. Why the link isn't one, or why the server refused it, shows beside the button. The button is
- * off, with the one reason, while a run can't start.
- */
+/** Start with a posting link: its heading over PostingLinkForm, which keeps the link and the refusal here. */
 function ApplyToAnother() {
   const { answer, start } = useRun();
   const [link, setLink] = useState("");
   const [refusal, setRefusal] = useState<string | null>(null);
-  const reasonId = useId();
-  const hintId = useId();
-  const reason = runButtonReason(answer);
-  const add = async () => {
-    if (reason !== null) return;
-    setRefusal(null);
-    const refused = await addLink(link, start);
-    setRefusal(refused);
-    if (refused === null) setLink("");
-  };
+  const id = useId();
   return (
     <section aria-labelledby="apply-heading">
       <h2 id="apply-heading">Start with a posting link</h2>
-      <form
-        className="runbar"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void add();
+      <PostingLinkForm
+        id={id}
+        link={link}
+        onLinkChange={setLink}
+        reason={runButtonReason(answer)}
+        refusal={refusal}
+        start={start}
+        onDone={(refused) => {
+          setRefusal(refused);
+          if (refused === null) setLink("");
         }}
-      >
-        <label className="focus">
-          <span>Posting link</span>
-          <input type="text" inputMode="url" value={link} autoComplete="off" spellCheck={false} onChange={(e) => setLink(e.target.value)} />
-        </label>
-        <button type="submit" className="primary" disabled={reason !== null} aria-describedby={reason === null ? hintId : `${reasonId} ${hintId}`}>
-          {RUN_TYPES.add.name}
-        </button>
-        {reason !== null && <span id={reasonId}>{reason}</span>}
-        {reason === null && refusal !== null && <span role="alert">{refusal}</span>}
-        <p className="sub" id={hintId}>
-          {APPLY_VIA_ADD}
-        </p>
-      </form>
+      />
     </section>
+  );
+}
+
+/**
+ * The posting link box and Add a job, which starts that run with the link (addLink, as the header's Add a job box does;
+ * Enter in the box does the same), then the line saying Review fit and draft follows from its result in the run panel.
+ * onDone hears why the link isn't one, or why the server refused it (shown beside the button), or null once it started.
+ * The button is off, with the one reason (`reason`, runButtonReason's), while a run can't start. Hook-free, so a test can
+ * submit it.
+ */
+export function PostingLinkForm({
+  id,
+  link,
+  onLinkChange,
+  reason,
+  refusal,
+  start,
+  onDone,
+}: {
+  id: string;
+  link: string;
+  onLinkChange: (link: string) => void;
+  reason: string | null;
+  refusal: string | null;
+  start: RunState["start"];
+  onDone: (refused: string | null) => void;
+}) {
+  const [reasonId, hintId] = [`${id}-reason`, `${id}-hint`];
+  return (
+    <form
+      className="runbar"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (reason !== null) return;
+        return addLink(link, start).then(onDone);
+      }}
+    >
+      <label className="focus">
+        <span>Posting link</span>
+        <input type="text" inputMode="url" value={link} autoComplete="off" spellCheck={false} onChange={(e) => onLinkChange(e.target.value)} />
+      </label>
+      <button type="submit" className="primary" disabled={reason !== null} aria-describedby={reason === null ? hintId : `${reasonId} ${hintId}`}>
+        {RUN_TYPES.add.name}
+      </button>
+      {reason !== null && <span id={reasonId}>{reason}</span>}
+      {reason === null && refusal !== null && <span role="alert">{refusal}</span>}
+      <p className="sub" id={hintId}>
+        {APPLY_VIA_ADD}
+      </p>
+    </form>
   );
 }
 

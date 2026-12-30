@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { documentHref } from "../shared/documents";
 import type { Snapshot } from "../shared/snapshot";
-import { Applications } from "./Applications";
+import { Applications, PostingLinkForm } from "./Applications";
 import type { RunAnswer } from "../shared/run";
 import { RunContext } from "./RunContext";
 import {
@@ -372,6 +372,21 @@ test("Start with a posting link comes first: a labelled posting link box and Add
   const [, id, offHint] = off.match(/<button type="submit" class="primary" disabled="" aria-describedby="([^" ]+) ([^"]+)">Add a job<\/button>/)!;
   expect(off).toContain(`<span id="${id}">Set JOB_SEARCH_DIR to your AI Job Search folder to use this.</span>`);
   expect(off).toContain(`<p class="sub" id="${offHint}">`);
+});
+
+test("Start with a posting link starts Add a job, never Review fit and draft, with the link as postingLink writes it; a refused link, or a run that can't start, starts nothing", async () => {
+  const started: unknown[][] = [];
+  const done: (string | null)[] = [];
+  const submit = (link: string, reason: string | null = null) =>
+    PostingLinkForm({ id: "p", link, onLinkChange: () => {}, reason, refusal: null, start: async (...args) => (started.push(args), null), onDone: (refused) => done.push(refused) }).props.onSubmit({
+      preventDefault() {},
+    });
+  await submit(" HTTPS://careers.example.com/fernhollow/jobs/4821 ");
+  expect(started).toEqual([["add", { posting: "https://careers.example.com/fernhollow/jobs/4821" }]]);
+  await submit("javascript:alert(1)");
+  await submit("https://careers.example.com/a", "Score jobs is running.");
+  expect(started).toHaveLength(1);
+  expect(done).toEqual([null, "Only http and https links can be used."]);
 });
 
 test("an application whose posting is one of the job matches links to that job, with its fit, named by the job; one whose posting isn't has no link", () => {
