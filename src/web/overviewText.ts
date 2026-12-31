@@ -24,7 +24,7 @@ export interface Tile {
 
 export interface OverviewData {
   tiles: Tile[];
-  /** The number of matches in the snapshot, for "View all N". */
+  /** How many jobs Job matches lists under All, for "View all N": every visible job, scored match or not. */
   matches: number;
   /** The first three Top matches, in Top match order, with the match list's own ranks. */
   cards: RankedJob[];
@@ -44,10 +44,9 @@ export function overviewFrom(s: Snapshot): OverviewData {
   const cards = filterAndSortJobs(s, TOP_ONLY).slice(0, 3);
   const bars = filterAndSortJobs(s, NO_FILTERS).filter(({ job }) => isMatch(job)).slice(0, 3);
   const top = bars[0]?.job;
-  const matches = s.jobs.filter(isMatch).length;
   return {
     tiles: [
-      { tone: "violet", label: "Scored matches", value: String(matches), caption: "Passed search criteria" },
+      { tone: "violet", label: "Scored matches", value: String(s.jobs.filter(isMatch).length), caption: "Passed search criteria" },
       {
         tone: "mint",
         label: "Top fit score",
@@ -58,7 +57,7 @@ export function overviewFrom(s: Snapshot): OverviewData {
       { tone: "amber", label: "Drafted applications", value: String(s.stats.buckets.Drafted ?? 0), caption: "Awaiting submission" },
       { tone: "blue", label: "Researched companies", value: String(s.research.length), caption: "Benefits on file" },
     ],
-    matches,
+    matches: s.jobs.length,
     cards,
     bars,
   };

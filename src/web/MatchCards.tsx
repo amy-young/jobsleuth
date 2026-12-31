@@ -57,7 +57,7 @@ export function focusTarget<T>(cards: ReadonlyMap<string, T>, jobId: string | nu
 // Applications at it (ReviewDraft).
 // A job that passed the rules but isn't scored yet (waitsToScore: its score chip says Not scored) has Score jobs before
 // Not for me, which starts the Score jobs run (scoreFromCard), worded by how many jobs wait (`waiting`) and off while a
-// run can't start; a refusal shows where Not for me's does.
+// run can't start, with the header's reason beside it (runButtonReason); a refusal shows where Not for me's does.
 // "Not for me", a button under each card (in its list item, outside the card's button) and in the dialog, and the
 // dialog's "This job is closed" hide the job, for that reason: the server answers the snapshot without it, which replaces the one shown (SnapshotChange), the dialog
 // closes, and the Undo notice above the cards says which job was hidden, inside the status region, so the hide is
@@ -114,6 +114,9 @@ export function MatchCards({
   const afterHide = useRef<RefObject<HTMLElement> | null>(null);
   const hintId = useId();
   const topHintId = useId();
+  const scoreOffId = useId();
+  // Why a run can't start now, beside each card's Score jobs while it is off, as the header's buttons say it.
+  const runOff = runButtonReason(answer);
 
   // The control outside the cards that opened the dialog, which focus goes back to; null when a card opened it.
   const openedFrom = useRef<HTMLElement | null>(null);
@@ -272,7 +275,12 @@ export function MatchCards({
                     {app && isDraft(app) && <ReviewDraft app={app} />}
                     {waitsToScore(job) && (
                       <span onMouseDown={(event) => event.preventDefault()}>
-                        <ScoreButton waiting={waiting} off={{ disabled: runButtonReason(answer) !== null, "aria-describedby": undefined }} onScore={() => void scoreFrom(job)} />
+                        <ScoreButton
+                          waiting={waiting}
+                          off={{ disabled: runOff !== null, "aria-describedby": runOff === null ? undefined : `${scoreOffId}-${job.id}` }}
+                          onScore={() => void scoreFrom(job)}
+                        />
+                        {runOff !== null && <span id={`${scoreOffId}-${job.id}`}>{runOff}</span>}
                       </span>
                     )}
                     <button

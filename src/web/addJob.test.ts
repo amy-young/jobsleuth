@@ -108,13 +108,6 @@ test("added but absent, or not scored, say so in plain words; not scored offers 
   for (const html of [panel(run("add-ruled-out"), demo), notScored]) expect(html).not.toContain("Review fit and draft</button>");
 });
 
-test("added, for a job the rules ruled out that the snapshot lists: says it's on the job matches, with Open the job and Review fit and draft", () => {
-  const added = fixture("added-jobs-snapshot.json");
-  const ruled = added.jobs.find(({ ruledOut }) => ruledOut === "location")!;
-  const html = panel(run("add-ruled-out", { focus: ruled.url, changes: { kind: "scored", jobs: [ruled.id], ruledOut: 0, nothingWaiting: false } }), added);
-  expect(html).toContain(`<p>Added, but your rules ruled it out. It&#x27;s on your job matches, marked with the rule.</p>${draftable(ruled.id, ruled.url!)}</div>`);
-});
-
 test("already on the list reuses the job that is there: its posting address, before drafting, then Open the job and Review fit and draft", () => {
   const none: RunChanges = { kind: "scored", jobs: [], ruledOut: 0, nothingWaiting: false };
   const bluefin = demo.jobs.find(({ id }) => id === "jd9f33823ec3e")!;

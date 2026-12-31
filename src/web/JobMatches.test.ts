@@ -552,8 +552,11 @@ test("added jobs a rule ruled out show the rule's label, and one not scored show
   const notScored = card(html, "AI Adoption Specialist");
   expect(notScored).toContain('<span class="score none">Not scored</span>');
   for (const shown of [byLocation, byLanguage, notScored]) expect(shown).toContain(`<span class="addedby">${ADDED_BY_ME}</span>`);
-  // Score jobs, worded by how many wait, before Not for me on the unscored card alone; off until a run can start.
-  expect(item(html, "AI Adoption Specialist")).toContain('<p class="notforme"><span><button type="button" class="secondary" disabled="">Score 3 jobs</button></span><button type="button" class="secondary" aria-label="Not for me');
+  // Score jobs, worded by how many wait, before Not for me on the unscored card alone; off until a run can start, with
+  // the reason beside it, which describes it.
+  const off = item(html, "AI Adoption Specialist").match(/<p class="notforme"><span><button type="button" class="secondary" disabled="" aria-describedby="([^"]+)">Score 3 jobs<\/button><span id="([^"]+)">Checking…<\/span><\/span><button type="button" class="secondary" aria-label="Not for me/);
+  expect(off?.[1]).toBeDefined();
+  expect(off?.[2]).toBe(off?.[1]);
   const value: RunState = { answer: { unavailable: null, run: null }, shown: null, start: async () => null, stop: async () => null, reply: async () => null, answerQuestion: async () => null, answerChange: async () => null, dismiss: () => {}, snapshotRefreshes: 0 };
   const ready = renderToStaticMarkup(createElement(RunContext.Provider, { value }, createElement(JobMatches, { source: "own", staleAfter, snapshot: added, filters: NO_FILTERS, onFiltersChange: () => {} })));
   expect(item(ready, "AI Adoption Specialist")).toContain('<span><button type="button" class="secondary">Score 3 jobs</button></span>');
