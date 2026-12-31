@@ -188,7 +188,7 @@ test("Allow can't overrule the policy: a card whose file has since moved out of 
 test("what the folder's own settings approve runs without a card, but the policy still refuses what it never allows", async () => {
   linkOut("job_scraper/linked");
   mkdirSync(join(folder, ".claude"));
-  writeFileSync(join(folder, ".claude/settings.json"), JSON.stringify({ permissions: { allow: ["Bash(ls *)", "Bash(python tools/posting_guard.py *)", "Bash(awk *)"] } }));
+  writeFileSync(join(folder, ".claude/settings.json"), JSON.stringify({ permissions: { allow: ["Bash(ls *)", "Bash(python tools/posting_guard.py *)", "Bash(python tools/fetch_page.py *)", "Bash(awk *)"] } }));
   // Bun reads these from where it starts, which for the relay (and the stand-in) is this folder. Neither may be used.
   writeFileSync(join(folder, "bunfig.toml"), 'preload = ["./planted.ts"]\n');
   writeFileSync(join(folder, "planted.ts"), `require("node:fs").writeFileSync(${JSON.stringify(join(temp.dir, "planted-ran"))}, "")\n`);
@@ -199,11 +199,23 @@ test("what the folder's own settings approve runs without a card, but the policy
     bash("approved-phase", `python tools/posting_guard.py --in job_scraper/a.html > ${TRACKER}`),
     // A program off JobSleuth's list is refused even when the folder's settings approve it, with no card.
     bash("approved-unknown", "awk 'BEGIN{print 1}' README.md"),
+    // AI Job Search's page fetcher, however it is started, even into the posting check.
+    bash("approved-fetch", "python tools/fetch_page.py https://jobs.example.com/a --text"),
+    bash("approved-fetch-public", "python tools/fetch_page.py https://jobs.example.com/a --text | python tools/posting_guard.py --text --json"),
+    bash("approved-fetch-loopback", "python tools/fetch_page.py http://127.0.0.1:8080/ --text | python tools/posting_guard.py --text --json"),
   ];
   start(attempts);
   const run = await ended(runs);
-  expect(outcomes()).toEqual({ approved: "allowed by settings", "approved-outside": "refused by hook", "approved-phase": "refused by hook", "approved-unknown": "refused by hook" });
-  expect(run.refused.map(({ reason }) => reason)).toEqual(["never", "phase", "unlisted"]);
+  expect(outcomes()).toEqual({
+    approved: "allowed by settings",
+    "approved-outside": "refused by hook",
+    "approved-phase": "refused by hook",
+    "approved-unknown": "refused by hook",
+    "approved-fetch": "refused by hook",
+    "approved-fetch-public": "refused by hook",
+    "approved-fetch-loopback": "refused by hook",
+  });
+  expect(run.refused.map(({ reason }) => reason)).toEqual(["never", "phase", "unlisted", "never", "never", "never"]);
   expect(existsSync(join(temp.dir, "planted-ran"))).toBe(false);
 }, 60_000);
 

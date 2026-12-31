@@ -70,7 +70,6 @@ test("the commands ranking runs are not refused", () => {
     'python3 tools/rank_state.py candidates --limit 10 --focus "data science"',
     "python tools/rank_state.py sweep --write --exclude a,b",
     "python tools/rank_state.py apply --results job_scraper/rank-results.json",
-    "python tools/fetch_page.py 'https://jobs.example.com/a' --text --max-chars 9000",
     "python tools/posting_guard.py --in documents/postings/a.html --html --json",
   ]) {
     expect({ command, refused: refused(command) }).toEqual({ command, refused: false });

@@ -347,13 +347,49 @@ test("never: the posting reader in any other form, so no posting is read without
     ],
     "never",
   );
-  const refusal = decide({ tool: "Bash", input: { command: READER }, cwd: folder, id: "t1" }, folder, RANK);
-  expect(refusal.verdict === "deny" && refusal.message).toContain(READ_ANY_POSTING);
+  // Told the reader's form whatever else the command is refused for.
+  for (const message of neverMessages([READER, `${READER} > job_scraper/tmp.txt`, `${READER} | sed -n 1p`, `\${X} ${READER}`])) {
+    expect(message).toStartWith(`JobSleuth lets a run start AI Job Search's posting reader only as ${READ_ANY_POSTING}`);
+  }
+});
+
+const TEXT_GUARD = "python tools/posting_guard.py --text --json";
+/** What a run is told for each command, which must be a never refusal. */
+const neverMessages = (commands: string[]) =>
+  commands.map((command) => {
+    const decision = decide({ tool: "Bash", input: { command }, cwd: folder, id: "t1" }, folder, RANK);
+    return decision.verdict === "deny" && decision.reason === "never" ? decision.message : `${command}: ${decision.verdict}`;
+  });
+
+test("never: AI Job Search's page fetcher in any form, which reads a page without the posting check; it is told the posting reader's form", () => {
+  const commands = [
+    `python tools/fetch_page.py ${LINK}`,
+    `python tools/fetch_page.py ${LINK} --text`,
+    `python tools/fetch_page.py ${LINK} --text | ${TEXT_GUARD}`,
+    `python3 tools/fetch_page.py ${LINK} --text | python3 tools/posting_guard.py --text`,
+    `python ${full()}/tools/fetch_page.py ${LINK} --text | python ${full()}/tools/posting_guard.py --text --json`,
+    `python tools/fetch_page.py http://127.0.0.1:8080/ --text | ${TEXT_GUARD}`,
+    `python tools/fetch_page.py ${LINK} | ${HTML_GUARD}`,
+    `python tools/fetch_page.py ${LINK} --text --max-chars 9000 | ${TEXT_GUARD}`,
+    // AI Job Search's skills' own retry, into a file, and any other refusal in the same command.
+    `python3 tools/fetch_page.py ${LINK} --out "\${SCRATCHPAD:?set this to the session scratchpad directory from your system prompt}/1.html"`,
+    `python3 tools/fetch_page.py ${LINK} --out "\${SCRATCHPAD:?set this to the session scratchpad directory from your system prompt}/1.html" --text`,
+    `python3 tools/fetch_page.py ${LINK} --out C:/Users/x/AppData/Local/Temp/1.html`,
+    `python tools/fetch_page.py ${LINK} --out notes.md`,
+    `python tools/fetch_page.py ${LINK} --text > job_scraper/a.txt`,
+    `python tools/fetch_page.py ${LINK} --text | sed -n 1p`,
+    `cd job_scraper && python ../tools/fetch_page.py ${LINK} --text`,
+    `./tools/fetch_page.py ${LINK}`,
+    `bun tools/fetch_page.py ${LINK}`,
+  ];
+  for (const [index, message] of neverMessages(commands).entries()) {
+    expect({ command: commands[index], message }).toEqual({ command: commands[index], message: expect.stringContaining("never lets a run start tools/fetch_page.py") });
+    expect(message).toContain(READ_ANY_POSTING);
+  }
 });
 
 test("the posting reader opens nothing else: other fetches and writes keep their verdicts", () => {
   expectCommands([`${READER} | python tools/posting_guard.py --html --json --out notes.md`, `curl ${LINK}`, `wget ${LINK}`], "never");
-  expectCommands([`python tools/fetch_page.py ${LINK} | ${HTML_GUARD}`], "ask");
   expectCommands(["cat tools/read_posting.py"], "ask");
 });
 
