@@ -1,4 +1,4 @@
-import type { LoadedSnapshot, Snapshot } from "../shared/snapshot";
+import { isMatch, type LoadedSnapshot, type Snapshot } from "../shared/snapshot";
 import { daysText } from "./applicationText";
 import { closingWithinWindow, deadlineGaps, noDeadlinePart } from "./closingWindow";
 import { isNewToday } from "./filterAndSortJobs";
@@ -59,7 +59,7 @@ export function screenSummary(screen: ScreenKey, snapshot: Snapshot): SummaryPar
   const when = windowDays === 7 ? "this week" : `within ${daysText(windowDays)}`;
   const noDeadline = noDeadlinePart(deadlineGaps(snapshot).jobs.missing);
   return [
-    { text: `${snapshot.jobs.length} scored`, strong: false },
+    { text: `${snapshot.jobs.filter(isMatch).length} scored`, strong: false },
     { text: `${newToday} new today`, strong: true },
     { text: `${closing} ${closing === 1 ? "closes" : "close"} ${when}`, strong: false },
     ...(noDeadline === null ? [] : [{ text: noDeadline, strong: false }]),

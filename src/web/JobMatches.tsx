@@ -2,7 +2,7 @@ import { type MutableRefObject, type RefObject, useEffect, useId, useRef, useSta
 import { flushSync } from "react-dom";
 import { HIDE_REASONS, type HiddenJob } from "../shared/hidden";
 import type { PastRun } from "../shared/run";
-import type { Id, LoadedSnapshot } from "../shared/snapshot";
+import { type Id, type LoadedSnapshot, waitingToScore } from "../shared/snapshot";
 import {
   clearMatchFilters,
   filterAndSortJobs,
@@ -268,7 +268,7 @@ export function JobMatches({
         </div>
       )}
       {!fromRun && shown.length === 0 && <NoMatches filters={filters} arranged={arranged} onFiltersChange={onFiltersChange} searchRef={searchRef} />}
-      <MatchCards ranked={shown} jobs={snapshot.jobs} applications={snapshot.applications} targets={snapshot.targets} today={snapshot.today} findings={postingChecks} fallbackFocus={fallback} cards={cards} opener={opener} />
+      <MatchCards ranked={shown} jobs={snapshot.jobs} applications={snapshot.applications} targets={snapshot.targets} today={snapshot.today} waiting={waitingToScore(snapshot)} findings={postingChecks} fallbackFocus={fallback} cards={cards} opener={opener} />
       <HiddenJobs hidden={hidden} cards={cards} fallbackFocus={fallback} />
     </>
   );

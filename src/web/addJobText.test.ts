@@ -59,6 +59,20 @@ test("added opens the job the run's own count says it added, never one Claude na
   expect(addOutcome(ended(standIn("add-added"), { changes: null, focus: "https://careers.example.com/other" }), added)!.job).toBeNull();
 });
 
+test("added, for a job the rules ruled out that the export still lists: on the job matches, marked with the rule, and opened from here", () => {
+  const jobs = fixture("added-jobs-snapshot.json").jobs;
+  const byLocation = jobs.find(({ ruledOut }) => ruledOut === "location")!;
+  const words = "Added, but your rules ruled it out. It's on your job matches, marked with the rule.";
+  const outcome = { heading: "Added", words, job: byLocation, paste: false, score: false };
+  // Scored, then ruled out: the run's count names it.
+  expect(addOutcome(ended(standIn("add-ruled-out"), { focus: "https://careers.example.com/other", changes: { kind: "scored", jobs: [byLocation.id], ruledOut: 0, nothingWaiting: false } }), jobs)).toEqual(outcome);
+  // Ruled out before a score: the count names none, so the job with the link given.
+  const unscored = jobs.map((job) => (job.id === byLocation.id ? { ...job, score: null, verdict: null } : job));
+  const ruledUnscored = { ...outcome, job: unscored.find(({ id }) => id === byLocation.id)! };
+  for (const changes of [{ kind: "scored" as const, jobs: [], ruledOut: 0, nothingWaiting: false }, null])
+    expect(addOutcome(ended(standIn("add-ruled-out"), { focus: byLocation.url, changes }), unscored)).toEqual(ruledUnscored);
+});
+
 test("added, not scored offers Score jobs", () => {
   expect(addOutcome(ended(standIn("add-not-scored"), { changes: { kind: "scored", jobs: [], ruledOut: 0, nothingWaiting: false } }), demo)).toEqual({
     heading: "Added, not scored",

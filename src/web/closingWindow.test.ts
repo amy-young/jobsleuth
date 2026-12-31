@@ -6,6 +6,7 @@ import {
   closingSourceText,
   closingWithinWindow,
   daysLeftText,
+  deadlineGaps,
   noDeadlineText,
   noneClosingText,
 } from "./closingWindow";
@@ -112,4 +113,12 @@ test("with no open applications only the scored jobs are named, and coverage ove
   expect(noDeadlineText(gaps(3, 2, 0, 0))).toBe("No deadline is listed for 2 of 3 scored jobs, so check those postings yourself.");
   expect(noDeadlineText(gaps(0, 0, 0, 0))).toBeNull();
   expect(noDeadlineText(gaps(3, 0, 2, 3))).toBeNull();
+});
+
+test("the scored jobs listing no deadline are scored matches only: added jobs a rule ruled out or not scored yet aren't counted", () => {
+  const added = fixture("added-jobs-snapshot.json");
+  // The three added jobs list no deadline.
+  expect(added.jobs.filter(({ deadline }) => deadline === null).length).toBe(deadlineGaps({ ...added, jobs: added.jobs.slice(0, 6) }).jobs.missing + 3);
+  expect(deadlineGaps(added).jobs).toEqual(deadlineGaps({ ...added, jobs: added.jobs.slice(0, 6) }).jobs);
+  expect(deadlineGaps(added).jobs.total).toBe(6);
 });
