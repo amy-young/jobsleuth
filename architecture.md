@@ -9,7 +9,7 @@
 - Develop: `bun run dev` (Vite dev server for the UI with the API server beside it)
 - Start (production mode): `bun run start`, reading the port from `PORT` (default 3000), listening on 127.0.0.1 only
 - Health: `GET /health` answers `200 ok` once the app is ready
-- Test everything: `bun run check` (`tsc --noEmit`, then `bun test`). CI runs exactly this.
+- Test everything: `bun run check` (`tsc --noEmit`, then `bun test`). The tests include a production build of the real `vite.config.ts` and `index.html` (`src/web/builtAssets.test.ts`), so a broken build fails `check`. CI runs exactly this.
 - The bet's command: `bun run stats`
 
 ## Trying a run without the real Claude Code
