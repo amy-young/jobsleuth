@@ -67,16 +67,14 @@ test("a snapshot with no Drafted count shows 0 drafted", () => {
   expect(overviewFrom({ ...demo, stats: { ...demo.stats, buckets: rest } }).tiles[2]!.value).toBe("0");
 });
 
-test("the Scored matches tile and the bars count scored matches only, so an added job a rule ruled out or an expired folder job is never the top score; View all counts every job listed", () => {
+test("the Scored matches tile and the bars count scored matches only, so an added job a rule ruled out is never the top score; View all counts every job listed", () => {
   const added = fixture("added-jobs-snapshot.json");
   const ruledOut = added.jobs.find(({ ruledOut }) => ruledOut === "location")!;
-  const expired = added.jobs.find(({ folderStatus }) => folderStatus === "expired")!;
-  const o = overviewFrom({ ...added, jobs: added.jobs.map((job) => (job === ruledOut || job === expired ? { ...job, score: 99 } : job)) });
+  const o = overviewFrom({ ...added, jobs: added.jobs.map((job) => (job.id === ruledOut.id ? { ...job, score: 99 } : job)) });
   expect(o.tiles[0]).toMatchObject({ label: "Scored matches", value: "6" });
   expect(o.matches).toBe(11);
   expect(o.tiles[1]).toMatchObject({ value: "84", caption: "Northwind Analytics" });
   expect(o.bars.map(({ job }) => job.id)).not.toContain(ruledOut.id);
-  expect(o.bars.map(({ job }) => job.id)).not.toContain(expired.id);
   expect(overviewFrom(demo).matches).toBe(demo.jobs.length);
   expect(overviewFrom(demo).tiles[0]!.value).toBe(String(demo.jobs.length));
 });

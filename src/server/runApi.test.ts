@@ -353,8 +353,14 @@ for (const status of ["skipped", "expired"]) {
 
 test("Review fit and draft never takes a pasted posting link, which becomes a match only through Add a job, and starts nothing", async () => {
   const takesAMatch = { status: 400, problem: "Review fit and draft takes a match. Add a pasted link with Add a job first." };
-  // The last is the skipped folder job's link in the added-jobs fixture: a job on the list is drafted by its id alone.
-  for (const posting of ["https://jobs.example.com/a", "javascript:alert(1)", 7, "https://careers.example.com/cinderpath/ai-workflow-analyst"]) expect(await refusedStart({ type: "apply", posting })).toEqual(takesAMatch);
+  // With the added-jobs fixture as the snapshot, the last is a listed job's link (the skipped folder job's): a job on
+  // the list is drafted by its id alone, never by its link pasted.
+  const more = setEnv({ SNAPSHOT_PATH: join(REPO, "fixtures/added-jobs-snapshot.json") });
+  try {
+    for (const posting of ["https://jobs.example.com/a", "javascript:alert(1)", 7, "https://careers.example.com/cinderpath/ai-workflow-analyst"]) expect(await refusedStart({ type: "apply", posting })).toEqual(takesAMatch);
+  } finally {
+    more();
+  }
   expect(runs.answer().run).toBeNull();
   expect(existsSync(recordFile())).toBe(false);
 });
