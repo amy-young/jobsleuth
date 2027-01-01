@@ -2,7 +2,7 @@ import { type RefObject, useCallback, useEffect, useId, useRef, useState } from 
 import { isGoing, type PastRun, type Run, type RunType } from "../shared/run";
 import type { HiddenJob } from "../shared/hidden";
 import type { PostingCheck } from "../shared/postingCheck";
-import type { Job, PostingFinding, Snapshot } from "../shared/snapshot";
+import { type Job, type PostingFinding, type Snapshot, waitingToScore } from "../shared/snapshot";
 import { CheckNow, usePostingCheck } from "./PostingCheck";
 import { MatchCards, type Opener } from "./MatchCards";
 import { rankJobs } from "./rankJobs";
@@ -501,7 +501,7 @@ export function RunHistory({
         onOpen={(job, from) => opener.current?.(job, from)}
       />
       {snapshot && (
-        <MatchCards ranked={[]} jobs={snapshot.jobs} applications={snapshot.applications} targets={snapshot.targets} today={snapshot.today} findings={postingChecks} opener={opener} />
+        <MatchCards ranked={[]} jobs={snapshot.jobs} applications={snapshot.applications} targets={snapshot.targets} today={snapshot.today} waiting={waitingToScore(snapshot)} findings={postingChecks} opener={opener} />
       )}
     </>
   );

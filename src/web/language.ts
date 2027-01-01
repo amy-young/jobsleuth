@@ -9,3 +9,8 @@ export function languageNote(flag: Job["languageFlag"]): string | null {
   if (!flag) return null;
   return flag.note?.trim() ? flag.note : LANGUAGE_FALLBACK;
 }
+
+/** What the card of an added job the language rule ruled out says: its flag's note, or "Language flagged". Null for any other job. */
+export function languageRule(job: Pick<Job, "ruledOut" | "languageFlag">): string | null {
+  return job.ruledOut === "language" ? (languageNote(job.languageFlag) ?? LANGUAGE_FALLBACK) : null;
+}

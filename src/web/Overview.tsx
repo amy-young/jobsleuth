@@ -1,4 +1,4 @@
-import type { PostingFinding, Snapshot } from "../shared/snapshot";
+import { type PostingFinding, type Snapshot, waitingToScore } from "../shared/snapshot";
 import { MatchCards } from "./MatchCards";
 import {
   ASK_HEADING,
@@ -90,7 +90,7 @@ export function Overview({ snapshot, postingChecks = [] }: { snapshot: Snapshot;
             {cards}
           </p>
         )}
-        <MatchCards ranked={o.cards} jobs={snapshot.jobs} applications={snapshot.applications} targets={snapshot.targets} today={snapshot.today} findings={postingChecks} />
+        <MatchCards ranked={o.cards} jobs={snapshot.jobs} applications={snapshot.applications} targets={snapshot.targets} today={snapshot.today} waiting={waitingToScore(snapshot)} findings={postingChecks} />
       </section>
       <section className="box ask">
         <h2>{ASK_HEADING}</h2>

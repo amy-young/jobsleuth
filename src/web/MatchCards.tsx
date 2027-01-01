@@ -1,18 +1,20 @@
 import { type FormEvent, type MutableRefObject, type RefObject, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { HIDE_REASONS, type HideReason, OFFERED_WHYS, WHY_CHOICES, WHY_WORDS_MAX } from "../shared/hidden";
-import type { Application, IsoDate, Job, PostingFinding, Snapshot } from "../shared/snapshot";
+import { type Application, type IsoDate, type Job, type PostingFinding, type Snapshot, waitsToScore } from "../shared/snapshot";
 import { applicationStageText, isDraft } from "./applicationText";
-import { ADDED_BY_ME, FitChip, PayChip, PlaceLine, ScoreChip } from "./chips";
+import { ADDED_BY_ME, FitChip, FlagIcon, PayChip, PlaceLine, ScoreChip } from "./chips";
 import { applicationForJob } from "./findApplication";
 import { FIT_HINT, fitLabel, TOP_MATCH } from "./fit";
 import type { RankedJob } from "./filterAndSortJobs";
 import { hideMatch, noteWhy, putBack } from "./hiddenClient";
 import { DONE, hiddenNotice, NOT_FOR_ME, notForMeLabel, REMEMBER, SKIP, UNDO, undoStands, WHY_QUESTION, WHY_SAVED, WHY_WORDS_LABEL, whyFromForm } from "./hiddenText";
 import { JobDetails } from "./JobDetails";
+import { languageRule } from "./language";
 import { postedAgeText } from "./postedAge";
 import { ReviewDraft } from "./ReviewDraft";
 import { type RunState, useRun } from "./RunContext";
+import { ScoreButton } from "./RunControls";
 import { runButtonReason } from "./runText";
 import { TOP_MATCH_HINT } from "./topMatch";
 import { useSnapshotChange } from "./snapshotChange";
@@ -22,6 +24,9 @@ export type Cards = MutableRefObject<Map<string, HTMLButtonElement>>;
 
 /** Starts a Remember run for this hidden job, named only by its id: the server reads the job, the reason and the rules. */
 export const rememberJob = (job: Job, start: RunState["start"]) => start("remember", { job: job.id });
+
+/** Starts the Score jobs run from a Not scored card: the same run as the header's, named by no job or link. */
+export const scoreFromCard = (start: RunState["start"]) => start("rank");
 
 /** Opens a job's details in the cards' dialog from elsewhere on the screen; focus goes back to `from` when it closes. */
 export type Opener = MutableRefObject<((job: Job, from: HTMLElement) => void) | null>;
@@ -35,11 +40,12 @@ export function focusTarget<T>(cards: ReadonlyMap<string, T>, jobId: string | nu
 // the overview both render these, so a card looks and behaves the same on both. Each card shows its fit rank, the
 // company, the fit label (fit.ts: none without a known verdict and a score), the score chip, the Top match tag, the
 // Added by me tag (a job the owner added themselves, `addedBy` "candidate"), the title, the stage of the application
-// holding its posting address when one does (applicationForJob, worded as "Your application · Drafted"), the reason line, the location line, the posted line (how old the posting is against the snapshot's
+// holding its posting address when one does (applicationForJob, worded as "Your application · Drafted"), the reason line, the location line (an added
+// job a location rule ruled out shows that rule there), the language rule for an added job it ruled out (languageRule), the posted line (how old the posting is against the snapshot's
 // `today`, postedAge.ts; none when unknown) and the pay chip; every snapshot string is React text.
 // The score's hint (FIT_HINT) shows on hover of the score and on keyboard focus of the card, and is every card's
 // description for screen readers through one hidden copy; the icon and the visible hint are hidden from them, so the
-// card's name reads rank, company, label, score, Top match, Added by me, title, stage, reason, location, posted. Nothing inside the button is focusable.
+// card's name reads rank, company, label, score, Top match, Added by me, title, stage, reason, location, language, posted. Nothing inside the button is focusable.
 // The Top match tag's hint (TOP_MATCH_HINT) opens over the card above the tag on hover of the tag and keyboard focus of
 // the card, taking no room, and is a Top match card's second description through its own hidden copy.
 // Each card is a button that opens the job's details in the one modal dialog. Escape and the close button both close
@@ -49,6 +55,9 @@ export function focusTarget<T>(cards: ReadonlyMap<string, T>, jobId: string | nu
 // no list, and the dialog stays.
 // When that application is a draft, Review draft sits before Not for me under the card, and in the details, and opens
 // Applications at it (ReviewDraft).
+// A job that passed the rules but isn't scored yet (waitsToScore: its score chip says Not scored) has Score jobs before
+// Not for me, which starts the Score jobs run (scoreFromCard), worded by how many jobs wait (`waiting`) and off while a
+// run can't start, with the header's reason beside it (runButtonReason); a refusal shows where Not for me's does.
 // "Not for me", a button under each card (in its list item, outside the card's button) and in the dialog, and the
 // dialog's "This job is closed" hide the job, for that reason: the server answers the snapshot without it, which replaces the one shown (SnapshotChange), the dialog
 // closes, and the Undo notice above the cards says which job was hidden, inside the status region, so the hide is
@@ -69,6 +78,7 @@ export function MatchCards({
   applications,
   targets,
   today,
+  waiting,
   findings = [],
   fallbackFocus,
   cards: given,
@@ -81,6 +91,8 @@ export function MatchCards({
   applications: readonly Application[];
   targets: Snapshot["targets"];
   today: IsoDate;
+  /** How many jobs wait to be scored (waitingToScore; null without a snapshot), for the Score jobs button's words. */
+  waiting: number | null;
   findings?: readonly PostingFinding[];
   fallbackFocus?: RefObject<HTMLElement>;
   cards?: Cards;
@@ -88,7 +100,7 @@ export function MatchCards({
 }) {
   const [openJob, setOpenJob] = useState<Job | null>(null);
   const [hidden, setHidden] = useState<Hidden | null>(null);
-  // A card's own Not for me refused, beside that card's button.
+  // A card's own Not for me or Score jobs refused, beside that card's buttons.
   const [refused, setRefused] = useState<{ jobId: string; problem: string } | null>(null);
   const change = useSnapshotChange();
   const { answer, start } = useRun();
@@ -102,6 +114,9 @@ export function MatchCards({
   const afterHide = useRef<RefObject<HTMLElement> | null>(null);
   const hintId = useId();
   const topHintId = useId();
+  const scoreOffId = useId();
+  // Why a run can't start now, beside each card's Score jobs while it is off, as the header's buttons say it.
+  const runOff = runButtonReason(answer);
 
   // The control outside the cards that opened the dialog, which focus goes back to; null when a card opened it.
   const openedFrom = useRef<HTMLElement | null>(null);
@@ -144,6 +159,11 @@ export function MatchCards({
   };
   const hideFromCard = async (job: Job) => {
     const problem = await hide(job, "not_for_me");
+    if (problem !== null) setRefused({ jobId: job.id, problem });
+  };
+  const scoreFrom = async (job: Job) => {
+    setRefused(null);
+    const problem = await scoreFromCard(start);
     if (problem !== null) setRefused({ jobId: job.id, problem });
   };
   // The form closes, by Skip or once Done is saved; focus goes to Undo, still on screen.
@@ -205,6 +225,7 @@ export function MatchCards({
               const fit = fitLabel(job);
               const age = postedAgeText(job.postedDate, today);
               const app = applicationForJob(job, applications);
+              const language = languageRule(job);
               return (
                 <li key={job.id}>
                   <button
@@ -241,11 +262,27 @@ export function MatchCards({
                     {app && <span className="appstage">{applicationStageText(app)}</span>}
                     {fit?.line && <span className="reason">{fit.line}</span>}
                     <PlaceLine job={job} />
+                    {language !== null && (
+                      <span className="flag check">
+                        <FlagIcon tone="check" />
+                        {language}
+                      </span>
+                    )}
                     {age && <span className="posted">{age}</span>}
                     <PayChip pay={job.pay} targets={targets} />
                   </button>
                   <p className="notforme">
                     {app && isDraft(app) && <ReviewDraft app={app} />}
+                    {waitsToScore(job) && (
+                      <span onMouseDown={(event) => event.preventDefault()}>
+                        <ScoreButton
+                          waiting={waiting}
+                          off={{ disabled: runOff !== null, "aria-describedby": runOff === null ? undefined : `${scoreOffId}-${job.id}` }}
+                          onScore={() => void scoreFrom(job)}
+                        />
+                        {runOff !== null && <span id={`${scoreOffId}-${job.id}`}>{runOff}</span>}
+                      </span>
+                    )}
                     <button
                       type="button"
                       className="secondary"

@@ -1,6 +1,6 @@
 import type { PastRun, Run } from "../shared/run";
 import { postingLink } from "../shared/safeLink";
-import type { Job } from "../shared/snapshot";
+import { isMatch, type Job } from "../shared/snapshot";
 import type { RowTone } from "./runText";
 
 // What an Add a job run came to, and the words for it. AI Job Search's /add-job ends its reply with one Result line;
@@ -68,9 +68,11 @@ export const APPLY_VIA_ADD = "JobSleuth adds the job to your job matches and sco
  * and draft for (null for none) and whether it offers the paste box or Score jobs. Null when the run didn't finish, or its reply has no Result line, so the
  * panel shows Claude's summary alone. `jobs` are the snapshot's visible jobs now.
  * - added: the job the run's export added (Run.changes, which only the owner's own jobs can be); or, when that count
- *   isn't known, the job whose link is the one given. None, in a snapshot its export made and the screens show: the
- *   rules ruled it out of the job matches; with no such snapshot (the refresh failed, or JobSleuth reads another
- *   file), it shows once the snapshot refreshes.
+ *   isn't known, the job whose link is the one given. A scored match: added and scored. One the rules ruled out
+ *   (`ruledOut`, which the export still lists; when the count names none, the one with the link given): on the job
+ *   matches, marked with the rule, and opened from here. None, in a snapshot its export made and the screens show:
+ *   the rules ruled it out of the job matches (an exporter that leaves such jobs out); with no such snapshot (the
+ *   refresh failed, or JobSleuth reads another file), it shows once the snapshot refreshes.
  * - added, not scored: Score jobs.
  * - already on the list: the job whose link is the one given; else the one job whose link, company and title all
  *   appear in the reply. None, or more than one: the plain line.
@@ -91,7 +93,10 @@ export function addOutcome(
     case "added": {
       const { changes } = run;
       const added = changes?.kind === "scored" ? jobs.find(({ id, addedBy }) => addedBy === "candidate" && changes.jobs.includes(id)) : given;
-      if (added) return { heading: "Added", words: `Added and scored: ${added.title} at ${added.company}.`, ...none, job: added };
+      if (added && isMatch(added)) return { heading: "Added", words: `Added and scored: ${added.title} at ${added.company}.`, ...none, job: added };
+      // A job a location rule ruled out is never scored, so the count can't name it: the one with the link given.
+      const ruled = added ?? given;
+      if (ruled?.ruledOut !== undefined) return { heading: "Added", words: "Added, but your rules ruled it out. It's on your job matches, marked with the rule.", ...none, job: ruled };
       // Absent from a snapshot the run's export made and the screens show: the rules left it out. Otherwise nothing has shown it yet.
       if (run.refresh?.status === "done") return { heading: "Added", words: "Added, but your rules ruled it out, so it isn't among your job matches.", ...none };
       return { heading: "Added", words: "Added. It shows on your job matches once the snapshot refreshes.", ...none };

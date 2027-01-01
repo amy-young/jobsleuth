@@ -1,4 +1,4 @@
-import type { Snapshot } from "../shared/snapshot";
+import { isMatch, type Snapshot } from "../shared/snapshot";
 import { NOT_SCORED } from "./chips";
 import { filterAndSortJobs, NO_FILTERS, noMatchesText, type RankedJob } from "./filterAndSortJobs";
 
@@ -24,7 +24,7 @@ export interface Tile {
 
 export interface OverviewData {
   tiles: Tile[];
-  /** The number of matches in the snapshot, for "View all N". */
+  /** How many jobs Job matches lists under All, for "View all N": every visible job, scored match or not. */
   matches: number;
   /** The first three Top matches, in Top match order, with the match list's own ranks. */
   cards: RankedJob[];
@@ -39,14 +39,14 @@ const NO_SCORE = "–";
 
 export function overviewFrom(s: Snapshot): OverviewData {
   // The cards are what the match list shows under Top matches, with the same ranks and order. The bars and the tile are
-  // the match list's own fit order, scored jobs only: rankJobs puts unscored jobs last and keeps snapshot order for
+  // the match list's own fit order, scored matches only (isMatch, so an added job a rule ruled out is never the top score): rankJobs puts unscored jobs last and keeps snapshot order for
   // equal scores.
   const cards = filterAndSortJobs(s, TOP_ONLY).slice(0, 3);
-  const bars = filterAndSortJobs(s, NO_FILTERS).filter(({ job }) => job.score !== null).slice(0, 3);
+  const bars = filterAndSortJobs(s, NO_FILTERS).filter(({ job }) => isMatch(job)).slice(0, 3);
   const top = bars[0]?.job;
   return {
     tiles: [
-      { tone: "violet", label: "Scored matches", value: String(s.jobs.length), caption: "Passed search criteria" },
+      { tone: "violet", label: "Scored matches", value: String(s.jobs.filter(isMatch).length), caption: "Passed search criteria" },
       {
         tone: "mint",
         label: "Top fit score",

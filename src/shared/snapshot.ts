@@ -83,6 +83,12 @@ export interface Job {
   postingCheck?: "clean" | "flagged" | "not_run";
   /** Who put the job in the job search: the candidate from a posting link, or Find jobs; absent in snapshots exported before the field, shown as Find jobs. */
   addedBy?: "candidate" | "find_jobs";
+  /**
+   * Set only on a job the candidate added themselves that their rules ruled out: location (locationVerdict is then
+   * null and locationFlag names the rule) or language (languageFlag says how). Absent: it passed the rules, as in
+   * snapshots exported before the field. An added job not scored yet has score and verdict null instead.
+   */
+  ruledOut?: "location" | "language";
   /** The four parts of the fit score, each 0-100 and possibly a decimal; absent before schema 1.1.0 and for jobs scored before the parts were saved. `score` is never worked out from them. */
   scores?: FitScores;
 }
@@ -266,3 +272,12 @@ export const uncheckedPostings = (jobs: readonly Pick<Job, "postingCheck">[]) =>
  * the line after a run's refresh.
  */
 export const waitingToScore = (snapshot: Pick<Snapshot, "ranking">) => snapshot.ranking.new + snapshot.ranking.unreachable;
+
+/**
+ * A scored match: a job that passed the rules (no `ruledOut`) and has a fit score. The one place that rule lives, for
+ * the counts of scored matches and the job an Add a job run scored.
+ */
+export const isMatch = (job: Pick<Job, "ruledOut" | "score">) => job.ruledOut === undefined && job.score !== null;
+
+/** A job that passed the rules but isn't scored yet (an added job, score null): its card offers Score jobs. */
+export const waitsToScore = (job: Pick<Job, "ruledOut" | "score">) => job.ruledOut === undefined && job.score === null;

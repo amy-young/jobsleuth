@@ -156,6 +156,22 @@ test("an addedBy outside its list, or null, is named by place", () => {
   expect(snapshotIssues(snapshot)).toEqual(['jobs[0].addedBy is not one of the allowed values (expected "candidate" or "find_jobs", got null)']);
 });
 
+test("the added-jobs fixture, added jobs ruled out by location and by language and one not scored, matches the schema at 1.1.0", () => {
+  const snapshot = fixture("added-jobs-snapshot.json");
+  expect(snapshot.schemaVersion).toBe("1.1.0");
+  expect(snapshotIssues(snapshot)).toEqual([]);
+  const jobs: Record<string, unknown>[] = snapshot.jobs;
+  expect(new Set(jobs.map((job) => job.ruledOut))).toEqual(new Set(["location", "language", undefined]));
+  expect(jobs.some((job) => job.addedBy === "candidate" && job.score === null && !("ruledOut" in job))).toBe(true);
+});
+
+test("ruledOut isn't required, and one outside its list is named by place", () => {
+  const snapshot = fixture("demo-snapshot.json");
+  expect(snapshot.jobs.some((job: Record<string, unknown>) => "ruledOut" in job)).toBe(false);
+  snapshot.jobs[0].ruledOut = "elsewhere";
+  expect(snapshotIssues(snapshot)).toEqual(['jobs[0].ruledOut is not one of the allowed values (expected "location" or "language", got "elsewhere")']);
+});
+
 test("a non-number or negative officeDays is named by place", () => {
   const snapshot = fixture("demo-snapshot.json");
   snapshot.jobs[0].officeDays = "3";

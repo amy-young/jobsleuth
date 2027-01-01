@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Snapshot, uncheckedPostings, waitingToScore } from "./snapshot";
+import { isMatch, type Snapshot, uncheckedPostings, waitingToScore, waitsToScore } from "./snapshot";
 
 const fixture = (name: string) => JSON.parse(readFileSync(join(import.meta.dir, "../../fixtures", name), "utf8")) as Snapshot;
 
@@ -23,4 +23,18 @@ test("the jobs waiting to be scored are those found but not yet scored and the p
   expect(waiting({ new: 1, unreachable: 1 })).toBe(2);
   expect(waiting({ new: 0, unreachable: 2 })).toBe(2);
   expect(waiting({ new: 9, unreachable: 3 })).toBe(12);
+});
+
+test("a scored match passed the rules and has a score; a job that passed but has none waits to be scored", () => {
+  expect([isMatch({ score: 70 }), waitsToScore({ score: 70 })]).toEqual([true, false]);
+  expect([isMatch({ score: null }), waitsToScore({ score: null })]).toEqual([false, true]);
+  expect([isMatch({ score: 70, ruledOut: "location" }), waitsToScore({ score: 70, ruledOut: "location" })]).toEqual([false, false]);
+  expect([isMatch({ score: null, ruledOut: "language" }), waitsToScore({ score: null, ruledOut: "language" })]).toEqual([false, false]);
+});
+
+test("every job in every fixture snapshot but the added-jobs one is a scored match", () => {
+  const names = readdirSync(join(import.meta.dir, "../../fixtures")).filter((name) => name.endsWith("-snapshot.json"));
+  expect(names.length).toBeGreaterThan(5);
+  for (const name of names.filter((name) => name !== "added-jobs-snapshot.json")) expect(fixture(name).jobs.every(isMatch)).toBe(true);
+  expect(fixture("added-jobs-snapshot.json").jobs.filter((job) => !isMatch(job)).map(({ id }) => id)).toEqual(["j7c2e91b04d3a", "j5f0a8d3e6b17", "j9d41c6a2f08e"]);
 });

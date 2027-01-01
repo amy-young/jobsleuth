@@ -8,9 +8,10 @@ import { ADDED_BY_ME } from "./chips";
 import { FIT_HINT, TOP_MATCH } from "./fit";
 import { type MatchFilters, NO_FILTERS, WORK_STYLE_NOTE } from "./filterAndSortJobs";
 import { HiddenList, JobMatches, NoMatches, type RunLookup, scoredRun, ShowRow } from "./JobMatches";
-import { focusTarget, rememberJob, UndoNotice, WhyForm } from "./MatchCards";
+import { focusTarget, rememberJob, scoreFromCard, UndoNotice, WhyForm } from "./MatchCards";
 import { PAY_VERDICTS } from "./pay";
 import { PostingCheckView } from "./PostingCheck";
+import { RunContext, type RunState } from "./RunContext";
 import { TOP_MATCH_HINT } from "./topMatch";
 import { fixture, showsRawCode, staleAfter } from "./testHelpers";
 
@@ -537,6 +538,45 @@ test("a job the owner added shows Added by me in its card's top row; one Find jo
   const html = render({ source: "own", staleAfter, snapshot: fixture("added-by-snapshot.json") });
   expect(html.split(ADDED_BY_ME).length - 1).toBe(1);
   expect(card(html, "AI Operations Program Manager")).toContain(`<span class="addedby">${ADDED_BY_ME}</span></span><span class="title">`);
+});
+
+test("added jobs a rule ruled out show the rule's label, and one not scored shows Not scored with Score jobs; all keep Added by me", () => {
+  const added = fixture("added-jobs-snapshot.json");
+  const html = render({ source: "own", staleAfter, snapshot: added });
+  const byLocation = card(html, "Learning Programs Manager");
+  expect(byLocation).toContain(`<span class="flag check">${FLAG_ICON}<path d="M12 7.5v5.5M12 16.5v.01"></path></svg>In office · onsite only</span>`);
+  // The language note is the snapshot's text, shown as text.
+  const byLanguage = card(html, "Developer Education Lead");
+  expect(byLanguage).toContain(`<span class="flag check">${FLAG_ICON}<path d="M12 7.5v5.5M12 16.5v.01"></path></svg>Needs fluent Japanese &lt;b&gt;daily&lt;/b&gt;</span>`);
+  expect(byLanguage).not.toContain("<b>");
+  const notScored = card(html, "AI Adoption Specialist");
+  expect(notScored).toContain('<span class="score none">Not scored</span>');
+  for (const shown of [byLocation, byLanguage, notScored]) expect(shown).toContain(`<span class="addedby">${ADDED_BY_ME}</span>`);
+  // Score jobs, worded by how many wait, before Not for me on the unscored card alone; off until a run can start, with
+  // the reason beside it, which describes it.
+  const off = item(html, "AI Adoption Specialist").match(/<p class="notforme"><span><button type="button" class="secondary" disabled="" aria-describedby="([^"]+)">Score 3 jobs<\/button><span id="([^"]+)">Checking…<\/span><\/span><button type="button" class="secondary" aria-label="Not for me/);
+  expect(off?.[1]).toBeDefined();
+  expect(off?.[2]).toBe(off?.[1]);
+  const value: RunState = { answer: { unavailable: null, run: null }, shown: null, start: async () => null, stop: async () => null, reply: async () => null, answerQuestion: async () => null, answerChange: async () => null, dismiss: () => {}, snapshotRefreshes: 0 };
+  const ready = renderToStaticMarkup(createElement(RunContext.Provider, { value }, createElement(JobMatches, { source: "own", staleAfter, snapshot: added, filters: NO_FILTERS, onFiltersChange: () => {} })));
+  expect(item(ready, "AI Adoption Specialist")).toContain('<span><button type="button" class="secondary">Score 3 jobs</button></span>');
+  expect(html.split(">Score 3 jobs<").length - 1).toBe(1);
+  // No other card reads the language rule, and a matched job's card offers no Score jobs.
+  expect(html.split("Needs fluent Japanese").length - 1).toBe(1);
+  expect(item(html, "AI Enablement Lead")).not.toContain("Score");
+  // Top matches leave all three out; Fits my location rules keeps the one that passed location, ruled out by language.
+  const under = (filters: MatchFilters) => renderToStaticMarkup(createElement(JobMatches, { source: "own", staleAfter, snapshot: added, filters, onFiltersChange: () => {} }));
+  const titles = ["Learning Programs Manager", "Developer Education Lead", "AI Adoption Specialist"];
+  const shownIn = (page: string) => titles.filter((title) => page.includes(`<span class="title">${title}</span>`));
+  expect(shownIn(html)).toEqual(titles);
+  expect(shownIn(under({ ...NO_FILTERS, topOnly: true }))).toEqual([]);
+  expect(shownIn(under({ ...NO_FILTERS, workStyle: "fits" }))).toEqual(["Developer Education Lead"]);
+});
+
+test("Score jobs on a card starts the Score jobs run, naming no job or link", async () => {
+  const started: unknown[][] = [];
+  expect(await scoreFromCard(async (...args) => (started.push(args), null))).toBeNull();
+  expect(started).toEqual([["rank"]]);
 });
 
 /** Check them now with the notice, as the page shows it from what it is given. */

@@ -320,6 +320,20 @@ test("Remember starts only for a job hidden as Not for me with a reason, named a
   }
 }, 30_000);
 
+test("an added job a rule ruled out drafts like any match: by its id, with the posting link the server looks up", async () => {
+  const ADDED = join(REPO, "fixtures/added-jobs-snapshot.json");
+  const more = setEnv({ SNAPSHOT_PATH: ADDED });
+  try {
+    const added = (await Bun.file(ADDED).json()) as { jobs: { id: string; url: string | null; ruledOut?: string }[] };
+    const ruled = added.jobs.find(({ ruledOut }) => ruledOut === "location")!;
+    expect((await post("/api/run", { type: "apply", job: ruled.id })).status).toBe(202);
+    expect(runs.answer().run).toMatchObject({ type: "apply", focus: ruled.url, drafting: null });
+    expect(await stdinOf()).toEqual([`/apply ${ruled.url}\n`]);
+  } finally {
+    more();
+  }
+}, 30_000);
+
 test("Review fit and draft never takes a pasted posting link, which becomes a match only through Add a job, and starts nothing", async () => {
   const takesAMatch = { status: 400, problem: "Review fit and draft takes a match. Add a pasted link with Add a job first." };
   for (const posting of ["https://jobs.example.com/a", "javascript:alert(1)", 7]) expect(await refusedStart({ type: "apply", posting })).toEqual(takesAMatch);

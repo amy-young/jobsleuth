@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Snapshot } from "../shared/snapshot";
-import { arrangementOf, LOCATION_FALLBACK, locationChip, locationFlagLabel, locationReason, officeDaysText, placeText } from "./location";
+import { arrangementOf, LOCATION_FALLBACK, LOCATION_PASS, locationChip, locationFlagLabel, locationReason, officeDaysText, placeText } from "./location";
 import type { ChipTone } from "./pay";
 
 const demo = JSON.parse(readFileSync(join(import.meta.dir, "../../fixtures/demo-snapshot.json"), "utf8")) as Snapshot;
@@ -88,4 +88,16 @@ test("a passed or unchecked location has no reason line", () => {
   const flag = { category: "heavy travel", reason: "Travel 40 percent" };
   expect(locationReason({ locationVerdict: "PASS", locationFlag: flag })).toBeNull();
   expect(locationReason({ locationVerdict: null, locationFlag: null })).toBeNull();
+});
+
+test("an added job a location rule ruled out reads as flagged by that rule, with its reason, though its verdict is null", () => {
+  const ruled = (locationFlag: { category: string; reason: string | null } | null) => ({ locationVerdict: null, locationFlag, ruledOut: "location" as const, workArrangement: "onsite" as const });
+  expect(locationChip(ruled({ category: "onsite_only", reason: "Five days in the office" }))).toEqual({ text: "In office · onsite only", tone: "check" });
+  expect(locationReason(ruled({ category: "onsite_only", reason: "Five days in the office" }))).toBe("Five days in the office");
+  expect(locationReason(ruled({ category: "onsite_only", reason: null }))).toBe("Onsite only");
+  expect(locationChip(ruled(null))).toEqual({ text: "In office · location flagged", tone: "check" });
+  expect(locationReason(ruled(null))).toBe(LOCATION_FALLBACK);
+  // Ruled out by language, the location reads as its verdict says.
+  expect(locationChip({ locationVerdict: "PASS", locationFlag: null, ruledOut: "language" }).text).toBe(LOCATION_PASS);
+  expect(locationReason({ locationVerdict: "PASS", locationFlag: null, ruledOut: "language" })).toBeNull();
 });

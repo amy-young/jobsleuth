@@ -33,7 +33,7 @@ export function PayChip({ pay, targets }: { pay: Job["pay"]; targets: Snapshot["
 }
 
 /** The location chip's icon beside its words: a check mark when the location fits, an alert circle when flagged, none when not checked. */
-function FlagIcon({ tone }: { tone: ChipTone }) {
+export function FlagIcon({ tone }: { tone: ChipTone }) {
   if (tone !== "good" && tone !== "check") return null;
   return (
     <svg className="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -46,7 +46,7 @@ function FlagIcon({ tone }: { tone: ChipTone }) {
 export function PlaceLine({
   job,
 }: {
-  job: Pick<Job, "location" | "locationVerdict" | "locationFlag" | "workArrangement" | "officeDays">;
+  job: Pick<Job, "location" | "locationVerdict" | "locationFlag" | "workArrangement" | "officeDays" | "ruledOut">;
 }) {
   const chip = locationChip(job);
   return (

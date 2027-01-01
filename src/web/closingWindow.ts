@@ -1,4 +1,4 @@
-import type { Application, Closing, Snapshot } from "../shared/snapshot";
+import { type Application, type Closing, isMatch, type Snapshot } from "../shared/snapshot";
 import { APPLICATION_MISSING, applicationStageText, daysText } from "./applicationText";
 import { applicationForJob, findApplication } from "./findApplication";
 
@@ -62,15 +62,16 @@ export interface DeadlineGap {
 }
 
 /**
- * What lists no deadline: the open applications, from the exporter's coverage counts, and the scored jobs, counted
- * from snapshot.jobs. The page's snapshot already has hidden jobs taken out (withHidden), so a hidden job is not
+ * What lists no deadline: the open applications, from the exporter's coverage counts, and the scored matches, counted
+ * from snapshot.jobs (isMatch: an added job ruled out or not scored isn't one). The page's snapshot already has hidden jobs taken out (withHidden), so a hidden job is not
  * counted, and the total is the summary line's "N scored".
  */
 export function deadlineGaps(snapshot: Snapshot): { applications: DeadlineGap; jobs: DeadlineGap } {
   const { trackerOpen, trackerWithDeadline } = snapshot.closingSoon.coverage;
+  const matches = snapshot.jobs.filter(isMatch);
   return {
     applications: { missing: Math.max(0, trackerOpen - trackerWithDeadline), total: trackerOpen },
-    jobs: { missing: snapshot.jobs.filter((job) => job.deadline === null).length, total: snapshot.jobs.length },
+    jobs: { missing: matches.filter((job) => job.deadline === null).length, total: matches.length },
   };
 }
 

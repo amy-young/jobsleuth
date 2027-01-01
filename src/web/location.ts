@@ -41,16 +41,17 @@ export function locationFlagLabel(category: string | null | undefined): string {
 
 /**
  * What a location chip says, and its tone: the arrangement and office days when stated, then the verdict in words,
- * joined by " · ". The verdict decides the tone; the flag only supplies the words.
+ * joined by " · ". The verdict decides the tone; the flag only supplies the words. An added job a location rule ruled
+ * out (`ruledOut` "location", its verdict null) reads and looks as a flagged one, by the rule it failed.
  */
 export function locationChip(
-  job: Pick<Job, "locationVerdict" | "locationFlag" | "workArrangement" | "officeDays">,
+  job: Pick<Job, "locationVerdict" | "locationFlag" | "workArrangement" | "officeDays" | "ruledOut">,
 ): { text: string; tone: ChipTone } {
   const arrangement = arrangementOf(job);
   const prefix = [arrangement === "unstated" ? null : ARRANGEMENT_WORDS[arrangement], officeDaysText(job.officeDays)];
   const [verdict, tone]: [string, ChipTone] =
-    job.locationVerdict === "PASS" ? [LOCATION_PASS, "good"]
-    : job.locationVerdict === "FLAG" ? [locationFlagLabel(job.locationFlag?.category), "check"]
+    job.ruledOut === "location" || job.locationVerdict === "FLAG" ? [locationFlagLabel(job.locationFlag?.category), "check"]
+    : job.locationVerdict === "PASS" ? [LOCATION_PASS, "good"]
     : ["Location not checked", "none"];
   const parts = prefix.filter((part): part is string => part !== null);
   // After a prefix the verdict reads on in lower case, unless it starts with an acronym ("EU only").
@@ -58,9 +59,12 @@ export function locationChip(
   return { text: [...parts, rest].join(" · "), tone };
 }
 
-/** Why a flagged location was flagged: the reason as given, or the category in words when there is none. Null when not flagged. */
-export function locationReason(job: Pick<Job, "locationVerdict" | "locationFlag">): string | null {
-  if (job.locationVerdict !== "FLAG") return null;
+/**
+ * Why a flagged location was flagged, or a location rule ruled an added job out: the reason as given, or the category
+ * in words when there is none. Null otherwise.
+ */
+export function locationReason(job: Pick<Job, "locationVerdict" | "locationFlag" | "ruledOut">): string | null {
+  if (job.locationVerdict !== "FLAG" && job.ruledOut !== "location") return null;
   const reason = job.locationFlag?.reason;
   return reason?.trim() ? reason : locationFlagLabel(job.locationFlag?.category);
 }
