@@ -55,6 +55,18 @@ export async function until<T>(what: string, check: () => T | Promise<T>, ms = 1
   }
 }
 
+/**
+ * The JSON lines a stand-in wrote to `path` (none when there's no file yet). Each line must parse. With `writing`, the
+ * file may still be appended to, so text after the last newline is a line not finished yet and is left out; every
+ * line that ends in a newline must still parse.
+ */
+export function jsonLines<T>(path: string, { writing = false } = {}): T[] {
+  if (!existsSync(path)) return [];
+  const text = readFileSync(path, "utf8");
+  const complete = writing ? text.slice(0, text.lastIndexOf("\n") + 1) : text;
+  return complete.split("\n").filter((line) => line.trim() !== "").map((line) => JSON.parse(line) as T);
+}
+
 /** The run, once it has ended. */
 export const ended = (runs: Runs) =>
   until("the run ends", () => {

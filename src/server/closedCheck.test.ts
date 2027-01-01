@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Database } from "bun:sqlite";
 import type { CheckResult } from "../shared/closedCheck";
@@ -7,7 +7,7 @@ import type { Job } from "../shared/snapshot";
 import { type ClosedChecks, createClosedCheck, eligible } from "./closedCheck";
 import { closedChecks, hiddenRows, openDb, putBackJob } from "./db";
 import { snapshotAnswer } from "./hiddenJobs";
-import { JOB_SEARCH, REPO, setEnv, tempDir, until } from "./runTestHelpers";
+import { JOB_SEARCH, jsonLines, REPO, setEnv, tempDir, until } from "./runTestHelpers";
 import { createWork, type Work } from "./work";
 
 // Check for closed jobs, against fixtures/closed-check-snapshot.json, with the stand-in reader in the pretend folder.
@@ -51,8 +51,9 @@ const visible = () => {
   if ("problem" in answer) throw new Error(answer.problem);
   return answer.snapshot.jobs.map(({ id }) => id);
 };
-const reads = (): { event: string; url: string; at: number }[] =>
-  existsSync(recordFile()) ? readFileSync(recordFile(), "utf8").trim().split("\n").map((line) => JSON.parse(line)) : [];
+type Read = { event: string; url: string; at: number };
+/** What the stand-in reader recorded. `writing` while the check may still be reading. */
+const reads = (writing = false) => jsonLines<Read>(recordFile(), { writing });
 
 test("a check reads the postings one at a time and moves only the ones that say they've closed to Hidden jobs", async () => {
   expect(checks.start()).toBeNull();
@@ -122,7 +123,7 @@ test("Stop during a read ends the reader, and that job is neither counted nor sa
     await Bun.write(hanging, JSON.stringify(snapshot));
     process.env.SNAPSHOT_PATH = hanging;
     expect(checks.start()).toBeNull();
-    await until("the read starts", () => reads().length > 0);
+    await until("the read starts", () => reads(true).length > 0);
     checks.stop();
     expect(await ended()).toMatchObject({ done: 0, closed: 0, unchecked: [], silent: [], stopped: true });
     expect(closedChecks(db).size).toBe(0);
@@ -154,7 +155,7 @@ test("each read starts only after the pause since the one before ended", async (
   await checks.close();
   checks = createClosedCheck(db, work, { pauseMs: PAUSE, now: () => NOW });
   checks.start();
-  await until("the second read ends", () => reads().filter(({ event }) => event === "end").length >= 2);
+  await until("the second read ends", () => reads(true).filter(({ event }) => event === "end").length >= 2);
   checks.stop();
   await ended();
   const [, firstEnd, secondStart] = reads();
