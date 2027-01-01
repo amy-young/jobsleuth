@@ -37,6 +37,7 @@ test("each condition on its own keeps a job from being a Top match", () => {
   expect(alone({ pay: pay("below_floor") })).toEqual([]);
   expect(alone({ pay: pay("total_comp_below_floor") })).toEqual([]);
   expect(alone({ languageFlag: { note: null } })).toEqual([]);
+  expect(alone({ verdict: "Strong Fit", score: 81, folderStatus: "expired" })).toEqual([]);
 });
 
 test("an application to another role at the company, or no pay listed, still leaves a job a Top match", () => {

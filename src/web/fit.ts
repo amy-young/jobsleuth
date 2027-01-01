@@ -34,10 +34,13 @@ export interface FitLabel {
   line: string | null;
 }
 
-/** A job's fit label and reason line. Null without a score or without a known verdict: then the card shows neither. */
-export function fitLabel(job: Pick<Job, "verdict" | "score" | "strengths" | "gaps">): FitLabel | null {
+/**
+ * A job's fit label and reason line. Null without a score, without a known verdict, or for a skipped or expired folder
+ * job (`folderStatus`, not a match even when it was once scored): then the card shows neither.
+ */
+export function fitLabel(job: Pick<Job, "verdict" | "score" | "strengths" | "gaps" | "folderStatus">): FitLabel | null {
   const verdict = typeof job.verdict === "string" ? job.verdict.trim() : "";
-  if (job.score === null || !Object.hasOwn(FIT_LABELS, verdict)) return null;
+  if (job.score === null || job.folderStatus !== undefined || !Object.hasOwn(FIT_LABELS, verdict)) return null;
   const known = FIT_LABELS[verdict]!;
   const first = job[known.from][0];
   const line = typeof first === "string" && first.trim() ? (known.from === "gaps" ? GAP_LEAD + first : first) : null;

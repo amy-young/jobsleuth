@@ -14,6 +14,12 @@ export const NOT_SCORED = "Not scored";
 /** The tag on the card of a job the owner added themselves from a posting link (`addedBy` "candidate"). */
 export const ADDED_BY_ME = "Added by me";
 
+/** The tag on the card and details of a skipped or expired folder job (`folderStatus`): what it is, and that it isn't a match. */
+export const FOLDER_STATUS: Record<NonNullable<Job["folderStatus"]>, string> = {
+  skipped: "Skipped · not a match",
+  expired: "Expired · not a match",
+};
+
 export function ScoreChip({ score }: { score: number | null }) {
   return score === null ? <span className="score none">{NOT_SCORED}</span> : <span className="score">{score} fit</span>;
 }

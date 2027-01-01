@@ -167,6 +167,14 @@ test("Review fit and draft comes after the posting link, and is off with its rea
   }
 });
 
+test("the details of a skipped or expired folder job say so, and offer Review fit and draft as any match's do", () => {
+  for (const shown of fixture("added-jobs-snapshot.json").jobs.filter(({ folderStatus }) => folderStatus !== undefined)) {
+    const html = withRuns({ unavailable: null, run: null }, shown);
+    expect(html).toMatch(/<p class="fit">.*<span class="addedby">(Skipped|Expired) · not a match<\/span><\/p>/);
+    expect(applyLine(html)).toBe('<button type="button" class="primary">Review fit and draft</button>');
+  }
+});
+
 test("Review fit and draft names the match by its id alone, and leaves its posting link for the server to look up", async () => {
   const started: unknown[][] = [];
   expect(await applyToMatch(top, async (...args) => (started.push(args), null))).toBeNull();

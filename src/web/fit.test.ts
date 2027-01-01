@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test";
 import { fitLabel, fitPairText, fitPartLines, GAP_LEAD } from "./fit";
 
-const job = (verdict: string | null, over: { score?: number | null; strengths?: string[]; gaps?: string[] } = {}) => ({
+const job = (
+  verdict: string | null,
+  over: { score?: number | null; strengths?: string[]; gaps?: string[]; folderStatus?: "skipped" | "expired" } = {},
+) => ({
   verdict,
   score: 70,
   strengths: ["Led a company-wide rollout", "Second strength"],
@@ -27,6 +30,10 @@ test("a missing, empty, unknown or decorated verdict gets no label, nor does a j
   expect(fitLabel(job(undefined as unknown as null))).toBeNull();
   expect(fitLabel(job("Strong Fit", { score: null }))).toBeNull();
   expect(fitLabel(job("Strong Fit", { score: 0 }))?.text).toBe("Strong match");
+});
+
+test("a skipped or expired folder job gets no label, even one scored Strong Fit", () => {
+  for (const folderStatus of ["skipped", "expired"] as const) expect(fitLabel(job("Strong Fit", { score: 81, folderStatus }))).toBeNull();
 });
 
 test("a known verdict with nothing in its reason list keeps the label and has no line", () => {

@@ -334,9 +334,27 @@ test("an added job a rule ruled out drafts like any match: by its id, with the p
   }
 }, 30_000);
 
+for (const status of ["skipped", "expired"]) {
+  test(`a ${status} folder job the owner didn't add drafts like any match: by its id, with the posting link the server looks up`, async () => {
+    const ADDED = join(REPO, "fixtures/added-jobs-snapshot.json");
+    const more = setEnv({ SNAPSHOT_PATH: ADDED });
+    try {
+      const added = (await Bun.file(ADDED).json()) as { jobs: { id: string; url: string | null; folderStatus?: string }[] };
+      const folder = added.jobs.find(({ folderStatus }) => folderStatus === status)!;
+      expect((await post("/api/run", { type: "apply", job: folder.id })).status).toBe(202);
+      expect(runs.answer().run).toMatchObject({ type: "apply", focus: folder.url, drafting: null });
+      expect(await stdinOf()).toEqual([`/apply ${folder.url}
+`]);
+    } finally {
+      more();
+    }
+  }, 30_000);
+}
+
 test("Review fit and draft never takes a pasted posting link, which becomes a match only through Add a job, and starts nothing", async () => {
   const takesAMatch = { status: 400, problem: "Review fit and draft takes a match. Add a pasted link with Add a job first." };
-  for (const posting of ["https://jobs.example.com/a", "javascript:alert(1)", 7]) expect(await refusedStart({ type: "apply", posting })).toEqual(takesAMatch);
+  // The last is the skipped folder job's link in the added-jobs fixture: a job on the list is drafted by its id alone.
+  for (const posting of ["https://jobs.example.com/a", "javascript:alert(1)", 7, "https://careers.example.com/cinderpath/ai-workflow-analyst"]) expect(await refusedStart({ type: "apply", posting })).toEqual(takesAMatch);
   expect(runs.answer().run).toBeNull();
   expect(existsSync(recordFile())).toBe(false);
 });

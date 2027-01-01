@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { PostingCheck } from "../shared/postingCheck";
 import type { PastRun } from "../shared/run";
 import type { Job, LoadedSnapshot, PayVerdict } from "../shared/snapshot";
-import { ADDED_BY_ME } from "./chips";
+import { ADDED_BY_ME, FOLDER_STATUS } from "./chips";
 import { FIT_HINT, TOP_MATCH } from "./fit";
 import { type MatchFilters, NO_FILTERS, WORK_STYLE_NOTE } from "./filterAndSortJobs";
 import { HiddenList, JobMatches, NoMatches, type RunLookup, scoredRun, ShowRow } from "./JobMatches";
@@ -571,6 +571,25 @@ test("added jobs a rule ruled out show the rule's label, and one not scored show
   expect(shownIn(html)).toEqual(titles);
   expect(shownIn(under({ ...NO_FILTERS, topOnly: true }))).toEqual([]);
   expect(shownIn(under({ ...NO_FILTERS, workStyle: "fits" }))).toEqual(["Developer Education Lead"]);
+});
+
+test("skipped and expired folder jobs are cards tagged for what they are, last, with no fit label, Top match or Score jobs", () => {
+  const added = fixture("added-jobs-snapshot.json");
+  const html = render({ source: "own", staleAfter, snapshot: added });
+  const skipped = card(html, "AI Workflow Analyst");
+  const expired = card(html, "AI Solutions Consultant");
+  expect(FOLDER_STATUS).toEqual({ skipped: "Skipped · not a match", expired: "Expired · not a match" });
+  // The tag follows the score chip (the skipped job is Not scored; the expired one keeps its score) and no fit label.
+  expect(skipped).toContain('<span class="rank">#10</span> Cinderpath Studios</span><span class="score none">Not scored</span>');
+  expect(skipped).toContain(`</span><span class="addedby">Skipped · not a match</span></span><span class="title">AI Workflow Analyst</span>`);
+  expect(expired).toContain('<span class="rank">#11</span> Saltmarsh Partners</span><span class="score">81 fit</span>');
+  expect(expired).toContain(`</span><span class="addedby">Expired · not a match</span></span><span class="title">AI Solutions Consultant</span>`);
+  for (const shown of [skipped, expired]) {
+    expect(shown).not.toContain("fitlabel");
+    expect(shown).not.toContain('class="reason"');
+    expect(shown).not.toContain(TOP_MATCH);
+  }
+  for (const title of ["AI Workflow Analyst", "AI Solutions Consultant"]) expect(item(html, title)).not.toContain("Score");
 });
 
 test("Score jobs on a card starts the Score jobs run, naming no job or link", async () => {

@@ -30,11 +30,15 @@ test("a scored match passed the rules and has a score; a job that passed but has
   expect([isMatch({ score: null }), waitsToScore({ score: null })]).toEqual([false, true]);
   expect([isMatch({ score: 70, ruledOut: "location" }), waitsToScore({ score: 70, ruledOut: "location" })]).toEqual([false, false]);
   expect([isMatch({ score: null, ruledOut: "language" }), waitsToScore({ score: null, ruledOut: "language" })]).toEqual([false, false]);
+  // A skipped or expired folder job is never a match and never waits to be scored, scored once or not.
+  for (const folderStatus of ["skipped", "expired"] as const) {
+    for (const score of [null, 81]) expect([isMatch({ score, folderStatus }), waitsToScore({ score, folderStatus })]).toEqual([false, false]);
+  }
 });
 
 test("every job in every fixture snapshot but the added-jobs one is a scored match", () => {
   const names = readdirSync(join(import.meta.dir, "../../fixtures")).filter((name) => name.endsWith("-snapshot.json"));
   expect(names.length).toBeGreaterThan(5);
   for (const name of names.filter((name) => name !== "added-jobs-snapshot.json")) expect(fixture(name).jobs.every(isMatch)).toBe(true);
-  expect(fixture("added-jobs-snapshot.json").jobs.filter((job) => !isMatch(job)).map(({ id }) => id)).toEqual(["j7c2e91b04d3a", "j5f0a8d3e6b17", "j9d41c6a2f08e"]);
+  expect(fixture("added-jobs-snapshot.json").jobs.filter((job) => !isMatch(job)).map(({ id }) => id)).toEqual(["j7c2e91b04d3a", "j5f0a8d3e6b17", "j9d41c6a2f08e", "j3e8b5c1d7f26", "j6a0f2e9b4c81"]);
 });
