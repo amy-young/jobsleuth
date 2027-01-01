@@ -127,7 +127,7 @@ test("couldn't read it offers the paste box, but not for a closed posting", () =
   expect(html).toContain("<p>Couldn&#x27;t read it: the page asks you to sign in first.</p>");
   expect(html).toContain(`<textarea maxLength="${MAX_PASTED}" rows="8" aria-describedby=`);
   expect(html).toContain("<span>Paste the posting text</span>");
-  expect(html).toContain('<button type="submit" class="primary">Add it</button></form>');
+  expect(html).toContain('<div class="runbuttons"><button type="submit" class="primary">Add it</button></div></form>');
   expect(html).not.toContain("Review fit and draft</button>");
   // Once the pasted text added it, the result offers Review fit and draft as any added job's does.
   expect(panel(run("add-pasted"))).toContain(draftable(own.id, LINK));
@@ -142,7 +142,7 @@ test("the paste box starts Add a job again with the run's link and the text as t
   expect(await addPasted(run("add-unreadable"), text, async (...args) => (started.push(args), null))).toBeNull();
   expect(started).toEqual([["add", { posting: LINK, text }]]);
   const props = { id: "p", text, onTextChange: () => {}, reason: "Find jobs is running.", onStart: () => {} };
-  expect(renderToStaticMarkup(createElement(PasteBox, props))).toContain('<button type="submit" class="primary" disabled="" aria-describedby="p-off">Add it</button><span id="p-off">Find jobs is running.</span></form>');
+  expect(renderToStaticMarkup(createElement(PasteBox, props))).toContain('<button type="submit" class="primary" disabled="" aria-describedby="p-off">Add it</button><span id="p-off">Find jobs is running.</span></div></form>');
 });
 
 test("Score jobs and Add it in the result are off with the reason beside them, describing them, while a run can't start", () => {

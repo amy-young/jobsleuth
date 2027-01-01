@@ -31,10 +31,12 @@ export function PasteBox({ id, text, onTextChange, reason, onStart }: { id: stri
       <p className="sub" id={`${id}-hint`}>
         {PASTE_HINT}
       </p>
-      <button type="submit" className="primary" disabled={reason !== null} aria-describedby={reason === null ? undefined : reasonId}>
-        {ADD_START}
-      </button>
-      {reason !== null && <span id={reasonId}>{reason}</span>}
+      <div className="runbuttons">
+        <button type="submit" className="primary" disabled={reason !== null} aria-describedby={reason === null ? undefined : reasonId}>
+          {ADD_START}
+        </button>
+        {reason !== null && <span id={reasonId}>{reason}</span>}
+      </div>
     </form>
   );
 }

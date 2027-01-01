@@ -344,7 +344,8 @@ ul.metrics,ol.bars{list-style:none;padding:0}
 .draftresult .missing{color:var(--muted);font-size:14px}
 /* An ended Add a job run's result (.addresult): its heading, JobSleuth's words, then the job's posting address
    (.addposting, wrapping anywhere so a long one fits at 390 px) over Open the job and Review fit and draft, Score jobs, or
-   the paste box (.pastebox): its label over a full-width textarea, a muted hint, then Add it. */
+   the paste box (.pastebox): its label over a full-width textarea, a muted hint, then Add it in a .runbuttons row, with
+   the reason beside it while it's off. */
 .addresult{margin-top:12px}
 .addresult h3{margin:0 0 6px;font-size:16px}
 .addresult p{margin:6px 0}
