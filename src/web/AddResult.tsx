@@ -11,9 +11,11 @@ import { jobHref } from "./screens";
 
 /**
  * The box for a posting's text, under a read that failed: its label over a textarea of at most MAX_PASTED characters,
- * the hint it points to, then Add it, which submits it (as Enter on the button does). Hook-free, so a test can render it.
+ * the hint it points to, then Add it, which submits it (as Enter on the button does), off with `reason` (runButtonReason's)
+ * beside it. Hook-free, so a test can render it.
  */
-export function PasteBox({ id, text, onTextChange, disabled, onStart }: { id: string; text: string; onTextChange: (text: string) => void; disabled: boolean; onStart: () => void }) {
+export function PasteBox({ id, text, onTextChange, reason, onStart }: { id: string; text: string; onTextChange: (text: string) => void; reason: string | null; onStart: () => void }) {
+  const reasonId = `${id}-off`;
   return (
     <form
       className="pastebox"
@@ -29,9 +31,10 @@ export function PasteBox({ id, text, onTextChange, disabled, onStart }: { id: st
       <p className="sub" id={`${id}-hint`}>
         {PASTE_HINT}
       </p>
-      <button type="submit" className="primary" disabled={disabled}>
+      <button type="submit" className="primary" disabled={reason !== null} aria-describedby={reason === null ? undefined : reasonId}>
         {ADD_START}
       </button>
+      {reason !== null && <span id={reasonId}>{reason}</span>}
     </form>
   );
 }
@@ -67,7 +70,8 @@ export function JobButtons({ id, job, reason, start, begin }: { id: string; job:
 
 // How an ended Add a job run came out (addOutcome), in the run panel, under a heading: JobSleuth's own words; for the job
 // it added or found, JobButtons; Score jobs, for a job added but not scored; or, when its page couldn't be read, a box
-// for the posting's text and Add it, which starts Add a job again with the same link and that text. A refusal by the server shows under them.
+// for the posting's text and Add it, which starts Add a job again with the same link and that text. While a run can't
+// start, Score jobs and Add it are off with the reason beside them, describing them. A refusal by the server shows under them.
 // Nothing for any other run, or for one whose reply has no Result line. `focus` moves focus to the heading as it appears,
 // for a run the panel watched end. Every string is React text.
 export function AddResult({ run, snapshot, focus }: { run: Run; snapshot: Snapshot | null; focus: boolean }) {
@@ -83,7 +87,9 @@ export function AddResult({ run, snapshot, focus }: { run: Run; snapshot: Snapsh
   }, []);
   const outcome = run.type === "add" ? addOutcome(run, snapshot?.jobs ?? []) : null;
   if (outcome === null) return null;
-  const off = { disabled: runButtonReason(answer) !== null, "aria-describedby": undefined };
+  const reason = runButtonReason(answer);
+  const scoreOffId = `${id}-scoreoff`;
+  const off = { disabled: reason !== null, "aria-describedby": reason === null ? undefined : scoreOffId };
   const { job } = outcome;
   const begin = (starting: () => Promise<string | null>) => {
     setRefusal(null);
@@ -99,9 +105,10 @@ export function AddResult({ run, snapshot, focus }: { run: Run; snapshot: Snapsh
       {outcome.score && (
         <div className="runbuttons">
           <ScoreButton waiting={snapshot ? waitingToScore(snapshot) : null} off={off} onScore={() => begin(() => start("rank"))} />
+          {reason !== null && <span id={scoreOffId}>{reason}</span>}
         </div>
       )}
-      {outcome.paste && <PasteBox id={`${id}-paste`} text={text} onTextChange={setText} disabled={off.disabled} onStart={() => begin(() => addPasted(run, text, start))} />}
+      {outcome.paste && <PasteBox id={`${id}-paste`} text={text} onTextChange={setText} reason={reason} onStart={() => begin(() => addPasted(run, text, start))} />}
       {refusal !== null && <p role="alert">{refusal}</p>}
     </div>
   );
