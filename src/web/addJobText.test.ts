@@ -96,6 +96,14 @@ test("already on the list opens the job with the link given, else the one job wh
   expect(already("https://careers.example.com/other", standIn("add-already"), twice)).toEqual(gone);
 });
 
+test("already on the list, for a skipped folder job the export lists: opened from here, in the same words", () => {
+  const jobs = fixture("added-jobs-snapshot.json").jobs;
+  const skipped = jobs.find(({ folderStatus }) => folderStatus === "skipped")!;
+  const run = ended("Result: already on the list (k1)", { focus: skipped.url, changes: { kind: "scored", jobs: [], ruledOut: 0, nothingWaiting: false } });
+  const words = `It's already on your list: ${skipped.title} at ${skipped.company}. Nothing was added twice.`;
+  expect(addOutcome(run, jobs)).toEqual({ heading: "Already on your list", words, job: skipped, paste: false, score: false });
+});
+
 test("couldn't read it says why in plain words and offers the paste box, but for a posting that has closed", () => {
   const unreadable = (reason: string) => addOutcome(ended(`Result: couldn't read it (${reason})`, { changes: null }), demo)!;
   expect(addOutcome(ended(standIn("add-unreadable"), { changes: null }), demo)).toEqual({ heading: "Couldn't read it", words: "Couldn't read it: the page asks you to sign in first.", job: null, paste: true, score: false });

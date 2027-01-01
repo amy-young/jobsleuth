@@ -89,6 +89,14 @@ export interface Job {
    * snapshots exported before the field. An added job not scored yet has score and verdict null instead.
    */
   ruledOut?: "location" | "language";
+  /**
+   * Set only on a job the candidate didn't add (no addedBy "candidate") that AI Job Search's list
+   * (job_scraper/seen_jobs.json) holds as skipped (Find jobs set it aside) or expired (its deadline passed or its posting
+   * closed). The exporter lists such a job only once the candidate looked it up with Add a job and was told it's already
+   * on the list, never every skipped or expired entry. It is not a match: a skipped job has score and verdict null, and
+   * an expired one keeps what it was scored. Absent: a listed job as before, as in every earlier snapshot.
+   */
+  folderStatus?: "skipped" | "expired";
   /** The four parts of the fit score, each 0-100 and possibly a decimal; absent before schema 1.1.0 and for jobs scored before the parts were saved. `score` is never worked out from them. */
   scores?: FitScores;
 }
@@ -274,10 +282,16 @@ export const uncheckedPostings = (jobs: readonly Pick<Job, "postingCheck">[]) =>
 export const waitingToScore = (snapshot: Pick<Snapshot, "ranking">) => snapshot.ranking.new + snapshot.ranking.unreachable;
 
 /**
- * A scored match: a job that passed the rules (no `ruledOut`) and has a fit score. The one place that rule lives, for
- * the counts of scored matches and the job an Add a job run scored.
+ * A scored match: a job that passed the rules (no `ruledOut`), isn't a skipped or expired folder job (no
+ * `folderStatus`) and has a fit score. The one place that rule lives, for the counts of scored matches and the job an
+ * Add a job run scored.
  */
-export const isMatch = (job: Pick<Job, "ruledOut" | "score">) => job.ruledOut === undefined && job.score !== null;
+export const isMatch = (job: Pick<Job, "ruledOut" | "folderStatus" | "score">) =>
+  job.ruledOut === undefined && job.folderStatus === undefined && job.score !== null;
 
-/** A job that passed the rules but isn't scored yet (an added job, score null): its card offers Score jobs. */
-export const waitsToScore = (job: Pick<Job, "ruledOut" | "score">) => job.ruledOut === undefined && job.score === null;
+/**
+ * A job that passed the rules but isn't scored yet (an added job, score null): its card offers Score jobs. A skipped
+ * folder job (`folderStatus`) is unscored too, but Find jobs set it aside, so it doesn't wait to be scored.
+ */
+export const waitsToScore = (job: Pick<Job, "ruledOut" | "folderStatus" | "score">) =>
+  job.ruledOut === undefined && job.folderStatus === undefined && job.score === null;

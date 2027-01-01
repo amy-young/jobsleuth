@@ -165,6 +165,12 @@ test("the added-jobs fixture, added jobs ruled out by location and by language a
   expect(jobs.some((job) => job.addedBy === "candidate" && job.score === null && !("ruledOut" in job))).toBe(true);
 });
 
+test("a folderStatus outside its list is named by place", () => {
+  const snapshot = fixture("demo-snapshot.json");
+  snapshot.jobs[0].folderStatus = "new";
+  expect(snapshotIssues(snapshot)).toEqual(['jobs[0].folderStatus is not one of the allowed values (expected "skipped" or "expired", got "new")']);
+});
+
 test("ruledOut isn't required, and one outside its list is named by place", () => {
   const snapshot = fixture("demo-snapshot.json");
   expect(snapshot.jobs.some((job: Record<string, unknown>) => "ruledOut" in job)).toBe(false);

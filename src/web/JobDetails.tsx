@@ -3,7 +3,7 @@ import type { HideReason } from "../shared/hidden";
 import { RUN_TYPES, visible } from "../shared/run";
 import type { Application, IsoDate, Job, PostingFinding, Snapshot } from "../shared/snapshot";
 import { applicationStageText, isDraft } from "./applicationText";
-import { PayChip, PlaceLine, PostingLink, ScoreChip } from "./chips";
+import { FOLDER_STATUS, PayChip, PlaceLine, PostingLink, ScoreChip } from "./chips";
 import { applicationForJob } from "./findApplication";
 import { FIT_PAIR_NOTE, FIT_PARTS_LINE, fitPairText, fitPartLines, INITIAL_FIT_PARTS_LINE, NO_FIT_PARTS } from "./fit";
 import { languageNote } from "./language";
@@ -69,6 +69,7 @@ export function JobDetails({
       <p className="fit">
         {pair === null ? <ScoreChip score={job.score} /> : <span className="fitpair">{pair}</span>}
         {job.verdict && <span>{job.verdict}</span>}
+        {job.folderStatus && <span className="addedby">{FOLDER_STATUS[job.folderStatus]}</span>}
       </p>
       {pair !== null && <p className="fitnote">{FIT_PAIR_NOTE}</p>}
       {why && <p className="topreason">{why}</p>}

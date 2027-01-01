@@ -93,9 +93,9 @@ test("no screen but the job matches has a summary yet", () => {
   for (const { key } of SCREENS) expect({ key, has: screenSummary(key, demo) !== null }).toEqual({ key, has: key === "jobs" });
 });
 
-test("the job matches summary counts scored matches only: added jobs a rule ruled out or not scored yet aren't", () => {
+test("the job matches summary counts scored matches only: added jobs a rule ruled out or not scored yet, and skipped or expired folder jobs, aren't", () => {
   const added = fixture("added-jobs-snapshot.json");
-  expect(added.jobs.length).toBe(9);
+  expect(added.jobs.length).toBe(11);
   expect(summary(added)).toStartWith("6 scored · ");
   expect(summary(demo)).toStartWith(`${demo.jobs.length} scored · `);
 });

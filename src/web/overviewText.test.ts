@@ -72,7 +72,7 @@ test("the Scored matches tile and the bars count scored matches only, so an adde
   const ruledOut = added.jobs.find(({ ruledOut }) => ruledOut === "location")!;
   const o = overviewFrom({ ...added, jobs: added.jobs.map((job) => (job.id === ruledOut.id ? { ...job, score: 99 } : job)) });
   expect(o.tiles[0]).toMatchObject({ label: "Scored matches", value: "6" });
-  expect(o.matches).toBe(9);
+  expect(o.matches).toBe(11);
   expect(o.tiles[1]).toMatchObject({ value: "84", caption: "Northwind Analytics" });
   expect(o.bars.map(({ job }) => job.id)).not.toContain(ruledOut.id);
   expect(overviewFrom(demo).matches).toBe(demo.jobs.length);

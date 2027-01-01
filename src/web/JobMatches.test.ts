@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { PostingCheck } from "../shared/postingCheck";
 import type { PastRun } from "../shared/run";
 import type { Job, LoadedSnapshot, PayVerdict } from "../shared/snapshot";
-import { ADDED_BY_ME } from "./chips";
+import { ADDED_BY_ME, FOLDER_STATUS } from "./chips";
 import { FIT_HINT, TOP_MATCH } from "./fit";
 import { type MatchFilters, NO_FILTERS, WORK_STYLE_NOTE } from "./filterAndSortJobs";
 import { HiddenList, JobMatches, NoMatches, type RunLookup, scoredRun, ShowRow } from "./JobMatches";
@@ -571,6 +571,12 @@ test("added jobs a rule ruled out show the rule's label, and one not scored show
   expect(shownIn(html)).toEqual(titles);
   expect(shownIn(under({ ...NO_FILTERS, topOnly: true }))).toEqual([]);
   expect(shownIn(under({ ...NO_FILTERS, workStyle: "fits" }))).toEqual(["Developer Education Lead"]);
+});
+
+test("skipped and expired folder jobs are cards tagged for what they are", () => {
+  const html = render({ source: "own", staleAfter, snapshot: fixture("added-jobs-snapshot.json") });
+  expect(card(html, "AI Workflow Analyst")).toContain(`<span class="addedby">${FOLDER_STATUS.skipped}</span>`);
+  expect(card(html, "AI Solutions Consultant")).toContain(`<span class="addedby">${FOLDER_STATUS.expired}</span>`);
 });
 
 test("Score jobs on a card starts the Score jobs run, naming no job or link", async () => {
