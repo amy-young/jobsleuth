@@ -12,7 +12,7 @@ import { JobMatches } from "./JobMatches";
 import { RunContext, type RunState } from "./RunContext";
 import { addLink, AddJobBox, RunControls } from "./RunControls";
 import { RunPanelView } from "./RunPanel";
-import { runAbout, runOutcome } from "./runText";
+import { runAbout, runButtonReason, runOutcome } from "./runText";
 import { fixture, staleAfter } from "./testHelpers";
 
 // Add a job on screen: the button and its link box, the run panel's result, and Job matches opened at one job.
@@ -127,7 +127,7 @@ test("couldn't read it offers the paste box, but not for a closed posting", () =
   expect(html).toContain("<p>Couldn&#x27;t read it: the page asks you to sign in first.</p>");
   expect(html).toContain(`<textarea maxLength="${MAX_PASTED}" rows="8" aria-describedby=`);
   expect(html).toContain("<span>Paste the posting text</span>");
-  expect(html).toContain('<button type="submit" class="primary">Add it</button>');
+  expect(html).toContain('<div class="runbuttons"><button type="submit" class="primary">Add it</button></div></form>');
   expect(html).not.toContain("Review fit and draft</button>");
   // Once the pasted text added it, the result offers Review fit and draft as any added job's does.
   expect(panel(run("add-pasted"))).toContain(draftable(own.id, LINK));
@@ -141,8 +141,26 @@ test("the paste box starts Add a job again with the run's link and the text as t
   const text = ["Data Programme Lead", "Remote, United States"].join(String.fromCharCode(10));
   expect(await addPasted(run("add-unreadable"), text, async (...args) => (started.push(args), null))).toBeNull();
   expect(started).toEqual([["add", { posting: LINK, text }]]);
-  const props = { id: "p", text, onTextChange: () => {}, disabled: true, onStart: () => {} };
-  expect(renderToStaticMarkup(createElement(PasteBox, props))).toContain('<button type="submit" class="primary" disabled="">Add it</button>');
+  const props = { id: "p", text, onTextChange: () => {}, reason: "Find jobs is running.", onStart: () => {} };
+  expect(renderToStaticMarkup(createElement(PasteBox, props))).toContain('<button type="submit" class="primary" disabled="" aria-describedby="p-off">Add it</button><span id="p-off">Find jobs is running.</span></div></form>');
+});
+
+test("Score jobs and Add it in the result are off with the reason beside them, describing them, while a run can't start", () => {
+  const notScored = run("add-not-scored", { changes: { kind: "scored", jobs: [], ruledOut: 0, nothingWaiting: false } });
+  const unreadable = run("add-unreadable", { changes: null });
+  const going: RunAnswer = { unavailable: null, run: run("add-added", { id: "r2", type: "scrape", status: "running" }) };
+  const closed: RunAnswer = { unavailable: "JobSleuth has closed.", run: null };
+  const cases: [Run, RunAnswer, RegExp][] = [
+    [notScored, going, /<button type="button" class="secondary" disabled="" aria-describedby="([^"]+)">Score 2 jobs<\/button>/],
+    [unreadable, going, /<button type="submit" class="primary" disabled="" aria-describedby="([^"]+)">Add it<\/button>/],
+    [unreadable, closed, /<button type="submit" class="primary" disabled="" aria-describedby="([^"]+)">Add it<\/button>/],
+  ];
+  for (const [ended, answer, button] of cases) {
+    const html = panel(ended, demo, answer);
+    const describedBy = html.match(button)![1];
+    expect(html).toContain(`<span id="${describedBy}">${runButtonReason(answer)}</span>`);
+  }
+  // With no run going, both are on with nothing beside them: the earlier tests match their whole markup.
 });
 
 test("Add it in the link box starts Add a job with the link as postingLink writes it, and a refused link starts nothing", async () => {
