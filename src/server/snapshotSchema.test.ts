@@ -148,6 +148,13 @@ test("the add-job-applied fixture, the added job with its drafted application, m
   expect(snapshotIssues(fixture("add-job-applied-snapshot.json"))).toEqual([]);
 });
 
+test("the add-ruled-out fixture, the added Fernhollow job ruled out by location, matches the schema", () => {
+  const snapshot = fixture("add-ruled-out-snapshot.json");
+  expect(snapshotIssues(snapshot)).toEqual([]);
+  const job = snapshot.jobs.find(({ url }: { url: string }) => url === "https://careers.example.com/fernhollow/jobs/4821");
+  expect([job.addedBy, job.ruledOut]).toEqual(["candidate", "location"]);
+});
+
 test("an addedBy outside its list, or null, is named by place", () => {
   const snapshot = fixture("demo-snapshot.json");
   snapshot.jobs[0].addedBy = "me";

@@ -36,9 +36,10 @@ test("a scored match passed the rules and has a score; a job that passed but has
   }
 });
 
-test("every job in every fixture snapshot but the added-jobs one is a scored match", () => {
+test("every job in every fixture snapshot but the added-jobs and add-ruled-out ones is a scored match", () => {
   const names = readdirSync(join(import.meta.dir, "../../fixtures")).filter((name) => name.endsWith("-snapshot.json"));
   expect(names.length).toBeGreaterThan(5);
-  for (const name of names.filter((name) => name !== "added-jobs-snapshot.json")) expect(fixture(name).jobs.every(isMatch)).toBe(true);
+  for (const name of names.filter((name) => name !== "added-jobs-snapshot.json" && name !== "add-ruled-out-snapshot.json")) expect(fixture(name).jobs.every(isMatch)).toBe(true);
+  expect(fixture("add-ruled-out-snapshot.json").jobs.filter((job) => !isMatch(job)).map(({ id }) => id)).toEqual(["jadd5e1f0c0a1"]);
   expect(fixture("added-jobs-snapshot.json").jobs.filter((job) => !isMatch(job)).map(({ id }) => id)).toEqual(["j7c2e91b04d3a", "j5f0a8d3e6b17", "j9d41c6a2f08e", "j3e8b5c1d7f26", "j6a0f2e9b4c81"]);
 });
