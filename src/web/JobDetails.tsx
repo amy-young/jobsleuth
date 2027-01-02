@@ -3,9 +3,9 @@ import type { HideReason } from "../shared/hidden";
 import { RUN_TYPES, visible } from "../shared/run";
 import type { Application, IsoDate, Job, PostingFinding, Snapshot } from "../shared/snapshot";
 import { applicationStageText, isDraft } from "./applicationText";
-import { FOLDER_STATUS, PayChip, PlaceLine, PostingLink, ScoreChip } from "./chips";
+import { FitChip, FOLDER_STATUS, PayChip, PlaceLine, PostingLink, ScoreChip } from "./chips";
 import { applicationForJob } from "./findApplication";
-import { FIT_PAIR_NOTE, FIT_PARTS_LINE, fitPairText, fitPartLines, INITIAL_FIT_PARTS_LINE, NO_FIT_PARTS } from "./fit";
+import { FIT_PAIR_NOTE, FIT_PARTS_LINE, fitLabel, fitPair, fitPartLines, INITIAL_FIT_PARTS_LINE, NO_FIT_PARTS } from "./fit";
 import { languageNote } from "./language";
 import { locationReason } from "./location";
 import { payNotes } from "./pay";
@@ -18,11 +18,13 @@ import { HIDE_CLOSED, NOT_FOR_ME } from "./hiddenText";
 import { FLAGGED_POSTING, FOUND_HEADING } from "./uncheckedText";
 
 // The content of a job's details dialog, in the order design-reference/README.md ("Details dialog") lays out.
+// The score line carries the card's fit label (fitLabel, through FitChip), never the raw verdict, and none when the card
+// has none.
 // A Top match among the snapshot's visible `jobs` says why it is one on the line under the score (topMatchReason).
 // A job whose posting address is one of the snapshot's `applications` (applicationForJob) gives that application's
 // stage after the posted line, with Review draft when it is a draft. When that application has its own fit score, the
-// score chip gives way to both scores (fitPairText) with a muted note under them, and the fit score parts say they
-// make up the initial one.
+// score chip gives way to both scores (fitPair), with the fit label between them so it reads as the initial fit's, and a
+// muted note under them, and the fit score parts say they make up the initial one.
 // The posting link follows Location, so it shows without scrolling when the dialog opens. The fit score's four parts
 // follow the link, so however long they get they never push it down; a scored job without them says they will show.
 // Every snapshot string is React text; the only attribute that takes one is the posting link's href, through PostingLink.
@@ -55,7 +57,8 @@ export function JobDetails({
   const reason = locationReason(job);
   const why = topMatchReason(job, jobs, applications);
   const app = applicationForJob(job, applications);
-  const pair = fitPairText(job.score, app?.fit ?? null);
+  const pair = fitPair(job.score, app?.fit ?? null);
+  const fit = fitLabel(job);
   return (
     <div id="detail">
       <form method="dialog">
@@ -67,8 +70,9 @@ export function JobDetails({
         {job.company} — {job.title}
       </h2>
       <p className="fit">
-        {pair === null ? <ScoreChip score={job.score} /> : <span className="fitpair">{pair}</span>}
-        {job.verdict && <span>{job.verdict}</span>}
+        {pair === null ? <ScoreChip score={job.score} /> : <span className="fitpair">{pair.initial}</span>}
+        {fit && <FitChip label={fit} />}
+        {pair !== null && <span className="fitpair">{pair.reviewed}</span>}
         {job.folderStatus && <span className="addedby">{FOLDER_STATUS[job.folderStatus]}</span>}
       </p>
       {pair !== null && <p className="fitnote">{FIT_PAIR_NOTE}</p>}
