@@ -29,3 +29,11 @@ test("skipped or expired folder jobs come after every other job, unscored ones t
   expect(ids(ranked)).toEqual(["b", "u", "e", "s"]);
   expect(ids(rankJobs([job("s", null, { folderStatus: "skipped" }), job("e", 95, { folderStatus: "expired" })]))).toEqual(["s", "e"]);
 });
+
+test("added jobs a rule ruled out come after every match, whatever their score, and before folder jobs, in snapshot order", () => {
+  const ranked = rankJobs([
+    job("r", 95, { ruledOut: "location" }), job("u", null), job("f", 90, { folderStatus: "expired" }),
+    job("l", 67, { ruledOut: "language" }), job("b", 50), job("a", 80),
+  ]);
+  expect(ids(ranked)).toEqual(["a", "b", "r", "u", "l", "f"]);
+});

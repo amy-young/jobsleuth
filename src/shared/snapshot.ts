@@ -85,7 +85,8 @@ export interface Job {
   addedBy?: "candidate" | "find_jobs";
   /**
    * Set only on a job the candidate added themselves that their rules ruled out: location (locationVerdict is then
-   * null and locationFlag names the rule) or language (languageFlag says how). Absent: it passed the rules, as in
+   * null and locationFlag names the rule) or language (languageFlag says how). It may carry a score and verdict as
+   * given, or score and verdict null; either way it is not a match (isMatch). Absent: it passed the rules, as in
    * snapshots exported before the field. An added job not scored yet has score and verdict null instead.
    */
   ruledOut?: "location" | "language";

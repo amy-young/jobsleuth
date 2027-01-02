@@ -39,7 +39,7 @@ const NO_SCORE = "–";
 
 export function overviewFrom(s: Snapshot): OverviewData {
   // The cards are what the match list shows under Top matches, with the same ranks and order. The bars and the tile are
-  // the match list's own fit order, scored matches only (isMatch, so an added job a rule ruled out is never the top score): rankJobs puts unscored jobs last and keeps snapshot order for
+  // the match list's own fit order, scored matches only (isMatch, so an added job a rule ruled out is never the top score): rankJobs puts every job that isn't a match after the matches and keeps snapshot order for
   // equal scores.
   const cards = filterAndSortJobs(s, TOP_ONLY).slice(0, 3);
   const bars = filterAndSortJobs(s, NO_FILTERS).filter(({ job }) => isMatch(job)).slice(0, 3);

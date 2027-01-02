@@ -3,7 +3,7 @@ import { fitLabel, fitPairText, fitPartLines, GAP_LEAD } from "./fit";
 
 const job = (
   verdict: string | null,
-  over: { score?: number | null; strengths?: string[]; gaps?: string[]; folderStatus?: "skipped" | "expired" } = {},
+  over: { score?: number | null; strengths?: string[]; gaps?: string[]; folderStatus?: "skipped" | "expired"; ruledOut?: "location" | "language" } = {},
 ) => ({
   verdict,
   score: 70,
@@ -34,6 +34,10 @@ test("a missing, empty, unknown or decorated verdict gets no label, nor does a j
 
 test("a skipped or expired folder job gets no label, even one scored Strong Fit", () => {
   for (const folderStatus of ["skipped", "expired"] as const) expect(fitLabel(job("Strong Fit", { score: 81, folderStatus }))).toBeNull();
+});
+
+test("a job a rule ruled out gets no label, even one scored Good Fit", () => {
+  for (const ruledOut of ["location", "language"] as const) expect(fitLabel(job("Good Fit", { score: 72, ruledOut }))).toBeNull();
 });
 
 test("a known verdict with nothing in its reason list keeps the label and has no line", () => {

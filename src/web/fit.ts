@@ -1,4 +1,4 @@
-import type { FitScores, Job } from "../shared/snapshot";
+import { type FitScores, isMatch, type Job } from "../shared/snapshot";
 import { reviewedFitText } from "./applicationText";
 import type { ChipTone } from "./pay";
 
@@ -35,12 +35,12 @@ export interface FitLabel {
 }
 
 /**
- * A job's fit label and reason line. Null without a score, without a known verdict, or for a skipped or expired folder
- * job (`folderStatus`, not a match even when it was once scored): then the card shows neither.
+ * A job's fit label and reason line. Null for a job that isn't a scored match (isMatch: no score, ruled out by a rule,
+ * or a skipped or expired folder job, even one once scored), or without a known verdict: then the card shows neither.
  */
-export function fitLabel(job: Pick<Job, "verdict" | "score" | "strengths" | "gaps" | "folderStatus">): FitLabel | null {
+export function fitLabel(job: Pick<Job, "verdict" | "score" | "strengths" | "gaps" | "folderStatus" | "ruledOut">): FitLabel | null {
   const verdict = typeof job.verdict === "string" ? job.verdict.trim() : "";
-  if (job.score === null || job.folderStatus !== undefined || !Object.hasOwn(FIT_LABELS, verdict)) return null;
+  if (!isMatch(job) || !Object.hasOwn(FIT_LABELS, verdict)) return null;
   const known = FIT_LABELS[verdict]!;
   const first = job[known.from][0];
   const line = typeof first === "string" && first.trim() ? (known.from === "gaps" ? GAP_LEAD + first : first) : null;
