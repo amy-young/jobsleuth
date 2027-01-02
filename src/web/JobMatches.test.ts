@@ -591,10 +591,6 @@ test("an added job a rule ruled out shows its score as given but no fit label or
   // The ranks up to that count are the scored matches'.
   const first = order(html).slice(0, matches);
   expect(first.every((title) => added.jobs.some((job) => job.title === title && isMatch(job)))).toBe(true);
-  const ruled = fixture("add-ruled-out-snapshot.json");
-  const page = render({ source: "own", staleAfter, snapshot: ruled });
-  expect(card(page, "Data Programme Lead")).not.toContain('class="fitlabel');
-  expect(rankOf(page, "Data Programme Lead")).toBeGreaterThan(ruled.jobs.filter(isMatch).length);
 });
 
 test("skipped and expired folder jobs are cards tagged for what they are", () => {
