@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { PostingCheck } from "../shared/postingCheck";
 import type { PastRun } from "../shared/run";
-import type { Job, LoadedSnapshot, PayVerdict } from "../shared/snapshot";
+import { isMatch, type Job, type LoadedSnapshot, type PayVerdict } from "../shared/snapshot";
 import { ADDED_BY_ME, FOLDER_STATUS } from "./chips";
 import { FIT_HINT, TOP_MATCH } from "./fit";
 import { type MatchFilters, NO_FILTERS, WORK_STYLE_NOTE } from "./filterAndSortJobs";
@@ -571,6 +571,26 @@ test("added jobs a rule ruled out show the rule's label, and one not scored show
   expect(shownIn(html)).toEqual(titles);
   expect(shownIn(under({ ...NO_FILTERS, topOnly: true }))).toEqual([]);
   expect(shownIn(under({ ...NO_FILTERS, workStyle: "fits" }))).toEqual(["Developer Education Lead"]);
+});
+
+// The rank on the card holding this title.
+const rankOf = (html: string, title: string) => Number(card(html, title).match(/<span class="rank">#(\d+)<\/span>/)?.[1]);
+
+test("an added job a rule ruled out shows its score as given but no fit label or reason line, and ranks after every scored match", () => {
+  const added = fixture("added-jobs-snapshot.json");
+  const html = render({ source: "own", staleAfter, snapshot: added });
+  const matches = added.jobs.filter(isMatch).length;
+  expect(matches).toBe(6);
+  for (const [title, score] of [["Learning Programs Manager", 72], ["Developer Education Lead", 67]] as const) {
+    const shown = card(html, title);
+    expect(shown).not.toContain('class="fitlabel');
+    expect(shown).not.toContain('class="reason"');
+    expect(shown).toContain(`<span class="score">${score} fit</span>`);
+    expect(rankOf(html, title)).toBeGreaterThan(matches);
+  }
+  // The ranks up to that count are the scored matches'.
+  const first = order(html).slice(0, matches);
+  expect(first.every((title) => added.jobs.some((job) => job.title === title && isMatch(job)))).toBe(true);
 });
 
 test("skipped and expired folder jobs are cards tagged for what they are", () => {

@@ -94,7 +94,7 @@ export function addOutcome(
       const { changes } = run;
       const added = changes?.kind === "scored" ? jobs.find(({ id, addedBy }) => addedBy === "candidate" && changes.jobs.includes(id)) : given;
       if (added && isMatch(added)) return { heading: "Added", words: `Added and scored: ${added.title} at ${added.company}.`, ...none, job: added };
-      // A job a location rule ruled out is never scored, so the count can't name it: the one with the link given.
+      // A job a rule ruled out may carry a score or not. When it has none, the count can't name it: the one with the link given.
       const ruled = added ?? given;
       if (ruled?.ruledOut !== undefined) return { heading: "Added", words: "Added, but your rules ruled it out. It's on your job matches, marked with the rule.", ...none, job: ruled };
       // Absent from a snapshot the run's export made and the screens show: the rules left it out. Otherwise nothing has shown it yet.
