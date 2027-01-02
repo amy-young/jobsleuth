@@ -417,7 +417,8 @@ test("an Add a job run reads the posting through the posting check, refreshes th
   const folder = ownFolder();
   mkdirSync(join(folder, "reports"), { recursive: true });
   cpSync(join(REPO, "fixtures/demo-snapshot.json"), join(folder, EXPORTED_SNAPSHOT));
-  set({ STAND_IN_SNAPSHOT: join(REPO, "fixtures/add-job-snapshot.json") });
+  // As architecture.md gives it: relative to the repository, though the exporter runs in the job-search folder.
+  set({ STAND_IN_SNAPSHOT: "fixtures/add-job-snapshot.json" });
   const link = "https://careers.example.com/fernhollow/jobs/4821";
   const run = await play("add-added", "add", link);
   expect(run).toMatchObject({ status: "finished", refused: [], refresh: { status: "done" } });

@@ -3,7 +3,8 @@
 // one, it writes reports/jobsleuth-snapshot.json there. Environment variables choose what it does:
 //   STAND_IN_EXPORT         normal (copy STAND_IN_SNAPSHOT there), fail (one line on stderr, exit 1), bad (write a file
 //                           that isn't JSON), hostile (a line of markup on stderr, exit 1) or hang (never end)
-//   STAND_IN_SNAPSHOT       the snapshot normal copies, fixtures/demo-snapshot.json by default
+//   STAND_IN_SNAPSHOT       the snapshot normal copies, fixtures/demo-snapshot.json by default; a relative path is
+//                           read from the repository, not the job-search folder it runs in
 //   STAND_IN_EXPORT_RECORD  a file to add how it was started to, a JSON line each time
 //   STAND_IN_EXPORT_PIDS    a file to write its process id to, as a JSON list, for hang
 // Started with `tools/posting_guard.py --text --json` instead, it plays AI Job Search's posting guard for the posting
@@ -12,7 +13,7 @@
 // telling AI tools to ignore their instructions is a warning (`posting_guard: ⚠ ...`), listed as instruction-like;
 // anything else is `posting_guard: clean`.
 import { appendFileSync, copyFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 if (process.argv[2] === "tools/posting_guard.py") {
   const text = (await Bun.stdin.text()).trim();
@@ -36,7 +37,7 @@ if (env.STAND_IN_EXPORT_RECORD) {
 switch (env.STAND_IN_EXPORT || "normal") {
   case "normal":
     mkdirSync(join(output, ".."), { recursive: true });
-    copyFileSync(env.STAND_IN_SNAPSHOT || join(import.meta.dir, "demo-snapshot.json"), output);
+    copyFileSync(resolve(import.meta.dir, "..", env.STAND_IN_SNAPSHOT || "fixtures/demo-snapshot.json"), output);
     console.log(`Wrote ${output}`);
     break;
   case "fail":
