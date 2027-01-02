@@ -10,7 +10,7 @@ import type { Run } from "../shared/run";
 import { fetchHistory } from "../web/runClient";
 import { createRuns, type Runs } from "./runs";
 import { SEARCH_QUERIES } from "./runPolicy";
-import { ended, freePort, JOB_SEARCH, REPO, setEnv, STAND_IN, tempDir, until } from "./runTestHelpers";
+import { ended, freePort, JOB_SEARCH, jsonLines, REPO, setEnv, STAND_IN, tempDir, until } from "./runTestHelpers";
 import { createWork } from "./work";
 
 // Starting, stopping and reading a run over HTTP, and who may.
@@ -184,8 +184,7 @@ test("Find jobs takes a focus as one line of plain text, at most 80 characters; 
   const started = await post("/api/run", { type: "scrape", focus: "  product\n\nmanager\t‮remote​\r\nfirst " });
   expect(started.status).toBe(202);
   expect(runs.answer().run).toMatchObject({ type: "scrape", focus: "product manager remote first" });
-  await until("the stand-in starts", () => existsSync(recordFile()));
-  const stdin = (await until("its record", () => Bun.file(recordFile()).text().then((text) => text.trim() || null))).split("\n").map((line) => JSON.parse(line).stdin);
+  const stdin = await stdinOf();
   expect(stdin).toEqual(["/job-scraper product manager remote first\n"]);
 
   const second = await post("/api/run", { type: "rank" });
@@ -249,8 +248,12 @@ test("only the page can answer Claude's question or end the run, with one line f
   expect(await refused({ id, answers: ["Yes"] })).toEqual({ status: 409, problem: "That question isn't waiting for an answer any more." });
 }, 30_000);
 
-const stdinOf = async () =>
-  (await until("its record", () => (existsSync(recordFile()) ? Bun.file(recordFile()).text().then((text) => text.trim() || null) : null))).split("\n").map((line) => JSON.parse(line).stdin as string);
+/** What the stand-in Claude was sent on each start, once at least one start is written in full. */
+const stdinOf = () =>
+  until("its record", () => {
+    const stdin = jsonLines<{ stdin: string }>(recordFile(), { writing: true }).map(({ stdin }) => stdin);
+    return stdin.length > 0 && stdin;
+  });
 const refusedStart = async (body: unknown) => {
   const res = await post("/api/run", body);
   return { status: res.status, problem: ((await res.json()) as { problem: string }).problem };

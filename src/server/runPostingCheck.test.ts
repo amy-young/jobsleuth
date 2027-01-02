@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Database } from "bun:sqlite";
 import type { PostingCheck, PostingCheckAnswer } from "../shared/postingCheck";
@@ -9,7 +9,7 @@ import { type ClosedChecks, createClosedCheck } from "./closedCheck";
 import { openDb } from "./db";
 import { createPostingChecks, type PostingChecks } from "./postingChecks";
 import { createRuns, type Runs } from "./runs";
-import { JOB_SEARCH, REPO, setEnv, tempDir, until } from "./runTestHelpers";
+import { JOB_SEARCH, jsonLines, REPO, setEnv, tempDir, until } from "./runTestHelpers";
 import { createWork } from "./work";
 import { fetchPostingCheck, startPostingCheck } from "../web/postingCheckClient";
 
@@ -25,11 +25,9 @@ let checks: PostingChecks;
 let app: ReturnType<typeof createApp>;
 let restoreEnv: () => void;
 const recordFile = () => join(temp.dir, "reads.jsonl");
-/** The links the stand-in reader was started for, in order. */
-const reads = () =>
-  existsSync(recordFile())
-    ? readFileSync(recordFile(), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { event: string; url: string }).filter(({ event }) => event === "start").map(({ url }) => url)
-    : [];
+/** The links the stand-in reader was started for, in order. `writing` while the check may still be reading. */
+const reads = (writing = false) =>
+  jsonLines<{ event: string; url: string }>(recordFile(), { writing }).filter(({ event }) => event === "start").map(({ url }) => url);
 
 function start() {
   const work = createWork();
@@ -140,7 +138,7 @@ test("while it works, it says which posting it is on; neither a run nor a check 
   const jobs = [job("a"), job("gated"), job("c")];
   snapshotOf(jobs);
   await checkThem({ jobs: jobs.map(({ id }) => id) });
-  await until("the gated posting is being read", () => reads().length === 2);
+  await until("the gated posting is being read", () => reads(true).length === 2);
   expect(checks.answer().check).toMatchObject({ status: "checking", at: 2, total: 3, clear: 1 });
   const busy = { problem: "JobSleuth is checking job postings. Wait for it to finish." };
   const rank = await app.request("/api/run", { method: "POST", headers: OWN, body: JSON.stringify({ type: "rank" }) });
@@ -181,7 +179,7 @@ test("what the check found outlasts JobSleuth starting again, laid over the snap
 test("closing JobSleuth during a check ends the read going and starts no more", async () => {
   snapshotOf([job("hang"), job("a")]);
   await checkThem({ jobs: ["j-hang", "j-a"] });
-  await until("the hanging posting is being read", () => reads().length === 1);
+  await until("the hanging posting is being read", () => reads(true).length === 1);
   await stop();
   expect(checks.answer().check).toMatchObject({ status: "done", at: 1, clear: 0, unloaded: [named(job("hang"))] });
   expect(reads()).toHaveLength(1);
