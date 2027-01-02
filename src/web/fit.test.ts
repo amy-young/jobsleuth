@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { fitLabel, fitPairText, fitPartLines, GAP_LEAD } from "./fit";
+import { fitLabel, fitPair, fitPartLines, GAP_LEAD } from "./fit";
 
 const job = (
   verdict: string | null,
@@ -58,12 +58,12 @@ test("each fit score part becomes a line with its name, its number as given and 
 
 test("the details' two scores show each as given, or are left out when the application has no fit", () => {
   // Both, and equal ones: each number as given, never a difference.
-  expect(fitPairText(73, 72)).toBe("Initial fit 73 · Reviewed fit 72");
-  expect(fitPairText(72, 72)).toBe("Initial fit 72 · Reviewed fit 72");
-  expect(fitPairText(72.5, 0)).toBe("Initial fit 72.5 · Reviewed fit 0");
+  expect(fitPair(73, 72)).toEqual({ initial: "Initial fit 73", reviewed: "· Reviewed fit 72" });
+  expect(fitPair(72, 72)).toEqual({ initial: "Initial fit 72", reviewed: "· Reviewed fit 72" });
+  expect(fitPair(72.5, 0)).toEqual({ initial: "Initial fit 72.5", reviewed: "· Reviewed fit 0" });
   // Only the reviewed one: the missing initial score is named, never 0.
-  expect(fitPairText(null, 72)).toBe("No initial fit · Reviewed fit 72");
+  expect(fitPair(null, 72)).toEqual({ initial: "No initial fit", reviewed: "· Reviewed fit 72" });
   // Only the initial one, or neither: no pair, so the details keep the score chip.
-  expect(fitPairText(73, null)).toBeNull();
-  expect(fitPairText(null, null)).toBeNull();
+  expect(fitPair(73, null)).toBeNull();
+  expect(fitPair(null, null)).toBeNull();
 });

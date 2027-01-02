@@ -466,7 +466,7 @@ a.secondary{display:inline-block;text-decoration:none}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* The details dialog. Departs from the reference: it scrolls inside itself when long, long snapshot strings wrap
    instead of scrolling it sideways, the padding drops at 620 px so it fits a 390 px screen, and the section headings,
-   the score and verdict line (.fit) and the posting line get spacing of their own. */
+   the score and fit label line (.fit) and the posting line get spacing of their own. */
 dialog{color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:16px;width:min(705px,94vw);max-height:85vh;padding:30px;overflow-y:auto;overflow-wrap:anywhere}
 dialog::backdrop{background:#11132a88}
 #close{float:right;font-size:26px;line-height:1}

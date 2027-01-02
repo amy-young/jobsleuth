@@ -2,8 +2,8 @@ import { type FitScores, isMatch, type Job } from "../shared/snapshot";
 import { reviewedFitText } from "./applicationText";
 import type { ChipTone } from "./pay";
 
-// The one place a fit verdict becomes words and a colour on a match card, with the score hint and the Top match tag's
-// wording. The verdict decides the label; only an exact, known verdict gets one, so no raw verdict reaches the card.
+// The one place a fit verdict becomes words and a colour, on a match card and in its details, with the score hint and the
+// Top match tag's wording. The verdict decides the label; only an exact, known verdict gets one, so no raw verdict is shown.
 // The reason line is the first strength or gap as given, never rewritten. A low match is never warn (amber): Stretch
 // reads as something to work towards, not a rejection. It also names the four parts of the fit score for the details,
 // and words the details' two scores when the job's application has its own.
@@ -69,12 +69,13 @@ export const INITIAL_FIT_PARTS_LINE = "Your initial fit is these four parts comb
 const initialFitText = (score: number | null): string => (score === null ? "No initial fit" : `Initial fit ${score}`);
 
 /**
- * The details' two scores, "Initial fit 73 · Reviewed fit 72": the job's score, from the posting alone, and its
- * application's, set when it was drafted after company research. Null when the application has no fit (or there is no
+ * The details' two scores, "Initial fit 73" and "· Reviewed fit 72": the job's score, from the posting alone, and its
+ * application's, set when it was drafted after company research. Two halves, so the details put the fit label between
+ * them and it reads as the initial fit's, the score it comes from. Null when the application has no fit (or there is no
  * application): then the details show the score chip. Both numbers are shown as given and never compared.
  */
-export const fitPairText = (score: number | null, reviewed: number | null): string | null =>
-  reviewed === null ? null : `${initialFitText(score)} · ${reviewedFitText(reviewed)}`;
+export const fitPair = (score: number | null, reviewed: number | null): { initial: string; reviewed: string } | null =>
+  reviewed === null ? null : { initial: initialFitText(score), reviewed: `· ${reviewedFitText(reviewed)}` };
 
 /** The muted line under the two scores. */
 export const FIT_PAIR_NOTE = "Initial fit is from the posting alone. Reviewed fit also uses company research.";

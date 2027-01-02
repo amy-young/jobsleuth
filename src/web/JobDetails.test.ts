@@ -15,13 +15,16 @@ const render = (job: Job, targets: Snapshot["targets"] = demo.targets, jobs: rea
 const top = demo.jobs.find((job) => job.title === "AI Enablement Lead")!;
 // Test jobs for the edge cases the demo snapshot does not have. Built here, never added as data.
 const job = (over: Partial<Job>): Job => ({ ...top, ...over });
+// Northwind's fit label ("Strong Fit"), and its score line with both scores (its application's fit is 82).
+const STRONG = '<span class="fitlabel accent"><span aria-hidden="true">★</span> Strong match</span>';
+const PAIR = `<p class="fit"><span class="fitpair">Initial fit 84</span>${STRONG}<span class="fitpair">· Reviewed fit 82</span></p>`;
 
 test("the demo's top job shows its details in the README order, with a safe posting link", () => {
   const html = render(top);
   const parts = [
     '<form method="dialog"><button id="close" type="submit" aria-label="Close">×</button></form>',
     '<h2 id="detail-title">Northwind Analytics — AI Enablement Lead</h2>',
-    '<p class="fit"><span class="fitpair">Initial fit 84 · Reviewed fit 82</span><span>Strong Fit</span></p>',
+    PAIR,
     `<p class="fitnote">${FIT_PAIR_NOTE}</p>`,
     '<p class="posted">',
     '<p class="appstage">',
@@ -123,7 +126,6 @@ test("markup in a snapshot shows as text in the details", () => {
   const hostile = fixture("hostile-snapshot.json");
   const all = hostile.jobs.map((j) => render(j, hostile.targets, [j])).join("");
   for (const text of [
-    "Strong Fit &lt;svg onload=alert(1)&gt;", // a fit verdict
     "enablement work &lt;a href=&quot;javascript:alert(1)&quot;&gt;click&lt;/a&gt;", // a strength
     "heavy travel is flagged &lt;script&gt;alert(1)&lt;/script&gt;", // a gap
     "<p>javascript:alert(document.cookie)</p>", // a location reason and a language note
@@ -133,6 +135,9 @@ test("markup in a snapshot shows as text in the details", () => {
     "Posting link (not a web address): &lt;a href=&quot;javascript:alert(1)&quot;&gt;click&lt;/a&gt;", // a posting URL
   ]) expect(all).toContain(text);
   for (const tag of ["<img", "<script", "<iframe", "<svg onload", "<b "]) expect(all).not.toContain(tag);
+  // A decorated fit verdict isn't a known one: it shows neither as given nor as a label.
+  expect(all).not.toContain("Strong Fit &lt;");
+  expect(all).not.toContain("fitlabel");
   // Only the jobs whose posting URL is http or https get a link; every other URL above is text.
   const webJobs = hostile.jobs.filter((j) => j.url?.startsWith("https://")).length;
   expect(webJobs).toBeLessThan(hostile.jobs.length);
@@ -257,19 +262,21 @@ const fitLine = (html: string) => html.slice(html.indexOf('<p class="fit">'), ht
 
 test("a job whose application has its own fit shows both scores as given in place of the chip, with the note under them", () => {
   const html = render(top);
-  expect(fitLine(html)).toBe('<p class="fit"><span class="fitpair">Initial fit 84 · Reviewed fit 82</span><span>Strong Fit</span></p>');
+  expect(fitLine(html)).toBe(PAIR);
   expect(html).toContain(`</p><p class="fitnote">${FIT_PAIR_NOTE}</p>`);
   expect(html).not.toContain('class="score');
   // The parts still describe the initial score.
   expect(html).toContain(`<h4>Fit score parts</h4><p>${apos(INITIAL_FIT_PARTS_LINE)}</p>`);
   // Quillmark's application is found only by the shared posting-address match: its address differs by a trailing slash.
   const quillmark = demo.jobs.find(({ company }) => company === "Quillmark")!;
-  expect(fitLine(render(quillmark))).toContain(">Initial fit 69 · Reviewed fit 68<");
+  expect(fitLine(render(quillmark))).toContain(">Initial fit 69<");
+  expect(fitLine(render(quillmark))).toContain(">· Reviewed fit 68<");
   // Equal scores show both numbers.
-  expect(fitLine(render(top, demo.targets, demo.jobs, withFit(84)))).toContain(">Initial fit 84 · Reviewed fit 84<");
+  expect(fitLine(render(top, demo.targets, demo.jobs, withFit(84)))).toBe(PAIR.replace("Reviewed fit 82", "Reviewed fit 84"));
   // Only the reviewed score: the missing initial one is named, never 0, and there is no Not scored chip.
   const reviewedOnly = render(job({ score: null, scores: undefined }), demo.targets, demo.jobs, withFit(72));
-  expect(fitLine(reviewedOnly)).toContain(">No initial fit · Reviewed fit 72<");
+  // It has no fit label either: a job with no score has none, as on its card.
+  expect(fitLine(reviewedOnly)).toBe('<p class="fit"><span class="fitpair">No initial fit</span><span class="fitpair">· Reviewed fit 72</span></p>');
   expect(reviewedOnly).not.toContain("Not scored");
   expect(reviewedOnly).toContain(FIT_PAIR_NOTE);
 });
@@ -278,7 +285,7 @@ test("a job with no application fit keeps the score chip, with no note, and the 
   // The application has no fit, or the job has no application.
   for (const applications of [withFit(null), []]) {
     const html = render(top, demo.targets, demo.jobs, applications);
-    expect(fitLine(html)).toBe('<p class="fit"><span class="score">84 fit</span><span>Strong Fit</span></p>');
+    expect(fitLine(html)).toBe(`<p class="fit"><span class="score">84 fit</span>${STRONG}</p>`);
     expect(html).not.toContain("fitpair");
     expect(html).not.toContain("fitnote");
     expect(html).toContain(`<h4>Fit score parts</h4><p>${apos(FIT_PARTS_LINE)}</p>`);
@@ -288,4 +295,24 @@ test("a job with no application fit keeps the score chip, with no note, and the 
   expect(fitLine(neither)).toContain("Not scored");
   expect(neither).not.toContain("fitpair");
   expect(neither).not.toContain("fitnote");
+});
+
+test("the details show the card's fit label, never the raw verdict, beside the initial fit", () => {
+  const good = job({ verdict: "Good Fit", score: 70 });
+  const GOOD = '<span class="fitlabel accent"><span aria-hidden="true">✓</span> Good match</span>';
+  const alone = render(good, demo.targets, demo.jobs, []);
+  expect(fitLine(alone)).toBe(`<p class="fit"><span class="score">70 fit</span>${GOOD}</p>`);
+  expect(alone).not.toContain("Good Fit");
+  // With a reviewed fit, the label follows the initial score and comes before the reviewed one.
+  const paired = render(good, demo.targets, demo.jobs, withFit(72));
+  expect(fitLine(paired)).toBe(`<p class="fit"><span class="fitpair">Initial fit 70</span>${GOOD}<span class="fitpair">· Reviewed fit 72</span></p>`);
+  expect(paired).not.toContain("Good Fit");
+});
+
+test("an unknown verdict, no score or a ruled-out job shows no fit label in the details, as on the card", () => {
+  for (const j of [job({ verdict: "Great Fit" }), job({ score: null, scores: undefined }), job({ ruledOut: "location" })]) {
+    const line = fitLine(render(j, demo.targets, demo.jobs, []));
+    expect({ line, label: line.includes("fitlabel") }).toEqual({ line, label: false });
+    expect(line).not.toContain(j.verdict!);
+  }
 });
