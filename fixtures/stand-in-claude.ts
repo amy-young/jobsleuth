@@ -67,9 +67,9 @@
 //                      names Bluefin Robotics' job, title and link and ends already on the list; add-unreadable and
 //                      add-closed end couldn't read it (sign_in, closed); add-pasted sends pasted text to the posting
 //                      check as the one here-document allowed, and ends added; add-not-scored ends added, not scored;
-//                      add-ruled-out ends added, for a job the demo snapshot hasn't; add-hostile puts markup and
-//                      instructions in its reply and a Result line in its middle, and ends not added with markup in
-//                      its why. To follow add-added with Review fit and draft from its result, play apply with
+//                      add-ruled-out ends added (with STAND_IN_SNAPSHOT=fixtures/add-ruled-out-snapshot.json the
+//                      export brings the job in ruled out by location); add-hostile puts markup and instructions in its
+//                      reply and a Result line in its middle, and ends not added with markup in its why. To follow add-added with Review fit and draft from its result, play apply with
 //                      STAND_IN_SNAPSHOT=fixtures/add-job-applied-snapshot.json, whose export brings in Fernhollow
 //                      Trust's drafted application for that job.
 //                      signed-out and limit carry the fields Claude Code documents for those causes; their

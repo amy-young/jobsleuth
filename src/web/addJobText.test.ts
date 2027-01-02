@@ -73,6 +73,14 @@ test("added, for a job the rules ruled out that the export still lists: on the j
     expect(addOutcome(ended(standIn("add-ruled-out"), { focus: byLocation.url, changes }), unscored)).toEqual(ruledUnscored);
 });
 
+test("the add-ruled-out fixture gives add-ruled-out's result the ruled-out sentence and the job it added, by the count and by the link", () => {
+  const jobs = fixture("add-ruled-out-snapshot.json").jobs;
+  const job = jobs.find(({ id }) => id === own.id)!;
+  const outcome = { heading: "Added", words: "Added, but your rules ruled it out. It's on your job matches, marked with the rule.", job, paste: false, score: false };
+  expect(addOutcome(ended(standIn("add-ruled-out")), jobs)).toEqual(outcome);
+  expect(addOutcome(ended(standIn("add-ruled-out"), { changes: null }), jobs)).toEqual(outcome);
+});
+
 test("added, not scored offers Score jobs", () => {
   expect(addOutcome(ended(standIn("add-not-scored"), { changes: { kind: "scored", jobs: [], ruledOut: 0, nothingWaiting: false } }), demo)).toEqual({
     heading: "Added, not scored",
